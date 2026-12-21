@@ -43,11 +43,12 @@ test('traded/emphasis.ts re-exports shared oklch and hexOfOklch directly from co
   assert.equal(hexOfOklch(...oklch('#313631')), '#313631');
 });
 
-test('exhaustive 2,912-configuration matrix (14 designs × 26 themes × 4 finishes × 2 materials) passes every hard requirement and profile metric', () => {
+test('exhaustive 3,536-configuration matrix (17 designs × 26 themes × 4 finishes × 2 materials) passes every hard requirement and profile metric', () => {
   let count = 0;
   const bevelLimited = new Set<string>();
   const machinedLimited = new Set<string>();
   const extrudedLimited = new Set<string>();
+  const minimalLimited = new Set<string>();
 
   for (const design of DESIGN_IDS) {
     for (const id of THEME_ORDER) {
@@ -100,17 +101,21 @@ test('exhaustive 2,912-configuration matrix (14 designs × 26 themes × 4 finish
             assert.ok(compat.quality >= 1 - 1e-6, `${tag}: material elevation step >= 0.025 (${compat.quality.toFixed(3)})`);
           } else if (chrome.profile === 'translucent') {
             assert.ok(compat.quality >= 1 - 1e-6, `${tag}: translucent glass readability envelope (${compat.quality.toFixed(3)})`);
+          } else if (chrome.profile === 'minimal') {
+            if (chrome.adaptation === 'limited') minimalLimited.add(id);
+            else assert.ok(compat.quality >= 1 - 1e-6, `${tag}: non-limited minimal matte tonal step (${compat.quality.toFixed(3)})`);
           }
         }
       }
     }
   }
 
-  assert.equal(count, 2912, 'audited all 14 × 26 × 4 × 2 = 2,912 configurations');
+  assert.equal(count, 3536, 'audited all 17 × 26 × 4 × 2 = 3,536 configurations');
   // Closed-form photometric headroom identifies the exact 3 near-white themes that mathematically cannot reach 1.20:1 highlight + 4.5:1 muted.
   assert.deepEqual([...bevelLimited].sort(), ['blush', 'light', 'parchment']);
   assert.deepEqual([...machinedLimited].sort(), ['blush', 'light']);
   assert.deepEqual([...extrudedLimited].sort(), ['blush', 'light']);
+  for (const id of minimalLimited) assert.ok(['blush', 'light'].includes(id), `unexpected minimal-limited theme: ${id}`);
 });
 
 test('Terminal × Retro-Futurist 95 resolves dark graphite hardware, neutral bevels, readable title gradient, and hue-preserving red warn', () => {
@@ -259,7 +264,7 @@ test('adversarial custom themes never throw or emit NaN/invalid tones across all
     { name: 'Split light/dark', colors: { bg: '#05070b', panel: '#ffffff', text: '#111111', muted: '#777777' } },
     { name: 'Low contrast grey', colors: { bg: '#808080', panel: '#858585', text: '#888888', muted: '#8a8a8a' } },
   ];
-  const designs = ['machined', 'retro95', 'avionics', 'material', 'neumorph', 'frosted', 'baseline'] as const;
+  const designs = ['machined', 'retro95', 'avionics', 'material', 'neumorph', 'frosted', 'softmatte', 'linear', 'swiss', 'baseline'] as const;
 
   for (const spec of cases) {
     const raw = readCustomTheme({ id: 'custom-adv01', name: spec.name, frame: 'editor', colors: spec.colors })!;

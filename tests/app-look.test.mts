@@ -27,10 +27,10 @@ test('readLook validates every field and defaults to Machined Cockpit with live-
   assert.equal(sameLook(custom, DEFAULT_LOOK), false);
 });
 
-test('all 14 designs across the 5 canonical philosophies pair orthogonally with any palette while Baseline preserves legacy per-palette frames', () => {
-  assert.deepEqual(PHILOSOPHY_IDS, ['skeuomorphism', 'flat', 'material', 'neumorphism', 'glassmorphism']);
+test('all 17 designs across the 6 design philosophies pair orthogonally with any palette while Baseline preserves legacy per-palette frames', () => {
+  assert.deepEqual(PHILOSOPHY_IDS, ['skeuomorphism', 'flat', 'material', 'neumorphism', 'glassmorphism', 'minimal']);
   assert.deepEqual(PHILOSOPHIES.map(p => p.id), [...PHILOSOPHY_IDS]);
-  assert.equal(DESIGN_IDS.length, 14);
+  assert.equal(DESIGN_IDS.length, 17);
   assert.deepEqual(DESIGNS.map(d => d.id), [...DESIGN_IDS]);
   for (const phil of PHILOSOPHY_IDS) {
     const members = designsInPhilosophy(phil);
@@ -582,10 +582,10 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     assert.equal(tabs[1]!.dataset.modified, '0', 'Customize tab modified dot starts off for default anatomy');
 
     const philRows = pg.body.querySelectorAll('.ls-phil-row');
-    assert.equal(philRows.length, 5, 'Design Studio renders 5 canonical philosophy rows');
+    assert.equal(philRows.length, 6, 'Design Studio renders 6 design philosophy rows');
     assert.deepEqual(philRows.map(r => r.dataset.philosophy), [...PHILOSOPHY_IDS]);
     const presetPills = pg.body.querySelectorAll('.ls-pill');
-    assert.equal(presetPills.length, 14, 'Design Studio renders all 14 design chips');
+    assert.equal(presetPills.length, 17, 'Design Studio renders all 17 design chips');
     for (const pill of presetPills) assert.equal(pill.dataset.tip, undefined, `design chip ${pill.dataset.preset} carries no floating tip`);
     for (const pName of pg.body.querySelectorAll('.ls-phil-name')) assert.equal(pName.dataset.tip, undefined, 'philosophy label carries no floating tip');
 

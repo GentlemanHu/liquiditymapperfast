@@ -641,6 +641,45 @@ export function paintInfoSurface(
     return { bg, radius: r, ruleColor: chrome.edge, ruleAlpha: 0.36, etchedRule: p.dark ? rgba(chrome.hi, 0.16) : 'rgba(255,255,255,0.45)' };
   }
 
+  // ---- Modern Minimal: Soft Matte, Linear Slate & Swiss Hairline ----
+  if (design === 'softmatte' || design === 'linear' || design === 'swiss' || philosophy === 'minimal') {
+    const isSwiss = design === 'swiss';
+    const isLinear = design === 'linear';
+    const r = isSwiss ? 4 : isLinear ? 8 : 12;
+    const rc = resolvedChromeForInfo(p, infoLook);
+    const bg = isSwiss ? p.panel : mixHex(rc.face, p.panel, p.dark ? 0.35 : 0.45);
+    const hairline = edge ?? (isSwiss
+      ? rc.edge
+      : (p.dark ? 'rgba(255,255,255,0.11)' : 'rgba(15,23,42,0.11)'));
+    const rim = p.dark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.72)';
+    ctx.save();
+    if (!isSwiss) {
+      ctx.shadowColor = p.dark ? 'rgba(0,0,0,0.52)' : 'rgba(15,23,42,0.12)';
+      ctx.shadowBlur = isLinear ? 18 : 26;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = isLinear ? 6 : 10;
+    }
+    traceRoundedRect(ctx, bx, by, w, h, r);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = bg;
+    ctx.fill();
+    clearShadow(ctx);
+    if (!isSwiss) {
+      ctx.save();
+      traceRoundedRect(ctx, bx + 0.5, by + 0.5, w - 1, h - 1, r);
+      ctx.clip();
+      ctx.fillStyle = rim;
+      ctx.fillRect(bx + 1, by + 1, Math.max(0, w - 2), 1);
+      ctx.restore();
+    }
+    traceRoundedRect(ctx, bx + 0.5, by + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = hairline;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    return { bg, radius: r, ruleColor: p.dark ? '#ffffff' : p.text, ruleAlpha: p.dark ? 0.09 : 0.10 };
+  }
+
   // ---- Glassmorphism: Frosted Glass & Smoked Acrylic ----
   // Consume the OKLCH resolver's adaptive `glSurface`, `glBorder`, and `glRim` directly and keep
   // specular catchlights strictly to the 1px edges so worst-case backdrop contrast stays WCAG-safe.

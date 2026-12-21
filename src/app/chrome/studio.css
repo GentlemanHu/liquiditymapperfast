@@ -175,6 +175,9 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 .ls-phil-keys {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-width: 0;
 }
+.ls-phil-keys[data-count="3"] > .ls-pill:last-child {
+  grid-column: 1 / -1;
+}
 .look-studio .ls-pill {
   display: flex; align-items: center; justify-content: flex-start; gap: 5px;
   width: 100%; min-width: 0; height: 30px; min-height: 30px; padding: 0 7px;
@@ -264,6 +267,24 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   border-color: color-mix(in srgb, #ffffff 35%, var(--edge));
   background: linear-gradient(135deg, color-mix(in srgb, #ffffff 22%, var(--panel)) 0%, color-mix(in srgb, var(--ui) 34%, var(--panel)) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4);
+}
+.ls-pill[data-preset="softmatte"]::before {
+  border-radius: 4px;
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+  background: color-mix(in srgb, var(--face) 80%, var(--panel));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), 0 1px 3px rgba(0, 0, 0, .28);
+}
+.ls-pill[data-preset="linear"]::before {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--text) 24%, transparent);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .18) 0 1px, var(--face) 1px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .24);
+}
+.ls-pill[data-preset="swiss"]::before {
+  border-radius: 1px;
+  border-color: var(--edge);
+  background: linear-gradient(0deg, var(--ui) 0 2px, var(--panel) 2px);
+  box-shadow: none;
 }
 
 /* ---- `Best for {design}` Theme Section (2x2 Grid: 3 Curated Recommended + More themes) ---- */
@@ -634,6 +655,25 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio .ls-foot {
   border-top-color: var(--neu-edge);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 55%, transparent);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .look-studio {
+  border-radius: var(--mm-panel-r);
+  border-color: var(--mm-hairline);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption, .ls-stage-canvas) {
+  background: var(--deck-bg);
+  border-color: var(--mm-hairline);
+  border-radius: calc(var(--radius) + 2px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .look-studio .ls-foot {
+  background: var(--panel);
+  border-top-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .look-studio .ls-tab.on {
+  background: var(--face);
+  border-color: var(--mm-hairline-hi);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
 }
 
 /* Glassmorphism outer shell keeps .look-studio transparent over chrome.css ::before frosted backdrop (no backdrop-filter on .look-studio itself) */

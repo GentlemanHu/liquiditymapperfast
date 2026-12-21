@@ -3127,6 +3127,97 @@ html[data-design="acrylic"]:not([data-frame="bevel"]) :is(dialog.venues, dialog.
 :root[data-design="acrylic"]:not([data-frame="bevel"]) .data-progress { border-radius: 3px; }
 :root[data-design="acrylic"]:not([data-frame="bevel"]) .data-progress i { border-radius: 2px; }
 
+/* ===================================================================================================================================
+ * 7B. MODERN MINIMAL (`data-philosophy="minimal":not([data-frame="bevel"])`) — Soft Matte, Linear Slate & Swiss Hairline
+ *     Velvety matte dialogs · Generous squircle corners · Whisper-thin 1px hairlines · Deep diffused shadows · Calm monochrome TOC
+ * =================================================================================================================================== */
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) dialog.venues::backdrop,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) dialog.guide::backdrop {
+  background: rgba(6, 8, 12, .52);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(dialog.venues > h3, dialog.coins > h3) {
+  margin: 0 0 10px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.coin-row, .guide-link, .guide-hit) {
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .coin-tag {
+  border-radius: 999px;
+  border: 1px solid var(--mm-hairline);
+  background: var(--face);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .guide-side {
+  background: var(--deck-bg);
+  border-right-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.guide-section .note, .fig) {
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--deck-bg);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .tour-dots li {
+  border-radius: 999px;
+  background: var(--mm-hairline-hi);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .tour-dots li.on {
+  background: var(--ui);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .data-list {
+  background: var(--deck-bg);
+  border-color: var(--mm-hairline);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .data-sample {
+  background: var(--well);
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--radius);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .data-sample th {
+  background: var(--panel);
+  border-bottom: 1px solid var(--mm-hairline);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .data-panel .data-list > button {
+  border-radius: calc(var(--radius) - 1px);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .data-panel .data-list > button.on {
+  background: var(--face);
+  border-color: var(--mm-hairline-hi);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .data-progress {
+  border-radius: 999px;
+  border: 1px solid var(--mm-hairline);
+  background: var(--well);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .data-progress i {
+  border-radius: 999px;
+  background: var(--ui);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .theme-colors {
+  padding: 8px 10px;
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 1px);
+  background: var(--deck-bg);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .theme-color {
+  padding: 3px 6px;
+  border-radius: calc(var(--radius) - 2px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .theme-color:hover {
+  background: var(--hover);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .bar-ed-fit {
+  border-radius: 999px;
+  border-color: var(--mm-hairline);
+  background: var(--face);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.guide-section .note, .fig, .coin-tag, .bar-ed-fit, .data-progress, .data-progress i) {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
 /* Docked full-bleed viewport drawer (.bar-editor) & fullscreen mobile Guide (beats chrome.css floating-card (0,3,0) radii/borders) */
 :root[data-design]:not([data-design="baseline"], [data-frame="bevel"]) .bar-editor {
   border-radius: 0;

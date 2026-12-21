@@ -28,6 +28,10 @@ export const RECOMMENDED_THEMES: Readonly<Record<DesignId, readonly [string, str
   // Glassmorphism
   frosted: ['mocha', 'vellum', 'nightfall'],
   acrylic: ['nightfall', 'deepteal', 'midnight'],
+  // Modern Minimal
+  softmatte: ['charcoal', 'dark', 'latte'],
+  linear: ['nightfall', 'charcoal', 'daylight'],
+  swiss: ['daylight', 'vellum', 'charcoal'],
 };
 
 /** Built-in accessibility palettes surfaced in their own dedicated Theme menu group. */
@@ -209,6 +213,13 @@ export function evaluateChromeCompatibility(
   } else if (chrome.profile === 'translucent') {
     addMetric('glass-text-envelope', minGlassText, 7.0);
     addMetric('glass-muted-envelope', minGlassMuted, 4.5);
+  } else if (chrome.profile === 'minimal') {
+    const mmStep = Math.max(
+      Math.abs(oklch(chrome.face)[0] - oklch(palette.panel)[0]),
+      Math.abs(oklch(chrome.face)[0] - oklch(chrome.deck)[0]),
+    );
+    addMetric('minimal-matte-step', mmStep, 0.024);
+    addMetric('minimal-edge-contrast', contrastRatio(chrome.edge, palette.panel), 3.0);
   } else {
     addMetric('flat-edge-contrast', contrastRatio(chrome.edge, palette.panel), 3.0);
     addMetric('flat-state-contrast', contrastRatio(palette.text, chrome.selected), 4.5);

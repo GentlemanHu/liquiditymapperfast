@@ -12,7 +12,7 @@ import {
 import type { ResolvedLook } from './look.ts';
 import { CAUTION, chromeFor, type Chrome, type Palette } from './theme.ts';
 
-export type ChromeProfile = 'machined' | 'bevel' | 'flat' | 'material' | 'extruded' | 'translucent' | 'legacy';
+export type ChromeProfile = 'machined' | 'bevel' | 'flat' | 'material' | 'extruded' | 'translucent' | 'minimal' | 'legacy';
 export type SurfaceMaterial = 'solid' | 'glass';
 export type AdaptationTier = 'natural' | 'adapted' | 'limited';
 
@@ -49,6 +49,7 @@ export function chromeProfileFor(look: ResolvedLook): ChromeProfile {
   if (look.philosophy === 'material') return 'material';
   if (look.philosophy === 'neumorphism') return 'extruded';
   if (look.philosophy === 'glassmorphism') return 'translucent';
+  if (look.philosophy === 'minimal') return 'minimal';
   return 'flat';
 }
 
@@ -724,6 +725,35 @@ export function resolveChrome(palette: Palette, look: ResolvedLook, material: Su
     edge = solveEdge(palette.panel, palette.text, [palette.panel], 0.34, 3.1);
     edgeLit = edge;
     shadow = palette.dark ? 'rgba(0,0,0,0.50)' : 'rgba(0,0,0,0.18)';
+  } else if (profile === 'minimal') {
+    // Modern Minimal (Soft Matte, Linear Slate, Swiss Hairline): velvety low-chroma matte neutral stepping.
+    const mmC = Math.min(panC, 0.014);
+    if (palette.dark) {
+      const targetFaceL = Math.min(0.32, Math.max(panL + 0.056, 0.215));
+      face = safeSurfaceAtL(targetFaceL, mmC, panH, palette, allow);
+      const [fL] = oklch(face);
+      deck = safeSurfaceAtL(Math.max(0.08, Math.min(fL - 0.028, panL + 0.016)), mmC, panH, palette, allow);
+      title = safeSurfaceAtL(Math.max(panL + 0.022, (panL + fL) * 0.5), mmC, panH, palette, allow);
+      well = safeSurfaceAtL(Math.max(0.04, Math.min(bgL, panL - 0.032)), mmC, panH, palette, allow);
+      hi = hexOfOklch(Math.min(0.62, fL + 0.14), Math.min(panC, 0.012), panH);
+      lo = hexOfOklch(Math.max(0.03, fL - 0.14), Math.min(panC, 0.012), panH);
+    } else {
+      const targetFaceL = Math.max(0.885, panL - 0.036);
+      const candDown = safeSurfaceAtL(targetFaceL, mmC, panH, palette, allow);
+      const candUp = safeSurfaceAtL(Math.min(1.0, panL + 0.032), mmC, panH, palette, allow);
+      face = Math.abs(oklch(candDown)[0] - panL) >= Math.abs(oklch(candUp)[0] - panL) ? candDown : candUp;
+      const [fL] = oklch(face);
+      deck = safeSurfaceAtL(Math.max(0.865, Math.min(panL, fL) - 0.022), mmC, panH, palette, allow);
+      title = safeSurfaceAtL((panL + fL) * 0.5, mmC, panH, palette, allow);
+      well = '#ffffff';
+      hi = '#ffffff';
+      lo = hexOfOklch(Math.max(0.56, fL - 0.14), Math.min(panC, 0.012), panH);
+    }
+    const mmStep = Math.max(Math.abs(oklch(face)[0] - panL), Math.abs(oklch(face)[0] - oklch(deck)[0]));
+    adaptation = mmStep < 0.024 ? 'limited' : Math.abs(oklch(face)[0] - oklch(base.face)[0]) >= 0.03 ? 'adapted' : 'natural';
+    edge = solveEdge(palette.panel, palette.text, adaptation === 'limited' ? [palette.panel, face] : [palette.panel], 0.34, 3.1);
+    edgeLit = edge;
+    shadow = palette.dark ? 'rgba(0,0,0,0.52)' : 'rgba(15,23,42,0.12)';
   } else {
     // 'flat' profile (Precision Workstation, Avionics MFD, Vellum Drafting, or explicit finish: 'flat').
     const pinFace = palette.chrome?.face;

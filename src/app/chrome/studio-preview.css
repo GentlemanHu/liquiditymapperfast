@@ -640,6 +640,20 @@
   -webkit-backdrop-filter: var(--gl-blur);
   backdrop-filter: var(--gl-blur);
 }
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-card {
+  background: var(--mm-elev);
+  border-color: var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-bar {
+  background: var(--panel);
+  border-bottom-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .ls-mini-shell .ls-mini-pane-head {
+  background: var(--panel);
+  border-bottom-color: var(--mm-hairline);
+}
 
 /* ---- Live Waves & Glass Refraction Overlay Canvas (mounted only when Waves = Glass) ---- */
 .ls-mini-scope .ls-mini-waves {

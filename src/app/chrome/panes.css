@@ -2787,3 +2787,100 @@ html[data-layout="phone"]:where([data-philosophy="glassmorphism"]:not([data-fram
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .sheet-scrim.in {
   background: rgba(8, 10, 14, .34);
 }
+
+/* ===================================================================================================================================
+ * PHILOSOPHY 6: MODERN MINIMAL (`data-philosophy="minimal":not([data-frame="bevel"])`)
+ * Soft Matte (`softmatte`), Linear Slate (`linear`), Swiss Hairline (`swiss`)
+ * Quiet matte pane headers · Whisper-thin hairline splitters · Monochrome statusbar bays · Soft matte mobile dock & sheets
+ * =================================================================================================================================== */
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane-head {
+  background: var(--panel);
+  border-bottom: 1px solid var(--mm-hairline);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane-tools {
+  background: var(--deck-bg);
+  border-bottom: 1px solid var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) main .splitter {
+  background: var(--panel);
+  border-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) main .splitter:is(:hover, .active) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--panel));
+  border-color: color-mix(in srgb, var(--ui) 45%, var(--mm-hairline-hi));
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .statusbar {
+  background: var(--panel);
+  border-top: 1px solid var(--mm-hairline);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .statusbar .status-conn::before {
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .statusbar .status-conn[data-state="live"]::before {
+  background: var(--bid);
+  box-shadow: none;
+}
+html[data-layout^="phone"]:where([data-philosophy="minimal"]:not([data-frame="bevel"], [data-material="glass"])) .dock {
+  background: var(--panel);
+  border-top: 1px solid var(--mm-hairline);
+  box-shadow: none;
+}
+html[data-layout="phone-landscape"]:where([data-philosophy="minimal"]:not([data-frame="bevel"], [data-material="glass"])) .dock {
+  border-top: 0;
+  border-left: 1px solid var(--mm-hairline);
+}
+html[data-layout^="phone"]:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .dock-tab.on {
+  color: var(--text);
+}
+html[data-layout^="phone"]:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .dock-tab.on::before {
+  content: "";
+  position: absolute;
+  inset: 4px 3px;
+  border-radius: var(--radius);
+  border: 1px solid var(--mm-hairline-hi);
+  background: var(--face);
+  z-index: 0;
+  pointer-events: none;
+}
+html[data-layout^="phone"]:where([data-design="swiss"]:not([data-frame="bevel"])) .dock-tab.on::before {
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--ui);
+}
+html[data-layout^="phone"]:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .dock-ink {
+  display: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .sheet-grab {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--mm-hairline-hi);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .sheet-sec-head {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .sheet-field,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .sheet .tune-body > .ctl {
+  border-top-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell, .liq-what .liq-chip, .liq-door, .pane.liq .liq-range button):where(:not(.on)) {
+  background: var(--face);
+  border-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .liq-what .liq-chip[data-chip="kinds"].on, .pane.liq .liq-range button.on):not(:focus-visible) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 48%, var(--mm-hairline-hi));
+  color: var(--text);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.liq-who .liq-cell.on, .liq-what .liq-chip.on, .liq-what .liq-chip[data-chip="kinds"].on, .pane.liq .liq-range button.on):not(:focus-visible) {
+  background: var(--face);
+  border-color: var(--edge);
+  box-shadow: inset 0 -2px 0 var(--ui);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv-scrim,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .sheet-scrim.in {
+  background: rgba(6, 8, 12, .44);
+}

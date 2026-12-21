@@ -7,13 +7,14 @@ import { applyTheme, applyThemeToElement, paletteOf, resolveThemeId, type Frame,
  * (Skeuomorphism, Flat Design, Material Design, Neumorphism, Glassmorphism) paired with any colour theme, plus component-anatomy controls
  * (LED indicator style, focus outline, split settings end-cap icon, tactile surface finish, keycap backlight, and the status bar's FPS display).
  */
-export type DesignPhilosophy = 'skeuomorphism' | 'flat' | 'material' | 'neumorphism' | 'glassmorphism';
+export type DesignPhilosophy = 'skeuomorphism' | 'flat' | 'material' | 'neumorphism' | 'glassmorphism' | 'minimal';
 export type DesignId =
   | 'machined' | 'retro95' | 'classic95' | 'neows'
   | 'precision' | 'avionics' | 'vellum' | 'baseline'
   | 'material' | 'matcard'
   | 'neumorph' | 'neupress'
-  | 'frosted' | 'acrylic';
+  | 'frosted' | 'acrylic'
+  | 'softmatte' | 'linear' | 'swiss';
 export type LedStyle = 'auto' | 'jewel' | 'pill' | 'square' | 'signal' | 'badge';
 export type LedGlowStyle = 'auto' | 'on' | 'off';
 export type FocusStyle = 'auto' | 'ring' | 'dashed' | 'brackets';
@@ -22,13 +23,14 @@ export type FinishStyle = 'auto' | 'flat' | 'machined' | 'bevel';
 export type FpsStyle = 'stream' | 'scope' | 'segment';
 export type BacklightStyle = 'off' | 'amber' | 'green' | 'cyan' | 'theme';
 
-export const PHILOSOPHY_IDS: readonly DesignPhilosophy[] = ['skeuomorphism', 'flat', 'material', 'neumorphism', 'glassmorphism'];
+export const PHILOSOPHY_IDS: readonly DesignPhilosophy[] = ['skeuomorphism', 'flat', 'material', 'neumorphism', 'glassmorphism', 'minimal'];
 export const DESIGN_IDS: readonly DesignId[] = [
   'machined', 'retro95', 'classic95', 'neows',
   'precision', 'avionics', 'vellum', 'baseline',
   'material', 'matcard',
   'neumorph', 'neupress',
   'frosted', 'acrylic',
+  'softmatte', 'linear', 'swiss',
 ];
 export const LED_STYLES: readonly LedStyle[] = ['auto', 'jewel', 'pill', 'square', 'signal', 'badge'];
 export const LED_GLOW_STYLES: readonly LedGlowStyle[] = ['auto', 'on', 'off'];
@@ -72,6 +74,7 @@ export const PHILOSOPHIES: readonly PhilosophyMeta[] = [
   { id: 'material', label: () => t('Material Design'), cue: () => t('Layered digital paper — clear hierarchy via subtle elevation shadows') },
   { id: 'neumorphism', label: () => t('Neumorphism'), cue: () => t('Extruded matte surfaces — dual light/dark inner & outer shadows') },
   { id: 'glassmorphism', label: () => t('Glassmorphism'), cue: () => t('Frosted translucent panels — background blur & thin luminous borders') },
+  { id: 'minimal', label: () => t('Modern Minimal'), cue: () => t('Opaque velvet-matte layers — soft radii, hairline borders, quiet single-accent restraint') },
 ];
 
 export function philosophyMeta(id: DesignPhilosophy): PhilosophyMeta {
@@ -113,6 +116,10 @@ export const DESIGNS: readonly DesignMeta[] = [
   // Glassmorphism
   { id: 'frosted', philosophy: 'glassmorphism', label: () => t('Frosted Glass'), note: () => t('Translucent frosted panels, backdrop blur, thin luminous light borders'), defaults: { led: 'jewel', ledGlow: 'on', focus: 'ring', cap: 'sliders', finish: 'flat' } },
   { id: 'acrylic', philosophy: 'glassmorphism', label: () => t('Smoked Acrylic'), note: () => t('Satin smoked architectural glass, crisp catchlight rims, dense clarity'), defaults: { led: 'pill', ledGlow: 'on', focus: 'ring', cap: 'gear', finish: 'flat' } },
+  // Modern Minimal
+  { id: 'softmatte', philosophy: 'minimal', label: () => t('Soft Matte'), note: () => t('Generous rounded panels, matte tonal steps, whisper-thin hairlines, diffused shadows'), defaults: { led: 'jewel', ledGlow: 'off', focus: 'ring', cap: 'sliders', finish: 'flat' } },
+  { id: 'linear', philosophy: 'minimal', label: () => t('Linear Slate'), note: () => t('Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density'), defaults: { led: 'pill', ledGlow: 'off', focus: 'ring', cap: 'gear', finish: 'flat' } },
+  { id: 'swiss', philosophy: 'minimal', label: () => t('Swiss Hairline'), note: () => t('Shadowless hairline geometry, calm matte planes, crisp underline focus'), defaults: { led: 'square', ledGlow: 'off', focus: 'ring', cap: 'sliders', finish: 'flat' } },
 ];
 
 export function designMeta(id: DesignId): DesignMeta {

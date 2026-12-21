@@ -2222,6 +2222,266 @@ html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="be
   box-shadow: inset 0 1px 0 var(--gl-rim), 0 4px 12px color-mix(in srgb, var(--ui) 20%, transparent);
 }
 
+/* ===================================================================================================================================
+ * PHILOSOPHY 6: MODERN MINIMAL (`data-philosophy="minimal":not([data-frame="bevel"])`)
+ * Soft Matte (`softmatte`), Linear Slate (`linear`), Swiss Hairline (`swiss`)
+ * Opaque velvety matte layers · Soft squircle radii · Whisper-thin 1px translucent hairlines · Deep diffused shadows · Quiet single accent
+ * =================================================================================================================================== */
+:root[data-philosophy="minimal"] {
+  --radius: 8px;
+  --mm-panel-r: 13px;
+  --mm-elev: color-mix(in srgb, var(--face) 65%, var(--panel));
+  --mm-hairline: color-mix(in srgb, var(--text) 11%, transparent);
+  --mm-hairline-hi: color-mix(in srgb, var(--text) 18%, transparent);
+  --mm-rim: rgba(255, 255, 255, .74);
+  --mm-shadow: 0 14px 34px rgba(15, 23, 42, .12), 0 2px 8px rgba(15, 23, 42, .06);
+  --mm-shadow-sm: 0 4px 14px rgba(15, 23, 42, .08), 0 1px 3px rgba(15, 23, 42, .05);
+}
+:root[data-philosophy="minimal"][data-theme="dark"] {
+  --mm-elev: color-mix(in srgb, var(--face) 74%, var(--panel));
+  --mm-hairline: rgba(255, 255, 255, .09);
+  --mm-hairline-hi: rgba(255, 255, 255, .15);
+  --mm-rim: rgba(255, 255, 255, .08);
+  --mm-shadow: 0 16px 40px rgba(0, 0, 0, .54), 0 3px 10px rgba(0, 0, 0, .32);
+  --mm-shadow-sm: 0 4px 14px rgba(0, 0, 0, .36), 0 1px 3px rgba(0, 0, 0, .24);
+}
+:root[data-design="linear"] {
+  --radius: 6px;
+  --mm-panel-r: 9px;
+  --mm-rim: rgba(255, 255, 255, .68);
+  --mm-shadow: 0 10px 26px rgba(15, 23, 42, .11), 0 2px 6px rgba(15, 23, 42, .06);
+}
+:root[data-design="linear"][data-theme="dark"] {
+  --mm-hairline: rgba(255, 255, 255, .10);
+  --mm-hairline-hi: rgba(255, 255, 255, .18);
+  --mm-rim: rgba(255, 255, 255, .11);
+  --mm-shadow: 0 12px 30px rgba(0, 0, 0, .50), 0 2px 8px rgba(0, 0, 0, .30);
+}
+:root[data-design="swiss"] {
+  --radius: 4px;
+  --mm-panel-r: 6px;
+  --mm-elev: var(--panel);
+  --mm-hairline: color-mix(in srgb, var(--edge) 62%, var(--line));
+  --mm-hairline-hi: var(--edge);
+  --mm-rim: transparent;
+  --mm-shadow: none;
+  --mm-shadow-sm: none;
+}
+
+:where([data-philosophy="minimal"]:not([data-material="glass"], [data-frame="bevel"])) :is(.toolbar, .statusbar, .pane-head) {
+  background: var(--panel);
+  border-color: var(--mm-hairline);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck {
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--deck-bg);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mm-rim) 55%, transparent);
+}
+:where([data-design="swiss"]:not([data-material="glass"], [data-frame="bevel"])) .toolbar .deck {
+  border-radius: var(--radius);
+  background: transparent;
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select) {
+  background: var(--face);
+  border-color: var(--mm-hairline);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(button:where(:not(.on, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .pp-small, .keys-key, .tls-title, .tls-btn, .tls-close, .draw-icon, .draw-swatch, .shot-btn, .shot-dot, .shot-width, .shot-toggle, .shot-primary, .lv-row, .lv-how, .lv-cell, .lv-view, .lv-act, .lv-fold, .lv-radio, .lb-grp, .lens-btn, .trades-pin, .toast-action, .plus-tile, .pos-why, .chip, .install, .pt-login, .mo-name, .mo-eye, .mo-unusual, .liq-look-x, .px-cta, .px-subscribe, .px-link, .pd-scene, .pd-lv-row, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .guide-q-x, .trader-fav, .gf-row, .data-item, .data-go, .key-go, .tour-btn, .tour-invite-go, .guide-tour, .tour-next, .rl-copy-prompt, .bar-ed-keep, .ls-apply-btn)), select):hover:where(:not(:disabled)) {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) button:active:where(:not(:disabled, .on, .draw-swatch, .menu-item, .dock-tab, .help, .grip, .edge-tab, .coin-row, .guide-hit, .tour-skip, .update-news, .lv-row, .lv-how, .lv-cell, .pos-why, .gf-row, .data-item, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .ls-apply-btn)) {
+  background: var(--selected);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) button.open:where(:not(.on)) {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .split > .split-cfg:not(:hover, .open) {
+  background: color-mix(in srgb, var(--face) 88%, var(--panel));
+  border-color: var(--mm-hairline);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) {
+  background: var(--face);
+  border-color: var(--mm-hairline);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) button.on,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on, .draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 46%, var(--mm-hairline-hi));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) button.on,
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.panel .seg:where(:not(.plain)) button.on, .lv-radio.sel, .lv-fold.unfolded, .panel .liq-look.on, .panel .pin-chip.on, .draw-rail .draw-icon.on, .draw-editor .draw-icon.on) {
+  background: var(--face);
+  border-color: var(--edge);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--ui);
+}
+/* Floating velvety matte surfaces 1–3 layers deep (Soft Matte 13px / Linear Slate 9px / Swiss Hairline 6px) */
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .lv-pop, .menu, dialog.venues, dialog.coins, dialog.guide, .tour-card, .pane .popover, .hovercard, .tip, .toast, .shot-toast, .map-said, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .bar-editor, .panel .srow.dragging) {
+  background: var(--mm-elev);
+  color: var(--text);
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel {
+  background: var(--panel);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.sheet, .lv-sheet),
+html[data-bar="compact"]:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel:not(.look-studio, .ls-inline-panel), .menu:not(.ls-inline-menu)) {
+  background: var(--mm-elev);
+  color: var(--text);
+  border: 1px solid var(--mm-hairline);
+  border-bottom: 0;
+  border-radius: calc(var(--mm-panel-r) + 3px) calc(var(--mm-panel-r) + 3px) 0 0;
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:root[data-philosophy="minimal"]:not([data-frame="bevel"]) .pos-inspector {
+  background: var(--mm-elev);
+  color: var(--text);
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel-head, .guide-head, .sheet-head, .bar-ed-head) {
+  background: var(--panel);
+  border-bottom: 1px solid var(--mm-hairline);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu {
+  padding: 6px;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-head {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-item {
+  border-radius: calc(var(--radius) - 1px);
+  padding: 6px 10px;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  background: var(--hover);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-item.current {
+  background: transparent;
+  color: var(--text);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-item.current:hover {
+  background: var(--hover);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-item .tick {
+  color: var(--ui);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) .menu-item:is(:hover, :focus-visible),
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.coin-row.on, .guide-link.on) {
+  background: var(--face);
+  box-shadow: inset 2px 0 0 var(--ui);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-item.action::after,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .menu-item:not(.switch) + .menu-item.switch::after {
+  border-top-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(input[type="number"], input[type="text"], input[type="search"], input[type="datetime-local"], input[type="date"], .pp-key, .panel .rl-prompt, .key-form .key-in, .script-source, .draw-text, .bar-ed-input, .bar-ed-paste) {
+  background: var(--well);
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel-tools, .help-inline, .bar-ed-banner, .pp-heal, .pp-confirm, .lv-pic, .candle-preview, .panel .srow, .bar-ed-chip, .bar-ed-pill, .bar-ed-sug, .lv-fold, .lv-view) {
+  background: var(--deck-bg);
+  border-color: var(--mm-hairline);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.bar-ed-foot, .guide-side, .fig-bar) {
+  background: var(--panel);
+  border-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.keys-list kbd, .guide-section kbd) {
+  background: var(--face);
+  border-color: var(--mm-hairline-hi);
+  border-bottom-width: 1px;
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv-sw {
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--mm-hairline-hi);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch input:checked + i,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv-row[aria-checked="true"] .lv-sw {
+  background: var(--ui);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv-sw::after {
+  border-radius: 50%;
+  background: var(--on-ui, #ffffff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i,
+:where([data-design="swiss"]:not([data-frame="bevel"])) .lv-sw {
+  border-radius: 3px;
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.panel, .sheet) .switch i::after,
+:where([data-design="swiss"]:not([data-frame="bevel"])) .lv-sw::after {
+  border-radius: 2px;
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"] {
+  -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px; background: var(--well); border: 1px solid var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 13px; height: 13px; margin-top: -5px; border-radius: 50%;
+  background: var(--text); border: 2px solid var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, .32);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track {
+  height: 4px; border-radius: 999px; background: var(--well); border: 1px solid var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: var(--text); border: 2px solid var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, .32);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-runnable-track { border-radius: 0; height: 2px; }
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-webkit-slider-thumb { width: 9px; height: 13px; margin-top: -6px; border-radius: 2px; box-shadow: none; }
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-track { border-radius: 0; height: 2px; }
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.panel, .sheet, .pane .depth-lens) input[type="range"]::-moz-range-thumb { width: 9px; height: 13px; border-radius: 2px; box-shadow: none; }
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history) {
+  background: var(--mm-elev);
+  border-color: var(--mm-hairline);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow-sm);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane.heat :is(.map-recenter, .map-select, .map-goto, .map-draw, .map-layout, .map-max, .liq-kind, .liq-history):hover {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+}
+
 /* ==== Cross-Philosophy Deep-Layer Cohesion (1–2+ layers deep: .lv-pop, dialogs, bar-editor, kbd, code wells, anchor inputs, guide) ==== */
 /* Unify hardcoded radii in levels-control.css so 0px/1px/2px/4px/6px/8px philosophies hold cleanly inside Liq levels popovers & panels. */
 :where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) :is(.lv-row, .lv-fold, .lv-view, .lv-act, .lv-cell, .lv-fold-mark, .lv-pic) {
@@ -2314,15 +2574,15 @@ html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="be
   border-top-color: var(--gl-border);
 }
 /* Philosophy-authentic checkboxes inside panels, venue dialogs, popovers, and bar-editor (explicitly excludes .switch hidden inputs and .anchor-grid per-line accentColor checkboxes) */
-:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
+:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"], [data-philosophy="minimal"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
   -webkit-appearance: none; appearance: none; position: relative; flex: none; box-sizing: border-box;
   width: 15px; height: 15px; border: 1px solid var(--edge); border-radius: min(3px, var(--radius));
   background: var(--well); cursor: pointer;
 }
-:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked {
+:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"], [data-philosophy="minimal"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked {
   background: var(--ui); border-color: var(--ui);
 }
-:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked::after {
+:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"], [data-philosophy="minimal"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked::after {
   content: ""; position: absolute; inset: 1px; background: var(--on-ui, #fff);
   -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat;
 }
@@ -2345,7 +2605,10 @@ html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="be
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"]:checked {
   background: color-mix(in srgb, var(--ui) 86%, transparent); border-color: color-mix(in srgb, var(--gl-rim) 70%, var(--ui));
 }
-html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .keylevel-grid:not(.anchor-grid) label) > input[type="checkbox"] {
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel .opt, .panel .tier-name, .panel .gf-names, .panel .tune-panel > .ctl, .keylevel-grid:not(.anchor-grid) label, dialog.venues .venue-list label, .pane .popover label, .bar-ed-check) > input[type="checkbox"] {
+  border-radius: 4px; border-color: var(--mm-hairline-hi); background: var(--well);
+}
+html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"], [data-design="avionics"], [data-philosophy="material"], [data-philosophy="neumorphism"], [data-philosophy="glassmorphism"], [data-philosophy="minimal"]):not([data-frame="bevel"]) :is(.panel .opt, .panel .tier-name, .keylevel-grid:not(.anchor-grid) label) > input[type="checkbox"] {
   width: 20px; height: 20px;
 }
 

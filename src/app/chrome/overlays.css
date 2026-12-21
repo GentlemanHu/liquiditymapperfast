@@ -1756,3 +1756,98 @@ html[data-design="frosted"]:not([data-frame="bevel"]) .pane .depth-lens:not(.off
 :where([data-design="frosted"]:not([data-frame="bevel"])) .statusbar .update-notice button.notice-close {
   border-radius: 999px;
 }
+
+/* ===================================================================================================================================
+ * 6. MODERN MINIMAL — Soft Matte (`softmatte`), Linear Slate (`linear`), Swiss Hairline (`swiss`)
+ *    Opaque velvet-matte hovercards & HUD overlays · Soft squircle radii · Whisper-thin 1px hairlines · Deep diffused shadows
+ * =================================================================================================================================== */
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) .hovercard {
+  padding: 7px 11px;
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .hovercard .rule {
+  border-top-color: var(--mm-hairline);
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) .tip {
+  padding: 6px 10px;
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 1px);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow-sm);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .tip kbd {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--mm-hairline-hi);
+  border-radius: calc(var(--radius) - 3px);
+  padding: 0 5px;
+  box-shadow: none;
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) :is(.toast, .shot-toast, .map-said) {
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .toast-action {
+  border-radius: var(--radius);
+  border-color: var(--mm-hairline-hi);
+  background: var(--face);
+  color: var(--text);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .toast-action:hover {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) :is(.pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .pane .popover) {
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--mm-panel-r);
+  background: var(--mm-elev);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--mm-rim), var(--mm-shadow);
+}
+html[data-philosophy="minimal"]:not([data-frame="bevel"]) .draw-say.warn {
+  border-color: color-mix(in srgb, var(--caution) 55%, var(--mm-hairline-hi));
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon {
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.draw-rail, .draw-editor) .draw-icon:hover {
+  background: var(--hover);
+  border-color: var(--mm-hairline-hi);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .draw-sep {
+  background: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane .popover label {
+  padding: 4px 8px;
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .pane .popover label:hover {
+  background: var(--hover);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .cvd-notice {
+  background: var(--deck-bg);
+  border-bottom-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .toolbar .notice {
+  background: color-mix(in srgb, var(--ask) 11%, var(--mm-elev));
+  border-color: color-mix(in srgb, var(--ask) 36%, var(--mm-hairline));
+  border-radius: var(--radius);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.toolbar .notice.info, .statusbar .update-notice) {
+  background: var(--mm-elev);
+  border-color: var(--mm-hairline-hi);
+  border-radius: var(--radius);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) :is(.hovercard, .tip, .toast, .shot-toast, .map-said, .pane.heat .replay-bar, .draw-rail, .draw-editor, .draw-say, .pane .depth-lens, .pane .popover) {
+  background: var(--panel);
+  border-color: var(--edge);
+  box-shadow: none;
+}

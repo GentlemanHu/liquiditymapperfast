@@ -2093,6 +2093,93 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
 }
 
 /* ===================================================================================================================================
+ * PHILOSOPHY 6: MODERN MINIMAL (`data-philosophy="minimal":not([data-frame="bevel"])`)
+ * Soft Matte (`softmatte`), Linear Slate (`linear`), Swiss Hairline (`swiss`)
+ * Calm velvet-matte settings interiors · Quiet section labels · Whisper-thin hairline sub-cards · Single-accent selections
+ * =================================================================================================================================== */
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.panel:where(:not(.look-studio, .ls-inline-panel)), .lv-pop) > .panel-head {
+  background: var(--panel);
+  border-bottom: 1px solid var(--mm-hairline);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) > .panel-tools {
+  background: var(--deck-bg);
+  border-bottom: 1px solid var(--mm-hairline);
+  box-shadow: none;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(h4, .liq-sec > summary) {
+  border-bottom: 1px solid var(--mm-hairline);
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv-foot,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(.lv-in-panel, .keys-foot) {
+  border-top: 1px solid var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .anchor-row, .session-row, .offbar-row, .place-row, .keylevel-grid .what, .keylevel-grid label, .candle-color-grid .cell, .period-grid .none
+) {
+  border-color: var(--mm-hairline);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv .lv-pic,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .help-inline, .script-about, .pp-heal, .pp-confirm, .pp-replace, .candle-preview, .liq-sample,
+  .help-fig, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .session-editor, .anchor-editor, .layout-now, .sound-state
+) {
+  background: var(--deck-bg);
+  border: 1px solid var(--mm-hairline);
+  border-radius: calc(var(--radius) + 1px);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv :is(.lv-fold, .lv-fold-mark, .lv-view, .lv-act, .plus-tag),
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .layout-card > .layout-apply,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .author-link, .srow, .pp-door, .pp-see, .liq-look, .liq-look-x, .pin-chip,
+  .layout-chips .chip, .keys-list kbd:not(.fixed), .plus-tag, .line-swatch-reset
+) {
+  background: var(--face);
+  border: 1px solid var(--mm-hairline);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv button:is(.lv-fold.unfolded, .lv-radio.sel),
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .layout-card.on > .layout-apply,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) button:is(.liq-look.on, .pin-chip.on),
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) .layout-chips .chip.on {
+  background: color-mix(in srgb, var(--ui) 16%, var(--face));
+  border-color: color-mix(in srgb, var(--ui) 46%, var(--mm-hairline-hi));
+  color: var(--text);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .opt:hover, .field:hover, .tier-row:hover, .offbar-row:hover, .notify-bell:hover, .grip:hover
+),
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) :is(.lv-row:hover, .lv-cell:hover) {
+  background: var(--hover);
+  border-radius: calc(var(--radius) - 1px);
+}
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) button.help,
+:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .lv button.help {
+  background: var(--face);
+  border-color: var(--mm-hairline-hi);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--mm-rim);
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel)) :is(
+  .help-inline, .script-about, .pp-heal, .srow, .layout-card > .layout-apply, button.help
+),
+:where([data-design="swiss"]:not([data-frame="bevel"])) .lv :is(.lv-pic, .lv-fold, .lv-view, button.help) {
+  border-radius: 3px;
+  box-shadow: none;
+}
+:where([data-design="swiss"]:not([data-frame="bevel"])) .lv button:is(.lv-fold.unfolded, .lv-radio.sel),
+:where([data-design="swiss"]:not([data-frame="bevel"])) .layout-card.on > .layout-apply {
+  background: var(--face);
+  border-color: var(--edge);
+  box-shadow: inset 0 -2px 0 var(--ui);
+}
+
+/* ===================================================================================================================================
  * 6. WAVES (`html[data-material="glass"]`) INNER-CARD LEGIBILITY GUARD
  *    Keep resting floating panel inner cards crisply legible (>= 4.5:1) over transparent WebGL Waves glass without backdrop-filter
  *    (Preserves active/selected accent fills on .lv-fold.unfolded, .layout-card.on, .srow.dragging, and never touches .panel itself)
