@@ -5433,5 +5433,9 @@
  "Appearance: design, colours, component details and FPS meter": "Вигляд: дизайн, кольори, деталі елементів та індикатор FPS",
  "Signal": "Сигнал",
  "Scope": "Осцилограф",
- "Solid": "Суцільний"
+ "Solid": "Суцільний",
+ "Key backlight": "Підсвічування клавіш",
+ "Green": "Зелений",
+ "Cyan": "Бірюзовий",
+ "Dark themes only": "Лише темні теми"
 }

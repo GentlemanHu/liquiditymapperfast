@@ -207,7 +207,7 @@ export class BarEditor {
     // Bubble-phase Escape so topmost menus, panels, and modal dialogs always take Escape first.
     this.#onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('dialog[open]') !== null || document.querySelector('.menu') !== null || document.querySelector('.panel') !== null) return;
+      if (document.querySelector('dialog[open]') !== null || document.querySelector('.menu') !== null || document.querySelector('.panel') !== null || document.querySelector('.look-studio-host') !== null) return;
       if (this.#addDeckOpen || this.#pasteOpen || this.#renamingDeck) {
         e.preventDefault();
         this.#addDeckOpen = false; this.#pasteOpen = false; this.#renamingDeck = null; this.#pasteError = ''; this.#pasteToken++;

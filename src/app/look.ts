@@ -11,6 +11,7 @@ export type FocusStyle = 'auto' | 'ring' | 'dashed' | 'brackets';
 export type CapStyle = 'auto' | 'sliders' | 'gear';
 export type FinishStyle = 'auto' | 'flat' | 'machined' | 'bevel';
 export type FpsStyle = 'stream' | 'scope' | 'segment';
+export type BacklightStyle = 'off' | 'amber' | 'green' | 'cyan' | 'theme';
 
 export const DESIGN_IDS: readonly DesignId[] = ['machined', 'retro95', 'classic95', 'neows', 'precision', 'avionics', 'vellum', 'baseline'];
 export const LED_STYLES: readonly LedStyle[] = ['auto', 'jewel', 'pill', 'square', 'signal', 'badge'];
@@ -18,6 +19,7 @@ export const FOCUS_STYLES: readonly FocusStyle[] = ['auto', 'ring', 'dashed', 'b
 export const CAP_STYLES: readonly CapStyle[] = ['auto', 'sliders', 'gear'];
 export const FINISH_STYLES: readonly FinishStyle[] = ['auto', 'flat', 'machined', 'bevel'];
 export const FPS_STYLES: readonly FpsStyle[] = ['stream', 'scope', 'segment'];
+export const BACKLIGHT_STYLES: readonly BacklightStyle[] = ['off', 'amber', 'green', 'cyan', 'theme'];
 
 export interface LookSettings {
   design: DesignId;
@@ -26,6 +28,7 @@ export interface LookSettings {
   cap: CapStyle;
   finish: FinishStyle;
   fps: FpsStyle;
+  backlight: BacklightStyle;
 }
 
 export const DEFAULT_LOOK: Readonly<LookSettings> = {
@@ -35,6 +38,7 @@ export const DEFAULT_LOOK: Readonly<LookSettings> = {
   cap: 'auto',
   finish: 'auto',
   fps: 'stream',
+  backlight: 'off',
 };
 
 export interface DesignMeta {
@@ -78,11 +82,12 @@ export function readLook(raw: unknown): LookSettings {
     cap: isOneOf(obj.cap, CAP_STYLES) ? obj.cap : DEFAULT_LOOK.cap,
     finish: isOneOf(obj.finish, FINISH_STYLES) ? obj.finish : DEFAULT_LOOK.finish,
     fps: isOneOf(obj.fps, FPS_STYLES) ? obj.fps : DEFAULT_LOOK.fps,
+    backlight: isOneOf(obj.backlight, BACKLIGHT_STYLES) ? obj.backlight : DEFAULT_LOOK.backlight,
   };
 }
 
 export function sameLook(a: LookSettings, b: LookSettings): boolean {
-  return a.design === b.design && a.led === b.led && a.focus === b.focus && a.cap === b.cap && a.finish === b.finish && a.fps === b.fps;
+  return a.design === b.design && a.led === b.led && a.focus === b.focus && a.cap === b.cap && a.finish === b.finish && a.fps === b.fps && a.backlight === b.backlight;
 }
 
 export interface ResolvedLook {
@@ -93,6 +98,7 @@ export interface ResolvedLook {
   cap: Exclude<CapStyle, 'auto'>;
   finish: Exclude<FinishStyle, 'auto'>;
   fps: FpsStyle;
+  backlight: BacklightStyle;
 }
 
 /** Resolve Auto anatomy choices and effective CSS frame for a `(palette, look)` pair. */
@@ -106,7 +112,8 @@ export function resolveLook(palette: Palette, look: LookSettings): ResolvedLook 
   if (look.design === 'baseline' && look.finish === 'auto') frame = palette.frame;
   else if (finish === 'bevel') frame = 'bevel';
   else frame = 'editor';
-  return { design: look.design, frame, led, focus, cap, finish, fps: look.fps };
+  const backlight: BacklightStyle = palette.dark ? look.backlight : 'off';
+  return { design: look.design, frame, led, focus, cap, finish, fps: look.fps, backlight };
 }
 
 export interface LookElementState {
@@ -121,6 +128,7 @@ function writeLookDataset(target: HTMLElement, resolved: ResolvedLook): void {
   if (target.dataset.cap !== resolved.cap) target.dataset.cap = resolved.cap;
   if (target.dataset.finish !== resolved.finish) target.dataset.finish = resolved.finish;
   if (target.dataset.fps !== resolved.fps) target.dataset.fps = resolved.fps;
+  if (target.dataset.backlight !== resolved.backlight) target.dataset.backlight = resolved.backlight;
 }
 
 /**

@@ -5199,5 +5199,9 @@
  "Appearance: design, colours, component details and FPS meter": "Görünüm: tasarım, renkler, bileşen ayrıntıları ve FPS göstergesi",
  "Signal": "Sinyal",
  "Scope": "Osiloskop",
- "Solid": "Mat"
+ "Solid": "Mat",
+ "Key backlight": "Tuş arka ışığı",
+ "Green": "Yeşil",
+ "Cyan": "Camgöbeği",
+ "Dark themes only": "Yalnızca koyu temalar"
 }

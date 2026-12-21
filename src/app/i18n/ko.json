@@ -4927,5 +4927,9 @@
  "Appearance: design, colours, component details and FPS meter": "모양: 디자인, 색상, 구성 요소 세부 설정 및 FPS 미터",
  "Signal": "신호",
  "Scope": "스코프",
- "Solid": "불투명"
+ "Solid": "불투명",
+ "Key backlight": "키 백라이트",
+ "Green": "그린",
+ "Cyan": "시안",
+ "Dark themes only": "어두운 테마 전용"
 }

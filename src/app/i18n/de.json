@@ -5208,5 +5208,9 @@
  "Appearance: design, colours, component details and FPS meter": "Darstellung: Design, Farben, Steuerelement-Details und FPS-Anzeige",
  "Signal": "Signal",
  "Scope": "Oszilloskop",
- "Solid": "Deckend"
+ "Solid": "Deckend",
+ "Key backlight": "Tastenbeleuchtung",
+ "Green": "Grün",
+ "Cyan": "Cyan",
+ "Dark themes only": "Nur dunkle Designs"
 }

@@ -86,7 +86,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     row.setAttribute('aria-selected', String(isCurrent)); row.dataset.id = item.id;
     // With a mouse the row under the pointer takes the focus too: the pointer and the keyboard move one place, so the keys go on from where
     // the pointer is, and a row the keys have left is not lit for the pointer still resting on it (the frames light the focused row).
-    row.onpointerenter = () => { emitPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
+    row.onpointerenter = event => { if (event.pointerType === 'touch') return; emitPreview(item.id); if (!compactBar() && !row.disabled) row.focus({ preventScroll: true }); };
     row.onfocus = () => emitPreview(item.id);
     row.onclick = () => { if (options.stays && item.checked !== undefined) { handlers.onSelect(item.id); return; } done = true; handlers.onSelect(item.id); close(); };
     root.append(row);
@@ -94,8 +94,12 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
   }
   (options.host ?? document.body).append(root);
   const place = (): void => {
-    // On a phone the stylesheet makes the menu a bottom sheet.
-    if (compactBar()) { root.style.top = ''; root.style.left = ''; root.style.maxHeight = ''; return; }
+    // On a phone the stylesheet makes the menu a bottom sheet; clear any locked desktop box and row geometry too.
+    if (compactBar()) {
+      Object.assign(root.style, { top: '', left: '', maxHeight: '', width: '', height: '', minWidth: '', boxSizing: '' });
+      for (const row of rows) Object.assign(row.style, { height: '', minHeight: '', maxHeight: '', paddingTop: '', paddingBottom: '' });
+      return;
+    }
     const a = anchor.getBoundingClientRect(), w = root.offsetWidth, height = root.offsetHeight;
     // The room between the menu and what opened it is the frame's (`--menu-gap`): the Classic frame opens it flush, as the desktop did.
     const gapCss = parseFloat(getComputedStyle(root).getPropertyValue('--menu-gap')), gap = Number.isFinite(gapCss) ? gapCss : 4;
@@ -104,14 +108,24 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     root.style.left = `${Math.min(Math.max(8, align === 'right' ? a.right - w : a.left), window.innerWidth - w - 8)}px`;
     root.style.maxHeight = `${Math.max(160, up ? a.top - 12 : below)}px`;
   };
-  const onPointer = (event: PointerEvent): void => { if (compactBar()) return; const t = event.target as Node; if (!root.contains(t) && !anchor.contains(t)) close(); };
+  const activeIn = (node: Node): Element | null => {
+    const r = node.getRootNode();
+    return (typeof Document !== 'undefined' && r instanceof Document) || (typeof ShadowRoot !== 'undefined' && r instanceof ShadowRoot)
+      ? r.activeElement
+      : document.activeElement;
+  };
+  const containsEvent = (event: Event, node: Node): boolean => {
+    if (typeof event.composedPath === 'function') return event.composedPath().includes(node);
+    return event.target instanceof Node && node.contains(event.target);
+  };
+  const onPointer = (event: PointerEvent): void => { if (compactBar()) return; if (!containsEvent(event, root) && !containsEvent(event, anchor)) close(); };
   const scrim = scrimFor(root, options.host ? 115 : 69, () => close());
   const onKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') { event.preventDefault(); close(); anchor.focus(); return; }
     // Tab leaves the menu as it leaves the desktop's: closed, the keyboard going on from what opened it (not stranded on a row taken away).
     if (event.key === 'Tab') { close(); if (anchor.isConnected) anchor.focus({ preventScroll: true }); return; }
     // Keys belong to the menu only while the keyboard is in it or on what opened it: one typed in a field elsewhere is that field's (Sol).
-    const active = document.activeElement;
+    const active = activeIn(root);
     if (!root.contains(active) && !anchor.contains(active)) return;
     const at = rows.indexOf(active as HTMLButtonElement);
     // A row that cannot be chosen (the traders while stops are shown) is stepped over: focus cannot rest on a disabled button.
@@ -143,11 +157,15 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
     // After a choice the keyboard goes back to what opened the menu when it was in the menu (Enter left it nowhere, Sol); not after a press
     // elsewhere, which puts it where that press was (on a select left focused, the arrow keys would change it unseen), nor on a phone, where
     // a select taking the focus zooms an iPhone's page in. Escape gives it back itself.
-    const hadFocus = root.contains(document.activeElement);
+    const hadFocus = root.contains(activeIn(root));
+    const searchRoot = root.getRootNode();
     root.remove(); scrim.remove(); anchor.classList.remove('open');
     // A choice that rebuilt the panel the anchor was in left a new control in its place: found by the key a panel's controls keep the focus by.
     const key = anchor.dataset.focus;
-    const back = anchor.isConnected ? anchor : key ? [...document.querySelectorAll<HTMLElement>('[data-focus]')].find(x => x.dataset.focus === key) : undefined;
+    const scope = (typeof Document !== 'undefined' && searchRoot instanceof Document) || (typeof ShadowRoot !== 'undefined' && searchRoot instanceof ShadowRoot)
+      ? searchRoot
+      : document;
+    const back = anchor.isConnected ? anchor : key ? [...scope.querySelectorAll<HTMLElement>('[data-focus]')].find(x => x.dataset.focus === key) : undefined;
     if (done && hadFocus && back && !compactBar()) back.focus({ preventScroll: true });
     document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', place);
     if (!done && lastPreview !== null) { lastPreview = null; handlers.onPreview(null); }
@@ -172,13 +190,15 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
   }
   // A preview restyles the whole page, and another frame's rows are taller or shorter: the list grew past the window's edge (the last themes
   // vanished while the pointer was on it, Karl 2026-10-17) and its rows slid under a still pointer, previewing a neighbour. The menu keeps
-  // the sizes it opened with, so a preview changes colours and type, never where a row is.
-  const rowHeights = rows.map(row => `${row.offsetHeight}px`);
-  for (let i = 0; i < rows.length; i++) {
-    const h = rowHeights[i]!;
-    Object.assign(rows[i]!.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' });
+  // the sizes it opened with on desktop, so a preview changes colours and type, never where a row is.
+  if (!compactBar()) {
+    const rowHeights = rows.map(row => `${row.offsetHeight}px`);
+    for (let i = 0; i < rows.length; i++) {
+      const h = rowHeights[i]!;
+      Object.assign(rows[i]!.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' });
+    }
+    Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
   }
-  if (!compactBar()) Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
   document.addEventListener('pointerdown', onPointer, true); document.addEventListener('keydown', onKey, true); window.addEventListener('resize', place);
   const chosen = rows.find(row => row.dataset.id === current) ?? rows.find(row => !row.disabled) ?? rows[0];
   chosen?.focus({ preventScroll: true });

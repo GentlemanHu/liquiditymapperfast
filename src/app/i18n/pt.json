@@ -5323,5 +5323,9 @@
  "Appearance: design, colours, component details and FPS meter": "Aparência: design, cores, detalhes dos controles e medidor FPS",
  "Signal": "Sinal",
  "Scope": "Osciloscópio",
- "Solid": "Sólido"
+ "Solid": "Sólido",
+ "Key backlight": "Luz de fundo das teclas",
+ "Green": "Verde",
+ "Cyan": "Ciano",
+ "Dark themes only": "Apenas temas escuros"
 }

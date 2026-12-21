@@ -1,24 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex, themeVars } from '../src/app/theme.ts';
+import { PALETTES, THEME_ORDER, bevelMaps, chromeFor, contrastRatio, mixHex, themeKey, themeVars } from '../src/app/theme.ts';
 import {
-  CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
+  BACKLIGHT_STYLES, CAP_STYLES, DEFAULT_LOOK, DESIGNS, DESIGN_IDS, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_STYLES,
   LookSession, readLook, resolveLook, sameLook,
 } from '../src/app/look.ts';
-import { rewritePreviewSelector } from '../src/app/look-studio.ts';
+import { closeLookStudio, isLookStudioOpen, openLookStudio, rewritePreviewSelector } from '../src/app/look-studio.ts';
+import { CUSTOM_THEMES_KEY, newTheme, registerCustomThemes } from '../src/app/custom-themes.ts';
+import { Store, initialState } from '../src/app/store.ts';
+import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 import { STREAM_BARS, StreamRing, drawStream } from '../src/app/fps/stream.ts';
 import { drawScope } from '../src/app/fps/scope.ts';
 import { menuBoxWidth } from '../src/app/menu.ts';
 
 test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
-  assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream' });
+  assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
   assert.deepEqual(readLook(undefined), DEFAULT_LOOK);
   assert.deepEqual(readLook(null), DEFAULT_LOOK);
   assert.deepEqual(readLook([]), DEFAULT_LOOK);
-  assert.deepEqual(readLook({ design: 'bogus', led: 'neon', focus: 42, cap: null, finish: 'gloss', fps: 'fast' }), DEFAULT_LOOK);
-  const custom = readLook({ design: 'avionics', led: 'badge', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment' });
-  assert.deepEqual(custom, { design: 'avionics', led: 'badge', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment' });
+  assert.deepEqual(readLook({ design: 'bogus', led: 'neon', focus: 42, cap: null, finish: 'gloss', fps: 'fast', backlight: 'uv' }), DEFAULT_LOOK);
+  const custom = readLook({ design: 'avionics', led: 'badge', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
+  assert.deepEqual(custom, { design: 'avionics', led: 'badge', focus: 'brackets', cap: 'gear', finish: 'flat', fps: 'segment', backlight: 'amber' });
   assert.equal(sameLook(custom, { ...custom }), true);
   assert.equal(sameLook(custom, DEFAULT_LOOK), false);
 });
@@ -77,7 +80,7 @@ test('LookSession hover preview never mutates staged or committed state, and Can
   assert.deepEqual(s.staged, {
     theme: 'nightfall',
     themePicked: true,
-    look: { design: 'avionics', led: 'auto', focus: 'brackets', cap: 'auto', finish: 'auto', fps: 'segment' },
+    look: { design: 'avionics', led: 'auto', focus: 'brackets', cap: 'auto', finish: 'auto', fps: 'segment', backlight: 'off' },
   });
   assert.deepEqual(s.cancel(), initial);
 });
@@ -378,7 +381,7 @@ test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio l
   assert.ok(LED_STYLES.includes('signal'));
   assert.ok(FPS_STYLES.includes('scope'));
   const analog = readLook({ design: 'retro95', led: 'signal', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope' });
-  assert.deepEqual(analog, { design: 'retro95', led: 'signal', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope' });
+  assert.deepEqual(analog, { design: 'retro95', led: 'signal', focus: 'dashed', cap: 'sliders', finish: 'bevel', fps: 'scope', backlight: 'off' });
   const resolved = resolveLook(PALETTES.classicdark!, analog);
   assert.equal(resolved.led, 'signal');
   assert.equal(resolved.fps, 'scope');
@@ -457,4 +460,197 @@ test('analog Signal LED, CRT Scope FPS renderer, and symmetrical Design Studio l
   assert.ok(!studioTs.includes("store.set({ material:"), 'Waves never mutates live store before Apply');
   assert.ok(studioTs.includes('material: stagedMaterial,'), 'Waves commits atomically with theme and look on Apply');
   assert.ok(studioTs.includes("stagedMaterial = 'solid';"), 'Reset restores Waves material to solid');
+});
+
+test('full-modal Design Studio Shadow DOM isolation, locked desktop geometry, and Shadow DOM menu/modal guards hold', () => {
+  const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+  const menuTs = fs.readFileSync('src/app/menu.ts', 'utf8');
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const sheetTs = fs.readFileSync('src/app/sheet.ts', 'utf8');
+  const mainTs = fs.readFileSync('src/app/main.ts', 'utf8');
+
+  // Full modal (backdrop + .look-studio + open dropdowns) lives inside the isolated Shadow DOM host.
+  assert.ok(studioTs.includes("const studioHost = el('div', { class: 'look-studio-host' });"), 'Design Studio mounts a single Shadow DOM host');
+  assert.ok(studioTs.includes('scope.append(backdrop, root);'), 'entire modal and backdrop sit inside isolated <ls-scope>');
+  assert.ok(studioTs.includes('--bv-c-raised: initial;') && studioTs.includes('--bv-down: initial;'), ':host severs all inherited Bevel tokens');
+  assert.ok(studioTs.includes('rule instanceof CSSKeyframesRule'), 'rewriteCssRules preserves @keyframes rules verbatim');
+
+  // Desktop geometry locks modal height, specimen stage height, and segmented anatomy rail columns once on open (zero hover chatter).
+  assert.ok(studioTs.includes('if (maxSpecimenH > 0) return;'), 'desktop geometry locks once on open instead of shifting during hovers');
+  assert.ok(studioTs.includes("anatomySegs[i]!.classList.add('ls-seg-locked');"), 'anatomy segmented rails lock column proportions across font/frame switches');
+  assert.ok(studioTs.includes('root.style.height = `${lockedModalH}px`;'), 'desktop modal height locks to prevent vertical cursor slip');
+  assert.ok(chrome.includes(':root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-body { padding: 16px 9px 10px; scrollbar-width: thin; }'), 'Bevel desktop body padding + scrollbar compensates 18px titlebar + 4px outer frame to exact 38px/13px origin');
+  assert.ok(chrome.includes(':root[data-frame="textmode"]:not([data-bar="compact"]) .look-studio .ls-body { padding: 8px 10px 10px; }'), 'Textmode desktop body padding compensates 3px double border to exact 38px/13px origin');
+  assert.ok(chrome.includes(':root:is([data-design="neows"], [data-design="avionics"]):not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-body { padding-top: 9px; }'), 'Neo-Workstation and Avionics MFD desktop body padding compensate 2px top border');
+  assert.ok(chrome.includes(':where(:is([data-design="neows"], [data-design="avionics"]):not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 1px; }'), 'Neo-Workstation and Avionics open dropdown padding compensate 2px top border');
+  assert.ok(chrome.includes(':where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 0; }'), 'Textmode open dropdown padding compensates 3px double border to exact 3px inset');
+  assert.ok(chrome.includes('html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked { display: grid; align-items: stretch; }'), 'locked anatomy rails use CSS Grid for zero-drift button geometry');
+  assert.ok(chrome.includes('html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button { width: 100%; margin-left: 0; }'), 'locked anatomy buttons keep identical 100% hit rectangles across all frames');
+  assert.ok(chrome.includes('.ls-scope[data-ls-glass="1"] .look-studio'), 'Waves Glass previews across the full isolated modal');
+  assert.ok(!chrome.includes('backdrop-filter: blur(10px)'), 'Waves Glass modal never uses backdrop-filter (preserves fixed dropdown containing block and 60+ FPS WebGL)');
+  // Bevel & Textmode Studio container overrides sit AFTER base .ls-specimen/.ls-anatomy-grid/.ls-foot so they win cleanly in the cascade.
+  const baseFootIdx = chrome.indexOf('.ls-foot {');
+  const bevelSpecIdx = chrome.indexOf(':where([data-frame="bevel"]) .look-studio .ls-specimen {');
+  assert.ok(baseFootIdx > 0 && bevelSpecIdx > baseFootIdx, 'Bevel/Textmode Studio container rules follow base declarations in cascade order');
+
+  // Shadow DOM menu event/focus handling, tooltip root forwarding, staged vs preview marker, and light DOM modal guards.
+  assert.ok(menuTs.includes('event.composedPath().includes(node)'), 'openMenu pointerdown guard uses composedPath across Shadow DOM');
+  assert.ok(menuTs.includes('r instanceof ShadowRoot'), 'openMenu resolves activeElement inside ShadowRoot');
+  assert.ok(studioTs.includes('attachTipRoot(shadowRoot)'), 'Design Studio forwards Shadow DOM tooltip events via attachTipRoot');
+  assert.ok(studioTs.includes("if (e.key === 'Tab' && !openDrop)"), 'Design Studio traps Tab focus inside the open modal');
+  assert.ok(studioTs.includes('drag.reset();'), 'Design Studio teardown cleans up active drag listeners');
+  assert.ok(studioTs.includes("class: 'seg plain'") && studioTs.includes("class: 'deck deck-market tb-time'"), 'mock toolbar uses production .tb-time underline and .plain latch isolation');
+  assert.ok(sheetTs.includes('.look-studio-host'), 'phone Settings sheet yields Escape to open Shadow DOM Design Studio');
+  assert.ok(mainTs.includes('.look-studio-host'), 'global keyboard shortcuts yield while Design Studio modal is open');
+});
+
+test('Korry N-type transilluminated Key Backlight resolves on dark themes only and meets WCAG >= 4.5:1 across all 17 dark palettes', () => {
+  assert.deepEqual(BACKLIGHT_STYLES, ['off', 'amber', 'green', 'cyan', 'theme']);
+  // Light themes resolve to 'off' while preserving the stored look.backlight preference.
+  for (const tid of THEME_ORDER) {
+    const p = PALETTES[tid]!;
+    const resolved = resolveLook(p, { ...DEFAULT_LOOK, backlight: 'amber' });
+    assert.equal(resolved.backlight, p.dark ? 'amber' : 'off', `${tid}: dark-only backlight gating`);
+  }
+  // Contrast audit across every built-in dark theme for energized and idle-dimmed backlight legends on matte face & latched faces.
+  const darkIds = THEME_ORDER.filter(id => PALETTES[id]!.dark);
+  assert.equal(darkIds.length, 17);
+  for (const tid of darkIds) {
+    const p = PALETTES[tid]!;
+    const c = chromeFor(p);
+    const matteFace = mixHex(c.face, '#000000', 0.06);
+    const latchedFace = mixHex(c.face, p.ui, 0.20);
+    const cores: Record<string, string> = {
+      amber: '#f1e8d4',
+      green: '#cdf7df',
+      cyan: '#daf2f3',
+      theme: mixHex(p.ui, '#ffffff', 0.68),
+    };
+    for (const [mode, core] of Object.entries(cores)) {
+      const idle = mixHex(core, c.face, 0.12);
+      assert.ok(contrastRatio(core, c.face) >= 4.5, `${tid}/${mode}: energized core on face (${contrastRatio(core, c.face).toFixed(2)})`);
+      assert.ok(contrastRatio(core, matteFace) >= 4.5, `${tid}/${mode}: energized core on matte face`);
+      assert.ok(contrastRatio(core, latchedFace) >= 4.5, `${tid}/${mode}: energized core on latched face`);
+      assert.ok(contrastRatio(idle, matteFace) >= 4.5, `${tid}/${mode}: idle dimmed core on matte face (${contrastRatio(idle, matteFace).toFixed(2)})`);
+    }
+  }
+  const chrome = fs.readFileSync('src/app/chrome.css', 'utf8');
+  const studioTs = fs.readFileSync('src/app/look-studio.ts', 'utf8');
+  assert.ok(chrome.includes(':root[data-theme="dark"][data-backlight="amber"]'), 'chrome.css defines dark-only amber key backlight');
+  assert.ok(chrome.includes(':root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .led-btn::before { text-shadow: none; }'), 'backlight resets text-shadow on 7px badge pills');
+  assert.ok(chrome.includes('.ls-anat-wide { grid-column: 1 / -1; }'), 'Key backlight spans full symmetrical width of anatomy console');
+  assert.ok(studioTs.includes('${snap.look.backlight}'), 'flushPreview cache key includes look.backlight');
+});
+
+test('Design Studio runtime behavior: null canvas safe teardown, lazy LED sprites, zero customRevision bump, and deterministic backdrop dismissal', () => {
+  const pg = new FakePage();
+  const teardown = pg.install();
+  const scheduled = new Map<number, FrameRequestCallback>();
+  let nextRaf = 0;
+  let canvasCount = 0;
+  let allowCanvasCtx = false;
+  const fns = new EventTarget();
+  const th = newTheme('daylight', [], s => `${s} demo`, 10, () => 0.4)!;
+  registerCustomThemes([th]);
+  const initialRevKey = themeKey(th.id);
+  const origWindow = globalThis.window;
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancelRaf = globalThis.cancelAnimationFrame;
+  const origGcs = globalThis.getComputedStyle;
+  const origPerf = globalThis.performance;
+  const origCreate = document.createElement;
+  const proto = FakeElement.prototype as unknown as Record<string, unknown>;
+  const origGetRootNode = proto.getRootNode;
+  const origGetContext = proto.getContext;
+
+  try {
+    const drawing = new Proxy({}, { get: () => () => drawing });
+    Object.assign(window, {
+      addEventListener: fns.addEventListener.bind(fns),
+      removeEventListener: fns.removeEventListener.bind(fns),
+      localStorage: { getItem: (k: string) => (k === CUSTOM_THEMES_KEY ? JSON.stringify([th]) : null), setItem: () => {} },
+    });
+    Object.assign(globalThis, {
+      requestAnimationFrame: (fn: FrameRequestCallback) => { scheduled.set(++nextRaf, fn); return nextRaf; },
+      cancelAnimationFrame: (id: number) => { scheduled.delete(id); },
+      getComputedStyle: () => ({ getPropertyValue: () => '', borderLeftWidth: '1', borderRightWidth: '1' }),
+      performance: { now: () => 1000 },
+    });
+    proto.getRootNode = () => document;
+    proto.getContext = () => (allowCanvasCtx ? drawing : null);
+    proto.offsetHeight = 22;
+    proto.offsetWidth = 80;
+    proto.clientWidth = 78;
+    document.createElement = ((tag: string) => {
+      const n = new FakeElement(tag.toUpperCase());
+      if (tag === 'canvas') canvasCount++;
+      Object.assign(n.style, { removeProperty: (p: string) => { delete n.style[p]; } });
+      return n;
+    }) as unknown as typeof document.createElement;
+
+    const anchor = document.createElement('button');
+    document.body.append(anchor);
+    const state = initialState();
+    state.theme = th.id;
+    state.themePicked = true;
+    state.look = { ...DEFAULT_LOOK };
+    const store = new Store(state);
+    const calls: string[] = [];
+    const open = () => openLookStudio(anchor, store, {
+      onApplied: () => calls.push('apply'),
+      onEditCustomTheme: () => calls.push('edit'),
+      onCustomizeBar: () => calls.push('bar'),
+    });
+
+    // 1. Null 2D canvas context never strands an undismissable modal.
+    allowCanvasCtx = false;
+    open();
+    assert.equal(isLookStudioOpen(), true, 'studio opens cleanly even when 2D canvas context is null');
+    assert.ok(pg.body.querySelector('.look-studio-host') !== null);
+    pg.key('Escape');
+    assert.equal(isLookStudioOpen(), false, 'Escape dismisses studio cleanly after null canvas context');
+    assert.equal(pg.body.querySelector('.look-studio-host'), null);
+
+    // 2. Opening in default stream mode allocates only 1 canvas (lazy 7-segment sprites), never bumps customRevision on Theme open,
+    //    and explicitly labels custom theme editor when dirty.
+    allowCanvasCtx = true;
+    canvasCount = 0;
+    open();
+    assert.equal(canvasCount, 1, 'default stream mode allocates 1 FPS canvas, not 57 eager LED sprite canvases');
+    const btns = () => pg.body.querySelectorAll('button');
+    const themeBtn = btns().find(b => b.classList.contains('theme-btn'))!;
+    themeBtn.click();
+    assert.equal(themeKey(th.id), initialRevKey, 'opening Theme dropdown does not bump global customRevision');
+
+    // 3. Long-press on backdrop while dropdown is open closes ONLY the dropdown and preserves the staged draft.
+    const backdrop = pg.body.querySelector('.look-studio-backdrop')!;
+    const pd = new FakeEvent('pointerdown', { bubbles: true });
+    (pd as unknown as { composedPath(): unknown[] }).composedPath = () => [backdrop];
+    document.dispatchEvent(pd as unknown as Event);
+    backdrop.click();
+    assert.equal(isLookStudioOpen(), true, 'backdrop click after pointerdown with open dropdown keeps studio open');
+
+    // Stage a design change -> customBtn labels explicit Apply prefix before committing.
+    const avionicsBtn = btns().find(b => b.dataset.preset === 'avionics')!;
+    avionicsBtn.click();
+    const customBtn = btns().find(b => b.classList.contains('ls-tool-btn') && !b.classList.contains('ls-bar-btn'))!;
+    assert.ok(customBtn.textContent.includes('Apply'), `dirty customBtn warns about commit: ${customBtn.textContent}`);
+
+    // Cancel discards staged changes without mutating live store.
+    closeLookStudio();
+    assert.equal(store.state.look.design, 'machined', 'Cancel leaves live store untouched');
+    assert.deepEqual(calls, []);
+  } finally {
+    closeLookStudio();
+    document.createElement = origCreate;
+    if (origGetRootNode === undefined) delete proto.getRootNode; else proto.getRootNode = origGetRootNode;
+    if (origGetContext === undefined) delete proto.getContext; else proto.getContext = origGetContext;
+    delete proto.offsetHeight; delete proto.offsetWidth; delete proto.clientWidth;
+    globalThis.requestAnimationFrame = origRaf;
+    globalThis.cancelAnimationFrame = origCancelRaf;
+    globalThis.getComputedStyle = origGcs;
+    globalThis.performance = origPerf;
+    globalThis.window = origWindow;
+    teardown();
+  }
 });

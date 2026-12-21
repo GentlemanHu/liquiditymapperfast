@@ -4927,5 +4927,9 @@
  "Appearance: design, colours, component details and FPS meter": "外观：设计风格、配色主题、组件细节与帧率仪表",
  "Signal": "信号",
  "Scope": "示波器",
- "Solid": "实体"
+ "Solid": "实体",
+ "Key backlight": "按键背光",
+ "Green": "绿色",
+ "Cyan": "青色",
+ "Dark themes only": "仅限深色主题"
 }

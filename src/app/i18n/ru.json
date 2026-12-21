@@ -5428,5 +5428,9 @@
  "Appearance: design, colours, component details and FPS meter": "Внешний вид: дизайн, цвета, детали элементов и индикатор FPS",
  "Signal": "Сигнал",
  "Scope": "Осциллограф",
- "Solid": "Сплошной"
+ "Solid": "Сплошной",
+ "Key backlight": "Подсветка клавиш",
+ "Green": "Зелёный",
+ "Cyan": "Бирюзовый",
+ "Dark themes only": "Только тёмные темы"
 }

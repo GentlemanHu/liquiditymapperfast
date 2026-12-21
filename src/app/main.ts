@@ -1034,7 +1034,7 @@ async function main(): Promise<void> {
   // before the panels' own keys, so Esc stops the placing and leaves the panel open (a second Esc closes it; Sol, review 2026-11-11).
   window.addEventListener('keydown', e => {
     const placing = store.state.vwapAnchoring || store.state.profileAnchoring, field = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
-    if (!placing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || field || document.querySelector('dialog[open], .menu') !== null) return;
+    if (!placing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || field || document.querySelector('dialog[open], .menu, .look-studio-host') !== null) return;
     // The arrows and Enter only where the keyboard is on the page itself, the chart, or a "Click a candle" button: any other control keeps
     // its keys (a pane splitter its arrows, a button or a toast's its Enter; Sol, review round 2). Esc stops placing wherever it is.
     const active = document.activeElement, neutral = !active || active === document.body || active instanceof HTMLCanvasElement || (active instanceof HTMLElement && active.dataset.placing === 'true');
@@ -1052,9 +1052,10 @@ async function main(): Promise<void> {
   }, true);
   window.addEventListener('keydown', e => {
     // The drawing tools' keys first (Esc, Delete, Undo and Redo), when no field or window has them.
-    const inPanel = document.activeElement instanceof HTMLElement && document.activeElement.closest('.panel') !== null;
+    const studioOpen = document.querySelector('.look-studio-host') !== null;
+    const inPanel = studioOpen || (document.activeElement instanceof HTMLElement && document.activeElement.closest('.panel') !== null);
     if (draw.key(e, document.querySelector('dialog[open]') !== null || openedSheet() !== null || inPanel || toolbar.isCustomizingBar)) { e.preventDefault(); return; }
-    const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null || toolbar.isCustomizingBar, shortcuts());
+    const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null || studioOpen || toolbar.isCustomizingBar, shortcuts());
     if (!hit) return;
     // The map's menu opens only while the map has the keyboard; elsewhere the key is the browser's or the control's.
     if (hit.action.kind === 'menu') { if (heat.keyMenu()) e.preventDefault(); return; }

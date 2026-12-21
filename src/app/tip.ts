@@ -59,6 +59,16 @@ export class PressGuard<T> {
   key(): void { const pressed = this.#pressed; if (pressed !== null && this.open(pressed)) return; this.#pressed = null; }
 }
 
+let attachShadowTarget: ((root: ShadowRoot) => () => void) | null = null;
+/**
+ * Forward delegated tooltip events from an open Shadow DOM root to the active page tooltip manager.
+ * Needed because pointer/focus transitions between two descendants of the same ShadowRoot do not
+ * re-dispatch `pointerover` to `document` once both target and relatedTarget retarget to the host.
+ */
+export function attachTipRoot(root: ShadowRoot): () => void {
+  return attachShadowTarget ? attachShadowTarget(root) : () => {};
+}
+
 /** Start listening on `doc`, with the caps of a shortcut's keys (keys.ts); returns how to stop (for tests and hot reload). */
 export function installTips(doc: Document = document, keyCaps: (shortcut: string) => readonly string[] = () => []): () => void {
   const box = doc.createElement('div');
@@ -195,24 +205,74 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   // A value changed (a choice in a dropdown, a box ticked): whatever tip is up goes.
   const changed = (): void => hide();
 
-  doc.addEventListener('pointerover', over, true);
-  doc.addEventListener('pointerleave', leave, true);
-  doc.addEventListener('pointerdown', down, true);
-  doc.addEventListener('change', changed, true);
-  doc.addEventListener('pointerdown', pressDown, true); doc.addEventListener('pointermove', pressMove, true);
-  doc.addEventListener('pointerup', lifted, true); doc.addEventListener('pointercancel', lifted, true); doc.addEventListener('click', swallow, true);
-  doc.addEventListener('wheel', stop, { capture: true, passive: true });
-  doc.addEventListener('focusin', focus, true);
-  doc.addEventListener('focusout', blurred, true);
-  doc.addEventListener('keydown', key, true);
+  const once = <E extends Event>(fn: (event: E) => void) => {
+    const seen = new WeakSet<Event>();
+    return (event: E): void => {
+      if (seen.has(event)) return;
+      seen.add(event);
+      fn(event);
+    };
+  };
+  const onOver = once(over);
+  const onLeave = once(leave);
+  const onDown = once(down);
+  const onChanged = once(changed);
+  const onPressDown = once(pressDown);
+  const onPressMove = once(pressMove);
+  const onLifted = once(lifted);
+  const onSwallow = once(swallow);
+  const onStop = once(stop);
+  const onFocus = once(focus);
+  const onBlurred = once(blurred);
+  const onKey = once(key);
+
+  const bind = (host: Document | ShadowRoot): (() => void) => {
+    host.addEventListener('pointerover', onOver as EventListener, true);
+    host.addEventListener('pointerleave', onLeave as EventListener, true);
+    host.addEventListener('pointerdown', onDown as EventListener, true);
+    host.addEventListener('change', onChanged as EventListener, true);
+    host.addEventListener('pointerdown', onPressDown as EventListener, true);
+    host.addEventListener('pointermove', onPressMove as EventListener, true);
+    host.addEventListener('pointerup', onLifted as EventListener, true);
+    host.addEventListener('pointercancel', onLifted as EventListener, true);
+    host.addEventListener('click', onSwallow as EventListener, true);
+    host.addEventListener('wheel', onStop as EventListener, { capture: true, passive: true });
+    host.addEventListener('focusin', onFocus as EventListener, true);
+    host.addEventListener('focusout', onBlurred as EventListener, true);
+    host.addEventListener('keydown', onKey as EventListener, true);
+    return () => {
+      host.removeEventListener('pointerover', onOver as EventListener, true);
+      host.removeEventListener('pointerleave', onLeave as EventListener, true);
+      host.removeEventListener('pointerdown', onDown as EventListener, true);
+      host.removeEventListener('change', onChanged as EventListener, true);
+      host.removeEventListener('pointerdown', onPressDown as EventListener, true);
+      host.removeEventListener('pointermove', onPressMove as EventListener, true);
+      host.removeEventListener('pointerup', onLifted as EventListener, true);
+      host.removeEventListener('pointercancel', onLifted as EventListener, true);
+      host.removeEventListener('click', onSwallow as EventListener, true);
+      host.removeEventListener('wheel', onStop as EventListener, true);
+      host.removeEventListener('focusin', onFocus as EventListener, true);
+      host.removeEventListener('focusout', onBlurred as EventListener, true);
+      host.removeEventListener('keydown', onKey as EventListener, true);
+    };
+  };
+
+  const unbindDoc = bind(doc);
+  const shadowUnbinds = new Set<() => void>();
+  const attach = (root: ShadowRoot): (() => void) => {
+    const off = bind(root);
+    const detach = (): void => { shadowUnbinds.delete(detach); off(); };
+    shadowUnbinds.add(detach);
+    return detach;
+  };
+  attachShadowTarget = attach;
   window.addEventListener('blur', stop);
   return () => {
     hide();
-    doc.removeEventListener('pointerover', over, true); doc.removeEventListener('pointerleave', leave, true); doc.removeEventListener('pointerdown', down, true);
-    doc.removeEventListener('change', changed, true);
-    doc.removeEventListener('pointerdown', pressDown, true); doc.removeEventListener('pointermove', pressMove, true); doc.removeEventListener('pointerup', lifted, true);
-    doc.removeEventListener('pointercancel', lifted, true); doc.removeEventListener('click', swallow, true); cancelPress();
-    doc.removeEventListener('wheel', stop, true); doc.removeEventListener('focusin', focus, true); doc.removeEventListener('focusout', blurred, true); doc.removeEventListener('keydown', key, true);
+    if (attachShadowTarget === attach) attachShadowTarget = null;
+    for (const detach of [...shadowUnbinds]) detach();
+    unbindDoc();
+    cancelPress();
     window.removeEventListener('blur', stop); box.remove();
   };
 }
