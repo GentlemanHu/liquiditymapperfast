@@ -344,7 +344,7 @@ async function main(): Promise<void> {
   } : undefined) : null;
   if (positions && positionsToggle) {
     toolbar.placePositions(positionsToggle.root);
-    toolbar.positionsOffered = () => positions.offered;
+    toolbar.positionsOffered = () => positions.offered; toolbar.syncPositionsAccess();
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
     heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
     // The circles a lane of Market orders lights, and the bar read there (positions/group-circles.ts): never a trade bubble.
@@ -529,7 +529,7 @@ async function main(): Promise<void> {
     liveFlows?.subscribe(() => { pane.invalidate(); });
     positions.listen(() => { heat.invalidate(); });
     positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); });
-    plus().subscribe(() => { groupFlows?.accessChanged(); liveFlows?.accessChanged(); positionsToggle?.sync(); heat.invalidate(); pane.invalidate(); });
+    plus().subscribe(() => { groupFlows?.accessChanged(); liveFlows?.accessChanged(); positionsToggle?.sync(); toolbar.syncPositionsAccess(); heat.invalidate(); pane.invalidate(); });
     onLayoutMode(() => { positionsToggle?.sync(); });
   }
   /**

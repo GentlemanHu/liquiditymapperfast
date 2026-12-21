@@ -3231,7 +3231,6 @@
  "A copy of this theme under a name of your own, ready to change": "このテーマのコピーを自分の名前で作り、すぐ変更できる状態にします",
  "You have {n} themes of your own: choose one in the theme menu to edit it.": "自分のテーマが {n} 個あります。編集するには、テーマメニューで 1 つ選んでください。",
  "Files": "ファイル",
- "A theme file holds colours only, so a theme from anyone is safe to read.": "テーマのファイルには色だけが入っているので、誰のテーマでも安全に読み込めます。",
  "Your own theme: every change shows at once and is kept in this browser.": "自分のテーマです。変更はすぐに反映され、このブラウザーに保存されます。",
  "Give the theme a name.": "テーマに名前を付けてください。",
  "A theme with that name is already there.": "その名前のテーマはすでにあります。",
@@ -4977,5 +4976,9 @@
  "Linear Slate": "リニアスレート",
  "Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density": "端正な 6 px 角丸、控えめな上端ハイライト、落ち着いたモノクロ高密度表示",
  "Swiss Hairline": "スイスヘアライン",
- "Shadowless hairline geometry, calm matte planes, crisp underline focus": "影のない極細ライン設計、静かなマット面、明快なアンダーライン強調"
+ "Shadowless hairline geometry, calm matte planes, crisp underline focus": "影のない極細ライン設計、静かなマット面、明快なアンダーライン強調",
+ "A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.": "テーマファイルには色とデザインスタジオ設定のみが含まれるため、誰のテーマでも安全に読み込めます。",
+ "{n} on": "{n}件オン",
+ "{deck} — active: {names}. Click to open.": "{deck} — 有効: {names}。クリックで開く。",
+ "{deck} — none active. Click to open.": "{deck} — 有効なし。クリックで開く。"
 }

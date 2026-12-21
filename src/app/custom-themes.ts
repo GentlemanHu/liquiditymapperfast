@@ -1,6 +1,6 @@
 import { FRAMES, PALETTES, chromeFor, contrastRatio, lightness, mixHex, paletteOf, rgb, setCustomPalettes, type Chrome, type Frame, type Palette } from './theme.ts';
 import { resolveChrome, type AdaptationTier, type ResolvedChrome, type SurfaceMaterial } from './chrome-profile.ts';
-import type { ResolvedLook } from './look.ts';
+import { readLook, type LookSettings, type ResolvedLook } from './look.ts';
 import { evaluateChromeCompatibility, type ChromeCompatibility } from './theme-pairings.ts';
 import { copyName } from './layouts/layouts.ts';
 
@@ -31,6 +31,10 @@ export interface CustomTheme {
   frame: Frame;
   colors: Record<ColorKey, string>;
   chrome?: Partial<Record<PinKey, string>>;
+  /** Optional Design Studio presentation paired with this theme (design, LED, LED glow, focus, cap, finish, FPS, backlight). */
+  look?: LookSettings;
+  /** Optional Waves surface material (`solid` or `glass`) paired with this theme. */
+  material?: SurfaceMaterial;
   savedAt: number;
 }
 
@@ -76,8 +80,10 @@ export function readCustomTheme(raw: unknown, needId = true): CustomTheme | null
     const pins = r.chrome as Record<string, unknown>, kept = PIN_KEYS.filter(key => isHex(pins[key]));
     if (kept.length) chrome = Object.fromEntries(kept.map(key => [key, (pins[key] as string).toLowerCase()]));
   }
+  const look = r.look && typeof r.look === 'object' && !Array.isArray(r.look) && Object.keys(r.look).length > 0 ? readLook(r.look) : undefined;
+  const material: SurfaceMaterial | undefined = r.material === 'solid' || r.material === 'glass' ? r.material : undefined;
   const savedAt = typeof r.savedAt === 'number' && r.savedAt > 0 && r.savedAt < MAX_SAVED_AT ? Math.round(r.savedAt) : 0;
-  return { id: id ?? '', name, frame, colors, ...(chrome ? { chrome } : {}), savedAt };
+  return { id: id ?? '', name, frame, colors, ...(chrome ? { chrome } : {}), ...(look ? { look } : {}), ...(material ? { material } : {}), savedAt };
 }
 
 /** Themes from storage: the valid ones, one per id and per name (the later one wins), at most `MAX_THEMES`. */
@@ -185,7 +191,14 @@ export function customThemeCompatibility(
 }
 
 /** A new theme copied from the theme `fromId` (built-in or the person's own), under a name that is free. */
-export function newTheme(fromId: string, list: readonly CustomTheme[], wording: (shown: string) => string, now: number, random: () => number = Math.random): CustomTheme | null {
+export function newTheme(
+  fromId: string,
+  list: readonly CustomTheme[],
+  wording: (shown: string) => string,
+  now: number,
+  random: () => number = Math.random,
+  presentation?: { look?: LookSettings; material?: SurfaceMaterial },
+): CustomTheme | null {
   if (list.length >= MAX_THEMES) return null;
   const p = paletteOf(fromId), name = copyName(p.label, wording, candidate => list.some(x => sameName(x.name, candidate)));
   if (!name) return null;
@@ -193,7 +206,9 @@ export function newTheme(fromId: string, list: readonly CustomTheme[], wording: 
   while (list.some(x => x.id === id)) id = newThemeId(random);
   const colors = Object.fromEntries(COLOR_KEYS.map(key => [key, p[key]])) as Record<ColorKey, string>;
   const chrome = p.chrome ? Object.fromEntries(PIN_KEYS.filter(key => isHex(p.chrome?.[key])).map(key => [key, p.chrome![key]!])) : undefined;
-  return { id, name, frame: p.frame, colors, ...(chrome && Object.keys(chrome).length ? { chrome } : {}), savedAt: now };
+  const look = presentation?.look ? readLook(presentation.look) : undefined;
+  const material = presentation?.material === 'solid' || presentation?.material === 'glass' ? presentation.material : undefined;
+  return { id, name, frame: p.frame, colors, ...(chrome && Object.keys(chrome).length ? { chrome } : {}), ...(look ? { look } : {}), ...(material ? { material } : {}), savedAt: now };
 }
 
 /** The list with `theme` in place of the one of its id (or added at the end); null when the name is another theme's. */

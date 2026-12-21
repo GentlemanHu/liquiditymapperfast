@@ -5,7 +5,8 @@ import { makeDraggable } from './drag.ts';
 import { closeMenus, openMenu, type MenuItem } from './menu.ts';
 import { attachTipRoot } from './tip.ts';
 import { closePanel } from './ui.ts';
-import { loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
+import { toast } from './toast.ts';
+import { loadCustomThemes, putTheme, registerCustomThemes, storeCustomThemes } from './custom-themes.ts';
 import { autoTheme, prefersDark, themeChange, type Store } from './store.ts';
 import { PALETTES, isThemeId, paletteOf, resolveThemeId, themeKey } from './theme.ts';
 import { resolveChrome, type SurfaceMaterial } from './chrome-profile.ts';
@@ -342,6 +343,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let holdPointerId: number | null = null;
   let holdKeyboard = false;
   let holdTouchTap = false;
+  let suppressNextCompareClick = false;
   let activeTab: 'style' | 'customize' = 'style';
   const tabScroll: Record<'style' | 'customize', number> = { style: 0, customize: 0 };
 
@@ -705,16 +707,18 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       root.style.height = '';
       root.style.maxHeight = '';
     } else {
+      const padY = window.innerHeight <= 420 ? 8 : 16;
+      const maxH = Math.max(180, window.innerHeight - padY * 2);
       const w = Math.min(1152, Math.max(320, window.innerWidth - 32));
-      const h = Math.min(704, Math.max(360, window.innerHeight - 32));
+      const h = Math.min(704, maxH);
       root.style.width = `${w}px`;
       root.style.height = `${h}px`;
-      root.style.maxHeight = `${Math.max(360, window.innerHeight - 32)}px`;
+      root.style.maxHeight = `${maxH}px`;
       if (drag.moved()) {
         drag.clamp(true);
       } else {
         root.style.left = `${Math.max(16, Math.round((window.innerWidth - w) / 2))}px`;
-        root.style.top = `${Math.max(16, Math.round((window.innerHeight - h) / 2))}px`;
+        root.style.top = `${Math.max(padY, Math.round((window.innerHeight - h) / 2))}px`;
       }
     }
     preview.resize();
@@ -941,6 +945,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   const applySnapshot = (snap: LookSnapshot, immediate = false): void => {
+    if (closed) return;
     pendingSnap = snap;
     if (immediate) {
       if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
@@ -1002,18 +1007,22 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   compareHoldBtn.onpointerdown = e => {
     if (!isDirty() || compareHoldBtn.disabled) return;
-    if (e.pointerType === 'touch') { holdTouchTap = true; return; }
+    if (e.pointerType === 'touch') { holdTouchTap = true; suppressNextCompareClick = false; return; }
     holdTouchTap = false;
     if (typeof e.button === 'number' && e.button !== 0) return;
     e.preventDefault?.();
+    suppressNextCompareClick = true;
     holdPointerId = typeof e.pointerId === 'number' ? e.pointerId : 1;
     try { compareHoldBtn.setPointerCapture?.(holdPointerId); } catch { /* ignore unsupported capture */ }
     setComparing(true);
   };
   compareHoldBtn.onclick = () => {
-    if (!holdTouchTap) return;
+    if (suppressNextCompareClick) {
+      suppressNextCompareClick = false;
+      return;
+    }
     holdTouchTap = false;
-    if (!isDirty()) return;
+    if (!isDirty() || compareHoldBtn.disabled) return;
     setComparing(!comparing);
   };
   compareHoldBtn.onpointerup = e => {
@@ -1023,11 +1032,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
     releaseHoldCompare();
   };
-  compareHoldBtn.onpointercancel = () => releaseHoldCompare();
+  compareHoldBtn.onpointercancel = () => { suppressNextCompareClick = false; releaseHoldCompare(); };
   compareHoldBtn.onlostpointercapture = () => releaseHoldCompare();
   compareHoldBtn.onkeydown = e => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && isDirty()) {
       e.preventDefault();
+      suppressNextCompareClick = true;
       holdKeyboard = true;
       setComparing(true);
     }
@@ -1036,9 +1046,10 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       if (holdKeyboard) releaseHoldCompare();
+      queueMicrotask(() => { suppressNextCompareClick = false; });
     }
   };
-  compareHoldBtn.onblur = () => { if (holdPointerId !== null || holdKeyboard) releaseHoldCompare(); };
+  compareHoldBtn.onblur = () => { suppressNextCompareClick = false; if (holdPointerId !== null || holdKeyboard) releaseHoldCompare(); };
   compareDraftBtn.onclick = () => setComparing(false);
   compareOrigBtn.onclick = () => { if (isDirty()) setComparing(true); };
 
@@ -1075,16 +1086,29 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     items.push({ id: EDIT_THEMES_ACTION, label: customThemeActionLabel(own ? staged.theme : '', isDirty()), action: true });
     openDrop = openMenu(moreThemesBtn, items, staged.themePicked ? staged.theme : 'auto', {
       onPreview: id => {
-        if (id === null || id === EDIT_THEMES_ACTION) applySnapshot(session.previewTheme(null));
-        else applySnapshot(session.previewTheme(id === 'auto' ? auto : id));
+        if (id === null || id === EDIT_THEMES_ACTION) {
+          hoverMaterial = null;
+          session.previewLook(null);
+          applySnapshot(session.previewTheme(null));
+          return;
+        }
+        const custom = ownThemes.find(x => x.id === id);
+        hoverMaterial = custom?.material ?? null;
+        session.previewLook(custom?.look ?? null);
+        applySnapshot(session.previewTheme(id === 'auto' ? auto : id));
       },
       onSelect: id => {
         openDrop = null;
+        hoverMaterial = null;
         if (id === EDIT_THEMES_ACTION) { close(isDirty()); cb.onEditCustomTheme(); return; }
         if (comparing && useTouchCompare()) comparing = false;
-        applySnapshot(session.stageTheme(id === 'auto' ? auto : id, id !== 'auto'), true);
+        const custom = ownThemes.find(x => x.id === id);
+        if (custom?.material) stagedMaterial = custom.material;
+        let next = session.stageTheme(id === 'auto' ? auto : id, id !== 'auto');
+        if (custom?.look) next = session.stageLook(custom.look);
+        applySnapshot(next, true);
       },
-    }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; } });
+    }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; hoverMaterial = null; session.previewLook(null); } });
   };
 
   // ---- Waves, Custom Theme, Top Bar Customizer, Reset, Cancel, Apply ----
@@ -1187,6 +1211,19 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   const close = (commit = false): void => {
     if (closed) return;
+    const finalSnap = session.staged;
+    const shouldCommit = commit && isDirty();
+    if (shouldCommit) {
+      const customList = loadCustomThemes();
+      const activeCustom = customList.find(x => x.id === finalSnap.theme);
+      if (activeCustom) {
+        const updated = putTheme(customList, { ...activeCustom, look: finalSnap.look, material: stagedMaterial, savedAt: Date.now() });
+        if (!updated || !storeCustomThemes(updated)) {
+          toast(t('This browser did not let the page keep it.'));
+          return;
+        }
+      }
+    }
     closed = true;
     activeStudio = null;
     if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
@@ -1203,17 +1240,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     window.removeEventListener('pointerup', onWindowPointerEnd);
     window.removeEventListener('pointercancel', onWindowPointerEnd);
     studioHost.remove();
-    if (commit) {
-      if (isDirty()) {
-        const finalSnap = session.staged;
-        store.set({
-          ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
-          look: finalSnap.look,
-          material: stagedMaterial,
-        });
-        cb.onApplied();
-      }
-    } else {
+    if (shouldCommit) {
+      store.set({
+        ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
+        look: finalSnap.look,
+        material: stagedMaterial,
+      });
+      cb.onApplied();
+    } else if (!commit) {
       session.cancel();
     }
     if (anchor.isConnected && !compactBar()) anchor.focus({ preventScroll: true });

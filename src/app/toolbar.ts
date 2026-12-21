@@ -12,7 +12,7 @@ import { clock, usd, zoneName } from './format.ts';
 import { amount, coinText } from './units.ts';
 import { venueLabel } from './panes/ladder-pane.ts';
 import { el } from './dom.ts';
-import { BAR_ZOOM_FLOOR, ROWS_ORDER, arrangeBar, type BarFit } from './bar-fit.ts';
+import { BAR_ZOOM_FLOOR, DEFAULT_COLLAPSE_ORDER, ROWS_ORDER, arrangeBar, planBarCollapse, type BarFit } from './bar-fit.ts';
 import {
   BAR_CONTROLS, CONTROL_BY_ID, isCustomDeckId, paneControlId, tfControlId,
   type BarControlId, type BarDeckId,
@@ -193,7 +193,7 @@ function settingsKey(name: string): HTMLButtonElement {
  */
 /** The decks whose rows end together, in aligned columns where that costs no width (Toolbar #alignDecks), and how much width is rounding: any
  *  more would widen the deck, and the bar would zoom or break sooner. */
-const ALIGNED_DECKS = new Set(['market', 'heat', 'chart', 'alerts']), ALIGN_SLACK_PX = 0.5;
+const ALIGNED_DECKS = new Set(['market', 'heat', 'chart', 'alerts', 'plus']), ALIGN_SLACK_PX = 0.5;
 
 function deck(id: string, title: string, ...rows: HTMLElement[][]): HTMLElement {
   const legend = id === 'tools'
@@ -380,6 +380,11 @@ export class Toolbar {
   #shareUsageWithAgent = false;
   #barOverflow = false;
   #barStatusSig = '';
+  #collapsedDecks = new Set<string>();
+  #fittedCollapsed = '';
+  #deckCollapseBtns = new Map<HTMLElement, { deckId: string; title: string; button: HTMLButtonElement; label: HTMLElement }>();
+  #deckExpandedW = new Map<HTMLElement, number>();
+  #deckPopover: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel } | null = null;
   #tempTfShown: string | null = null;
   /** Status-bar entry to live top-bar customization (with quiet suggestion dot when local usage has advice). */
   #barButton = el('button', { type: 'button', class: 'bar-customize-btn', textContent: t('Bar'), tip: t('Customize the top bar: reorder decks, hide unused buttons, create custom decks, or let an AI suggest a layout.') });
@@ -1123,7 +1128,8 @@ export class Toolbar {
   /** Fold the bar away or bring it back (`state.barCollapsed`): kept ephemerally unfolded while editing so `#fit()` always measures live. */
   setCollapsed(collapsed: boolean): void {
     const effective = collapsed && !this.#barEditing;
-    const held = this.root.contains(document.activeElement);
+    const held = this.root.contains(document.activeElement) || (this.#deckPopover?.panel.root.contains(document.activeElement) ?? false);
+    if (effective) this.#closeDeckPopover();
     this.root.classList.toggle('collapsed', effective);
     this.#collapse.setAttribute('aria-expanded', String(!effective));
     // A control of the bar that held the focus goes with the fold (the Hide button, or the Tour button after a tour that had unfolded the bar): the arrow that unfolds it takes the focus.
@@ -1160,11 +1166,18 @@ export class Toolbar {
 
   /** Put Recenter in a corner of the map `host` (on the full toolbar; the compact bar keeps it beside the timeframes). */
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
-  /** The PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: the Chart deck holds it after Liq levels, on the full bar alone. */
+  /** The PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: held in its own Plus deck on the full bar once subscribed to Plus. */
   #positions: HTMLElement | null = null;
-  /** Whether this visitor has the PnL positions (a member, on a desktop): what the coin picker then says of them; set by the page. */
+  #positionsDeckShown = false;
+  /** Whether this visitor has the PnL positions (a Plus member, on a desktop): gates the dedicated Plus deck and what the coin picker says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
+  #showPositionsDeck(): boolean { return this.#positions !== null && this.positionsOffered?.() === true; }
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
+  /** Rebuild the desktop bar whenever Plus membership activates or expires so the dedicated Plus deck appears or hides cleanly. */
+  syncPositionsAccess(): void {
+    const want = this.#showPositionsDeck();
+    if (want !== this.#positionsDeckShown) this.#arrange();
+  }
 
   /** The Plus button where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */
   #lightPlus(): void {
@@ -1188,6 +1201,7 @@ export class Toolbar {
   }
   #arrange(): void {
     this.#lightPlus();
+    this.#closeDeckPopover();
     this.#recenter.classList.toggle('map-recenter', !compactBar() && this.#mapHost !== null);
     if (!compactBar()) {
       this.#sheet?.close();
@@ -1218,7 +1232,8 @@ export class Toolbar {
       // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
       const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
-      this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
+      this.#positionsDeckShown = this.#showPositionsDeck();
+      this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = ''; this.#fittedCollapsed = ''; this.#collapsedDecks.clear();
       if (!this.#barEditing && isDefaultBarSpec(activeSpec)) {
         const tools = !plusPlaced()
           ? deck('tools', 'LMF', [this.#guide, this.#author], [this.#install.root, this.#shot, ...unhosted])
@@ -1231,14 +1246,17 @@ export class Toolbar {
           deck('heat', t('Heatmap'), [this.#sourceSlot, ...(LAYER_CHOICE ? [this.#layer] : []), this.#colourSlot], [this.#heatSplit]),
           deck('panels', t('Panels'), [this.#toggles]),
           // The Range tool is the map corner's Select when the map holds its tools (Karl, 2026-10-27: the deck's Range was the same button twice).
-          deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), ...(this.#positions ? [this.#positions] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
+          deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
           // Waves beside Sounds (Karl, 2026-10-30, from the status bar's corner): with Highlights, the three ways the page says that something large
           // happened, marked, heard and seen across the screen.
           deck('alerts', t('Alerts'), [this.#alertSplits!.highlights, this.#notifyBell], [this.#alertSplits!.sound, this.#alertSplits!.waves]),
+          // Dedicated Plus deck appears once subscribed to Plus, prioritized over collapsible decks on tighter screens.
+          ...(this.#positionsDeckShown ? [deck('plus', PLUS_NAME, [this.#positions!])] : []),
           tools];
       } else {
         this.#decks = this.#buildCustomDecks(activeSpec, inCorner, unhosted);
       }
+      this.#prepareCollapsibleDecks();
       // The update notice is a line of the status bar, where it covers nothing (under the bar it would lie over the map's own buttons);
       // without a status bar it waits under the bar with the others.
       const notices = host ? this.#statusNotices : null;
@@ -1306,32 +1324,64 @@ export class Toolbar {
     // A bar folded away has no decks to measure (they are not laid out): its fit stays, and is right again the moment it unfolds.
     if (!bar.classList.contains('cockpit') || !bar.isConnected || bar.classList.contains('collapsed')) return;
     this.#alignDecks();
+    this.#syncCollapsedDecks();
     const decks = this.#decks.filter(d => d.parentElement === bar), ids = decks.map(d => d.dataset.deck ?? ''), style = getComputedStyle(bar);
     const gap = parseFloat(style.columnGap) || 0, pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-    // The decks' own widths with the bar scaled by `zoom`, in the bar's own px: text drawn at a fractional zoom is a little wider than the
-    // scale alone says (0.3 % for Latte at 0.86, 4 % for Japanese in the text-mode face), enough to push the last deck of a row that just
-    // fits onto a row of its own (Karl, 2026-10-27).
-    const measure = (zoom: number): { widths: number[]; available: number } => {
+    // Measure each deck's expanded natural width and (for collapsible decks) compact popover-trigger width at `zoom`.
+    const measureExpanded = (zoom: number): { widths: number[]; available: number } => {
       bar.style.setProperty('--fit-zoom', String(zoom)); bar.classList.add('fitting');
-      const widths = decks.map(d => d.getBoundingClientRect().width / zoom), available = bar.getBoundingClientRect().width;
+      const widths = decks.map(d => {
+        if (this.#deckPopover?.deckEl === d) return this.#deckExpandedW.get(d) ?? d.getBoundingClientRect().width / zoom;
+        const w = d.getBoundingClientRect().width / zoom;
+        if (zoom === 1) this.#deckExpandedW.set(d, w);
+        return w;
+      });
+      const available = bar.getBoundingClientRect().width;
       bar.classList.remove('fitting');
       return { widths, available };
     };
+    const measureCollapsed = (zoom: number, fallback: readonly number[]): number[] => {
+      if (this.#barEditing || !this.#deckCollapseBtns.size) return [...fallback];
+      bar.style.setProperty('--fit-zoom', String(zoom)); bar.classList.add('fitting', 'fitting-collapsed');
+      const widths = decks.map((d, k) => d.dataset.collapsible === '1' ? d.getBoundingClientRect().width / zoom : fallback[k]!);
+      bar.classList.remove('fitting', 'fitting-collapsed');
+      return widths;
+    };
     // The bevel frame is not scaled: held, a button's borders go from 1 + 1 px to 2 + 0, and under a fractional zoom those snap apart (1 + 1 px, then 1 + 0:
-    // the box loses a pixel when it is pressed or switched on). It takes the two balanced rows at its own size instead.
+    // the box loses a pixel when it is pressed or switched on). It collapses lower-priority decks first, then takes balanced rows at zoom 1.
     const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
     const rowsOrder = (this.#barEditing || hasCustomDeckOrder(activeSpec)) ? ids : ROWS_ORDER;
     const floor = document.documentElement.dataset.frame === 'bevel' ? 1 : BAR_ZOOM_FLOOR;
-    const first = measure(1), available = first.available, measured = new Set([1]);
-    let widths = first.widths, placed = arrangeBar(ids, widths, gap, pad, available, floor, rowsOrder), fit = placed.fit;
+    const first = measureExpanded(1), available = first.available, measured = new Set([1]);
+    let expandedWidths = first.widths;
+    let collapsedWidths = measureCollapsed(1, expandedWidths);
+    let plan = this.#barEditing
+      ? { ...arrangeBar(ids, expandedWidths, gap, pad, available, floor, rowsOrder), collapsed: [] as readonly string[] }
+      : planBarCollapse(ids, expandedWidths, collapsedWidths, gap, pad, available, floor, rowsOrder, this.#collapsedDecks);
+    let fit = plan.fit;
     // A scaled bar is measured again at its scale, and fitted with each deck's widest width so far, until the scale it takes is one it was
-    // measured at: what it is fitted with is never narrower than what it draws at that scale, so no row it is given overflows. A scale is a
-    // hundredth from 1 down to the floor, so this ends within as many measurements (the bound is only a guard).
+    // measured at: what it is fitted with is never narrower than what it draws at that scale, so no row it is given overflows.
     for (let tries = 0; tries < 20 && !measured.has(fit.zoom); tries++) {
-      const there = measure(fit.zoom).widths; measured.add(fit.zoom);
-      widths = widths.map((w, k) => Math.max(w, there[k] ?? 0));
-      placed = arrangeBar(ids, widths, gap, pad, available, floor, rowsOrder); fit = placed.fit;
+      const thereExp = measureExpanded(fit.zoom).widths;
+      const thereCol = measureCollapsed(fit.zoom, thereExp);
+      measured.add(fit.zoom);
+      expandedWidths = expandedWidths.map((w, k) => Math.max(w, thereExp[k] ?? 0));
+      collapsedWidths = collapsedWidths.map((w, k) => Math.max(w, thereCol[k] ?? 0));
+      plan = this.#barEditing
+        ? { ...arrangeBar(ids, expandedWidths, gap, pad, available, floor, rowsOrder), collapsed: [] as readonly string[] }
+        : planBarCollapse(ids, expandedWidths, collapsedWidths, gap, pad, available, floor, rowsOrder, this.#collapsedDecks);
+      fit = plan.fit;
     }
+    const nextCollapsed = new Set(plan.collapsed);
+    decks.forEach((d, k) => {
+      d.classList.toggle('deck-collapsed', nextCollapsed.has(ids[k]!));
+    });
+    if (this.#deckPopover && !nextCollapsed.has(this.#deckPopover.deckId)) {
+      this.#closeDeckPopover();
+      this.#alignDecks();
+    }
+    this.#collapsedDecks = nextCollapsed;
+    const widths = ids.map((id, k) => nextCollapsed.has(id) ? collapsedWidths[k]! : expandedWidths[k]!);
     this.#barOverflow = available > 0 && widths.some(w => w * fit.zoom + pad > available + 1);
     // Its own width is where it starts in its row, not what its contents would ask for (a grid of even columns asks for its widest times
     // their number), and half a pixel under it, so that rounding never moves a deck of a row that just fits onto the next: the row is broken
@@ -1342,17 +1392,17 @@ export class Toolbar {
       if (d.style.getPropertyValue('--deck-grow') !== grow) d.style.setProperty('--deck-grow', grow);
       if (d.style.getPropertyValue('--deck-w') !== basis) d.style.setProperty('--deck-w', basis);
     });
-    const was = this.#fitted, order = placed.order.join();
-    if (was && was.zoom === fit.zoom && was.breaks.join() === fit.breaks.join() && this.#fittedOrder === order) {
+    const was = this.#fitted, order = plan.order.join(), collapsedKey = plan.collapsed.join(',');
+    if (was && was.zoom === fit.zoom && was.breaks.join() === fit.breaks.join() && this.#fittedOrder === order && this.#fittedCollapsed === collapsedKey) {
       if (this.#barEditing) this.#barEditor.reposition();
       return;
     }
-    this.#fitted = fit; this.#fittedOrder = order;
+    this.#fitted = fit; this.#fittedOrder = order; this.#fittedCollapsed = collapsedKey;
     bar.style.setProperty('--bar-zoom', String(fit.zoom));
     for (const b of this.#deckBreaks) b.remove();
     this.#deckBreaks = [];
     // The decks in the order taken, moving only those out of place (a deck moved loses the keyboard, which is given back).
-    const active = document.activeElement, shown = placed.order.map(k => decks[k]!);
+    const active = document.activeElement, shown = plan.order.map(k => decks[k]!);
     shown.forEach((d, k) => { const here = bar.children[k]; if (here !== d) bar.insertBefore(d, here ?? null); });
     if (active instanceof HTMLElement && active !== document.activeElement && bar.contains(active)) active.focus({ preventScroll: true });
     for (const k of fit.breaks) {
@@ -1374,6 +1424,7 @@ export class Toolbar {
   #alignDecks(): void {
     const bar = this.root, decks = this.#decks.filter(d => {
       if (d.parentElement !== bar) return false;
+      if (this.#deckPopover?.deckEl === d) return false;
       const id = d.dataset.deck ?? '';
       if (d.classList.contains('deck-mixed') || d.querySelector(':scope > .deck-row > .seg.toggles')) return false;
       return ALIGNED_DECKS.has(id) || isCustomDeckId(id);
@@ -1411,10 +1462,144 @@ export class Toolbar {
   }
   /** The compact bar is not scaled or broken: what the full bar applied is let go. */
   #unfit(): void {
+    this.#closeDeckPopover();
     for (const c of this.#spanned.splice(0)) c.style.removeProperty('grid-column');
-    this.root.style.removeProperty('--bar-zoom'); this.root.classList.remove('fitting', 'wrapped');
+    this.root.style.removeProperty('--bar-zoom'); this.root.classList.remove('fitting', 'fitting-collapsed', 'wrapped');
     for (const b of this.#deckBreaks) b.remove();
-    this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = '';
+    this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = ''; this.#fittedCollapsed = '';
+    this.#collapsedDecks.clear(); this.#deckCollapseBtns.clear(); this.#deckExpandedW.clear();
+  }
+
+  /** Attach hidden compact popover trigger buttons to collapsible decks (never Market, Time, Heatmap, PLUS, or LMF). */
+  #prepareCollapsibleDecks(): void {
+    this.#deckCollapseBtns.clear();
+    this.#deckExpandedW.clear();
+    if (this.#barEditing) return;
+    for (const deckEl of this.#decks) {
+      const deckId = deckEl.dataset.deck ?? '';
+      if (!DEFAULT_COLLAPSE_ORDER.includes(deckId)) continue;
+      deckEl.dataset.collapsible = '1';
+      const title = deckEl.querySelector(':scope > legend')?.textContent?.trim() || deckId;
+      const maxCount = Math.max(1, this.#deckControlIds(deckId).length);
+      const label = el('span', { class: 'deck-collapse-label', textContent: t('Off') });
+      const stack = el('span', { class: 'deck-collapse-stack' },
+        el('span', { class: 'deck-collapse-sizer', ariaHidden: 'true', textContent: t('Off') }),
+        el('span', { class: 'deck-collapse-sizer', ariaHidden: 'true', textContent: t('{n} on', { n: maxCount }) }),
+        label,
+      );
+      const caret = el('span', { class: 'deck-collapse-caret', ariaHidden: 'true' });
+      const btn = el('button', { type: 'button', class: 'led-btn deck-collapse-btn' }, stack, caret);
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.onclick = () => this.#toggleDeckPopover(deckEl, deckId, title, btn);
+      deckEl.append(btn);
+      this.#deckCollapseBtns.set(deckEl, { deckId, title, button: btn, label });
+    }
+  }
+
+  #restoreDeckPopoverRows(pop: { deckEl: HTMLElement; button: HTMLButtonElement; rows: HTMLElement[] }): void {
+    for (const row of pop.rows) {
+      if (row.parentElement !== pop.deckEl) {
+        if (pop.button.parentElement === pop.deckEl) pop.button.before(row);
+        else pop.deckEl.append(row);
+      }
+    }
+    pop.button.classList.remove('open');
+    pop.button.setAttribute('aria-expanded', 'false');
+  }
+
+  #closeDeckPopover(): void {
+    const pop = this.#deckPopover;
+    if (!pop) return;
+    this.#deckPopover = null;
+    pop.panel.close();
+    this.#restoreDeckPopoverRows(pop);
+  }
+
+  #toggleDeckPopover(deckEl: HTMLElement, deckId: string, title: string, btn: HTMLButtonElement): void {
+    if (this.#deckPopover?.deckEl === deckEl) {
+      this.#closeDeckPopover();
+      return;
+    }
+    const rows = [...deckEl.querySelectorAll<HTMLElement>(':scope > .deck-row')];
+    if (!rows.length) return;
+    const width = deckId === 'panels' ? 350 : deckId === 'alerts' ? 310 : 390;
+    let record: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel } | null = null;
+    const panel = openPanel(btn, {
+      title,
+      width,
+      align: 'left',
+      onClose: () => {
+        if (record) this.#restoreDeckPopoverRows(record);
+        if (this.#deckPopover === record) this.#deckPopover = null;
+      },
+    }, (_tools, body) => {
+      const wrap = el('div', { class: 'deck-popover-body' }, ...rows);
+      wrap.dataset.deck = deckId;
+      wrap.addEventListener('click', event => {
+        if (this.#barEditing || compactBar()) return;
+        const id = this.#controlIdOfNode(event.target as Node);
+        if (id) {
+          this.#barUsage.noteUse(id, false);
+          this.#syncBarStatus();
+        }
+      });
+      body.append(wrap);
+    });
+    btn.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+    record = { deckEl, deckId, button: btn, rows, panel };
+    this.#deckPopover = record;
+    const firstControl = panel.body.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
+    firstControl?.focus({ preventScroll: true });
+  }
+
+  #deckControlIds(deckId: string): BarControlId[] {
+    const spec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
+    const avail = this.#availableBarIds();
+    const deckSpec = spec.decks.find(d => d.id === deckId);
+    const ids = deckSpec ? deckSpec.items.filter(id => avail.has(id)) : [];
+    if (!this.#showPositionsDeck() && deckId !== 'plus') {
+      const plusSpec = spec.decks.find(d => d.id === 'plus');
+      if (plusSpec) {
+        for (const id of plusSpec.items) {
+          if (avail.has(id) && CONTROL_BY_ID.get(id)?.homeDeck === deckId && !ids.includes(id)) ids.push(id);
+        }
+      }
+    }
+    return ids;
+  }
+
+  /** Sync compact collapsed-deck trigger badges (active count, LED lamp, caution state, and active-feature tooltip). */
+  #syncCollapsedDecks(): void {
+    if (!this.#deckCollapseBtns.size) return;
+    const active = this.#activeBarIds();
+    const notifyLocked = this.#notifyBell.dataset.state === 'locked';
+    for (const info of this.#deckCollapseBtns.values()) {
+      const ids = this.#deckControlIds(info.deckId);
+      const onIds = ids.filter(id => active.has(id));
+      const caution = ids.includes('notify') && notifyLocked;
+      const lampState = caution || onIds.length > 0 ? 'on' : 'off';
+      if (info.button.dataset.state !== lampState) info.button.dataset.state = lampState;
+      if (caution) {
+        if (info.button.dataset.note !== 'running') info.button.dataset.note = 'running';
+      } else if (info.button.dataset.note !== undefined) {
+        delete info.button.dataset.note;
+      }
+      const text = onIds.length > 0 ? t('{n} on', { n: onIds.length }) : t('Off');
+      if (info.label.textContent !== text) info.label.textContent = text;
+      const aria = `${info.title}: ${text}`;
+      if (info.button.getAttribute('aria-label') !== aria) info.button.setAttribute('aria-label', aria);
+      const names = onIds.map(id => CONTROL_BY_ID.get(id)?.label() ?? id).join(', ');
+      const tip = caution && names
+        ? `${info.title} — ${t('Needs attention')} · ${names}`
+        : caution
+          ? `${info.title} — ${t('Needs attention')}`
+          : names
+            ? t('{deck} — active: {names}. Click to open.', { deck: info.title, names })
+            : t('{deck} — none active. Click to open.', { deck: info.title });
+      setTip(info.button, tip);
+    }
   }
 
   /** What the phone's Settings sheet holds on the tab on screen (sheet-plan.ts); a tablet in the desktop's arrangement has every section. */
@@ -2486,7 +2671,7 @@ export class Toolbar {
     const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
     for (const def of BAR_CONTROLS) {
       if (def.id === 'liqLevels' && !liqLevelsUrl()) continue;
-      if (def.id === 'positions' && !this.#positions) continue;
+      if (def.id === 'positions' && !this.#showPositionsDeck()) continue;
       if (def.id === 'plus' && !plusPlaced()) continue;
       // Hide Install from the UI/catalog when the browser isn't offering it, unless the person explicitly hid it.
       if (def.id === 'install' && this.#install.root.hidden && !activeSpec.hidden.includes('install')) continue;
@@ -2558,7 +2743,7 @@ export class Toolbar {
       case 'trades': return sp.trades;
       case 'liquidations': return sp.liquidations;
       case 'liqLevels': return liqLevelsUrl() ? sp.liqLevels : null;
-      case 'positions': return this.#positions;
+      case 'positions': return this.#showPositionsDeck() ? this.#positions : null;
       case 'absorption': return sp.absorption;
       case 'traded': return sp.traded;
       case 'tpo': return sp.tpo;
@@ -2582,10 +2767,28 @@ export class Toolbar {
   #buildCustomDecks(spec: BarSpec, inCorner: boolean, unhosted: HTMLElement[]): HTMLElement[] {
     const avail = this.#availableBarIds();
     const editing = this.#barEditing;
+    const plusAllowed = this.#showPositionsDeck();
     const out: HTMLElement[] = [];
+    // When Plus access is absent, never render the Plus deck; temporarily fold any ordinary controls parked there back into their home decks without mutating the saved spec.
+    const plusFallback = new Map<BarDeckId, BarControlId[]>();
+    if (!plusAllowed) {
+      const plusSpec = spec.decks.find(x => x.id === 'plus');
+      if (plusSpec) {
+        for (const id of plusSpec.items) {
+          if (!avail.has(id)) continue;
+          const home = CONTROL_BY_ID.get(id)?.homeDeck;
+          if (!home || home === 'plus') continue;
+          const bucket = plusFallback.get(home) ?? [];
+          bucket.push(id);
+          plusFallback.set(home, bucket);
+        }
+      }
+    }
 
     for (const d of spec.decks) {
-      const visible = d.items.filter(id => avail.has(id));
+      if (d.id === 'plus' && !plusAllowed) continue;
+      const extra = plusFallback.get(d.id) ?? [];
+      const visible = [...d.items.filter(id => avail.has(id)), ...extra.filter(id => !d.items.includes(id))];
       const title = deckTitleOf(d);
 
       if (d.id === 'market') {
@@ -2677,7 +2880,7 @@ export class Toolbar {
         continue;
       }
 
-      // Panels, Chart, Alerts, and Custom decks (`custom-1`, `custom-2`).
+      // Panels, Chart, Alerts, Plus (only when subscribed), and Custom decks (`custom-1`, `custom-2`).
       if (!visible.length && !editing) continue;
       const plans = planDeckRows(d.id, visible);
       const isMixed = plans.length > 1 && plans.some(p => p.kind === 'seg') && plans.some(p => p.kind === 'items');
@@ -2719,13 +2922,14 @@ export class Toolbar {
     return out;
   }
 
-  /** Sync the status bar's `Off bar` badge and quiet suggestion dot (writes DOM only on change). */
+  /** Sync the status bar's `Off bar` badge, collapsed deck indicators, and quiet suggestion dot (writes DOM only on change). */
   #syncBarStatus(): void {
     if (compactBar()) {
       this.#barButton.hidden = true;
       this.#offBarButton.hidden = true;
       return;
     }
+    this.#syncCollapsedDecks();
     const avail = this.#availableBarIds();
     const active = this.#activeBarIds();
     const hiddenAvail = this.#barSpec.hidden.filter(id => avail.has(id));

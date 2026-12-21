@@ -8,12 +8,13 @@ import {
 } from '../src/app/look.ts';
 import { closeLookStudio, isLookStudioOpen, openLookStudio, rewritePreviewSelector } from '../src/app/look-studio.ts';
 import { RECOMMENDED_THEMES, recommendedThemes, themeMenuGroups } from '../src/app/theme-pairings.ts';
-import { CUSTOM_THEMES_KEY, newTheme, registerCustomThemes } from '../src/app/custom-themes.ts';
+import { CUSTOM_THEMES_KEY, exportThemes, importThemes, loadCustomThemes, newTheme, registerCustomThemes, storeCustomThemes } from '../src/app/custom-themes.ts';
 import { Store, initialState } from '../src/app/store.ts';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 import { STREAM_BARS, StreamRing, drawStream } from '../src/app/fps/stream.ts';
 import { drawScope } from '../src/app/fps/scope.ts';
 import { menuBoxWidth } from '../src/app/menu.ts';
+import { dismissToast } from '../src/app/toast.ts';
 
 test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
   assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
@@ -222,7 +223,7 @@ test('chrome.css, chrome/studio.css, and styles.css enforce non-overlapping fold
   assert.ok(studioCss.includes('.look-studio[data-ls-layout="narrow"] .ls-theme-section { order: -1; }'), 'narrow/phone layout places recommended themes above design families');
   assert.ok(studioCss.includes('.look-studio[data-ls-layout="landscape"] .ls-body'), 'short landscape phones use side-by-side controls and preview');
   assert.ok(lookStudio.includes('Math.min(1152, Math.max(320, window.innerWidth - 32))'), 'LookStudio desktop modal width matches 1152px cap');
-  assert.ok(lookStudio.includes('Math.min(704, Math.max(360, window.innerHeight - 32))'), 'LookStudio desktop modal height matches 704px cap');
+  assert.ok(lookStudio.includes('Math.min(704, maxH)'), 'LookStudio desktop modal height matches 704px cap and fits short viewports');
 
   const studio = fs.readFileSync('docs/proposals/design-overhaul/studio.html', 'utf8');
   assert.ok(!studio.includes(':root[data-theme="light"] .cockpit-root button.on'), 'studio light inverse button.on is scoped strictly to current baseline');
@@ -503,7 +504,7 @@ test('Korry N-type transilluminated Key Backlight resolves on dark themes only a
   assert.ok(menuTs.includes('else if (!desktopLocked) lockDesktopGeometry();'), 'openMenu restores desktop geometry lock when transitioning back from compact mode');
 });
 
-test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stability, grouped More themes, Compare non-mutation, focus trap, and atomic Apply', () => {
+test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stability, grouped More themes, Compare non-mutation, focus trap, and atomic Apply', async () => {
   const pg = new FakePage();
   const teardown = pg.install();
   const scheduled = new Map<number, FrameRequestCallback>();
@@ -807,8 +808,93 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     assert.equal(store.state.theme, RECOMMENDED_THEMES.frosted[0], 'Apply commits staged theme');
     assert.equal(store.state.material, 'glass', 'Apply commits staged Waves material atomically');
     assert.deepEqual(calls, ['apply'], 'onApplied callback fires once on commit');
+
+    // 14. Sol B1 / B3 / M4 / M5 / N1 regressions:
+    const fineMm = (q: string) => ({ matches: !q.includes('coarse'), addEventListener() {}, removeEventListener() {} });
+    (window as unknown as { matchMedia: typeof fineMm }).matchMedia = fineMm;
+    (globalThis as unknown as { matchMedia: typeof fineMm }).matchMedia = fineMm;
+    window.innerWidth = 1100;
+    window.innerHeight = 300;
+    const storageMap = new Map<string, string>();
+    let failWrites = false;
+    (window as unknown as { localStorage: Storage }).localStorage = {
+      get length() { return storageMap.size; },
+      key: (i: number) => [...storageMap.keys()][i] ?? null,
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => { if (failWrites) throw new Error('quota'); storageMap.set(k, v); },
+      removeItem: (k: string) => { storageMap.delete(k); },
+      clear: () => { storageMap.clear(); },
+    };
+    const themeA = newTheme('nightfall', [], s => `${s} A`, 10, () => 0.1, {
+      look: { ...DEFAULT_LOOK, design: 'machined', fps: 'stream' },
+      material: 'solid',
+    })!;
+    const themeB = newTheme('charcoal', [themeA], s => `${s} B`, 20, () => 0.2, {
+      look: { ...DEFAULT_LOOK, design: 'linear', fps: 'scope' },
+      material: 'glass',
+    })!;
+    assert.equal(storeCustomThemes([themeA, themeB]), true);
+    registerCustomThemes([themeA, themeB]);
+    store.set({ theme: themeA.id, themePicked: true, look: themeA.look!, material: 'solid' });
+
+    const pendingFrames = new Map<number, FrameRequestCallback>();
+    let rafSeq = 0;
+    globalThis.requestAnimationFrame = cb => { const id = ++rafSeq; pendingFrames.set(id, cb); return id; };
+    globalThis.cancelAnimationFrame = id => { pendingFrames.delete(id); };
+
+    open();
+    const shortRoot = pg.body.querySelector('.look-studio')!;
+    assert.ok(parseInt(shortRoot.style.height, 10) <= 284, `1100x300 caps modal height inside viewport (got ${shortRoot.style.height})`);
+
+    // Select custom theme B in More themes -> loads Linear + Scope + Glass (never overwrites with Theme A!)
+    pg.body.querySelector('.ls-theme-more')!.click();
+    const itemB = pg.body.querySelectorAll('.menu-item').find(el => el.dataset.id === themeB.id)!;
+    itemB.click();
+
+    // Click-only activation of Hold to compare toggles aria-pressed cleanly (Sol B3), even right after a keyboard hold.
+    const holdBtn = pg.body.querySelector('.ls-compare-btn')! as unknown as FakeElement & { onkeydown?: (e: unknown) => void; onkeyup?: (e: unknown) => void };
+    holdBtn.onkeydown?.({ key: ' ', repeat: false, preventDefault() {} });
+    assert.equal(holdBtn.getAttribute('aria-pressed'), 'true', 'keyboard hold activates compare');
+    holdBtn.onkeyup?.({ key: ' ', preventDefault() {} });
+    assert.equal(holdBtn.getAttribute('aria-pressed'), 'false', 'keyboard release ends compare');
+    await Promise.resolve();
+    holdBtn.click();
+    assert.equal(holdBtn.getAttribute('aria-pressed'), 'true', 'click-only Hold to compare activates compare even after keyboard hold');
+    holdBtn.click();
+    assert.equal(holdBtn.getAttribute('aria-pressed'), 'false', 'second click releases compare');
+
+    // Storage refusal keeps Studio open and leaves live store untouched (Sol M5).
+    failWrites = true;
+    pg.body.querySelector('.ls-apply-btn')!.click();
+    assert.equal(isLookStudioOpen(), true, 'Apply keeps Studio open when custom-theme write fails');
+    assert.equal(store.state.theme, themeA.id, 'live store untouched on failed custom-theme persist');
+    failWrites = false;
+
+    // Now allow write and Apply -> Theme B preserves Linear/Scope/Glass on re-export (Sol B1).
+    pg.body.querySelector('.ls-apply-btn')!.click();
+    assert.equal(isLookStudioOpen(), false);
+    assert.equal(store.state.theme, themeB.id);
+    assert.equal(store.state.look.design, 'linear');
+    assert.equal(store.state.look.fps, 'scope');
+    assert.equal(store.state.material, 'glass');
+    const reRead = importThemes(exportThemes(loadCustomThemes()));
+    assert.ok('themes' in reRead);
+    const savedB = reRead.themes.find(x => x.name === themeB.name)!;
+    assert.equal(savedB.look?.design, 'linear');
+    assert.equal(savedB.look?.fps, 'scope');
+    assert.equal(savedB.material, 'glass');
+
+    // Closing Studio with an active More-themes hover preview leaves 0 pending rAF callbacks (Sol N1).
+    open();
+    pg.body.querySelector('.ls-theme-more')!.click();
+    const darkItem = pg.body.querySelectorAll('.menu-item').find(el => el.dataset.id === 'dark')! as unknown as { onfocus?: () => void };
+    darkItem.onfocus?.();
+    assert.ok(pendingFrames.size > 0);
+    closeLookStudio();
+    assert.equal(pendingFrames.size, 0, 'closing Studio cancels rAF and queues no extra frame');
   } finally {
     closeLookStudio();
+    dismissToast();
     document.createElement = origCreate;
     if (origGetRootNode === undefined) delete proto.getRootNode; else proto.getRootNode = origGetRootNode;
     delete proto.offsetHeight; delete proto.offsetWidth; delete proto.clientWidth;

@@ -3463,7 +3463,6 @@
   "many": "Tienes {n} temas propios: elige uno en el menú de temas para editarlo."
  },
  "Files": "Archivos",
- "A theme file holds colours only, so a theme from anyone is safe to read.": "Un archivo de tema solo contiene colores, así que es seguro leer el tema de cualquiera.",
  "Your own theme: every change shows at once and is kept in this browser.": "Tu propio tema: cada cambio se ve al instante y se guarda en este navegador.",
  "Give the theme a name.": "Ponle un nombre al tema.",
  "A theme with that name is already there.": "Ya hay un tema con ese nombre.",
@@ -5373,5 +5372,9 @@
  "Linear Slate": "Pizarra lineal",
  "Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density": "Esquinas nítidas de 6 px, sutil brillo superior, densidad profesional monocroma",
  "Swiss Hairline": "Línea suiza",
- "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Geometría sin sombras con líneas finas, planos mate serenos, foco subrayado"
+ "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Geometría sin sombras con líneas finas, planos mate serenos, foco subrayado",
+ "A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.": "Un archivo de temas solo contiene colores y ajustes del Estudio de diseño, por lo que es seguro importar el de cualquiera.",
+ "{n} on": "{n} act.",
+ "{deck} — active: {names}. Click to open.": "{deck} — activo: {names}. Haz clic para abrir.",
+ "{deck} — none active. Click to open.": "{deck} — nada activo. Haz clic para abrir."
 }

@@ -75,6 +75,8 @@ function writeSize(name: string, size: PanelSize | null): void {
  */
 function placedBy(anchor: HTMLElement): HTMLElement {
   if (anchor.getClientRects().length) return anchor;
+  const deckBtn = anchor.closest('fieldset.deck')?.querySelector<HTMLElement>(':scope > .deck-collapse-btn');
+  if (deckBtn && deckBtn.getClientRects().length) return deckBtn;
   const key = anchor.closest('.pane-head')?.querySelector<HTMLElement>(':scope > .tune-btn');
   if (key && key.getClientRects().length) return key;
   for (const sel of ['.statusbar .offbar-btn:not([hidden])', '.statusbar .bar-customize-btn', '.toolbar .bar-expand', '.toolbar']) {
@@ -85,6 +87,7 @@ function placedBy(anchor: HTMLElement): HTMLElement {
 }
 
 export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (tools: HTMLElement, body: HTMLElement) => void): Panel {
+  const prevHadFocus = current !== null && current.root.contains(document.activeElement);
   current?.close();
   const closeButton = el('button', { class: 'panel-x', tip: t('Close (Esc)'), ariaLabel: t('Close'), type: 'button' });
   const head = el('div', { class: 'panel-head' }, el('h3', { textContent: options.title }), closeButton);
@@ -202,9 +205,22 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
     },
     close() {
       if (current !== panel) return;
+      const hadFocus = root.contains(document.activeElement);
       current = null; root.remove(); scrim.remove(); anchor.classList.remove('open');
       document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onResize); stopMode();
       options.onClose?.();
+      if (hadFocus && !current) {
+        if (anchor.isConnected && anchor.getClientRects().length) {
+          anchor.focus({ preventScroll: true });
+        } else {
+          const deck = anchor.closest('fieldset.deck');
+          const deckBtn = deck?.querySelector<HTMLElement>(':scope > .deck-collapse-btn');
+          const target = deckBtn && deckBtn.getClientRects().length
+            ? deckBtn
+            : deck?.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled)');
+          if (target && target.getClientRects().length) target.focus({ preventScroll: true });
+        }
+      }
     },
   };
   closeButton.onclick = () => panel.close();
@@ -250,6 +266,10 @@ export function openPanel(anchor: HTMLElement, options: PanelOptions, build: (to
   current = panel; anchor.classList.add('open'); scrim.sync();
   panel.render(build);
   document.addEventListener('pointerdown', onPointer, true); document.addEventListener('keydown', onKey, true); window.addEventListener('resize', onResize);
+  if (prevHadFocus && !root.contains(document.activeElement)) {
+    const first = body.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]') ?? closeButton;
+    first.focus({ preventScroll: true });
+  }
   return panel;
 }
 

@@ -3517,7 +3517,6 @@
   "other": "У вас {n} власні теми: виберіть одну в меню тем, щоб змінити її."
  },
  "Files": "Файли",
- "A theme file holds colours only, so a theme from anyone is safe to read.": "Файл теми містить лише кольори, тож тему від будь-кого можна читати без ризику.",
  "Your own theme: every change shows at once and is kept in this browser.": "Ваша власна тема: кожна зміна видна одразу й зберігається в цьому браузері.",
  "Give the theme a name.": "Дайте темі назву.",
  "A theme with that name is already there.": "Тема з такою назвою вже є.",
@@ -5483,5 +5482,9 @@
  "Linear Slate": "Лінійний сланець",
  "Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density": "Чіткі кути 6 px, тонкий верхній відблиск, спокійна монохромна щільність",
  "Swiss Hairline": "Швейцарська лінія",
- "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Геометрія тонких ліній без тіней, спокійні матові площини, чітке підкреслення"
+ "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Геометрія тонких ліній без тіней, спокійні матові площини, чітке підкреслення",
+ "A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.": "Файл теми містить лише кольори й налаштування студії дизайну, тому його безпечно імпортувати від будь-кого.",
+ "{n} on": "{n} увімк",
+ "{deck} — active: {names}. Click to open.": "{deck} — активні: {names}. Натисніть, щоб відкрити.",
+ "{deck} — none active. Click to open.": "{deck} — нічого не активно. Натисніть, щоб відкрити."
 }

@@ -3463,7 +3463,6 @@
   "many": "Tem {n} temas seus: escolha um no menu de temas para o editar."
  },
  "Files": "Ficheiros",
- "A theme file holds colours only, so a theme from anyone is safe to read.": "Um ficheiro de tema só contém cores, por isso é seguro ler um tema de qualquer pessoa.",
  "Your own theme: every change shows at once and is kept in this browser.": "O seu próprio tema: cada alteração vê-se logo e fica guardada neste navegador.",
  "Give the theme a name.": "Dê um nome ao tema.",
  "A theme with that name is already there.": "Já existe um tema com esse nome.",
@@ -5373,5 +5372,9 @@
  "Linear Slate": "Ardósia linear",
  "Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density": "Cantos precisos de 6 px, brilho superior sutil, densidade profissional monocromática",
  "Swiss Hairline": "Linha suíça",
- "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Geometria sem sombras com linhas finas, planos foscos calmos, foco sublinhado nítido"
+ "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Geometria sem sombras com linhas finas, planos foscos calmos, foco sublinhado nítido",
+ "A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.": "Um arquivo de tema contém apenas cores e ajustes do Estúdio de design, então é seguro importar de qualquer pessoa.",
+ "{n} on": "{n} at.",
+ "{deck} — active: {names}. Click to open.": "{deck} — ativos: {names}. Clique para abrir.",
+ "{deck} — none active. Click to open.": "{deck} — nenhum ativo. Clique para abrir."
 }

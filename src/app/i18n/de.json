@@ -3404,7 +3404,6 @@
   "other": "Du hast {n} eigene Designs: Wähle eines im Design-Menü, um es zu bearbeiten."
  },
  "Files": "Dateien",
- "A theme file holds colours only, so a theme from anyone is safe to read.": "Eine Design-Datei enthält nur Farben, deshalb ist es sicher, ein Design von irgendwem einzulesen.",
  "Your own theme: every change shows at once and is kept in this browser.": "Dein eigenes Design: Jede Änderung ist sofort zu sehen und wird in diesem Browser gespeichert.",
  "Give the theme a name.": "Gib dem Design einen Namen.",
  "A theme with that name is already there.": "Ein Design mit diesem Namen gibt es schon.",
@@ -5258,5 +5257,9 @@
  "Linear Slate": "Linear Schiefer",
  "Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density": "Präzise 6-px-Ecken, dezentes Oberkantenlicht, ruhige monochrome Profi-Dichte",
  "Swiss Hairline": "Schweizer Haarlinie",
- "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Schattenlose Haarlinien-Geometrie, ruhige matte Flächen, klarer Unterstrich-Fokus"
+ "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Schattenlose Haarlinien-Geometrie, ruhige matte Flächen, klarer Unterstrich-Fokus",
+ "A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.": "Eine Themendatei enthält nur Farben und Design-Studio-Einstellungen, sodass jedes Thema sicher gelesen werden kann.",
+ "{n} on": "{n} an",
+ "{deck} — active: {names}. Click to open.": "{deck} — aktiv: {names}. Zum Öffnen klicken.",
+ "{deck} — none active. Click to open.": "{deck} — nichts aktiv. Zum Öffnen klicken."
 }

@@ -3398,7 +3398,6 @@
   "other": "Kendi {n} temanız var: düzenlemek için tema menüsünden birini seçin."
  },
  "Files": "Dosyalar",
- "A theme file holds colours only, so a theme from anyone is safe to read.": "Tema dosyası yalnızca renk içerir, bu yüzden herkesten gelen bir temayı okumak güvenlidir.",
  "Your own theme: every change shows at once and is kept in this browser.": "Kendi temanız: her değişiklik anında görünür ve bu tarayıcıda saklanır.",
  "Give the theme a name.": "Temaya bir ad verin.",
  "A theme with that name is already there.": "Bu adda bir tema zaten var.",
@@ -5249,5 +5248,9 @@
  "Linear Slate": "Lineer Arduvaz",
  "Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density": "Keskin 6 px köşeler, zarif üst kenar ışığı, sakin monokrom profesyonel yoğunluk",
  "Swiss Hairline": "İsviçre İnce Çizgi",
- "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Gölgesiz ince çizgi geometrisi, sakin mat yüzeyler, net alt çizgi vurgusu"
+ "Shadowless hairline geometry, calm matte planes, crisp underline focus": "Gölgesiz ince çizgi geometrisi, sakin mat yüzeyler, net alt çizgi vurgusu",
+ "A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.": "Tema dosyası yalnızca renkleri ve Tasarım Stüdyosu ayarlarını içerir; bu nedenle herkesin temasını güvenle açabilirsiniz.",
+ "{n} on": "{n} açık",
+ "{deck} — active: {names}. Click to open.": "{deck} — etkin: {names}. Açmak için tıklayın.",
+ "{deck} — none active. Click to open.": "{deck} — etkin öğe yok. Açmak için tıklayın."
 }

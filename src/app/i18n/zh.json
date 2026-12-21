@@ -3231,7 +3231,6 @@
  "A copy of this theme under a name of your own, ready to change": "以你自己的名称复制此主题，随时可以修改",
  "You have {n} themes of your own: choose one in the theme menu to edit it.": "你有 {n} 个自己的主题：在主题菜单中选择一个即可编辑。",
  "Files": "文件",
- "A theme file holds colours only, so a theme from anyone is safe to read.": "主题文件只包含颜色，因此读取任何人的主题都是安全的。",
  "Your own theme: every change shows at once and is kept in this browser.": "你自己的主题：每次改动都会立即显示，并保存在此浏览器中。",
  "Give the theme a name.": "请为主题命名。",
  "A theme with that name is already there.": "已有同名主题。",
@@ -4977,5 +4976,9 @@
  "Linear Slate": "线性石板",
  "Crisp 6 px corners, subtle top-edge catchlight, calm monochrome pro density": "利落 6 px 圆角、微弱顶边高光、沉稳单色专业密度",
  "Swiss Hairline": "瑞士极细线",
- "Shadowless hairline geometry, calm matte planes, crisp underline focus": "无阴影极细线几何、沉静哑光平面、清晰底线高亮"
+ "Shadowless hairline geometry, calm matte planes, crisp underline focus": "无阴影极细线几何、沉静哑光平面、清晰底线高亮",
+ "A theme file holds colours and Design Studio settings only, so a theme from anyone is safe to read.": "主题文件仅包含配色与设计工作室设置，因此可以安全导入任何人的主题。",
+ "{n} on": "{n} 项开启",
+ "{deck} — active: {names}. Click to open.": "{deck} — 已开启：{names}。点击展开。",
+ "{deck} — none active. Click to open.": "{deck} — 暂无开启项。点击展开。"
 }
