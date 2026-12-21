@@ -1,21 +1,34 @@
-/* ==== In-App Design Studio Modal (`.look-studio`) ================================================================================== */
+/* ==== In-App Design Studio Modal (`.look-studio`) — Stable Two-Column Shell + Nested Miniature Stage ============================ */
 .look-studio-backdrop {
   position: fixed; inset: 0; z-index: 94;
-  background: rgba(6, 8, 12, .52);
+  background: rgba(6, 8, 12, .54);
 }
 .look-studio {
   position: fixed; z-index: 95;
-  display: flex; flex-direction: column;
-  width: min(860px, calc(100vw - 24px));
-  max-height: calc(100vh - 28px);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: 44px minmax(0, 1fr) 52px;
+  width: min(1152px, calc(100vw - 32px));
+  height: min(704px, calc(100vh - 32px));
+  max-height: calc(100vh - 32px);
   background: var(--panel); color: var(--text);
   overflow: visible;
 }
-.look-studio > .panel-head { flex: none; cursor: grab; user-select: none; }
-html:not([data-bar="compact"]) .look-studio > .panel-head { height: 27px; min-height: 27px; }
+.look-studio *, .look-studio *::before, .look-studio *::after { box-sizing: border-box; }
+
+/* ---- Modal Header (44px desktop, 48px phone) ---- */
+.look-studio > .panel-head {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 0 10px 0 14px;
+  cursor: grab; user-select: none;
+}
+:root:not([data-bar="compact"]) .look-studio[data-ls-layout="desktop"] > .panel-head {
+  height: 44px; min-height: 44px; padding: 0 10px 0 14px; gap: 8px;
+}
 .look-studio > .panel-head:active { cursor: grabbing; }
+.look-studio > .panel-head h3 { flex: 0 0 auto; margin: 0; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
 .look-studio .ls-dirty-pip {
-  flex: none; width: 6px; height: 6px; border-radius: 50%; margin-left: 2px;
+  flex: none; width: 7px; height: 7px; border-radius: 50%; margin-left: 1px;
   background: radial-gradient(circle at 32% 28%, #ffffff 0%, color-mix(in srgb, var(--bid) 42%, #ffffff) 26%, var(--bid) 68%, color-mix(in srgb, var(--bid) 65%, #000000) 100%);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 50%, transparent);
 }
@@ -25,74 +38,132 @@ html:not([data-bar="compact"]) .look-studio > .panel-head { height: 27px; min-he
 }
 :where([data-frame="bevel"]) .look-studio .ls-dirty-pip { border-radius: 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); }
 :where([data-frame="textmode"]) .look-studio .ls-dirty-pip { border-radius: 0; background: var(--bg); box-shadow: none; opacity: .85; }
-.look-studio .ls-sub { font-size: 10.5px; color: var(--muted); font-weight: 500; margin-right: auto; }
-:where([data-frame="bevel"]) .look-studio .ls-sub { color: color-mix(in srgb, var(--bar-text) 85%, transparent); margin-left: 4px; }
+.look-studio .ls-sub { font-size: 11px; color: var(--muted); font-weight: 500; margin-right: auto; white-space: nowrap; }
+:where([data-frame="bevel"]) .look-studio .ls-sub { color: color-mix(in srgb, var(--bar-text) 85%, transparent); margin-left: 2px; }
 :where([data-frame="textmode"]) .look-studio .ls-sub { color: var(--bg); opacity: .85; }
-.look-studio > .panel-head h3 { flex: 0 0 auto; }
+
+/* ---- Open `More themes` Menu (mounted inside committed Studio root, outside candidate miniature) ---- */
+.look-studio .menu { background: var(--panel); z-index: 120; }
+html:not([data-bar="compact"]) .look-studio .menu {
+  width: max-content; max-width: calc(100vw - 24px); scrollbar-width: thin;
+}
+:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .menu { scrollbar-width: thin; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .menu::-webkit-scrollbar { width: 8px; height: 8px; }
+html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---- Two-Column Desktop Body (`336px minmax(0, 1fr)`, 12px padding & gap) ---- */
 .look-studio .ls-body {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 9px; padding: 10px 12px;
+  display: grid;
+  grid-template-columns: 336px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
-/* Frame-invariant outer-border, padding, and scrollbar compensation on desktop so interactive controls stay pinned to exact (x, y) coordinates across Editor, Bevel, Paper, and Textmode hover previews */
-html:not([data-bar="compact"]) .look-studio .ls-body { scrollbar-width: thin; overflow-anchor: none; }
-:root:is([data-design="neows"], [data-design="avionics"]):not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-body { padding-top: 9px; }
-:root[data-design="matcard"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-body { padding-top: 9px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-body { padding: 16px 9px 10px; scrollbar-width: thin; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-body::-webkit-scrollbar { width: 8px; height: 8px; }
-:root[data-frame="textmode"]:not([data-bar="compact"]) .look-studio .ls-body { padding: 8px 10px 10px; }
-.look-studio .menu { background: var(--panel); }
-.look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
-/* Pin desktop open dropdown border+padding inset to an exact 3px across all 14 designs & 26 themes so hovering Design/Theme dropdown rows never drifts 2–3px under the pointer */
-:where(html:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 2px; }
-:where(:is([data-design="neows"], [data-design="avionics"]):not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 1px; }
-:where([data-design="matcard"]:not([data-frame="bevel"]):not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding-top: 1px; }
-:where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .menu:not(.ls-inline-menu) { padding: 0; }
-:where([data-frame="bevel"]) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel) { background: var(--face); }
-:where([data-frame="textmode"]:not([data-bar="compact"])) .look-studio .ls-mock-bar .deck { padding: 0 4px 3px; }
-html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) { width: max-content; max-width: calc(100vw - 24px); scrollbar-width: thin; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) { scrollbar-width: thin; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu)::-webkit-scrollbar { width: 8px; height: 8px; }
-html:not([data-bar="compact"]) .look-studio .menu:not(.ls-inline-menu) .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Symmetrical 50/50 Primary Selector Deck — stacked micro-labels lock Design & Theme to identical pixel widths in every language */
-.ls-top-row {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end;
+/* ---- Left Inspector Column (336px, fixed height, scrollable body with stable scrollbar gutter) ---- */
+.ls-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
-.ls-field {
-  display: flex; flex-direction: column; align-items: stretch; gap: 3px; font-size: 11.5px; min-width: 0; width: 100%;
+.ls-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  height: 32px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--title);
 }
-.ls-field-k {
-  color: var(--muted); font-weight: 700; font-size: 9.5px; height: 11px; line-height: 11px; text-transform: uppercase;
-  letter-spacing: .08em; flex: none;
+.look-studio .ls-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 18px 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.ls-drop-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; flex: 1 1 auto; width: 100%; max-width: 100%; height: 28px; padding: 0 9px; font-weight: 600; }
-.ls-drop-btn.theme-btn > span:not(.swatch) { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ls-specimen-stage { display: flex; flex-direction: column; flex: none; min-width: 0; overflow: hidden; }
-.ls-drop-btn::after { color: currentColor; }
-.ls-drop-btn:not(.theme-btn)::after {
-  content: ""; flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; margin-left: 2px;
+.look-studio .ls-tab[data-tab="style"] { padding: 0 10px; }
+.look-studio .ls-tab:hover:not(.on) { color: var(--text); }
+.look-studio .ls-tab.on {
+  color: var(--text); font-weight: 700;
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--ui) 55%, var(--edge));
+  box-shadow: 0 1px 2px var(--shadow);
 }
-.ls-spec-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: color-mix(in srgb, var(--title) 75%, var(--panel));
+:where([data-frame="bevel"]) .look-studio .ls-tab.on { background: var(--face); box-shadow: none; }
+:where([data-frame="textmode"]) .look-studio .ls-tab.on { background: var(--text); color: var(--bg); border-color: var(--text); box-shadow: none; }
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio .ls-tab.on { background: var(--panel); box-shadow: var(--md-dp1); }
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio .ls-tab.on { background: var(--neu-bg); border-color: var(--neu-edge); box-shadow: var(--neu-out); }
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio .ls-tab.on { background: var(--gl-surface-hi); border-color: var(--gl-border); box-shadow: inset 0 1px 0 var(--gl-rim); }
+.ls-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-tab-dot {
+  position: absolute; right: 9px; top: 50%; margin-top: -3px;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ui);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui) 45%, transparent);
+  opacity: 0; pointer-events: none;
 }
-html:not([data-bar="compact"]) .look-studio .ls-spec-bar { flex: none; height: 36px; }
-.ls-top-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.ls-tool-btn { height: 24px; padding: 0 9px; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.ls-tool-btn.led-btn { padding-left: 20px; }
+.ls-tab[data-modified="1"] .ls-tab-dot { opacity: 1; }
+:where([data-frame="textmode"]) .ls-tab.on .ls-tab-dot { background: var(--bg); box-shadow: none; }
 
-/* Symmetrical 5-Philosophy Design Bank — 5 canonical UI philosophies with center-aligned equal-width keys & 10x10 signature DNA emblems */
+.ls-inspector-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.ls-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ls-tab-pane[hidden] { display: none; }
+.ls-sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ls-sec-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 18px; min-width: 0;
+}
+.ls-sec-k {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
+}
+
+/* ---- 5 Canonical Philosophies × 14 Design Chips (2-Column Equal-Width Grid, 30px Height) ---- */
 .ls-design-strip {
-  display: flex; flex-direction: column; gap: 4px;
-  padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);
   background: color-mix(in srgb, var(--title) 70%, var(--panel));
 }
-.ls-phil-row {
-  display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0;
-}
+.ls-phil-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ls-phil-name {
-  font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em;
   color: var(--muted); padding-left: 6px; border-left: 2px solid transparent;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default;
 }
@@ -100,14 +171,12 @@ html:not([data-bar="compact"]) .look-studio .ls-spec-bar { flex: none; height: 3
   color: var(--text); border-left-color: var(--ui);
 }
 .ls-phil-keys {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; min-width: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; min-width: 0;
 }
-.ls-phil-keys[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ls-phil-keys[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ls-pill {
+.look-studio .ls-pill {
   display: flex; align-items: center; justify-content: flex-start; gap: 6px;
-  width: 100%; min-width: 0; height: 24px; padding: 0 8px; font-size: 11px; font-weight: 600;
-  text-align: left;
+  width: 100%; min-width: 0; height: 30px; min-height: 30px; padding: 0 8px;
+  font-size: 11px; font-weight: 600; text-align: left;
 }
 .ls-pill-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ls-pill::before {
@@ -194,141 +263,126 @@ html:not([data-bar="compact"]) .look-studio .ls-spec-bar { flex: none; height: 3
   background: linear-gradient(135deg, color-mix(in srgb, #ffffff 22%, var(--panel)) 0%, color-mix(in srgb, var(--ui) 34%, var(--panel)) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4);
 }
-.ls-design-desc {
-  font-size: 11px; color: var(--muted); min-width: 0;
-  padding-left: 7px; border-left: 2px solid color-mix(in srgb, var(--ui) 75%, var(--edge));
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-:where([data-frame="bevel"]) .ls-design-desc { padding-left: 2px; border-left: 0; }
 
-.ls-specimen {
-  flex: 1 1 auto; display: flex; flex-direction: column; gap: 8px;
-  padding: 9px; border: 1px solid var(--edge); border-radius: var(--radius);
-  background: var(--bg);
+/* ---- `Best for {design}` Theme Section (2x2 Grid: 3 Curated Recommended + More themes) ---- */
+.ls-theme-section {
+  padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--title) 70%, var(--panel));
 }
-/* Isolated Shadow DOM preview of Waves (Glass) mode — `:where(...)` base lets philosophy studio surfaces blend instead of being clobbered */
-:where(.ls-scope[data-ls-glass="1"]) .look-studio {
-  background:
-    radial-gradient(110% 70% at 12% 0%, color-mix(in srgb, var(--bid) 10%, transparent), transparent 55%),
-    radial-gradient(95% 65% at 88% 100%, color-mix(in srgb, var(--ask) 8%, transparent), transparent 55%),
-    color-mix(in srgb, var(--panel) 92%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 58%, transparent), 0 10px 28px color-mix(in srgb, var(--ui) 14%, var(--shadow));
+.ls-theme-badge {
+  flex: 0 1 auto; min-width: 0; max-width: 56%;
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 18px; padding: 0 6px;
+  border-radius: var(--radius); border: 1px solid var(--line);
+  background: var(--panel); color: var(--muted);
+  font-size: 10px; font-weight: 600;
 }
-:where(.ls-scope[data-ls-glass="1"][data-frame="bevel"]) .look-studio {
-  background:
-    radial-gradient(110% 70% at 12% 0%, color-mix(in srgb, var(--bid) 8%, transparent), transparent 55%),
-    color-mix(in srgb, var(--face) 94%, transparent);
+.ls-theme-badge[data-outside="1"] {
+  border-color: color-mix(in srgb, var(--ui) 65%, var(--edge));
+  background: color-mix(in srgb, var(--ui) 12%, var(--panel));
+  color: var(--text);
 }
-:where(.ls-scope[data-ls-glass="1"]) .look-studio :is(.ls-spec-bar, .ls-anatomy-grid, .ls-foot) {
-  background: color-mix(in srgb, var(--title) 76%, transparent);
-}
-:where(.ls-scope[data-ls-glass="1"]) .ls-specimen {
-  background:
-    radial-gradient(120% 90% at 15% 10%, color-mix(in srgb, var(--bid) 14%, transparent), transparent 58%),
-    radial-gradient(100% 85% at 88% 82%, color-mix(in srgb, var(--ask) 12%, transparent), transparent 60%),
-    linear-gradient(180deg, color-mix(in srgb, var(--ui) 7%, var(--bg)), var(--bg));
-}
-:where(.ls-scope[data-ls-glass="1"]) .ls-specimen :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
-  background: color-mix(in srgb, var(--panel) 78%, transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 55%, transparent), 0 4px 12px color-mix(in srgb, var(--ui) 12%, var(--shadow));
-}
-.ls-mock-bar {
-  border: 1px solid var(--edge); border-radius: var(--radius);
-  padding: 4px 5px 5px; gap: 5px;
-}
-html:not([data-bar="compact"]) .look-studio .ls-mock-bar { flex-wrap: nowrap; overflow: hidden; }
-html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
-:root[data-led="badge"]:not([data-bar="compact"]) .look-studio .ls-mock-bar { gap: 4px; padding: 4px; }
-:root[data-led="badge"]:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck-tools { min-width: 0; }
-.ls-mock-bar .deck-row { gap: 3px; }
-.ls-mock-bar .deck-tools { margin-left: auto; min-width: 92px; }
-.ls-micro-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, .95fr) minmax(0, 1fr); gap: 8px; align-items: stretch; }
-.ls-micro-left { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.ls-card {
-  display: flex; flex-direction: column; gap: 6px; padding: 7px 8px;
-  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
-}
-.ls-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
-.ls-card-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
-.ls-fps-hz { font: 600 9.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); letter-spacing: .04em; }
-.ls-fps-card { flex: 1 1 auto; justify-content: space-between; }
-.ls-states-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center; }
-.ls-states-row button {
-  width: 100%; min-width: 0; height: 22px; padding: 0 5px; font-size: 11px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; text-align: center;
-}
-.ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, var(--face)) !important; }
-.ls-sim-active { background: color-mix(in srgb, var(--text) 13%, var(--face)) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--lo) 75%, transparent) !important; }
-:where([data-design="precision"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 8%, var(--title)) !important; box-shadow: none !important; }
-:where([data-design="precision"]:not([data-frame="bevel"])) .ls-sim-active { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 14%, var(--title)) !important; box-shadow: none !important; }
-:where([data-design="avionics"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--text) 6%, var(--face)) !important; box-shadow: none !important; }
-:where([data-design="avionics"]:not([data-frame="bevel"])) .ls-sim-active { border-color: var(--ui) !important; background: color-mix(in srgb, var(--ui) 12%, var(--face)) !important; box-shadow: none !important; }
-:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: var(--text) !important; background: color-mix(in srgb, var(--ui) 6%, var(--panel)) !important; box-shadow: none !important; }
-:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-sim-active { border-color: var(--ui) !important; background: color-mix(in srgb, var(--ui) 12%, var(--panel)) !important; box-shadow: none !important; }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 55%, var(--edge)) !important; background: color-mix(in srgb, var(--ui) 8%, var(--face)) !important; box-shadow: var(--md-dp2) !important; }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .ls-sim-active { background: color-mix(in srgb, var(--ui) 14%, var(--face)) !important; box-shadow: none !important; }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 45%, var(--neu-edge)) !important; background: color-mix(in srgb, var(--hi) 10%, var(--neu-bg)) !important; box-shadow: var(--neu-out) !important; }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-active { background: var(--neu-bg) !important; box-shadow: var(--neu-in) !important; }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-hover { border-color: color-mix(in srgb, var(--ui) 58%, var(--gl-border)) !important; background: color-mix(in srgb, var(--ui) 12%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 0 var(--gl-rim), 0 2px 8px color-mix(in srgb, var(--ui) 16%, transparent) !important; }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-active { background: color-mix(in srgb, var(--ui) 20%, var(--gl-surface-hi)) !important; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .24) !important; }
-:root[data-finish="flat"][data-finish-custom="1"]:not([data-frame="bevel"]) .look-studio :is(.ls-sim-hover, .ls-sim-active) { background-image: none !important; box-shadow: none !important; }
-:root[data-frame="bevel"] .ls-sim-hover { border-color: var(--bv-c-raised) !important; background: var(--face) !important; box-shadow: none !important; }
-:root[data-design="retro95"][data-frame="bevel"] .ls-sim-hover { background: color-mix(in srgb, var(--hi) 22%, var(--face)) !important; }
-:root[data-frame="bevel"] .ls-sim-active { border-width: 2px 0 0 2px !important; border-color: var(--bv-c-pressed) !important; border-image: var(--bv-pressed) 2 / 2px !important; background: var(--face) !important; box-shadow: none !important; }
-:root[data-frame="textmode"] .ls-sim-active { background: var(--text) !important; color: var(--bg); text-shadow: none; box-shadow: none !important; }
-.ls-fps-preview-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.ls-fps-slot { flex: none; width: 106px; height: 20px; border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--edge) 60%, transparent); }
-.ls-fps-canvas { display: block; width: 106px; height: 20px; }
-.ls-mock-conn { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; }
-.ls-mock-conn::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bid); margin-right: 5px; }
+.ls-theme-badge-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-mini-swatch { flex: none; display: inline-flex; gap: 1px; align-items: center; }
+.ls-mini-swatch i { display: block; width: 4px; height: 9px; border-radius: 1px; }
 
-.ls-inline-menu { position: static; display: flex; flex-direction: column; width: auto; min-width: 0; max-height: none; z-index: auto; }
-.ls-inline-menu .menu-item { flex: 1 1 auto; align-content: center; }
-:where(:root:not([data-frame="bevel"])) .ls-inline-menu .menu-item { padding: 5px 8px; gap: 7px; font-size: 11.5px; }
-.ls-inline-menu .menu-item .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ls-inline-menu .swatch i { width: 7px; height: 11px; }
-.ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
-:where([data-design="neows"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--caution) 16%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--caution); }
-:where([data-design="vellum"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ui) 11%, transparent) 0 1px, transparent 1px 5px), color-mix(in srgb, var(--ui) 10%, var(--panel)) !important; box-shadow: inset 2px 0 0 var(--ui); }
-:where([data-design="material"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important; box-shadow: none; }
-:where([data-design="matcard"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 14%, var(--panel)) !important; box-shadow: inset 3px 0 0 var(--ui); }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 12%, var(--neu-bg)) !important; box-shadow: var(--neu-in); }
-:where([data-design="neupress"]:not([data-frame="bevel"])) .ls-sim-menu-hi { box-shadow: var(--neu-in), inset 2px 0 0 var(--ui); }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .ls-sim-menu-hi { background: color-mix(in srgb, var(--ui) 20%, transparent) !important; box-shadow: inset 0 1px 0 var(--gl-rim); }
-:where([data-design="acrylic"]:not([data-frame="bevel"])) .ls-sim-menu-hi { box-shadow: inset 2px 0 0 var(--ui), inset 0 1px 0 var(--gl-rim); }
-:where([data-frame="bevel"]) .ls-sim-menu-hi { background: var(--bar) !important; color: var(--bar-text) !important; box-shadow: none; }
-:where([data-frame="textmode"]) .ls-sim-menu-hi { background: var(--text) !important; color: var(--bg) !important; box-shadow: none; }
-.ls-inline-panel { position: static; display: flex; flex-direction: column; width: auto; max-height: none; z-index: auto; }
-.ls-inline-panel .panel-head { cursor: default; }
-.ls-inline-panel-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 9px; gap: 7px; max-height: none; }
-.ls-insp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
-.ls-insp-row input[type="number"] { width: 74px; height: 22px; padding: 0 5px; font-size: 11px; }
-.ls-insp-row input[type="range"] { width: 92px; margin: 0; }
-
-/* Symmetrical 2 x 3 Component Anatomy Console — every module spans 100% of its column with live resolved readout */
-.ls-anatomy-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px;
-  padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--title);
+.ls-theme-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; min-width: 0;
 }
-.ls-anat-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
-.ls-anat-wide { grid-column: 1 / -1; }
-.ls-anat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 11px; min-width: 0; }
-.ls-anat-k { flex: none; font-size: 9.5px; font-weight: 700; line-height: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); white-space: nowrap; }
-.ls-anat-val { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 600 10px/11px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--muted); white-space: nowrap; }
+.look-studio .ls-theme-chip,
+.look-studio .ls-theme-more {
+  display: flex; align-items: center; justify-content: flex-start; gap: 6px;
+  width: 100%; min-width: 0; height: 32px; min-height: 32px; padding: 0 8px;
+  font-size: 11px; font-weight: 600; text-align: left;
+}
+.look-studio .ls-theme-chip .swatch { flex: none; display: inline-flex; gap: 1.5px; align-items: center; }
+.look-studio .ls-theme-chip .swatch i {
+  display: block; width: 5px; height: 12px; border-radius: 1px;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .28);
+}
+.ls-theme-chip-label,
+.ls-theme-more-label { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-studio .ls-theme-more { justify-content: space-between; }
+.look-studio .ls-theme-more::after {
+  content: ""; flex: none; width: 0; height: 0;
+  border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0;
+}
+
+/* ---- Surface Section (Waves Solid|Glass + Make your own…) ---- */
+.ls-surface-section {
+  padding: 8px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--title) 70%, var(--panel));
+  gap: 8px;
+}
+.ls-waves-desc { font-size: 10.5px; line-height: 1.38; color: var(--muted); }
+.look-studio .ls-custom-btn {
+  width: 100%; height: 30px; min-height: 30px; padding: 0 10px;
+  font-size: 11.5px; font-weight: 600; justify-content: center; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---- Customize Tab: All 7 Fine-Grained Anatomy Controls ---- */
+.ls-anatomy-list {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 9px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--title) 70%, var(--panel));
+}
+.ls-anat-row { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; }
+.ls-anat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 13px; min-width: 0; }
+.ls-anat-k {
+  flex: none; font-size: 9.5px; font-weight: 700; line-height: 13px;
+  text-transform: uppercase; letter-spacing: .07em; color: var(--muted); white-space: nowrap;
+}
+.ls-anat-val {
+  display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  font: 600 10px/13px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--muted); white-space: nowrap;
+}
 .ls-anat-val[data-custom="1"] { color: color-mix(in srgb, var(--ui) 82%, var(--text)); }
-.ls-anat-val[data-custom="1"]::before { content: ""; display: inline-block; vertical-align: 1px; width: 4px; height: 4px; margin-right: 4px; border-radius: 50%; background: var(--ui); }
-.look-studio .ls-seg { display: flex; width: 100%; }
-.look-studio .ls-seg button { height: 22px; padding: 0 7px; font-size: 11px; }
+.ls-anat-val[data-custom="1"]::before {
+  content: ""; display: inline-block; vertical-align: 1px;
+  width: 4px; height: 4px; margin-right: 4px; border-radius: 50%; background: var(--ui);
+}
+
+.look-studio .ls-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+}
 .look-studio .ls-seg > button {
   display: inline-flex; align-items: center; justify-content: center;
-  flex: 1 1 auto; min-width: 0; text-align: center;
+  width: 100%; min-width: 0; height: 28px; min-height: 28px; padding: 0 6px;
+  font-size: 11px; font-weight: 600; text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-left: 0;
 }
-.look-studio .ls-seg.ls-seg-dense > button { padding: 0 4px; font-size: 10.5px; }
-/* Miniature inline LED style examples inside each LED STYLE button so users see the indicator geometry right beside each label */
-.look-studio .ls-seg > button.ls-led-opt { gap: 4px; }
+.look-studio .ls-seg > button + button { border-left-width: 0; }
+:root[data-frame="bevel"] .look-studio .ls-seg > button + button { border-left-width: 1px; }
+:root[data-frame="bevel"] .look-studio .ls-seg > button + button.on { border-left-width: 2px; }
+:root:not([data-frame="bevel"]) .look-studio .ls-seg > button + button:hover:not(.on):not(:disabled) {
+  box-shadow: inset 1px 0 0 var(--text);
+}
+:root:not([data-frame="bevel"]) .look-studio .ls-seg > button + button.on {
+  box-shadow: inset 1px 0 0 var(--ui);
+}
+
+/* 3x2 LED Style Grid with Inline Optical Specimens */
+.look-studio .ls-seg.ls-led-seg {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.look-studio .ls-seg.ls-led-seg > button {
+  height: 30px; min-height: 30px; padding: 0 6px; border-radius: var(--radius);
+  border-left-width: 1px;
+}
+.look-studio .ls-seg.ls-led-seg > button + button:hover:not(.on):not(:disabled),
+.look-studio .ls-seg.ls-led-seg > button + button.on { box-shadow: none; }
+.look-studio .ls-seg > button.ls-led-opt { gap: 5px; }
 .look-studio .ls-seg .ls-seg-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.look-studio .ls-led-ico { flex: none; display: inline-block; position: relative; box-sizing: border-box; text-shadow: none; }
+.look-studio .ls-led-ico { flex: none; display: inline-block; position: relative; text-shadow: none; }
 .look-studio .ls-led-ico[data-led-sample="jewel"] {
   width: 7px; height: 7px; border-radius: 50%;
   background: radial-gradient(circle at 32% 28%, #ffffff 0%, color-mix(in srgb, var(--bid) 42%, #ffffff) 22%, var(--bid) 58%, color-mix(in srgb, var(--bid) 68%, #000000) 100%);
@@ -367,13 +421,17 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
   background: color-mix(in srgb, var(--bid) 72%, #000000); border-color: color-mix(in srgb, var(--bid) 72%, #000000); color: #ffffff;
   box-shadow: 0 0 3px color-mix(in srgb, var(--bid) 26%, transparent);
 }
-:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample] {
+/* LED glow-off applies both from committed shell and live candidate `data-led-glow="off"` on `.ls-led-seg` */
+:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample],
+.look-studio .ls-led-seg[data-led-glow="off"] .ls-led-ico[data-led-sample] {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--bid) 55%, var(--edge));
 }
-:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample="signal"] {
+:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample="signal"],
+.look-studio .ls-led-seg[data-led-glow="off"] .ls-led-ico[data-led-sample="signal"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bid) 42%, var(--edge));
 }
-:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample="badge"] {
+:root[data-led-glow="off"] .look-studio .ls-led-ico[data-led-sample="badge"],
+.look-studio .ls-led-seg[data-led-glow="off"] .ls-led-ico[data-led-sample="badge"] {
   box-shadow: none;
 }
 :where([data-frame="textmode"]) .look-studio .ls-seg > button.on .ls-led-ico {
@@ -385,53 +443,145 @@ html:not([data-bar="compact"]) .look-studio .ls-mock-bar .deck { min-width: 0; }
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) .look-studio .ls-led-ico {
   text-shadow: none;
 }
-/* Distinct visual marker on staged preset/anatomy key while hovering a different preview alternative */
-.look-studio :is(.ls-pill, .ls-seg > button)[data-staged="1"]:not(.on) {
+
+/* Distinct visual marker on staged preset/theme/anatomy key while hovering a different preview alternative */
+.look-studio :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-seg > button)[data-staged="1"]:not(.on) {
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ui) 85%, transparent);
 }
-:where([data-frame="textmode"]) .look-studio :is(.ls-pill, .ls-seg > button)[data-staged="1"]:not(.on) {
+:where([data-frame="textmode"]) .look-studio :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-seg > button)[data-staged="1"]:not(.on) {
   box-shadow: inset 0 -2px 0 var(--text);
 }
-html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked { display: grid; align-items: stretch; }
-html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button { width: 100%; margin-left: 0; }
-html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button { border-left-width: 0; }
-:root:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button:hover:not(.on):not(:disabled) { box-shadow: inset 1px 0 0 var(--text); }
-:root:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui), inset 0 1px 0 color-mix(in srgb, var(--ui) 30%, transparent); }
-:root:is([data-design="precision"], [data-design="vellum"]):not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui); }
-:root[data-design="neows"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--caution), inset 0 -2px 0 var(--caution); }
-:root[data-design="avionics"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--ui), inset 0 2px 0 var(--ui); }
-:root[data-philosophy="material"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ui) 72%, var(--edge)), var(--md-dp1); }
-:root[data-philosophy="neumorphism"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ui) 62%, var(--neu-edge)), var(--neu-in); }
-:root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]):not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ui) 76%, var(--gl-border)), inset 0 1px 0 var(--gl-rim); }
-:root[data-frame="textmode"]:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { box-shadow: inset 1px 0 0 var(--text); }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button { border-left-width: 1px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + button.on { border-left-width: 2px; }
 
+/* ---- Right Hero Stage (`minmax(0, 1fr)`, ~780px nominal desktop) ---- */
+.ls-stage {
+  display: flex; flex-direction: column; gap: 8px;
+  min-width: 0; min-height: 0; overflow: hidden;
+}
+.ls-stage-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 32px; min-height: 32px; min-width: 0;
+}
+.look-studio .ls-mode-seg {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, auto);
+  flex: 0 1 auto; min-width: 0;
+}
+.look-studio .ls-mode-seg > button {
+  height: 28px; min-height: 28px; padding: 0 11px; font-size: 11.5px; font-weight: 600;
+  white-space: nowrap;
+}
+.ls-stage-right {
+  display: inline-flex; align-items: center; gap: 8px;
+  flex: 0 1 auto; min-width: 0;
+}
+.ls-sample-badge {
+  flex: none; display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 7px; border-radius: var(--radius);
+  border: 1px solid var(--line); background: var(--title); color: var(--muted);
+  font-size: 10px; font-weight: 600; letter-spacing: .03em; white-space: nowrap;
+}
+.ls-sample-badge::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%;
+  background: color-mix(in srgb, var(--ui) 65%, var(--muted));
+}
+.ls-compare-slot { display: inline-flex; align-items: center; flex: none; }
+.look-studio .ls-compare-btn {
+  height: 28px; min-height: 28px; padding: 0 10px;
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  user-select: none;
+}
+.look-studio .ls-compare-seg {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+}
+.look-studio .ls-compare-seg[hidden],
+.look-studio .ls-compare-btn[hidden] { display: none; }
+.look-studio .ls-compare-seg > button {
+  height: 28px; min-height: 28px; padding: 0 9px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+
+.ls-stage-canvas {
+  flex: 1 1 auto; min-height: 0; min-width: 0;
+  position: relative; display: flex;
+  border: 1px solid var(--edge); border-radius: var(--radius);
+  background: var(--bg); overflow: hidden;
+}
+.ls-stage-canvas > .ls-preview-host {
+  flex: 1 1 auto; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0;
+}
+
+.ls-stage-caption {
+  flex: none; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  height: 44px; min-height: 44px; padding: 5px 10px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--title) 75%, var(--panel));
+  overflow: hidden;
+}
+.ls-caption-title { display: flex; align-items: center; gap: 6px; min-width: 0; height: 16px; line-height: 16px; }
+.ls-caption-state {
+  display: none; flex: none; height: 15px; line-height: 15px; padding: 0 5px;
+  border-radius: 2px; background: var(--ui); color: var(--on-ui, #fff);
+  font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+}
+.ls-caption-state[data-comparing="1"] { display: inline-block; }
+.ls-caption-name {
+  min-width: 0; font-size: 12px; font-weight: 700; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ls-design-desc {
+  font-size: 11px; line-height: 15px; height: 15px; color: var(--muted); min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---- Modal Footer (52px desktop, 56px + single safe-area phone) ---- */
 .ls-foot {
-  flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  flex: none; display: flex; align-items: center; gap: 8px;
+  height: 52px; padding: 0 14px;
   border-top: 1px solid var(--line); background: var(--title);
 }
-/* Frame & Philosophy variants placed AFTER Studio base rules so Bevel etched/sunken borders, Textmode double borders, Material elevation, Neumorphism matte sculpting, and Glassmorphism frosted translucency win cleanly in the cascade */
-:where([data-frame="bevel"]) .look-studio :is(.ls-anatomy-grid, .ls-spec-bar, .ls-phil-bank) {
+.ls-foot-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.look-studio .ls-foot button {
+  height: 30px; min-height: 30px; padding: 0 12px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.look-studio .ls-bar-btn[hidden] { display: none; }
+.look-studio .ls-apply-btn {
+  min-width: 84px; background: var(--ui); border-color: var(--ui);
+  color: var(--on-ui, #fff); font-weight: 700;
+}
+.look-studio .ls-apply-btn:hover {
+  background: color-mix(in srgb, var(--ui) 88%, var(--text));
+  border-color: var(--ui); color: var(--on-ui, #fff);
+}
+
+/* ---- Committed Outer Shell Frame & Philosophy Cohesion ---- */
+:where([data-frame="bevel"]) :is(.look-studio, .look-studio .menu) { background: var(--face); }
+:where([data-frame="bevel"]) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption) {
   border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-etched) 2 / 2px; background: var(--face);
 }
-:where([data-frame="bevel"]) .look-studio .ls-spec-bar { padding: 4px 7px; }
-:where([data-frame="bevel"]) .look-studio .ls-phil-bank { padding: 5px 7px; }
-:where([data-frame="bevel"]) .look-studio .ls-anatomy-grid { padding: 8px 10px; }
-:where([data-frame="bevel"]) .look-studio .ls-specimen {
-  border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px; padding: 8px;
+:where([data-frame="bevel"]) .look-studio .ls-stage-canvas {
+  border: 2px solid; border-color: var(--bv-c-sunken); border-image: var(--bv-sunken) 2 / 2px;
 }
 :where([data-frame="bevel"]) .look-studio .ls-foot {
   border-top: 1px solid var(--lo); box-shadow: inset 0 1px 0 var(--edge-lit); background: var(--face);
 }
-:where([data-frame="textmode"]) .look-studio :is(.ls-anatomy-grid, .ls-spec-bar, .ls-phil-bank) {
+:root[data-frame="bevel"] .look-studio .ls-apply-btn,
+:root[data-frame="bevel"] .look-studio .ls-apply-btn:hover {
+  background: var(--face); color: var(--text);
+  border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-default) 3 / 3px; font-weight: 700;
+}
+:root[data-frame="bevel"] .look-studio .ls-apply-btn:active:not(:disabled) {
+  border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px;
+  background: var(--face); color: var(--text);
+}
+
+:where([data-frame="textmode"]) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption) {
   border-color: var(--edge); background: var(--panel);
 }
-:where([data-frame="textmode"]) .look-studio .ls-specimen {
-  border: 3px double var(--edge); padding: 7px;
+:where([data-frame="textmode"]) .look-studio .ls-stage-canvas { border: 3px double var(--edge); }
+:where([data-frame="textmode"]) .look-studio .ls-apply-btn {
+  background: var(--text); border-color: var(--text); color: var(--bg);
 }
-/* Material Design inside Design Studio */
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio :is(.ls-phil-bank, .ls-spec-bar, .ls-anatomy-grid, .ls-card) {
+
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption) {
   background: var(--md-tint);
   border-color: color-mix(in srgb, var(--edge) 32%, var(--line));
   border-radius: calc(var(--radius) + 1px);
@@ -441,29 +591,26 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + but
   background: var(--md-tint);
   border-top-color: color-mix(in srgb, var(--edge) 28%, var(--line));
 }
-:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio .ls-specimen {
+:where([data-philosophy="material"]:not([data-frame="bevel"])) .look-studio .ls-stage-canvas {
   border-color: color-mix(in srgb, var(--edge) 34%, var(--line));
   border-radius: calc(var(--radius) + 2px);
 }
-/* Neumorphism inside Design Studio */
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.look-studio, .look-studio .menu, .look-studio .ls-card, .look-studio .ls-inline-panel, .look-studio .ls-foot) {
+
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) :is(.look-studio, .look-studio .menu, .look-studio .ls-foot) {
   background: var(--neu-bg);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-phil-bank, .ls-spec-bar, .ls-anatomy-grid, .ls-specimen) {
+:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption, .ls-stage-canvas) {
   background: var(--neu-bg);
   border-color: var(--neu-edge);
   border-radius: calc(var(--radius) + 1px);
   box-shadow: var(--neu-in);
 }
-:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio .ls-card {
-  border-color: var(--neu-edge);
-  box-shadow: var(--neu-out);
-}
 :where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio .ls-foot {
   border-top-color: var(--neu-edge);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--neu-hi) 55%, transparent);
 }
-/* Glassmorphism inside Design Studio (keeps .look-studio transparent over ::before frosted backdrop — even while Waves Glass is previewed; specimen displays rich ambient backdrop behind frosted mock bars/menus/inspector) */
+
+/* Glassmorphism outer shell keeps .look-studio transparent over chrome.css ::before frosted backdrop (no backdrop-filter on .look-studio itself) */
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio,
 .ls-scope[data-ls-glass="1"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio {
   background: transparent;
@@ -471,168 +618,151 @@ html:not([data-bar="compact"]) .look-studio .ls-seg.ls-seg-locked > button + but
 :where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio .menu {
   background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 20%, var(--gl-surface)) 0%, var(--gl-surface) 55%);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-phil-bank, .ls-spec-bar, .ls-anatomy-grid, .ls-foot) {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-tabs, .ls-phil-bank, .ls-theme-section, .ls-surface-section, .ls-anatomy-list, .ls-stage-caption, .ls-foot) {
   background: color-mix(in srgb, var(--gl-surface-hi) 62%, transparent);
   border-color: var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio .ls-specimen {
+:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio .ls-stage-canvas {
   border-color: var(--gl-border);
   border-radius: calc(var(--radius) + 2px);
-  background:
-    radial-gradient(115% 88% at 14% 12%, color-mix(in srgb, var(--bid) 20%, transparent), transparent 56%),
-    radial-gradient(100% 84% at 88% 84%, color-mix(in srgb, var(--ask) 18%, transparent), transparent 58%),
-    radial-gradient(80% 70% at 52% 45%, color-mix(in srgb, var(--ui) 14%, transparent), transparent 64%),
-    var(--bg);
 }
-:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
-  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 22%, var(--gl-surface)) 0%, var(--gl-surface) 60%);
-  border-color: var(--gl-border);
-  box-shadow: inset 0 1px 0 var(--gl-rim), 0 6px 18px rgba(0, 0, 0, .24);
-  -webkit-backdrop-filter: var(--gl-blur);
-  backdrop-filter: var(--gl-blur);
-}
-/* Philosophy-preserving Waves (Glass) preview blend inside Design Studio */
-:where(.ls-scope[data-ls-glass="1"][data-philosophy="material"]:not([data-frame="bevel"])) .look-studio :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
-  background: color-mix(in srgb, var(--md-tint) 82%, transparent);
-}
-:where(.ls-scope[data-ls-glass="1"][data-philosophy="neumorphism"]:not([data-frame="bevel"])) .look-studio :is(.ls-mock-bar, .ls-card, .ls-inline-menu, .ls-inline-panel) {
-  background: color-mix(in srgb, var(--neu-bg) 86%, transparent);
-}
-:where(.ls-scope[data-ls-glass="1"]:not([data-philosophy="glassmorphism"])) .look-studio .ls-specimen {
-  background:
-    radial-gradient(120% 90% at 15% 10%, color-mix(in srgb, var(--bid) 14%, transparent), transparent 58%),
-    radial-gradient(100% 85% at 88% 82%, color-mix(in srgb, var(--ask) 12%, transparent), transparent 60%),
-    linear-gradient(180deg, color-mix(in srgb, var(--ui) 7%, var(--bg)), var(--bg));
-}
-html:not([data-bar="compact"]) .look-studio .ls-foot { height: 43px; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .look-studio .ls-foot { height: 40px; padding: 8px 9px 5px; }
-:root[data-frame="textmode"]:not([data-bar="compact"]) .look-studio .ls-foot { height: 41px; padding: 8px 10px 6px; }
-.ls-foot-hint { font-size: 11px; color: var(--muted); margin-right: auto; }
-.ls-foot-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-.ls-foot button { height: 26px; padding: 0 12px; font-size: 11.5px; font-weight: 600; }
-.ls-apply-btn { min-width: 76px; background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); font-weight: 700; }
-.ls-apply-btn:hover { background: color-mix(in srgb, var(--ui) 88%, var(--text)); border-color: var(--ui); color: var(--on-ui, #fff); }
-:root[data-frame="bevel"] .look-studio .ls-apply-btn,
-:root[data-frame="bevel"] .look-studio .ls-apply-btn:hover { background: var(--face); color: var(--text); border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-default) 3 / 3px; font-weight: 700; }
-:root[data-frame="bevel"] .look-studio .ls-apply-btn:active:not(:disabled) { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; background: var(--face); color: var(--text); }
-:where([data-frame="textmode"]) .look-studio .ls-apply-btn { background: var(--text); border-color: var(--text); color: var(--bg); }
 
-/* Compact / Phone bottom-sheet layout for Design Studio */
-html[data-bar="compact"] .look-studio {
+/* Committed outer shell Waves tint (set once on open if user opened Studio in Waves Glass mode) */
+:where(.ls-scope[data-ls-glass="1"]) .look-studio {
+  background:
+    radial-gradient(110% 70% at 12% 0%, color-mix(in srgb, var(--bid) 10%, transparent), transparent 55%),
+    radial-gradient(95% 65% at 88% 100%, color-mix(in srgb, var(--ask) 8%, transparent), transparent 55%),
+    color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 58%, transparent), 0 10px 28px color-mix(in srgb, var(--ui) 14%, var(--shadow));
+}
+:where(.ls-scope[data-ls-glass="1"][data-frame="bevel"]) .look-studio {
+  background:
+    radial-gradient(110% 70% at 12% 0%, color-mix(in srgb, var(--bid) 8%, transparent), transparent 55%),
+    color-mix(in srgb, var(--face) 94%, transparent);
+}
+
+/* ---- Narrow / Phone Full-Height 100dvh Sheet (`<= 980px` or `compactBar()`) ---- */
+html[data-bar="compact"] .look-studio,
+.look-studio[data-ls-layout="narrow"],
+.look-studio[data-ls-layout="landscape"] {
   z-index: 95;
-  left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
-  width: 100% !important; max-height: 88dvh !important; border-bottom: 0; padding-bottom: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
+  left: 0 !important; right: 0 !important; top: 0 !important; bottom: 0 !important;
+  width: 100% !important; max-width: none !important;
+  height: 100dvh !important; max-height: 100dvh !important;
+  border-radius: 0; border: 0; border-bottom: 0;
+  padding: 0; padding-bottom: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio { padding: 2px; }
-html[data-bar="compact"] .look-studio .menu:not(.ls-inline-menu) { z-index: 120; }
-html[data-bar="compact"] .look-studio .ls-top-row { grid-template-columns: 1fr; gap: 6px; }
-html[data-bar="compact"] .look-studio .ls-phil-row { grid-template-columns: 1fr; gap: 3px; }
-html[data-bar="compact"] .look-studio .ls-phil-keys,
-html[data-bar="compact"] .look-studio .ls-phil-keys[data-count="2"],
-html[data-bar="compact"] .look-studio .ls-phil-keys[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html[data-bar="compact"] .look-studio .ls-spec-bar { flex-wrap: wrap; gap: 6px; height: auto; }
-html[data-bar="compact"] .look-studio .ls-specimen-stage { height: auto !important; min-height: 0 !important; overflow: visible; }
-html[data-bar="compact"] .look-studio .ls-design-desc { white-space: normal; }
-html[data-bar="compact"] .look-studio :is(button.ls-drop-btn, button.ls-tool-btn) { height: auto; min-height: 34px; max-width: 100%; }
-html[data-bar="compact"] .look-studio button.ls-pill { height: auto; min-height: 28px; padding: 3px 8px; }
-html[data-bar="compact"] .look-studio .ls-anat-row { flex-wrap: wrap; gap: 4px 8px; }
-html[data-bar="compact"] .look-studio .ls-seg { flex-wrap: wrap; gap: 3px; max-width: 100%; }
-html[data-bar="compact"] .look-studio .ls-seg button { height: auto; min-height: 28px; margin-left: 0; border-radius: var(--radius); padding: 3px 7px; font-size: 11px; }
-html[data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  position: static; inset: auto; width: auto; max-width: none; margin: 0; max-height: none; z-index: auto;
-  border-bottom: 1px solid var(--edge); border-radius: var(--radius);
-  box-shadow: 2px 2px 0 var(--shadow); animation: none;
+/* Deduplicate Bevel compact safe-area padding so only .ls-foot applies safe-area-inset-bottom */
+:root[data-frame="bevel"][data-bar="compact"] .look-studio { padding: 2px; border-bottom: 0; }
+html[data-bar="compact"] .look-studio .menu { z-index: 120; }
+
+.look-studio:is([data-ls-layout="narrow"], [data-ls-layout="landscape"]) > .panel-head {
+  height: auto; min-height: 48px;
+  padding: env(safe-area-inset-top, 0px) 8px 0 12px;
+  gap: 6px;
 }
-:root[data-frame="editor"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent), 0 6px 16px var(--shadow), 0 1px 3px var(--shadow);
+.look-studio:is([data-ls-layout="narrow"], [data-ls-layout="landscape"]) > .panel-head h3 {
+  font-size: 15px;
 }
-:root[data-frame="editor"][data-design="baseline"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: 2px 2px 0 var(--shadow);
+.look-studio:is([data-ls-layout="narrow"], [data-ls-layout="landscape"]) .ls-sub {
+  margin-right: auto;
 }
-:root[data-frame="editor"][data-design="avionics"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: none;
+.look-studio[data-ls-layout="narrow"] .ls-body {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 6px 10px; overflow: hidden;
 }
-:root[data-frame="editor"][data-design="vellum"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: 3px 3px 0 color-mix(in srgb, var(--text) 14%, transparent);
+.look-studio[data-ls-layout="narrow"] .ls-stage {
+  order: -1; flex: none; gap: 6px;
 }
-:root[data-frame="editor"][data-design="precision"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: none;
+.look-studio[data-ls-layout="narrow"] .ls-stage-head {
+  height: 44px; min-height: 44px; gap: 6px;
 }
-:root[data-frame="editor"][data-philosophy="material"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: var(--md-dp4);
+.look-studio[data-ls-layout="narrow"] .ls-mode-seg {
+  flex: 1 1 auto; width: 100%; grid-auto-columns: minmax(0, 1fr);
 }
-:root[data-frame="editor"][data-philosophy="neumorphism"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: var(--neu-float);
+.look-studio[data-ls-layout="narrow"] .ls-stage-right { flex: none; }
+.look-studio[data-ls-layout="narrow"] .ls-stage-canvas {
+  flex: none; height: clamp(156px, 26dvh, 216px);
 }
-:root[data-frame="editor"][data-philosophy="glassmorphism"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: inset 0 1px 0 var(--gl-rim), var(--gl-shadow);
+.look-studio[data-ls-layout="narrow"] .ls-stage-caption {
+  height: auto; min-height: 28px; padding: 4px 8px;
 }
-:root[data-frame="paper"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: 0 2px 0 var(--shadow);
+.look-studio[data-ls-layout="narrow"] .ls-inspector {
+  flex: 1 1 auto; min-height: 0; gap: 6px;
 }
-html[data-bar="compact"] .look-studio .ls-inline-menu { padding: 2px; }
-html[data-bar="compact"] .look-studio .ls-inline-panel { padding-bottom: 0; }
-html[data-bar="compact"] .look-studio .ls-inline-menu .menu-item {
-  min-height: 0; padding: 5px 8px; gap: 7px; font-size: 11.5px; border-radius: 0;
+.look-studio[data-ls-layout="narrow"] .ls-tabs { height: 44px; }
+/* Recommended themes placed ABOVE design families on narrow screens */
+.look-studio[data-ls-layout="narrow"] .ls-theme-section { order: -1; }
+
+/* 44px touch targets on narrow / portrait touch layouts (short landscape uses compact 34px targets below) */
+.look-studio:is([data-ls-layout="narrow"], [data-ls-touch="1"]):not([data-ls-layout="landscape"]) :is(.ls-tab, .ls-pill, .ls-theme-chip, .ls-theme-more, .ls-custom-btn, .ls-mode-seg > button, .ls-seg > button, .ls-foot button) {
+  min-height: 44px; height: auto;
 }
-html[data-bar="compact"] .look-studio .ls-inline-panel > .panel-head {
-  gap: 6px; padding: 3px 4px 3px 10px; min-height: 24px; height: auto;
+.look-studio[data-ls-layout="narrow"] .ls-tabs { height: 50px; }
+.look-studio[data-ls-layout="narrow"] .ls-tabs .ls-tab { min-height: 0; height: 100%; }
+.look-studio:is([data-ls-layout="narrow"], [data-ls-touch="1"]):not([data-ls-layout="landscape"]) > .panel-head :is(.ls-compare-btn, .ls-compare-seg > button) {
+  min-height: 36px; height: 36px; padding: 0 10px;
 }
-html[data-bar="compact"] .look-studio .ls-inline-panel > .panel-head h3 { font-size: 12px; }
-html[data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x {
-  width: 20px; height: 20px; min-height: 0; border: 1px solid var(--edge); background: var(--face); color: var(--text);
-  --cross: 8px; --weight: 1.6px;
+:root[data-frame="bevel"][data-bar="compact"] .look-studio > .panel-head :is(.ls-compare-btn, .ls-compare-seg > button) {
+  min-height: 26px; height: 26px; padding: 0 8px;
 }
-html[data-bar="compact"] .look-studio .ls-inline-panel .ls-inline-panel-body { padding: 7px 9px; }
-html[data-bar="compact"] .look-studio .ls-inline-panel .ls-insp-row input[type="number"] { height: 22px; min-height: 0; font-size: 11px; }
-html[data-bar="compact"] .look-studio .ls-inline-panel .switch { width: 34px; height: 20px; }
-html[data-bar="compact"] .look-studio .ls-inline-panel .switch i::after { top: 2px; left: 2px; width: 16px; height: 16px; }
-html[data-bar="compact"] .look-studio .ls-inline-panel .switch input:checked + i::after { transform: translateX(14px); }
-html[data-bar="compact"] .look-studio .ls-mock-bar { z-index: auto; padding: 5px 6px; gap: 6px; }
-html[data-bar="compact"] .look-studio .ls-mock-bar .deck-row { flex-wrap: wrap; }
-html[data-bar="compact"] .look-studio .ls-mock-bar .deck-tools { margin-left: 0; }
-html[data-bar="compact"] .look-studio .ls-mock-bar :is(button, select) { height: 22px; min-height: 0; padding-top: 0; padding-bottom: 0; }
-html[data-bar="compact"] .look-studio .ls-mock-bar :is(button:not(.led-btn, .split-cfg, .bar-collapse), select) { padding-left: 5px; padding-right: 5px; }
-html[data-bar="compact"] .look-studio .ls-mock-bar .split > .split-cfg { padding: 0; }
-html[data-bar="compact"] .look-studio .ls-mock-bar .deck-tools .tools-legend > .bar-collapse { width: 16px; height: 14px; min-height: 0; padding: 0; }
-html[data-bar="compact"] .look-studio .ls-states-row button { height: 22px; min-height: 0; padding: 0 5px; font-size: 11px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  position: static; inset: auto; width: auto; max-width: none; margin: 0; max-height: none; z-index: auto;
-  padding: 2px; border: 2px solid; border-color: var(--bv-c-window); border-image: var(--bv-window) 2 / 2px;
-  box-shadow: var(--bv-shadow); animation: none;
+.look-studio[data-ls-layout="narrow"] .ls-seg.ls-backlight-seg {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
 }
-:root[data-frame="bevel"][data-design="retro95"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  box-shadow: 3px 3px 0 rgba(0, 0, 0, .42);
+.look-studio[data-ls-layout="narrow"] .ls-seg.ls-backlight-seg > button {
+  border-left-width: 1px; border-radius: var(--radius);
 }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu { padding: 1px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item {
-  min-height: 0; grid-template-columns: 18px auto minmax(0, 1fr); gap: 0; padding: 2px 10px 2px 0; font-size: 11px; line-height: 14px; border-radius: 0;
+
+/* Single safe-area bottom padding on footer only (never doubled with .look-studio) */
+html[data-bar="compact"] .look-studio .ls-foot,
+.look-studio:is([data-ls-layout="narrow"], [data-ls-layout="landscape"]) .ls-foot {
+  height: auto; min-height: 56px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
 }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.plain { grid-template-columns: 18px minmax(0, 1fr); }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item .swatch { margin-right: 6px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.current .label { font-weight: 400; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item .tick { order: -1; height: 14px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-menu .menu-item.current .tick { height: 14px; background: var(--bv-bullet) center / 6px 6px no-repeat; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head { gap: 2px; padding: 0 2px 0 4px; min-height: 20px; height: 20px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head h3 { font-size: 11px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x {
-  width: 16px; height: 14px; min-height: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px;
+.look-studio:is([data-ls-layout="narrow"], [data-ls-layout="landscape"]) .ls-foot button {
+  height: auto; min-height: 44px; padding: 0 14px; font-size: 13px;
 }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel > .panel-head > .panel-x::before {
-  left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 7px; -webkit-mask-size: 8px 7px; mask-size: 8px 7px;
+
+/* Narrow phone compact header tweaks (`<= 540px`) so Title + Compare + Close never crowds at 360px */
+@media (max-width: 540px) {
+  .look-studio[data-ls-layout="narrow"] .ls-sub { display: none; }
+  .look-studio[data-ls-layout="narrow"] > .panel-head .ls-dirty-pip { margin-right: auto; }
+  .look-studio[data-ls-layout="narrow"] .ls-sample-badge { display: none; }
+  .look-studio[data-ls-layout="narrow"] .ls-design-desc { display: none; }
+  .look-studio[data-ls-layout="narrow"] .ls-mode-seg > button { padding: 0 6px; font-size: 11px; }
 }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel .switch { width: 13px; height: 13px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel .switch i::after { top: 0; left: 0; width: 100%; height: 100%; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel .switch input:checked + i::after { transform: none; background-size: 7px 7px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel input[type="range"] { height: 20px; }
-:root[data-frame="bevel"][data-bar="compact"] .look-studio .ls-inline-panel input[type="range"]::-webkit-slider-thumb { width: 11px; height: 18px; margin-top: -7px; }
-:root[data-frame="textmode"][data-bar="compact"] .look-studio :is(.ls-inline-menu, .ls-inline-panel) {
-  border: 3px double var(--edge); box-shadow: 2px 2px 0 rgba(0, 0, 0, .6);
+
+/* ---- Short Landscape Phone: Side-by-Side Controls & Preview (`height <= 520px` & landscape) ---- */
+.look-studio[data-ls-layout="landscape"] > .panel-head {
+  min-height: 40px; padding: 0 8px 0 12px;
 }
-html[data-bar="compact"] .ls-micro-grid { grid-template-columns: 1fr; }
-html[data-bar="compact"] .ls-anatomy-grid { grid-template-columns: 1fr; }
-html[data-bar="compact"] .ls-foot { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
-html[data-bar="compact"] .ls-foot-hint { display: none; }
-html[data-bar="compact"] .look-studio .ls-foot button { height: auto; min-height: 36px; }
+.look-studio[data-ls-layout="landscape"] .ls-sub { display: none; }
+.look-studio[data-ls-layout="landscape"] > .panel-head .ls-dirty-pip { margin-right: auto; }
+.look-studio[data-ls-layout="landscape"] .ls-body {
+  display: grid;
+  grid-template-columns: minmax(256px, 44%) minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 10px;
+  overflow: hidden;
+}
+.look-studio[data-ls-layout="landscape"] .ls-tabs { height: 34px; }
+.look-studio[data-ls-layout="landscape"] .ls-tabs .ls-tab { min-height: 0; height: 100%; }
+.look-studio[data-ls-layout="landscape"] :is(.ls-pill, .ls-theme-chip, .ls-theme-more, .ls-custom-btn, .ls-seg > button) {
+  min-height: 34px; height: auto;
+}
+.look-studio[data-ls-layout="landscape"] > .panel-head :is(.ls-compare-btn, .ls-compare-seg > button) {
+  min-height: 28px; height: 28px; padding: 0 8px; font-size: 11px;
+}
+.look-studio[data-ls-layout="landscape"] .ls-stage { gap: 5px; }
+.look-studio[data-ls-layout="landscape"] .ls-stage-head { height: 32px; min-height: 32px; }
+.look-studio[data-ls-layout="landscape"] .ls-mode-seg > button { height: 30px; min-height: 30px; padding: 0 8px; font-size: 11px; }
+.look-studio[data-ls-layout="landscape"] .ls-stage-caption { height: 28px; min-height: 28px; padding: 2px 8px; }
+.look-studio[data-ls-layout="landscape"] .ls-design-desc { display: none; }
+.look-studio[data-ls-layout="landscape"] .ls-foot {
+  min-height: 44px; padding: 5px 10px calc(5px + env(safe-area-inset-bottom, 0px));
+}
+.look-studio[data-ls-layout="landscape"] .ls-foot button { min-height: 34px; height: 34px; font-size: 12px; }
