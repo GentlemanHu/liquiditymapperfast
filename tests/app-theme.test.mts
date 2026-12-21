@@ -344,23 +344,26 @@ test('Classic 95 Dark and Machined Cockpit CSS invariants hold in chrome.css', (
   assert.match(css, /:where\(\[data-frame="paper"\]\)\s+\.toolbar\s+\.deck\s*\{[^}]*border-radius:\s*var\(--radius\)/, 'Paper frame deck keeps border-radius: var(--radius)');
   // Editor keycap rules keep base specificity via :where(:not(...)) and exclude custom-filled / borderless controls.
   assert.ok(css.includes(':where([data-frame="editor"][data-theme="dark"]) :is(button:where(:not('), 'Editor dark keycap rule keeps base specificity');
-  for (const cls of ['.pos-why', '.chip', '.install', '.pt-login', '.lv-how', '.lb-grp', '.lens-btn', '.toast-action']) {
+  for (const cls of ['.pos-why', '.chip', '.install', '.pt-login', '.lv-how', '.lb-grp', '.lens-btn', '.toast-action', '.mo-name', '.mo-eye', '.mo-unusual', '.liq-look-x', '.px-cta', '.px-subscribe', '.px-link', '.pd-scene', '.pd-lv-row']) {
     assert.ok(css.includes(`${cls},`) || css.includes(`${cls})`), `Editor keycap rules exclude ${cls}`);
   }
+  assert.ok(css.includes(':where([data-frame="editor"]) .data-login button:is(:hover, :active)'), 'Editor keeps borderless .data-login link buttons unstyled');
   // Editor Machined Cockpit rules put only the frame qualifier inside :where(), preserving natural specificity.
   assert.ok(css.includes(':where([data-frame="editor"]) .led-btn[data-state="on"]::before'), 'Editor LED socket rule has ::before outside :where()');
   assert.ok(css.includes(':where([data-frame="editor"]) .menu-item:is(:hover, :focus-visible)'), 'Editor menu focus/hover rail wins over .menu-item reset');
-  // Dark bevel phone guide-head keeps the cobalt gradient title bar, latched buttons use recessed dither + top cyan cue, and keyboard focus covers checkboxes, sliders, and switches.
+  // Dark bevel phone guide-head keeps the cobalt gradient title bar, latched buttons preserve base (0,4,1) specificity via :where([data-theme="dark"]) so .gf-row.on wins, and keyboard focus covers checkboxes, sliders, and switches.
   assert.ok(css.includes(':root[data-frame="bevel"][data-theme="dark"][data-layout^="phone"] .guide-head { background: var(--bv-bar-bg)'), 'dark bevel phone guide-head preserves cobalt gradient');
+  assert.ok(css.includes(':root[data-frame="bevel"]:where([data-theme="dark"]) :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar) button.on'), 'dark bevel latched button.on preserves base specificity');
   assert.ok(css.includes('linear-gradient(var(--bv-latch), var(--bv-latch))') && css.includes('var(--bv-dither-pressed)'), 'dark bevel latched button.on uses recessed dither and top cyan cue');
   assert.ok(luminance('#151b26') < luminance(chromeFor(p).face) * 0.6, 'dark bevel latched button average fill is unmistakably recessed vs idle face');
   assert.ok(contrast('#52c8ff', '#151b26') >= 7, 'dark bevel cyan latch cue is crisp on recessed button well');
   assert.ok(css.includes(':where([data-frame="bevel"][data-theme="dark"]) input[type="checkbox"]:focus-visible { outline: 1px dotted #92dfff;'), 'dark bevel checkbox focus-visible uses #92dfff');
   assert.ok(css.includes(':where([data-frame="bevel"][data-theme="dark"]) input[type="range"]:focus-visible { outline: 1px dotted #92dfff;'), 'dark bevel range focus-visible uses #92dfff');
   assert.ok(css.includes(':root[data-frame="bevel"][data-theme="dark"] :is(.panel, .sheet) .switch input:focus-visible + i { outline: 1px dotted #92dfff;'), 'dark bevel switch focus-visible matches :root specificity and uses #92dfff');
-  // Bevel keeps Scripts running/error and locked Notify distinct from healthy checked lamps, and keeps compact split-cfg touch width intact.
+  // Bevel keeps Scripts running/error, locked Notify, and Sound flash distinct from healthy checked lamps, and keeps compact split-cfg touch width intact.
   assert.ok(css.includes(':root[data-frame="bevel"] .led-btn[data-state="on"][data-note="error"]::before'), 'bevel distinguishes error Scripts lamp');
-  assert.ok(css.includes(':root[data-frame="bevel"][data-theme="dark"] .led-btn[data-state="on"][data-note="error"]::before'), 'dark bevel distinguishes error Scripts lamp');
+  assert.ok(css.includes(':root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"][data-note="error"]::before'), 'dark bevel distinguishes error Scripts lamp without specificity inflation');
+  assert.ok(css.indexOf(':root[data-frame="bevel"] .sound-btn.flash::before') > css.indexOf(':root[data-frame="bevel"]:where([data-theme="dark"]) .led-btn[data-state="on"]::before'), 'bevel sound flash rule wins after dark bevel LED rule');
   assert.ok(css.includes(':root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg { width: 18px; }'), 'bevel 18px split-cfg width restricted to desktop');
   // Editor statusbar dividers preserve 8+7+1=16px rhythm and mirror onto .status-forms so StatusBar.widest() stays pixel-exact.
   assert.ok(css.includes(':where([data-frame="editor"]) .statusbar { column-gap: 8px; }'), 'editor statusbar column-gap wins over .statusbar');

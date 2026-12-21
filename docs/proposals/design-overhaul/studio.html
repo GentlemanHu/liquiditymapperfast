@@ -533,14 +533,20 @@ html[data-design="retro95"] .cockpit-root button.on {
 :root[data-theme="light"][data-design="retro95"] .cockpit-root button.on {
   background: var(--bv-dither) 0 0 / 2px 2px fixed, var(--face);
 }
-html[data-design="retro95"] .cockpit-root button:focus-visible,
-html[data-design="pure95"] .cockpit-root button:focus-visible,
+html[data-design="retro95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
+html[data-design="pure95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
 html[data-design="retro95"] .lab-focus-sample,
 html[data-design="pure95"] .lab-focus-sample { outline: 1px dotted var(--text) !important; outline-offset: -4px !important; }
-:root[data-theme="dark"][data-design="retro95"] .cockpit-root button:focus-visible,
-:root[data-theme="dark"][data-design="pure95"] .cockpit-root button:focus-visible,
+html[data-design="retro95"] .cockpit-root :is(input[type="checkbox"], input[type="range"]):focus-visible,
+html[data-design="pure95"] .cockpit-root :is(input[type="checkbox"], input[type="range"]):focus-visible,
+html[data-design="retro95"] .cockpit-root .switch input:focus-visible + i,
+html[data-design="pure95"] .cockpit-root .switch input:focus-visible + i { outline: 1px dotted var(--text) !important; outline-offset: 2px !important; }
+:root[data-theme="dark"][data-design="retro95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root :is(button, select, input[type="checkbox"], input[type="range"]):focus-visible,
 :root[data-theme="dark"][data-design="retro95"] .lab-focus-sample,
-:root[data-theme="dark"][data-design="pure95"] .lab-focus-sample { outline: 1px dotted #92dfff !important; outline-offset: -4px !important; }
+:root[data-theme="dark"][data-design="pure95"] .lab-focus-sample { outline: 1px dotted #92dfff !important; }
+:root[data-theme="dark"][data-design="retro95"] .cockpit-root .switch input:focus-visible + i,
+:root[data-theme="dark"][data-design="pure95"] .cockpit-root .switch input:focus-visible + i { outline: 1px dotted #92dfff !important; outline-offset: 2px !important; }
 html[data-design="retro95"] .cockpit-root button:disabled,
 html[data-design="pure95"] .cockpit-root button:disabled { opacity: 1; color: var(--lo); text-shadow: 1px 1px 0 var(--edge-lit); }
 :root[data-theme="dark"][data-design="retro95"] .cockpit-root button:disabled,
@@ -1346,22 +1352,30 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
     drawHeatmap();
   }
 
-  function setDesign(design) {
+  function setDesign(design, targetTheme = null) {
+    closeMenu(false);
     activeDesign = design;
     if (design !== 'current') lastCandidateDesign = design;
     document.documentElement.dataset.design = design;
     document.querySelectorAll('[data-set-design]').forEach(b => b.classList.toggle('on', b.dataset.setDesign === design));
     document.getElementById('btn-ab-toggle')?.classList.toggle('on', design === 'current');
-    if (design === 'retro95' || design === 'pure95') {
-      if (activeThemeId !== 'classicdark' && activeThemeId !== 'classic') applyPalette('classicdark');
-    } else if (design === 'precision') {
-      applyPalette('precisionws');
-    } else if (design === 'machined' || design === 'current') {
-      if (activeThemeId === 'classic') applyPalette('daylight');
-      else if (activeThemeId === 'classicdark' || activeThemeId === 'precisionws') applyPalette('dark');
+    let nextTheme = targetTheme;
+    if (!nextTheme) {
+      if (design === 'retro95' || design === 'pure95') {
+        if (activeThemeId !== 'classicdark' && activeThemeId !== 'classic') nextTheme = 'classicdark';
+      } else if (design === 'precision') {
+        nextTheme = 'precisionws';
+      } else if (design === 'machined' || design === 'current') {
+        if (activeThemeId === 'classic') nextTheme = 'daylight';
+        else if (activeThemeId === 'classicdark' || activeThemeId === 'precisionws') nextTheme = 'dark';
+      }
+    }
+    if (nextTheme) applyPalette(nextTheme);
+    else {
+      if (previewThemeId !== activeThemeId) applyPalette(activeThemeId);
+      else drawHeatmap();
     }
     if (design !== 'current') lastCandidateTheme = activeThemeId;
-    drawHeatmap();
   }
 
   function renderWcagTable(p) {
@@ -1385,12 +1399,10 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
 
   /* ---------------- STUDIO SWITCHERS ---------------- */
   document.querySelectorAll('[data-set-design]').forEach(btn => btn.addEventListener('click', () => setDesign(btn.dataset.setDesign)));
-  document.getElementById('studio-theme-select').addEventListener('change', e => applyPalette(e.target.value));
+  document.getElementById('studio-theme-select').addEventListener('change', e => { closeMenu(false); applyPalette(e.target.value); });
   document.getElementById('btn-ab-toggle').addEventListener('click', () => {
     if (activeDesign === 'current') {
-      const targetTheme = lastCandidateTheme;
-      setDesign(lastCandidateDesign);
-      applyPalette(targetTheme);
+      setDesign(lastCandidateDesign, lastCandidateTheme);
       const designLabel = document.querySelector(`[data-set-design="${lastCandidateDesign}"]`)?.textContent.slice(2).trim() || lastCandidateDesign;
       const themeLabel = PALETTES[activeThemeId]?.label || activeThemeId;
       showToast(`Candidate: ${designLabel} (${themeLabel})`);
@@ -1523,7 +1535,7 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
   document.getElementById('btn-demo-toast').onclick = () => showToast('Layout saved — Classic 95 Dark active');
 
   /* ---------------- DROPDOWN MENUS ---------------- */
-  function closeMenu() { if (activeMenu) { activeMenu.el.remove(); activeMenu.anchor?.classList.remove('open'); activeMenu.onCancel?.(); activeMenu = null; } }
+  function closeMenu(cancel = true) { if (activeMenu) { const m = activeMenu; activeMenu = null; m.el.remove(); m.anchor?.classList.remove('open'); if (cancel) m.onCancel?.(); } }
   function openDropdown(anchor, items, opts = {}) {
     closeMenu();
     const m = document.createElement('div');
@@ -1567,7 +1579,7 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
         return { id, label: p.label, swatch: [p.bg, p.face, p.ui, p.bid], current: id === saved, onPreview: () => applyPalette(id, false), onSelect: () => applyPalette(id, true) };
       }),
       { sep: true },
-      { label: 'Edit custom themes…', kbd: 'T', onSelect: () => showToast('Theme Editor — 16 editable palette slots + WCAG auto-guard') },
+      { label: 'Edit custom themes…', kbd: 'T', onSelect: () => { applyPalette(saved, true); showToast('Theme Editor — 16 editable palette slots + WCAG auto-guard'); } },
     ];
     openDropdown(e.currentTarget, items, { align: 'right', onCancel: () => applyPalette(saved, true) });
   };
@@ -1728,7 +1740,8 @@ html[data-glass="on"] :is(.panel, .menu) { background: color-mix(in srgb, var(--
       tools: '<button type="button" class="on">Shortcuts</button><button type="button">Cockpit Tour</button>',
       body: `
         <h4>Studio Hotkeys</h4>
-        <div class="field-row"><span>Switch Design Systems (1–5)</span><span class="hc-v">1 · 2 · 3 · 4 · 5</span></div>
+        <div class="field-row"><span>Switch Design Systems (1–6)</span><span class="hc-v">1 · 2 · 3 · 4 · 5 · 6</span></div>
+        <div class="field-row"><span>A/B Baseline Compare</span><span class="hc-v">Space</span></div>
         <div class="field-row"><span>Right-click Heatmap</span><span class="hc-v">Cell Context Menu</span></div>
         <div class="field-row"><span>Close Active Menu / Pop-up</span><span class="hc-v">Esc</span></div>`,
     },
