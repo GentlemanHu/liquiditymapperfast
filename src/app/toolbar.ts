@@ -459,6 +459,9 @@ export class Toolbar {
   #waves = el('button', { type: 'button', class: 'waves-btn', ariaLabel: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), onclick: () => this.store.set({ material: this.store.state.material === 'glass' ? 'solid' : 'glass' }) }, el('span', { class: 'waves-ico' }, el('i'), el('i')));
   /** A frame asked for to see whether the Waves key has room in the row (`#fitWaves`). */
   #wavesFrame = 0;
+  /** Timers clearing active LED brightness flicker pulses cleanly even during quiet spells. */
+  #soundFlashTimer = 0;
+  #waveFlashTimer = 0;
   /** How strongly the waves are drawn (store `waveStrength`): a slider under the Waves switch in a phone's Settings; the full bar has it in the Waves panel. */
   #waveStrength = el('input', { type: 'range', min: '0', max: '100', step: '5', ariaLabel: t('Wave strength') });
   #waveStrengthOut = el('output');
@@ -998,6 +1001,26 @@ export class Toolbar {
     if (on && sounds) void sounds.engine.unlock().then(() => this.store.set({ soundState: sounds.engine.state }));
   }
   toggleWaves(): void { this.store.set({ material: this.store.state.material === 'glass' ? 'solid' : 'glass' }); }
+  #clearWaveFlash(): void {
+    if (this.#waveFlashTimer) { window.clearTimeout(this.#waveFlashTimer); this.#waveFlashTimer = 0; }
+    this.#glass.classList.remove('flash');
+    this.#waves.classList.remove('flash');
+  }
+  /** Briefly brighten the active Waves LED when a market order or flow wave fires (rate-limited by UiGlass). */
+  flashWaves(strength = 1): void {
+    if (this.store.state.material !== 'glass' || !(strength > 0)) { this.#clearWaveFlash(); return; }
+    const boost = (0.55 + 0.45 * Math.min(1, Math.max(0, strength))).toFixed(2);
+    this.#glass.style.setProperty('--flash-boost', boost);
+    this.#waves.style.setProperty('--flash-boost', boost);
+    this.#glass.classList.add('flash');
+    this.#waves.classList.add('flash');
+    if (this.#waveFlashTimer) window.clearTimeout(this.#waveFlashTimer);
+    this.#waveFlashTimer = window.setTimeout(() => {
+      this.#waveFlashTimer = 0;
+      this.#glass.classList.remove('flash');
+      this.#waves.classList.remove('flash');
+    }, 360);
+  }
   flipTheme(): void { const s = this.store.state; this.store.set(themeChange(s, flippedTheme(s), true)); }
   openCoins(): void { this.#coin.click(); }
 
@@ -1565,6 +1588,7 @@ export class Toolbar {
     const historyNow = effectiveChoice(isHandheldPhone(), state.phoneHistory, savesData(), true);
     for (const [choice, b] of this.#historyChoices) { b.classList.toggle('on', historyNow === choice); b.setAttribute('aria-pressed', String(historyNow === choice)); }
     lamp(this.#glass, state.material === 'glass');
+    if (state.material !== 'glass') this.#clearWaveFlash();
     if (this.#waves.dataset.state !== (state.material === 'glass' ? 'on' : 'off')) { lamp(this.#waves, state.material === 'glass'); this.#waves.setAttribute('aria-pressed', String(state.material === 'glass')); }
     if (this.#glassSwitch.checked !== (state.material === 'glass')) this.#glassSwitch.checked = state.material === 'glass';
     setValue(this.#waveStrength, String(state.waveStrength));
@@ -1644,7 +1668,13 @@ export class Toolbar {
       setTip(this.#soundButton, soundState === 'off' ? t('Sound notifications: off') : soundState === 'locked' ? t('Sound is on but the browser keeps audio locked until you click or press a key on the page') : t('Sound notifications: on'));
       this.#soundPanel?.reposition();
     }
-    this.#soundButton.classList.toggle('flash', state.lastSound > 0 && Date.now() - state.lastSound < 600);
+    const soundLeft = soundState === 'on' && state.lastSound > 0 ? 600 - (Date.now() - state.lastSound) : 0;
+    const soundFlashing = soundLeft > 0;
+    this.#soundButton.classList.toggle('flash', soundFlashing);
+    if (this.#soundFlashTimer) { self.clearTimeout(this.#soundFlashTimer); this.#soundFlashTimer = 0; }
+    if (soundFlashing) {
+      this.#soundFlashTimer = self.setTimeout(() => { this.#soundFlashTimer = 0; this.#soundButton.classList.remove('flash'); }, soundLeft);
+    }
     if (this.#status.textContent !== state.status) this.#status.textContent = state.status;
     const live = state.connected ? 'live' : 'down';
     if (this.#status.dataset.state !== live) this.#status.dataset.state = live;
