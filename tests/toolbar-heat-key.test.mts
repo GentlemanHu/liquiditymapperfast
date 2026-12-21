@@ -48,6 +48,6 @@ test('a phone\'s Settings keeps the colour range and the smoothing as rows of th
 });
 
 test('Source keeps its held width in the deck\'s grid, so the deck does not widen as venues connect', () => {
-  assert.match(css, /\.toolbar \.deck\.deck-grid\.deck-heat > \.deck-row > select\.heat-source \{ width: 96px; \}/);
-  assert.match(css, /\.toolbar\.cockpit\.wrapped:not\(\.fitting\) \.deck\.deck-grid\.deck-heat > \.deck-row > select\.heat-source \{ min-width: 100%; \}/);
+  assert.match(css, /\.toolbar \.deck\.deck-grid\.deck-heat > \.deck-row > \.heat-slot > select\.heat-source \{ width: 96px; \}/);
+  assert.match(css, /\.toolbar\.cockpit\.wrapped:not\(\.fitting\) \.deck\.deck-grid\.deck-heat > \.deck-row > \.heat-slot > select\.heat-source \{ min-width: 100%; \}/);
 });

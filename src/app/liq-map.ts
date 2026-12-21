@@ -192,9 +192,9 @@ export const liqMapName = (view: LiqView): string => t('{kind} · {who}', { kind
 /** The map's name and, in brackets, what the column shows that it does not: the pointer's first line, the key's tip, the panel. */
 export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'asides'>): string => shown.asides.length ? `${liqMapName(shown.view)} (${shown.asides.join('; ')})` : liqMapName(shown.view);
 
-/** A Liquidations grid with only the sides shown (`keepSides`). */
+/** A Liquidations grid with only the sides shown (`keptSide` before normalization, `keepSides` as guard). */
 export function sidesGrid(input: HeatInput, sides: LiqSides, takesAlone: boolean): HeatGrid {
-  const g = heatGrid(input);
+  const g = heatGrid({ ...input, keptSide: keptArray(sides, takesAlone) });
   keepSides(g, sides, takesAlone);
   return g;
 }
@@ -258,33 +258,41 @@ export interface LiqBoxSum {
   /** What the map shows (liquidations, stops, both, take profits) and its caption ("Liquidations · Everyone"). */
   kind: LiqCurve;
   caption: string;
+  /** Which sides the map is showing ('both' when omitted). */
+  sides?: LiqSides;
   /** What those gaps say, in the map's words (depth-gaps.ts `gapText`, set by the pane: the Range panel reads no pane). */
   unread?: readonly string[];
 }
 
 /**
  * A Range box on the Liquidations layer, read from the picture the map drew so the kind, the traders, the sides and the units follow it:
- * each snapshot's buckets inside [p0, p1] (a bucket counts when its middle lies inside), summed per side, then averaged over the snapshots
- * standing in [t0, t1). Never the "from the mark" totals, never snapshots added together: a level that stood all along counts once.
- * Under take profits alone the longs' are above the mark (`ofLongs`).
+ * each snapshot's buckets overlapping [p0, p1] (weighted by overlap/span, matching how the map spreads them), summed per side, then averaged
+ * over the snapshots standing in [t0, t1). Never the "from the mark" totals, never snapshots added together: a level that stood all along
+ * counts once. Under take profits alone the longs' are above the mark (`ofLongs`).
  */
 export function liqBoxSum(heat: LiqHeatPicture, t0: number, t1: number, p0: number, p1: number, drawn: LiqScaleDrawn | null = null): LiqBoxSum {
-  const coins = !!heat.input.coins, kind: LiqCurve = drawn ? curveOf(drawn.view) : heat.takesAlone ? 'takes' : 'liq', caption = drawn?.caption ?? '';
+  const coins = !!heat.input.coins, kind: LiqCurve = drawn ? curveOf(drawn.view) : heat.takesAlone ? 'takes' : 'liq', caption = drawn?.caption ?? '', sides = heat.sides;
   const a = Math.min(t0, t1), b = Math.max(t0, t1), lo = Math.min(p0, p1), hi = Math.max(p0, p1);
-  if (!(b > a) || !(hi > lo)) return { long: 0, short: 0, snapshots: 0, gaps: [], closed: false, coins, kind, caption };
+  if (!(b > a) || !(hi > lo)) return { long: 0, short: 0, snapshots: 0, gaps: [], closed: false, coins, kind, caption, sides };
   const closedBefore = heat.input.closedBefore ?? -Infinity, closed = Number.isFinite(closedBefore) && closedBefore > a;
   const gaps = (heat.gaps ?? []).filter(g => g.to > a && g.from < b);
-  const rows = heat.grid.rows, spans = stretches(rows, heat.input.capMs, heat.input.now);
+  const rows = heat.grid.rows, spans = heat.grid.spans ?? stretches(rows, heat.input.capMs, heat.input.now, heat.input.nextAsOf ?? null);
   const longArr: 'long' | 'short' = ofLongs('long', heat.takesAlone) ? 'long' : 'short', shortArr: 'long' | 'short' = longArr === 'long' ? 'short' : 'long';
-  const wantLong = heat.sides !== 'shorts', wantShort = heat.sides !== 'longs';
+  const wantLong = sides !== 'shorts', wantShort = sides !== 'longs';
   let long = 0, short = 0, snapshots = 0;
   for (let k = 0; k < rows.length; k++) {
     const s = spans[k]!, from = Math.max(s.from, closedBefore, a), to = Math.min(s.to, heat.input.now, b);
     if (!(to > from)) continue;
     const row = rows[k]!;
     snapshots++;
-    if (wantLong) for (const x of bucketsOf(row, heat.input.edges, longArr, coins)) if (x.mid >= lo && x.mid <= hi) long += x.amt;
-    if (wantShort) for (const x of bucketsOf(row, heat.input.edges, shortArr, coins)) if (x.mid >= lo && x.mid <= hi) short += x.amt;
+    if (wantLong) for (const x of bucketsOf(row, heat.input.edges, longArr, coins)) {
+      const span = x.hi - x.lo, ov = Math.min(x.hi, hi) - Math.max(x.lo, lo);
+      if (span > 0 && ov > 0) long += x.amt * (ov / span);
+    }
+    if (wantShort) for (const x of bucketsOf(row, heat.input.edges, shortArr, coins)) {
+      const span = x.hi - x.lo, ov = Math.min(x.hi, hi) - Math.max(x.lo, lo);
+      if (span > 0 && ov > 0) short += x.amt * (ov / span);
+    }
   }
-  return { long: snapshots ? long / snapshots : 0, short: snapshots ? short / snapshots : 0, snapshots, gaps, closed, coins, kind, caption };
+  return { long: snapshots ? long / snapshots : 0, short: snapshots ? short / snapshots : 0, snapshots, gaps, closed, coins, kind, caption, sides };
 }

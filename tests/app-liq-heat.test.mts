@@ -448,3 +448,34 @@ test('Each side scales the longs and the shorts on their own, a cell lit by the 
   const held = heatStrengths(g, 'balanced', input(rows, { ...o, eachSide: true }), shared);
   assert.ok(held.short && Math.abs(held.short.med - each.short.med) < 1e-9);
 });
+
+test('review regressions: outage cap with nextAsOf, coarse-zoom exact reading, shorts-only Each-side Hold, and single-side Each-moment', () => {
+  // 1. Outage look-ahead: snapshot at hour 0, next at hour 6, viewport ending at hour 4 -> capped at 90m, hour 3.5 reads null.
+  const outage = heatGrid(input([row(0, { 0: [1e6, 0] })], { t0: 0, t1: 4 * H, cols: 8, now: 10 * H, nextAsOf: 6 * H }));
+  assert.equal(outage.cover[7], 0, 'capped past outage');
+  assert.equal(outage.heldFrom, null, 'not the live tail when nextAsOf exists');
+  assert.equal(heatReading(outage, EDGES, 3.5 * H, 99_990), null);
+
+  // 2. Coarse-zoom exact reading: 1 column [0, 60m], rows at 0 ($1M) and 40m ($3M) -> at 50m reads $3M (not majority row $1M).
+  const coarse = heatGrid(input([row(0, { 0: [1e6, 0] }), row(40 * 60_000, { 0: [3e6, 0] })], { t0: 0, t1: H, cols: 1, now: H }));
+  assert.equal(heatReading(coarse, EDGES, 50 * 60_000, 99_990)?.bucket, 3e6);
+  // Partially filled column: uncovered time inside the same column returns null.
+  const partial = heatGrid(input([row(0, { 0: [1e6, 0] })], { t0: 0, t1: 3 * H, cols: 1, now: 3 * H, nextAsOf: 6 * H }));
+  assert.equal(heatReading(partial, EDGES, 2.5 * H, 99_990), null);
+
+  // 3. Shorts-only Each-side Hold stays held when panning to a larger shorts window.
+  const smallShorts = heatGrid(input([row(0, { 0: [0, 1e6] })], { t1: H, cols: 1 }));
+  const smallScale = heatStrengths(smallShorts, 'balanced', input([row(0, { 0: [0, 1e6] })], { t1: H, cols: 1, eachSide: true }));
+  assert.equal(smallScale.med, 0);
+  assert.ok((smallScale.short?.med ?? 0) > 0);
+  const bigShorts = heatGrid(input([row(0, { 0: [0, 5e6] })], { t1: H, cols: 1 }));
+  const heldShorts = heatStrengths(bigShorts, 'balanced', input([row(0, { 0: [0, 5e6] })], { t1: H, cols: 1, eachSide: true }), smallScale);
+  assert.equal(heldShorts.heldApplied, true);
+  assert.equal(heldShorts.short?.med, smallScale.short?.med);
+
+  // 4. Single-side Each-moment normalization ignores the hidden $10M short when only longs are shown.
+  const asym = [row(0, { 40: [1e6, 10e6] })];
+  const bothSides = sidesGrid(input(asym, { t1: H, cols: 1, perMoment: true }), 'both', false);
+  const longsOnly = sidesGrid(input(asym, { t1: H, cols: 1, perMoment: true }), 'longs', false);
+  assert.ok(Math.abs(Math.max(...longsOnly.long) / Math.max(...bothSides.long) - 10) < 1e-5, `expected 10x higher without hidden short, got ${Math.max(...longsOnly.long)} vs ${Math.max(...bothSides.long)}`);
+});

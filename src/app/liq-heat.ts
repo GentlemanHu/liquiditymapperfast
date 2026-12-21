@@ -93,18 +93,26 @@ export interface HeatInput {
   momentWith?: readonly LiqRow[] | null;
   /** Side scale: Each side. The longs and the shorts each on their own scale (`heatStrengths`), and under Each moment their own largest. */
   eachSide?: boolean;
+  /** Next snapshot's `asOf` after the viewport when known (from look-ahead): prevents treating the last in-view row as the live tail during an outage. */
+  nextAsOf?: number | null;
+  /** When only one array side is drawn, drop the hidden side before Each-moment normalization and grid spreading. */
+  keptSide?: 'long' | 'short' | null;
 }
 
 export interface HeatGrid {
   cols: number; cells: number; t0: number; t1: number; p0: number; p1: number;
   /** Amount (dollars, or coins: `HeatInput.coins`) per `REF_PCT` of the mark, by column then cell (`c * cells + j`). */
   long: Float32Array; short: Float32Array;
-  /** The rows by `asOf`, and for each column the one that stood longest there (-1: none). */
+  /** The rows by `asOf`, their active time intervals, and for each column the one that stood longest there (-1: none). */
   rows: LiqRow[]; rowAt: Int32Array;
+  spans: { from: number; to: number; held: boolean }[];
+  closedBefore: number;
+  now: number;
   /** Per column, its share of time in force (0: a gap). */
   cover: Float32Array;
-  /** Where the newest row stands to now: from its `asOf` (null: not in the window). */
+  /** Where the newest row stands to now: from its `asOf` to `heldTo` (null: not in the window). */
   heldFrom: number | null;
+  heldTo: number | null;
 }
 
 /** A row's buckets: their price spans, dollars and amount (dollars, or coins at the bucket's own price), each side apart. */
@@ -166,44 +174,59 @@ function momentWeights(row: LiqRow, bl: Bucket[], bs: Bucket[], partner: LiqRow 
     }
     return m;
   };
-  let long = largest(bl, row.mark, true), short = largest(bs, row.mark, true);
+  const wantL = input.keptSide !== 'short', wantS = input.keptSide !== 'long';
+  let long = wantL ? largest(bl, row.mark, true) : 0, short = wantS ? largest(bs, row.mark, true) : 0;
   if (partner && partner.mark > 0) {
-    long = Math.max(long, largest(bucketsOf(partner, input.edges, 'long', input.coins), partner.mark, false));
-    short = Math.max(short, largest(bucketsOf(partner, input.edges, 'short', input.coins), partner.mark, false));
+    if (wantL) long = Math.max(long, largest(bucketsOf(partner, input.edges, 'long', input.coins), partner.mark, false));
+    if (wantS) short = Math.max(short, largest(bucketsOf(partner, input.edges, 'short', input.coins), partner.mark, false));
   }
   if (!input.eachSide) long = short = Math.max(long, short);
-  return { long: long > 0 ? 1 / long : 0, short: short > 0 ? 1 / short : 0 };
+  return { long: wantL && long > 0 ? 1 / long : 0, short: wantS && short > 0 ? 1 / short : 0 };
 }
 
-/** Each row's stretch: from its `asOf` to the next row, at most `capMs`; the newest to now. */
-export function stretches(rows: readonly LiqRow[], capMs: number, now: number): { from: number; to: number; held: boolean }[] {
+/** Each row's stretch: from its `asOf` to the next row, at most `capMs`; the true live tail to `now`, capped at `capMs` past its fetch time. */
+export function stretches(rows: readonly LiqRow[], capMs: number, now: number, nextAsOf: number | null = null): { from: number; to: number; held: boolean }[] {
   return rows.map((r, k) => {
     const next = rows[k + 1];
     if (next) return { from: r.asOf, to: Math.min(next.asOf, r.asOf + capMs), held: false };
-    return { from: r.asOf, to: Math.max(r.asOf, now), held: true };
+    if (nextAsOf !== null && Number.isFinite(nextAsOf) && nextAsOf > r.asOf) {
+      return { from: r.asOf, to: Math.min(nextAsOf, r.asOf + capMs), held: false };
+    }
+    const tailAnchor = Number.isFinite(r.fetchedAt) ? Math.max(r.asOf, r.fetchedAt) : r.asOf;
+    const capTo = capMs > 0 ? tailAnchor + capMs : Infinity;
+    return { from: r.asOf, to: Math.max(r.asOf, Math.min(now, capTo)), held: true };
   });
 }
 
 /** The grid of dollars per reference width over the window (see the module's note). */
 export function heatGrid(input: HeatInput): HeatGrid {
   const { cols, cells, t0, t1, now } = input;
-  const rows = [...input.rows].filter(r => Number.isFinite(r.asOf) && r.mark > 0).sort((a, b) => a.asOf - b.asOf);
+  // Sort by asOf (tie-break by latest fetch) and keep the latest fetch when two snapshots share an exact asOf.
+  const sorted = [...input.rows].filter(r => Number.isFinite(r.asOf) && r.mark > 0).sort((a, b) => a.asOf - b.asOf || a.fetchedAt - b.fetchedAt);
+  const rows: LiqRow[] = [];
+  for (const r of sorted) {
+    const prev = rows[rows.length - 1];
+    if (prev && prev.asOf === r.asOf) rows[rows.length - 1] = r; else rows.push(r);
+  }
   const long = new Float32Array(cols * cells), short = new Float32Array(cols * cells), cover = new Float32Array(cols), rowAt = new Int32Array(cols).fill(-1);
   const best = new Float32Array(cols);
-  const grid: HeatGrid = { cols, cells, t0, t1, p0: input.p0, p1: input.p1, long, short, rows, rowAt, cover, heldFrom: null };
+  const closed = input.closedBefore ?? -Infinity;
+  const spans = stretches(rows, input.capMs, now, input.nextAsOf ?? null);
+  const grid: HeatGrid = { cols, cells, t0, t1, p0: input.p0, p1: input.p1, long, short, rows, rowAt, spans, closedBefore: closed, now, cover, heldFrom: null, heldTo: null };
   if (!(t1 > t0) || cols <= 0 || cells <= 0) return grid;
-  const dt = (t1 - t0) / cols, closed = input.closedBefore ?? -Infinity, spans = stretches(rows, input.capMs, now);
+  const dt = (t1 - t0) / cols;
   const scratchL = new Float32Array(cells), scratchS = new Float32Array(cells);
   const partners = input.perMoment && input.momentWith?.length ? new Map(input.momentWith.map(r => [r.asOf, r])) : null;
+  const wantL = input.keptSide !== 'short', wantS = input.keptSide !== 'long';
   rows.forEach((row, k) => {
     const s = spans[k]!, from = Math.max(s.from, closed, t0), to = Math.min(s.to, now, t1);
     if (!(to > from)) return;
-    if (s.held) grid.heldFrom = Math.max(s.from, closed);
+    if (s.held) { grid.heldFrom = Math.max(s.from, closed); grid.heldTo = Math.min(s.to, now); }
     scratchL.fill(0); scratchS.fill(0);
-    const bl = bucketsOf(row, input.edges, 'long', input.coins), bs = bucketsOf(row, input.edges, 'short', input.coins);
-    const w = input.perMoment ? momentWeights(row, bl, bs, partners?.get(row.asOf) ?? null, input) : { long: 1, short: 1 };
-    spread(scratchL, 0, bl, input, row.mark, w.long);
-    spread(scratchS, 0, bs, input, row.mark, w.short);
+    const bl = wantL ? bucketsOf(row, input.edges, 'long', input.coins) : [], bs = wantS ? bucketsOf(row, input.edges, 'short', input.coins) : [];
+    const w = input.perMoment ? momentWeights(row, bl, bs, partners?.get(row.asOf) ?? null, input) : { long: wantL ? 1 : 0, short: wantS ? 1 : 0 };
+    if (wantL && w.long > 0) spread(scratchL, 0, bl, input, row.mark, w.long);
+    if (wantS && w.short > 0) spread(scratchS, 0, bs, input, row.mark, w.short);
     const c0 = Math.max(0, Math.floor((from - t0) / dt)), c1 = Math.min(cols - 1, Math.ceil((to - t0) / dt) - 1);
     for (let c = c0; c <= c1; c++) {
       const a = t0 + c * dt, w = (Math.min(to, a + dt) - Math.max(from, a)) / dt;
@@ -286,7 +309,11 @@ export interface HeatScaleUsed {
   /** Each side: the shorts' own median, full strength and largest cell. */
   short?: { med: number; top: number; max: number } | null;
 }
-export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput, held?: HeatScaleUsed | null, pool?: HeatGrid | null): { alpha: Float32Array; side: Uint8Array } & HeatScaleUsed {
+/** Whether a fitted or held scale has at least one usable side (handles shorts-only windows under Each side). */
+export const usableHeatScale = (scale: HeatScaleUsed | null | undefined, each: boolean): boolean =>
+  !!scale && (each ? (scale.med > 0 || (scale.short?.med ?? 0) > 0) : scale.med > 0);
+
+export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatInput, held?: HeatScaleUsed | null, pool?: HeatGrid | null): { alpha: Float32Array; side: Uint8Array; heldApplied: boolean } & HeatScaleUsed {
   const n = grid.cols * grid.cells, alpha = new Float32Array(n), side = new Uint8Array(n), bins = new Uint16Array(n), each = !!input.eachSide && shading !== 'local';
   const countsL = new Uint32Array(BINS), countsS = each ? new Uint32Array(BINS) : countsL, binsS = each ? new Uint16Array(n) : bins;
   let nL = 0, nS = 0, topL = 0, topS = 0;
@@ -308,28 +335,30 @@ export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatI
   // The Lanes' floor in dollars; in coins its worth at the newest snapshot's mark; none under Each moment (taken in dollars before).
   const newest = grid.rows[grid.rows.length - 1]?.mark ?? 0, floor = input.perMoment ? 0 : input.coins ? (newest > 0 ? LANE_FLOOR / newest : 0) : LANE_FLOOR;
   const fit: HeatScaleUsed = { ...longFit, floor, short: each ? fitOf(countsS, nS, topS) : null };
-  const used = held && held.med > 0 && shading !== 'local' && !input.perMoment && !!held.short === each ? held : fit;
-  if (!(used.med > 0) && !(used.short && used.short.med > 0)) return { alpha, side, ...used };
+  const heldApplied = !!held && shading !== 'local' && !input.perMoment && !!held.short === each && usableHeatScale(held, each);
+  const used = heldApplied ? held : fit;
+  const out: HeatScaleUsed = { med: used.med, top: used.top, max: used.max, floor: used.floor, short: used.short ?? null };
+  if (!usableHeatScale(out, each)) return { ...out, alpha, side, heldApplied: false };
   if (shading !== 'local') {
     const tableOf = (u: { med: number; top: number; max: number }, seen: number): Float32Array => {
       const table = new Float32Array(BINS);
       if (!(u.med > 0)) return table;
-      const rule = shading === 'steps' ? (v: number) => stepStrength(v, u.med) : heatOver(u.med, u.top, used.floor);
+      const rule = shading === 'steps' ? (v: number) => stepStrength(v, u.med) : heatOver(u.med, u.top, out.floor);
       for (let b = 0; b < BINS; b++) table[b] = rule(Math.min(Math.max(seen, u.max), binMiddle(b)));
       return table;
     };
-    const tableL = tableOf(used, max);
-    if (!each) { for (let i = 0; i < n; i++) if (side[i]) alpha[i] = tableL[bins[i]!]!; return { alpha, side, ...used }; }
-    const tableS = tableOf(used.short!, topS);
+    const tableL = tableOf(out, max);
+    if (!each) { for (let i = 0; i < n; i++) if (side[i]) alpha[i] = tableL[bins[i]!]!; return { ...out, alpha, side, heldApplied }; }
+    const tableS = tableOf(out.short!, topS);
     for (let i = 0; i < n; i++) {
       if (!side[i]) continue;
       const a = grid.long[i]! > 0 ? tableL[bins[i]!]! : 0, b = grid.short[i]! > 0 ? tableS[binsS[i]!]! : 0;
       side[i] = a >= b && grid.long[i]! > 0 ? 1 : 2; alpha[i] = a >= b ? a : b;
     }
-    return { alpha, side, ...used };
+    return { ...out, alpha, side, heldApplied };
   }
   // Local: the strongest bucket over a cell holds it, and a column holds the time-weighted mean of its rows'.
-  const sL = new Float32Array(n), sS = new Float32Array(n), dt = (grid.t1 - grid.t0) / grid.cols, spans = stretches(grid.rows, input.capMs, input.now);
+  const sL = new Float32Array(n), sS = new Float32Array(n), dt = (grid.t1 - grid.t0) / grid.cols, spans = grid.spans ?? stretches(grid.rows, input.capMs, input.now, input.nextAsOf ?? null);
   const closed = input.closedBefore ?? -Infinity, scratchL = new Float32Array(grid.cells), scratchS = new Float32Array(grid.cells);
   grid.rows.forEach((row, k) => {
     const s = spans[k]!, from = Math.max(s.from, closed, grid.t0), to = Math.min(s.to, input.now, grid.t1);
@@ -347,7 +376,7 @@ export function heatStrengths(grid: HeatGrid, shading: LaneShading, input: HeatI
     }
   });
   for (let i = 0; i < n; i++) alpha[i] = side[i] === 1 ? sL[i]! : side[i] === 2 ? sS[i]! : 0;
-  return { alpha, side, ...used };
+  return { ...out, alpha, side, heldApplied: false };
 }
 
 /**
@@ -376,7 +405,25 @@ export interface HeatReading {
 }
 export function heatReading(grid: HeatGrid, edges: readonly number[], t: number, price: number, coins = false): HeatReading | null {
   if (!(grid.t1 > grid.t0) || t < grid.t0 || t >= grid.t1) return null;
-  const c = Math.floor((t - grid.t0) / (grid.t1 - grid.t0) * grid.cols), k = grid.rowAt[c] ?? -1, row = grid.rows[k];
+  let k = -1;
+  if (grid.spans && grid.spans.length === grid.rows.length) {
+    if (t < grid.closedBefore || t > grid.now) return null;
+    // Binary search for the last row with from <= t, then verify t falls inside its active interval.
+    let lo = 0, hi = grid.spans.length - 1, cand = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (grid.spans[mid]!.from <= t) { cand = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    if (cand >= 0) {
+      const s = grid.spans[cand]!;
+      const end = Math.min(s.to, grid.now);
+      if (t >= Math.max(s.from, grid.closedBefore) && (t < end || (s.held && t <= end))) k = cand;
+    }
+  } else {
+    const c = Math.floor((t - grid.t0) / (grid.t1 - grid.t0) * grid.cols);
+    k = grid.rowAt[c] ?? -1;
+  }
+  const row = grid.rows[k];
   if (!row || !(row.mark > 0)) return null;
   const side = price < row.mark ? 'long' : 'short', pct = Math.abs(price / row.mark - 1) * 100;
   let i = 0;

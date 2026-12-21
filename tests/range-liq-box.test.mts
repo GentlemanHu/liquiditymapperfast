@@ -94,3 +94,17 @@ test('a gap or a Plus stretch inside the box is said in words, never as 0', () =
   assert.deepEqual([closed.closed, closed.snapshots, closed.long], [true, 0, 0]);
   assert.equal(line(rangeLines(input({ layer: 'liquidation', liqBox: closed })), 'liq-box-gap-0')!.cells[0], 'This stretch of the liquidation levels\' history is part of Plus.');
 });
+
+test('a narrow box overlapping part of a bucket counts its proportional share, and single-side hides the other side', () => {
+  const heat = picture([row(0, { 1: [2e6, 0] })], { t1: H });
+  const [lo, hi] = longBucket(1), mid = (lo + hi) / 2;
+  // Upper quarter of bucket 1 (does not include midpoint): proportional 25% of $2M = $500k.
+  const quarter = liqBoxSum(heat, 0, H, mid + (hi - mid) / 2, hi);
+  assert.ok(Math.abs(quarter.long - 5e5) < 1, `expected $500k, got ${quarter.long}`);
+  // Single-side ('longs') omits Shorts 0 in rangeLines.
+  const single = rangeLines(input({ layer: 'liquidation', liqBox: box({ sides: 'longs', short: 0 }) }));
+  const split = line(single, 'liq-box-split')!;
+  assert.equal(split.kind, 'stat');
+  assert.equal(split.cells[0], 'Longs');
+  assert.equal(line(single, 'liq-box-lead'), undefined);
+});

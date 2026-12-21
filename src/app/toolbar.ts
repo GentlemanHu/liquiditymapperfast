@@ -649,8 +649,9 @@ export class Toolbar {
     }
     this.#timeframes.append(this.#chartType);
     for (const [id, label] of LAYERS) {
-      if (AVAILABLE_LAYERS.includes(id)) this.#layer.append(new Option(label, id));
+      if (AVAILABLE_LAYERS.includes(id) && (id !== 'liquidation' || liqLevelsUrl())) this.#layer.append(new Option(label, id));
     }
+    this.#layer.hidden = this.#layer.options.length <= 1;
     this.#layer.onchange = () => this.store.set({ layer: this.#layer.value as Layer });
     for (const [key, label] of PANE_TOGGLES) {
       const button = el('button', { textContent: label, tip: HELP[key as HelpId].tip, onclick: () => {
@@ -742,7 +743,7 @@ export class Toolbar {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body, () => this.#heatPanel?.render(build));
       this.#heatPanelBuild = build;
       this.#heatPanel = this.#track(togglePanel(this.#heatKey, { title: t('Heatmap'), width: 380, align: 'left', onClose: () => { this.#heatPanel = null; this.#heatPanelBuild = null; this.onHeatPanelClose(); } }, build), build);
-      if (this.#heatPanel) this.onWarmHeatScales(true);
+      if (this.#heatPanel && this.store.state.layer === 'liquidity') this.onWarmHeatScales(true);
     };
     this.#settingsKeys.traded.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => buildTradedPanel(this.store, tools, body, () => this.#tradedPanel?.render(build), () => gridStepFor(this.store.state.mark.price > 0 ? this.store.state.mark.price : 1), { browser: this.sourceKind === 'browser', candles: this.profileHistory, room: () => this.profileRoom?.() ?? null, anchored: () => this.anchoredWindow?.() ?? null, updateNow: () => this.updateAnchored?.(), anchorStart: a => this.profileAnchorStart?.(a) ?? { state: 'coming' }, anchorBar: at => this.profileAnchorBar?.(at) ?? 5 * 60_000 });
@@ -930,8 +931,10 @@ export class Toolbar {
       const go = (): void => {
         const asked = parseDateTime(input.value, zone);
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
-        // A membership's older history (Plus) can be gone to; a replay plays what was recorded here.
-        const { depth, candles, plus } = host.earliest(), earliest = [depth, candles, plus].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
+        // A membership's older history (Plus) and the levels history (under the Liquidations layer) can be gone to.
+        const { depth, candles, plus, levels = null } = host.earliest();
+        const liqBound = this.store.state.layer === 'liquidation' ? levels : null;
+        const earliest = [depth, candles, plus, liqBound].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { host.live(); message = t('That is still to come: back at the live edge.'); }
         else { host.go(where.t); message = where.clamped === 'before' ? t('Nothing is held that far back: at the start of what is, {time}.', { time: clock(where.t, true) }) : t('At {time}.', { time: clock(where.t, true) }); }
@@ -942,7 +945,9 @@ export class Toolbar {
       const replay = (): void => {
         const asked = parseDateTime(input.value, zone);
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
-        const { depth, candles } = host.earliest(), earliest = [depth, candles].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
+        const { depth, candles, levels = null } = host.earliest();
+        const liqBound = this.store.state.layer === 'liquidation' ? levels : null;
+        const earliest = [depth, candles, liqBound].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { message = t('That is still to come: there is nothing to replay yet.'); panel?.render(build); return; }
         host.replay(where.t); panel?.close();
@@ -1343,8 +1348,16 @@ export class Toolbar {
     const zoom = bar.style.getPropertyValue('--fit-zoom');
     bar.style.setProperty('--fit-zoom', '1'); bar.classList.add('fitting');
     for (const d of decks) d.classList.remove('deck-grid', 'deck-flush');
-    const shown = (c: Element): c is HTMLElement => c instanceof HTMLElement && !c.hidden && getComputedStyle(c).display !== 'none';
-    const rows = decks.map(d => [...d.querySelectorAll(':scope > .deck-row')].map(r => [...r.children].filter(shown)).filter(r => r.length));
+    const unwrap = (c: Element): HTMLElement | null => {
+      if (!(c instanceof HTMLElement) || c.hidden) return null;
+      // `.heat-slot` is `display: contents`, so its rendered child is the real grid item to measure and span.
+      if (c.classList.contains('heat-slot')) {
+        const inner = c.firstElementChild;
+        return inner instanceof HTMLElement && !inner.hidden && getComputedStyle(inner).display !== 'none' ? inner : null;
+      }
+      return getComputedStyle(c).display !== 'none' ? c : null;
+    };
+    const rows = decks.map(d => [...d.querySelectorAll(':scope > .deck-row')].map(r => [...r.children].map(unwrap).filter((x): x is HTMLElement => x !== null)).filter(r => r.length));
     const widths = rows.map(rs => rs.map(r => r.map(c => c.getBoundingClientRect().width)));
     const gaps = decks.map(d => { const r = d.querySelector(':scope > .deck-row'); return r ? parseFloat(getComputedStyle(r).columnGap) || 0 : 0; });
     bar.classList.remove('fitting');
@@ -1438,7 +1451,7 @@ export class Toolbar {
       own.push(section('own', tabName, [tiles(openOwn(this.#dockTab === 'flow' ? t('How the column ranks and draws the exchanges.') : ''))]));
     }
     const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
-    litRow.hidden = this.store.state.heat.scale !== 'walls';
+    litRow.hidden = this.store.state.layer === 'liquidation' || this.store.state.heat.scale !== 'walls';
     this.#heatLitRow = plan.map ? litRow : null;
     this.#heatctl.replaceChildren();
     body.replaceChildren(
@@ -1456,8 +1469,8 @@ export class Toolbar {
       ...(plan.map ? [section('heatmap', t('Heatmap'), [
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
-        ...(LAYER_CHOICE ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot),
-        ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Same as the levels column'), el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i'))),
+        ...(LAYER_CHOICE && !this.#layer.hidden ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot),
+        ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Same as the levels column'), (() => { this.#liqSameBox.setAttribute('aria-label', t('Same as the levels column')); return el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel), field(t('Compare across'), this.#liqAcrossSel), field(t('Side scale'), this.#liqSideScaleSel)]),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Smoothing'), this.#heat.smooth),
@@ -1558,7 +1571,7 @@ export class Toolbar {
     setValue(this.#heat.lit, String(state.heat.lit));
     const litText = fmtLit(state.heat.lit);
     if (this.#heat.litOut.textContent !== litText) this.#heat.litOut.textContent = litText;
-    if (this.#heatLitRow) this.#heatLitRow.hidden = state.heat.scale !== 'walls';
+    if (this.#heatLitRow) this.#heatLitRow.hidden = state.layer === 'liquidation' || state.heat.scale !== 'walls';
     const liq = state.layer === 'liquidation';
     setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(liq ? state.liqMap.contrast : state.heat.contrast));
     setValue(this.#liqShading, state.liqMap.shading);
@@ -1567,7 +1580,8 @@ export class Toolbar {
     // Under the Liquidations layer the deck's slots take the layer's own controls (its shading; the book's Source rests out of sight), the
     // key shows its two ramps and amounts, and Contrast is the layer's. The order book's controls with no counterpart rest, dimmed.
     const source = liq ? this.#liqTraders : this.#source, colour = liq ? this.#liqShading : this.#heat.style;
-    if (this.#sourceSlot.firstChild !== source) this.#sourceSlot.replaceChildren(source);
+    let heatDeckChanged = false;
+    if (this.#sourceSlot.firstChild !== source) { this.#sourceSlot.replaceChildren(source); heatDeckChanged = true; }
     if (liq) {
       this.#showLiqTraders(state);
       const shown = this.#liqShown(state);
@@ -1588,7 +1602,7 @@ export class Toolbar {
       if (this.#liqSameBox.checked !== state.liqMap.same) this.#liqSameBox.checked = state.liqMap.same;
       this.#liqPanelFollow?.();
     }
-    if (this.#colourSlot.firstChild !== colour) this.#colourSlot.replaceChildren(colour);
+    if (this.#colourSlot.firstChild !== colour) { this.#colourSlot.replaceChildren(colour); heatDeckChanged = true; }
     this.#layerRows(liq);
     if (this.#heatPanel && this.#heatPanelBuild && this.#heatPanelFor !== this.#heatPanelKey()) this.#heatPanel.render(this.#heatPanelBuild);
     setTip(this.#heat.contrast, liq ? t('Contrast: right brings the smaller levels up, left leaves only the largest; the middle draws the map as it is. Double-click to reset.') : t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.'));
@@ -1601,7 +1615,9 @@ export class Toolbar {
     if (this.#heat.auto.disabled !== noRange) this.#heat.auto.disabled = noRange;
     lamp(this.#heat.auto, liq ? !held : state.heat.auto);
     setTip(this.#heat.auto, liq ? (local ? LIQ_RANGE_LOCAL_TIP : moment ? LIQ_RANGE_MOMENT_TIP : LIQ_RANGE_TIP) : COLOUR_RANGE_TIP);
-    this.#liqLock.hidden = !liq; this.#liqLock.disabled = noRange;
+    if (this.#liqLock.hidden !== !liq) { this.#liqLock.hidden = !liq; heatDeckChanged = true; }
+    this.#liqLock.disabled = noRange;
+    if (heatDeckChanged && !compactBar()) { this.#fitted = null; this.#fit(); }
     if (this.#liqLock.dataset.held !== String(held)) { this.#liqLock.dataset.held = String(held); this.#liqLock.innerHTML = held ? LOCK_SHUT : LOCK_OPEN; }
     this.#liqLock.setAttribute('aria-pressed', String(held));
     this.#liqLock.setAttribute('aria-label', t('Hold the colour range'));

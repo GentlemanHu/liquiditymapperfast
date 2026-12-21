@@ -581,11 +581,15 @@ function liqBoxLines(box: LiqBoxSum | 'none' | null): RangeLine[] {
   const said = unread.map((text, i): RangeLine => ({ key: `liq-box-gap-${i}`, kind: 'note', tone: 'muted', cells: [text] }));
   const total = box.long + box.short;
   if (!(total > 0)) return [...out, ...(said.length ? said : [{ key: 'liq-box-none', kind: 'note', tone: 'muted', cells: [t('No liquidation levels stood inside this box.')] } as RangeLine])];
-  out.push({ key: 'liq-box-split', kind: 'split', share: box.short / total, cells: [t('Shorts {value}', { value: amount(box.short) }), t('Longs {value}', { value: amount(box.long) })] });
-  if (box.long > 0 && box.short > 0) {
-    const [lead, lag] = box.long >= box.short ? [{ name: t('Longs'), v: box.long, tone: 'sell' as const }, { name: t('Shorts'), v: box.short }] : [{ name: t('Shorts'), v: box.short, tone: 'buy' as const }, { name: t('Longs'), v: box.long }];
-    const even = lead.v / lag.v < BALANCED_RATIO;
-    out.push({ key: 'liq-box-lead', kind: 'note', ...(even ? {} : { tone: lead.tone }), cells: [even ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.v, lag.v), other: lag.name })] });
+  if (box.sides === 'longs') out.push({ key: 'liq-box-split', kind: 'stat', cells: [t('Longs'), amount(box.long)] });
+  else if (box.sides === 'shorts') out.push({ key: 'liq-box-split', kind: 'stat', cells: [t('Shorts'), amount(box.short)] });
+  else {
+    out.push({ key: 'liq-box-split', kind: 'split', share: box.short / total, cells: [t('Shorts {value}', { value: amount(box.short) }), t('Longs {value}', { value: amount(box.long) })] });
+    if (box.long > 0 && box.short > 0) {
+      const [lead, lag] = box.long >= box.short ? [{ name: t('Longs'), v: box.long, tone: 'sell' as const }, { name: t('Shorts'), v: box.short }] : [{ name: t('Shorts'), v: box.short, tone: 'buy' as const }, { name: t('Longs'), v: box.long }];
+      const even = lead.v / lag.v < BALANCED_RATIO;
+      out.push({ key: 'liq-box-lead', kind: 'note', ...(even ? {} : { tone: lead.tone }), cells: [even ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: lead.name, ratio: ratioWords(lead.v, lag.v), other: lag.name })] });
+    }
   }
   if (box.kind === 'both') out.push({ key: 'liq-box-both', kind: 'note', tone: 'muted', cells: [t('One position can add both a liquidation and a stop.')] });
   out.push({ key: 'liq-box-note', kind: 'note', tone: 'muted', cells: [tn(box.snapshots, 'On average over the box\'s {n} snapshot.', 'On average over the box\'s {n} snapshots.', { n: box.snapshots })] });

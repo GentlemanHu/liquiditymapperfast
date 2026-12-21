@@ -96,8 +96,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
    over the colour scale and its key, and the grid's rule gives every control the width of what it holds: with the scale spanning the menus,
    nothing else in Source's column holds it, so the held width is kept there too (review, 2026-11-12). In a deck grown with its row Source
    fills its column (`min-width: 100%`, which the grid's sizing of its columns does not count), while the column is still sized from 96 px. */
-.toolbar .deck-heat select.heat-source, .toolbar .deck.deck-grid.deck-heat > .deck-row > select.heat-source { width: 96px; }
-.toolbar.cockpit.wrapped:not(.fitting) .deck.deck-grid.deck-heat > .deck-row > select.heat-source { min-width: 100%; }
+.toolbar .deck-heat select.heat-source, .toolbar .deck.deck-grid.deck-heat > .deck-row > .heat-slot > select.heat-source { width: 96px; }
+.toolbar.cockpit.wrapped:not(.fitting) .deck.deck-grid.deck-heat > .deck-row > .heat-slot > select.heat-source { min-width: 100%; }
 .toolbar.cockpit select.market { width: 172px; }
 /* A notice lies over the top of the chart, not in the bar's flow: the bar keeps its height when one comes or goes. */
 .toolbar.cockpit { position: relative; z-index: 30; }
@@ -1274,18 +1274,18 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel .liq-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
 /* The Liquidations panel's teaching sample (toolbar.ts `#liqSample`): made-up levels drawn with the settings now, between Show and Strength. */
 .panel .liq-sample-block { margin: 10px 0 4px; }
-.panel .liq-sample { display: block; width: 100%; height: auto; aspect-ratio: 10 / 3; border: 1px solid var(--line); border-radius: 4px; }
+.panel .liq-sample { display: block; width: 100%; height: auto; aspect-ratio: 10 / 3; border: 1px solid var(--line); border-radius: var(--radius); }
 /* The Liquidations panel's Looks (toolbar.ts `#liqLooks`): chips, the chosen one lit, a saved one with its remove button; Save look below. */
 .panel .liq-looks-block { margin-top: 4px; }
 .panel .liq-looks-block > .liq-sec-name { display: block; margin-bottom: 6px; }
 .panel .liq-looks { display: flex; flex-wrap: wrap; gap: 6px; }
-.panel .liq-look { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.panel .liq-look { padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
 .panel .liq-look:hover { border-color: var(--muted); }
 .panel .liq-look.on { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
 .panel .liq-look.dim { opacity: .5; }
 .panel .liq-saved { display: inline-flex; align-items: center; }
 .panel .liq-saved > .liq-look { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.panel .liq-look-x { padding: 4px 7px; border: 1px solid var(--line); border-left: 0; border-radius: 0 999px 999px 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.panel .liq-look-x { padding: 4px 7px; border: 1px solid var(--line); border-left: 0; border-radius: 0 var(--radius) var(--radius) 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .panel .liq-look-x:hover { color: var(--text); }
 .panel .liq-save { display: flex; gap: 6px; margin-top: 8px; }
 .panel .liq-save > input { flex: 1 1 auto; min-width: 0; }
@@ -1410,9 +1410,9 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .range-lines { display: flex; flex-direction: column; gap: 2px; }
 .range-title { font-weight: 650; font-size: 13px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .range-note { margin: 2px 0 4px; }
-/* A box under the Liquidations layer: the side that leads, in its colour (stats.ts `liqBoxLines`). */
-.range-note.buy { color: var(--bid); }
-.range-note.sell { color: var(--ask); }
+/* A box under the Liquidations layer: the side that leads, in its candle colour (stats.ts `liqBoxLines`). */
+.range-note.buy { color: var(--candle-up, var(--bid)); }
+.range-note.sell { color: var(--candle-down, var(--ask)); }
 /* The label gives way (wrapping, a long script plot name too) before the value does, so a figure is never broken across lines. */
 .range-stat { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; font-size: 12px; line-height: 1.5; }
 .range-stat .label { color: var(--muted); flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; }
@@ -1711,7 +1711,7 @@ html[data-frame="textmode"] .toolbar.cockpit .split > .split-cfg { width: 14px; 
 /* The Liquidations key's lock (toolbar.ts `#liqLock`): beside the key, open while the colours follow the view, shut and lit while held. */
 .toolbar .heat-split > .liq-lock { flex: none; width: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .toolbar .heat-split > .liq-lock[hidden] { display: none; }
-.toolbar .heat-split > .liq-lock[aria-pressed="true"] { color: var(--ui); background: color-mix(in srgb, var(--ui) 16%, transparent); box-shadow: inset 0 0 0 1px var(--ui); }
+.toolbar .heat-split > .liq-lock[aria-pressed="true"] { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
 .toolbar.cockpit .heat-split > .liq-lock { width: 16px; }
 .toolbar.cockpit .heat-split > .liq-lock svg { width: 11px; height: 11px; }
 .led-btn { position: relative; padding-left: 22px; }

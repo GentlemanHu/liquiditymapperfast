@@ -1055,4 +1055,5 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 .sliding .sheet-field:not(.held), .sliding .sheet-sec-head { opacity: .2; }
 .sheet:has(.sliding), .sheet-scrim:has(+ .sheet .sliding) { transition: background-color .15s, opacity .15s; }
 .sheet:has(.sliding) { background-color: transparent; box-shadow: none; }
+:root[data-frame="bevel"] .sheet:has(.sliding) .sheet-body { background: transparent; }
 .sheet-scrim.in:has(+ .sheet .sliding) { background: transparent; }

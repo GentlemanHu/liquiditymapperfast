@@ -14,7 +14,7 @@
  * Fixed numbers, no randomness at run time: the same picture on every page.
  */
 import { heatGrid, heatStrengths, type HeatInput } from './liq-heat.ts';
-import { keepSides, type LiqLookScale, type LiqSides } from './liq-map.ts';
+import { keepSides, keptArray, type LiqLookScale, type LiqSides } from './liq-map.ts';
 import type { LiqRow } from './liq-rows.ts';
 
 const HOUR = 3_600_000;
@@ -63,7 +63,7 @@ const ROWS = sampleRows();
 export function samplePicture(scale: LiqLookScale, sides: LiqSides): { alpha: Float32Array; side: Uint8Array } {
   const local = scale.shading === 'local';
   const input: HeatInput = { rows: ROWS, edges: EDGES, capMs: HOUR, t0: SAMPLE.t0, t1: SAMPLE.t1, p0: SAMPLE.p0, p1: SAMPLE.p1, cols: SAMPLE.cols, cells: SAMPLE.cells,
-    now: SAMPLE.t1, perMoment: !local && scale.across === 'moment', eachSide: !local && sides === 'both' && scale.sideScale === 'each' };
+    now: SAMPLE.t1, perMoment: !local && scale.across === 'moment', eachSide: !local && sides === 'both' && scale.sideScale === 'each', keptSide: keptArray(sides, false) };
   const grid = heatGrid(input);
   keepSides(grid, sides, false);
   const { alpha, side } = heatStrengths(grid, scale.shading, input);
