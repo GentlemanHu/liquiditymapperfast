@@ -769,12 +769,18 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     assert.equal(pg.body.querySelector('.ls-compare-btn')!.hidden, true, 'touch hides pointer Hold-to-compare button');
     assert.equal(pg.body.querySelector('.ls-compare-seg')!.hidden, false, 'touch shows explicit Draft/Original toggle');
     assert.ok(pg.body.querySelector('.panel-head .ls-compare-slot') !== null, 'narrow layout docks Compare control into header');
-    const origToggleBtn = pg.body.querySelector('.ls-compare-seg button[data-compare="original"]')!;
+    const origToggleBtn = pg.body.querySelector('.ls-compare-seg button[data-compare="original"]')! as unknown as FakeElement & { disabled?: boolean };
     const draftToggleBtn = pg.body.querySelector('.ls-compare-seg button[data-compare="draft"]')!;
+    assert.equal(origToggleBtn.disabled, true, 'Original compare toggle stays disabled until a change is staged');
+    // Stage a design change on touch so Draft differs from Original.
+    pg.body.querySelectorAll('.ls-pill').find(b => b.dataset.preset === 'avionics')!.click();
+    assert.equal(origToggleBtn.disabled, false, 'staging a change enables Original compare toggle');
     origToggleBtn.click();
     assert.equal(pg.body.querySelector('.ls-caption-state')!.dataset.comparing, '1', 'tapping Original activates touch Compare');
+    assert.equal(pg.body.querySelector('.ls-stage-canvas')!.dataset.comparing, '1', 'stage canvas reflects active Compare state');
     draftToggleBtn.click();
     assert.equal(pg.body.querySelector('.ls-caption-state')!.dataset.comparing, '0', 'tapping Draft exits touch Compare');
+    assert.equal(pg.body.querySelector('.ls-stage-canvas')!.dataset.comparing, '0', 'stage canvas clears Compare state');
 
     // Resize to short landscape phone -> switches cleanly to side-by-side landscape layout.
     window.innerWidth = 844;

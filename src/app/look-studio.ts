@@ -748,6 +748,14 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   const syncCompareUi = (): void => {
+    const dirty = isDirty();
+    if (!dirty && comparing) {
+      comparing = false;
+      holdPointerId = null;
+      holdKeyboard = false;
+    }
+    compareHoldBtn.disabled = !dirty;
+    compareOrigBtn.disabled = !dirty;
     setClass(compareHoldBtn, 'on', comparing);
     setData(compareHoldBtn, 'comparing', comparing ? '1' : '0');
     setAria(compareHoldBtn, 'aria-pressed', comparing ? 'true' : 'false');
@@ -756,6 +764,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     setClass(compareOrigBtn, 'on', comparing);
     setAria(compareOrigBtn, 'aria-pressed', comparing ? 'true' : 'false');
     setData(captionState, 'comparing', comparing ? '1' : '0');
+    setData(stageCanvas, 'comparing', comparing ? '1' : '0');
   };
 
   const syncRecommendedThemes = (staged: LookSnapshot): void => {
@@ -915,6 +924,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     previewRaf = 0;
     if (closed || !pendingSnap) return;
     const snap = pendingSnap;
+    if (comparing && !isDirty()) {
+      comparing = false;
+      holdPointerId = null;
+      holdKeyboard = false;
+    }
     const displaySnap = comparing ? session.committed : snap;
     const displayMat: SurfaceMaterial = comparing ? initialMaterial : activeMaterial();
     const resolvedThemeKey = themeKey(resolveThemeId(displaySnap.theme));
@@ -975,8 +989,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
 
   // ---- Compare A/B Handlers (NEVER mutates staged state, storage, or document appearance!) ----
   const setComparing = (next: boolean): void => {
-    if (comparing === next) return;
-    comparing = next;
+    const allowed = next && isDirty();
+    if (comparing === allowed) return;
+    comparing = allowed;
     applySnapshot(session.active(), true);
   };
   const releaseHoldCompare = (): void => {
@@ -986,9 +1001,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   compareHoldBtn.onpointerdown = e => {
+    if (!isDirty() || compareHoldBtn.disabled) return;
     if (e.pointerType === 'touch') { holdTouchTap = true; return; }
     holdTouchTap = false;
     if (typeof e.button === 'number' && e.button !== 0) return;
+    e.preventDefault?.();
     holdPointerId = typeof e.pointerId === 'number' ? e.pointerId : 1;
     try { compareHoldBtn.setPointerCapture?.(holdPointerId); } catch { /* ignore unsupported capture */ }
     setComparing(true);
@@ -996,6 +1013,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   compareHoldBtn.onclick = () => {
     if (!holdTouchTap) return;
     holdTouchTap = false;
+    if (!isDirty()) return;
     setComparing(!comparing);
   };
   compareHoldBtn.onpointerup = e => {
@@ -1008,7 +1026,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   compareHoldBtn.onpointercancel = () => releaseHoldCompare();
   compareHoldBtn.onlostpointercapture = () => releaseHoldCompare();
   compareHoldBtn.onkeydown = e => {
-    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && isDirty()) {
       e.preventDefault();
       holdKeyboard = true;
       setComparing(true);
@@ -1022,7 +1040,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
   compareHoldBtn.onblur = () => { if (holdPointerId !== null || holdKeyboard) releaseHoldCompare(); };
   compareDraftBtn.onclick = () => setComparing(false);
-  compareOrigBtn.onclick = () => setComparing(true);
+  compareOrigBtn.onclick = () => { if (isDirty()) setComparing(true); };
 
   // ---- Grouped `More themes` Menu (mounted inside outer committed Studio root, outside candidate miniature) ----
   moreThemesBtn.onclick = () => {
@@ -1163,6 +1181,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   };
 
   const onWindowBlur = (): void => { if (holdPointerId !== null || holdKeyboard) releaseHoldCompare(); };
+  const onWindowPointerEnd = (): void => { if (holdPointerId !== null) releaseHoldCompare(); };
   const stopMode = onLayoutMode(() => { openDrop?.close(); syncScopeLayout(); syncDirtyUi(); place(); });
   const onResize = (): void => { place(); };
 
@@ -1181,6 +1200,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('blur', onWindowBlur);
+    window.removeEventListener('pointerup', onWindowPointerEnd);
+    window.removeEventListener('pointercancel', onWindowPointerEnd);
     studioHost.remove();
     if (commit) {
       if (isDirty()) {
@@ -1203,6 +1224,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', onResize);
   window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('pointerup', onWindowPointerEnd);
+  window.addEventListener('pointercancel', onWindowPointerEnd);
 
   place();
   applySnapshot(session.active(), true);

@@ -105,6 +105,32 @@ function lutFor(dark: boolean): Uint8Array {
   return (lutLight ??= buildLut(false));
 }
 
+export interface PreviewBubblePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly buy: boolean;
+  readonly strength: number;
+}
+
+/** Project `PREVIEW_BUBBLES` into canvas CSS pixel coordinates matching `paintScene` so live Waves launch directly from the bubbles. */
+export function previewBubblePoints(w: number, h: number): readonly PreviewBubblePoint[] {
+  const compact = w < 300 || h < 150;
+  const axisW = compact ? 44 : 50;
+  const profileW = compact ? 16 : 34;
+  const liqW = compact ? 0 : (w >= 390 ? 44 : 26);
+  const gutter = axisW + profileW + liqW;
+  const plotW = Math.max(80, w - gutter);
+  const plotH = Math.max(40, h - (compact ? 6 : 12));
+  const stepX = plotW / PREVIEW_CANDLES.length;
+  const yOf = (price: number): number => (1 - (price - MIN_PRICE) / (MAX_PRICE - MIN_PRICE)) * plotH;
+  return PREVIEW_BUBBLES.map(b => ({
+    x: (b.index + 0.5) * stepX,
+    y: yOf(b.price),
+    buy: b.buy,
+    strength: Math.max(0.7, Math.min(1.35, b.radius / 6.5)),
+  }));
+}
+
 /** CSS linear-gradient string for the mini toolbar heatmap scale pill, synced to `heatmap/ramp.ts`. */
 export function previewRampCss(dark: boolean): string {
   const stops = stopsFor(dark);

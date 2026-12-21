@@ -12,11 +12,12 @@ import {
   applyLookToElement,
   type FpsStyle, type LookElementState, type LookSettings, type LookSnapshot, type ResolvedLook,
 } from './look.ts';
-import type { SurfaceMaterial } from './chrome-profile.ts';
+import type { ResolvedChrome, SurfaceMaterial } from './chrome-profile.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
 import { StreamRing, drawStream } from './fps/stream.ts';
 import { drawScope } from './fps/scope.ts';
 import { createPreviewMap, previewRampCss } from './look-preview-map.ts';
+import { createPreviewWaves, type PreviewGlassRect } from './look-preview-waves.ts';
 
 export type PreviewMode = 'app' | 'panel' | 'states';
 
@@ -54,7 +55,7 @@ type MaterialAwareApplyLook = (
   look: LookSettings,
   prev?: LookElementState,
   material?: SurfaceMaterial,
-) => { palette: Palette; resolved: ResolvedLook; state: LookElementState };
+) => { palette: Palette; resolved: ResolvedLook; chrome: ResolvedChrome; state: LookElementState };
 
 const applyLookWithMaterial: MaterialAwareApplyLook = applyLookToElement;
 
@@ -463,11 +464,15 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     markItem,
   );
 
+  const waves = createPreviewWaves();
+  waves.canvas.hidden = true;
+
   const shell = el('div', { class: 'look-studio ls-mini-shell ls-specimen', ariaHidden: 'true' },
     toolbar,
     workspace,
     compactStrip,
     statusbar,
+    waves.canvas,
   );
   candidateScope.append(shell);
 
@@ -478,9 +483,18 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   let lastSig = '';
   let lastThemeKey = '';
   let activeTheme = '';
+  let activeMaterial: SurfaceMaterial = 'solid';
+  let activePalette: Palette | null = null;
+  let activeChrome: ResolvedChrome | null = null;
   let mapW = 0;
   let mapH = 0;
   let mapDpr = 1;
+  let shellW = 0;
+  let shellH = 0;
+  let cachedMapRect = { x: 155, y: 48, w: 480, h: 360 };
+  let cachedGlassRects: PreviewGlassRect[] = [];
+  let glassRectsDirty = true;
+  const reducedMotionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   // Live animated FPS meter (lazy 7-segment sprite allocation; null-context safe).
   const fpsCtx = typeof fpsCanvas.getContext === 'function' ? fpsCanvas.getContext('2d') : null;
@@ -514,6 +528,91 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     fpsLastSeg = 0;
   };
 
+  const relRect = (node: HTMLElement, origin: { left: number; top: number }): { x: number; y: number; w: number; h: number } | null => {
+    if (node.hidden) return null;
+    const r = typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+    if (!r || r.width <= 0 || r.height <= 0) return null;
+    return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+  };
+
+  const measureGlassGeometry = (): void => {
+    glassRectsDirty = false;
+    const rootRect = typeof shell.getBoundingClientRect === 'function' ? shell.getBoundingClientRect() : null;
+    if (rootRect && rootRect.width >= 40 && rootRect.height >= 40) {
+      shellW = Math.round(rootRect.width);
+      shellH = Math.round(rootRect.height);
+      const mapBox = relRect(mapPane, rootRect);
+      if (mapBox) cachedMapRect = mapBox;
+      const rects: PreviewGlassRect[] = [];
+      const barBox = relRect(toolbar, rootRect);
+      if (barBox) rects.push({ ...barBox, kind: 'bar', radius: 0 });
+      const statusBox = relRect(statusbar, rootRect);
+      if (statusBox) rects.push({ ...statusBox, kind: 'bar', radius: 0 });
+      if (!currentCompact && mapBox) {
+        rects.push({ x: mapBox.x - 1, y: mapBox.y, w: 2, h: mapBox.h, kind: 'wall', radius: 0 });
+        rects.push({ x: mapBox.x + mapBox.w - 1, y: mapBox.y, w: 2, h: mapBox.h, kind: 'wall', radius: 0 });
+      }
+      if (currentMode === 'panel') {
+        const panelBox = relRect(floatingPanel, rootRect);
+        if (panelBox) rects.push({ ...panelBox, kind: 'panel', radius: 6 });
+      } else if (currentMode === 'states') {
+        const menuBox = relRect(statesMenu, rootRect);
+        if (menuBox) rects.push({ ...menuBox, kind: 'panel', radius: 6 });
+        const cardBox = relRect(statesCard, rootRect);
+        if (cardBox) rects.push({ ...cardBox, kind: 'panel', radius: 6 });
+      }
+      cachedGlassRects = rects;
+      return;
+    }
+    // Headless / FakeDOM fallback geometry so tests verify Glass waves rendering cleanly.
+    shellW = currentCompact ? 340 : 768;
+    shellH = currentCompact ? 196 : 450;
+    const barH = currentCompact ? 30 : 48;
+    const footH = currentCompact ? 24 : 28;
+    const mapX = currentCompact ? 0 : 155;
+    const mapWidth = currentCompact ? shellW : Math.max(120, shellW - 290);
+    const mapHeight = Math.max(60, shellH - barH - footH - (currentCompact ? 22 : 0));
+    cachedMapRect = { x: mapX, y: barH, w: mapWidth, h: mapHeight };
+    const fallbackRects: PreviewGlassRect[] = [
+      { x: 0, y: 0, w: shellW, h: barH, kind: 'bar', radius: 0 },
+      { x: 0, y: shellH - footH, w: shellW, h: footH, kind: 'bar', radius: 0 },
+    ];
+    if (!currentCompact) {
+      fallbackRects.push(
+        { x: mapX - 1, y: barH, w: 2, h: mapHeight, kind: 'wall', radius: 0 },
+        { x: mapX + mapWidth - 1, y: barH, w: 2, h: mapHeight, kind: 'wall', radius: 0 },
+      );
+    }
+    if (currentMode === 'panel') {
+      fallbackRects.push({ x: mapX + Math.round((mapWidth - 240) / 2), y: barH + 8, w: 240, h: 184, kind: 'panel', radius: 6 });
+    } else if (currentMode === 'states') {
+      fallbackRects.push(
+        { x: mapX + 12, y: barH + 24, w: 162, h: 122, kind: 'panel', radius: 6 },
+        { x: mapX + 184, y: barH + 24, w: 264, h: 136, kind: 'panel', radius: 6 },
+      );
+    }
+    cachedGlassRects = fallbackRects;
+  };
+
+  const drawWavesFrame = (now?: number): void => {
+    if (destroyed || activeMaterial !== 'glass' || !activePalette || !activeChrome) return;
+    if (glassRectsDirty || shellW === 0 || shellH === 0) measureGlassGeometry();
+    const ts = typeof now === 'number' && Number.isFinite(now) ? now : (typeof performance !== 'undefined' ? performance.now() : 0);
+    waves.draw({
+      now: ts,
+      width: shellW,
+      height: shellH,
+      dpr: mapDpr,
+      mapRect: cachedMapRect,
+      rects: cachedGlassRects,
+      palette: activePalette,
+      chrome: activeChrome,
+      reducedMotion: Boolean(reducedMotionQuery?.matches),
+    });
+    const fc = String(waves.frameCount);
+    if (waves.canvas.dataset.frames !== fc) waves.canvas.dataset.frames = fc;
+  };
+
   if (fpsCtx) {
     sizeFpsCanvas();
     const tickFps = (now: number): void => {
@@ -539,6 +638,9 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
           fpsLastSeg = now;
           drawLed(fpsCtx, sprites, { text: String(fpsRing.liveFps ?? 60), tone: 'green', lamp: 'green', level: 0.1 });
         }
+      }
+      if (activeMaterial === 'glass' && !reducedMotionQuery?.matches) {
+        drawWavesFrame(now);
       }
       fpsRaf = requestAnimationFrame(tickFps);
     };
@@ -568,11 +670,16 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     const nextW = cw >= 20 ? cw : (currentCompact ? 340 : 480);
     const nextH = ch >= 20 ? ch : (currentCompact ? 116 : 360);
     const nextDpr = Math.min(2, Math.max(1, pixelRatio()));
-    if (nextW === mapW && nextH === mapH && nextDpr === mapDpr) return;
+    glassRectsDirty = true;
+    if (nextW === mapW && nextH === mapH && nextDpr === mapDpr) {
+      if (activeMaterial === 'glass') drawWavesFrame();
+      return;
+    }
     mapW = nextW;
     mapH = nextH;
     mapDpr = nextDpr;
     renderMap();
+    if (activeMaterial === 'glass') drawWavesFrame();
   };
 
   let ro: ResizeObserver | null = null;
@@ -594,11 +701,25 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
 
     const applied = applyLookWithMaterial(candidateScope, snapshot.theme, snapshot.look, prevLookState, material);
     prevLookState = applied.state;
+    activePalette = applied.palette;
+    activeChrome = applied.chrome;
 
     if (material === 'glass') {
       if (candidateScope.dataset.lsGlass !== '1') candidateScope.dataset.lsGlass = '1';
-    } else if ('lsGlass' in candidateScope.dataset) {
-      delete candidateScope.dataset.lsGlass;
+      if (activeMaterial !== 'glass') {
+        activeMaterial = 'glass';
+        waves.canvas.hidden = false;
+        waves.resetClock();
+        glassRectsDirty = true;
+      }
+      drawWavesFrame();
+    } else {
+      if ('lsGlass' in candidateScope.dataset) delete candidateScope.dataset.lsGlass;
+      if (activeMaterial !== 'solid') {
+        activeMaterial = 'solid';
+        waves.clear();
+        waves.canvas.hidden = true;
+      }
     }
 
     if (activeFpsMode !== applied.resolved.fps) {
@@ -627,6 +748,8 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     hoverCard.hidden = mode !== 'app';
     floatingPanel.hidden = mode !== 'panel';
     statesOverlay.hidden = mode !== 'states';
+    glassRectsDirty = true;
+    if (activeMaterial === 'glass') drawWavesFrame();
   };
 
   const setCompact = (compact: boolean): void => {
@@ -661,6 +784,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     ro?.disconnect();
     ro = null;
     fpsSprites = null;
+    waves.clear();
     mapRenderer.clearCache();
     host.remove();
   };

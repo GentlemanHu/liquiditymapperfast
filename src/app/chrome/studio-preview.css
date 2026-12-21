@@ -126,6 +126,8 @@
   overflow: hidden;
 }
 .ls-mini-scope .ls-mini-workspace > .pane {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -639,31 +641,42 @@
   backdrop-filter: var(--gl-blur);
 }
 
-/* ---- Waves (Glass) Simulation strictly inside `.ls-mini-scope[data-ls-glass="1"]` ---- */
-/* Mirrors production `ui-glass.ts` surface distribution: bars (`--gl-surface-hi`), floating panels/menus (`--gl-surface`),
-   and transparent toolbar decks (`chrome.css:893`). Flow, Order Book, compact strip, and hovercards remain opaque. */
-:root.ls-mini-scope[data-ls-glass="1"] .look-studio.ls-mini-shell {
-  background:
-    radial-gradient(120% 85% at 14% 8%, color-mix(in srgb, var(--bid) 18%, transparent), transparent 56%),
-    radial-gradient(105% 82% at 88% 88%, color-mix(in srgb, var(--ask) 15%, transparent), transparent 58%),
-    radial-gradient(75% 65% at 50% 45%, color-mix(in srgb, var(--ui) 11%, transparent), transparent 64%),
-    var(--bg);
+/* ---- Live Waves & Glass Refraction Overlay Canvas (mounted only when Waves = Glass) ---- */
+.ls-mini-scope .ls-mini-waves {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
+.ls-mini-scope .ls-mini-waves[hidden] {
+  display: none;
+}
+
+/* ---- Waves (Glass) Transparency & Refraction Hooks strictly inside `.ls-mini-scope[data-ls-glass="1"]` ---- */
+/* Mirrors production `chrome.css:892-910` & `ui-glass.ts:56`: bars, panels, menus turn transparent above `.ls-mini-waves`
+   (z-index 3) so live refracted glass plates, chromatic ripples & edge-lit rim caustics shine through, while Flow,
+   Order Book, compact strip, and hovercards remain opaque with open-screen wave crests rippling over them. */
 :root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status) {
-  background: var(--gl-surface-hi);
-  box-shadow: inset 0 1px 0 var(--gl-rim);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  backdrop-filter: blur(10px) saturate(1.2);
+  background: transparent;
+  box-shadow: none;
 }
 :root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell .ls-mini-bar .deck {
   background: transparent;
   box-shadow: none;
 }
 :root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-panel, .ls-mini-menu, .ls-mini-card) {
-  background: var(--gl-surface);
-  box-shadow: inset 0 1px 0 var(--gl-rim), 0 6px 18px color-mix(in srgb, var(--ui) 14%, var(--shadow));
-  -webkit-backdrop-filter: blur(12px) saturate(1.25);
-  backdrop-filter: blur(12px) saturate(1.25);
+  background: transparent;
+  -webkit-backdrop-filter: blur(6px) saturate(1.2);
+  backdrop-filter: blur(6px) saturate(1.2);
+}
+:root.ls-mini-scope[data-ls-glass="1"]:not([data-frame="bevel"]):not([data-frame="textmode"]) .ls-mini-shell .ls-mini-panel > .panel-head {
+  background: color-mix(in srgb, var(--title) 76%, transparent);
+}
+:root.ls-mini-scope[data-ls-glass="1"] .ls-mini-shell :is(.ls-mini-bar, .ls-mini-status, .ls-mini-panel, .ls-mini-menu) :is(button:not(.on):not(.menu-item), select) {
+  background-color: color-mix(in srgb, var(--face) 82%, transparent);
 }
 
 /* ---- 4. Compact Horizontal Flow/Book Summary Strip (hidden on desktop) ---- */
@@ -709,6 +722,8 @@
 
 /* ---- 5. Mini Statusbar (28px desktop) ---- */
 .ls-mini-scope .statusbar.ls-mini-status {
+  position: relative;
+  z-index: 4;
   flex: none;
   display: flex;
   align-items: center;

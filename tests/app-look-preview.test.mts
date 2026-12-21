@@ -9,7 +9,7 @@ import {
 import { PALETTES, THEME_ORDER, setCustomPalettes } from '../src/app/theme.ts';
 import {
   PREVIEW_BUBBLES, PREVIEW_CANDLES, PREVIEW_MARK_PRICE, PREVIEW_WALLS,
-  createPreviewMap, previewRampCss,
+  createPreviewMap, previewBubblePoints, previewRampCss,
 } from '../src/app/look-preview-map.ts';
 import { createLookPreview } from '../src/app/look-preview.ts';
 
@@ -363,10 +363,30 @@ test('createLookPreview isolates candidate ShadowRoot and performs ZERO chart re
     for (const fps of FPS_STYLES) {
       preview.update({ ...baseSnap, look: { ...DEFAULT_LOOK, fps } }, 'solid');
     }
+    const wavesCanvas = scope.querySelector('.ls-mini-waves')!;
+    assert.ok(wavesCanvas, 'mounts dedicated live Waves & Glass Refraction canvas');
+    assert.equal(wavesCanvas.hidden, true, 'Waves canvas stays hidden in Solid mode');
+
     preview.update(baseSnap, 'glass');
     assert.equal(scope.dataset.lsGlass, '1', 'Waves Glass sets local data-ls-glass="1" on candidate scope');
+    assert.equal(wavesCanvas.hidden, false, 'Waves Glass reveals live Waves & Glass Refraction canvas');
+    const framesAtGlassOpen = Number(wavesCanvas.dataset.frames);
+    assert.ok(framesAtGlassOpen >= 1, `Waves Glass renders immediate Frame 0 waves (${framesAtGlassOpen})`);
+    h.flushRaf(16);
+    assert.ok(Number(wavesCanvas.dataset.frames) > framesAtGlassOpen, 'Waves Glass animates live refraction ripples on rAF');
+
     preview.update(baseSnap, 'solid');
     assert.equal(scope.dataset.lsGlass, undefined, 'Waves Solid clears local data-ls-glass');
+    assert.equal(wavesCanvas.hidden, true, 'Waves Solid immediately hides Waves canvas');
+    const framesAfterSolid = Number(wavesCanvas.dataset.frames);
+    h.flushRaf(32);
+    assert.equal(Number(wavesCanvas.dataset.frames), framesAfterSolid, 'Waves Solid performs zero wave frame renders on rAF');
+
+    const pts = previewBubblePoints(480, 340);
+    assert.equal(pts.length, PREVIEW_BUBBLES.length, 'projects every trade bubble for wave emission');
+    for (const pt of pts) {
+      assert.ok(pt.x > 0 && pt.x < 480 && pt.y > 0 && pt.y < 340, 'bubble wave origins sit inside chart plot');
+    }
 
     // Switch across all 3 overlay modes (`app` -> `panel` -> `states` -> `app`) and verify active split-cfg `.open` + overlay visibility.
     const hoverCard = scope.querySelector('.ls-mini-hovercard')!;

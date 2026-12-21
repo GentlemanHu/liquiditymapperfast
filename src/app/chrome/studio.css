@@ -491,6 +491,24 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   font-size: 11.5px; font-weight: 600; white-space: nowrap;
   user-select: none;
 }
+.look-studio .ls-compare-btn:disabled {
+  opacity: .46;
+  cursor: default;
+}
+.look-studio .ls-compare-btn.on {
+  background: var(--ui);
+  border-color: var(--ui);
+  color: var(--on-ui, #fff);
+}
+:where([data-frame="bevel"]) .look-studio .ls-compare-btn.on {
+  background: var(--bar);
+  color: var(--bar-text);
+}
+:where([data-frame="textmode"]) .look-studio .ls-compare-btn.on {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
 .look-studio .ls-compare-seg {
   display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
 }
@@ -505,6 +523,10 @@ html:not([data-bar="compact"]) .look-studio .menu .menu-item .label {
   position: relative; display: flex;
   border: 1px solid var(--edge); border-radius: var(--radius);
   background: var(--bg); overflow: hidden;
+}
+.ls-stage-canvas[data-comparing="1"] {
+  border-color: var(--ui);
+  box-shadow: 0 0 0 1px var(--ui);
 }
 .ls-stage-canvas > .ls-preview-host {
   flex: 1 1 auto; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0;
