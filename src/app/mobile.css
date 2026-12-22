@@ -165,11 +165,7 @@ html[data-bar="compact"] .tb-time > button { flex: none; width: 44px; padding: 0
 html { --icon-recenter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='6.5'/%3E%3Cpath d='M12 2v4M12 18v4M2 12h4M18 12h4'/%3E%3C/svg%3E"); }
 html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; height: 20px; background: currentColor;
   -webkit-mask: var(--icon-recenter) center / contain no-repeat; mask: var(--icon-recenter) center / contain no-repeat; }
-/* The name is "LMF" where the room is short (an iPad mini held upright, 744 px, with Install offered, included). */
-@media (max-width: 760px) {
-  html[data-bar="compact"] .toolbar .brand { font-size: 0; margin: 0; }
-  html[data-bar="compact"] .toolbar .brand::before { content: "LMF"; font-size: 15px; font-weight: 800; letter-spacing: .04em; }
-}
+@media (max-width: 760px) { html[data-bar="compact"] .toolbar .brand { margin: 0; } }
 /* An upright phone has the width for two rows, not one: market and status above, timeframes below (to 680 px, where one row fits). Over
    680 px, where one row holds the timeframes too, they may close up to 200 px as they do held sideways: with the Waves key in the row an
    upright tablet with Install offered ended 7 px into the bar's margin at 820 px, and Plus 11 px past the screen at 768 px. */
@@ -198,6 +194,8 @@ html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fix
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 52px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: 22px; overflow: hidden; line-height: 22px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand::after { content: ""; order: -1; width: .01px; height: 22px; }
+  /* The mark at the width the row has for it beside BTC, Install and Plus (35.8 px): a pixel more and it would wrap away. */
+  html[data-layout="phone"][data-bar="compact"] .toolbar .brand .lmf-plate { padding: 0 3px; font-size: 12px; letter-spacing: .04em; text-indent: .04em; }
 }
 @media (max-width: 389px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }

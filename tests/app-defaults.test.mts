@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULTS_REV, DEFAULT_SHOW, LAYOUT_KEYS, defaultLiqLevels, defaultShow, initialState, type AppState } from '../src/app/store.ts';
+import { DEFAULTS_REV, DEFAULT_SHOW, LAYOUT_KEYS, defaultLiqLevels, firstWidth, defaultShow, initialState, type AppState } from '../src/app/store.ts';
 import { COLUMN_SHARE, FLOW_FLOOR_W, FULL_WIDTH, MIN_FLOW_W, MIN_SIDE_W, SIDE_FLOOR_W, defaultColumns } from '../src/app/layouts/layouts.ts';
 
 const saved = (blob: Record<string, unknown> | null, run: () => void): void => {
@@ -22,6 +22,9 @@ test('a first visit starts with no pane under the map, the flow column beside it
   assert.equal(defaultShow(1920).cvd, true);
   assert.equal(defaultShow(1920).book, false);
   assert.equal(defaultShow(390).book, true, 'a phone keeps its book tab');
+  // Held sideways it is the same phone; a tablet, and a short window with a mouse, are judged by their width.
+  assert.equal(firstWidth(844, 390, true), 390); assert.equal(firstWidth(1180, 820, true), 1180); assert.equal(firstWidth(820, 1180, true), 820); assert.equal(firstWidth(1600, 600, false), 1600);
+  assert.equal(defaultShow(firstWidth(844, 390, true)).book, true);
 });
 
 test('a first visit on a desktop shows the take profits in the liquidation column; a phone, and a save that holds a choice, keep theirs (2026-12-02)', () => {

@@ -12,7 +12,7 @@ import { withProfileAnchor } from './traded/settings.ts';
 import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, anchorAt } from './traded/anchor.ts';
 import type { DataSource } from './source.ts';
 import { loadKernels } from './kernels.ts';
-import { Store, autoTheme, initialState, slotsFor, themeChange, type AppState } from './store.ts';
+import { Store, autoTheme, initialState, knownHere, slotsFor, themeChange, type AppState } from './store.ts';
 import { paletteOf, resolveThemeId } from './theme.ts';
 import { applyLook, type LookSettings } from './look.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
@@ -94,7 +94,7 @@ import { enabledStats, tableHeight } from './panes/bar-stats.ts';
 import { Layout, type LayoutPane } from './layout.ts';
 import { LayoutActions } from './layouts/actions.ts';
 import { PANE_SHOW_KEY } from './layouts/dock-model.ts';
-import { Dock, axisOf, fillsArea } from './dock.ts';
+import { Dock, axisOf, fillsArea, keepOldTab } from './dock.ts';
 import { PhoneFull } from './phone-full.ts';
 import { RangeTool } from './range/tool.ts';
 import { OiRangeSummary } from './range/oi-lines.ts';
@@ -221,6 +221,7 @@ async function main(): Promise<void> {
   const choice = await chooseCoin(params);
   // The person's own themes before the saved settings are read: a saved theme of their own must be one the page knows.
   registerCustomThemes(loadCustomThemes());
+  const returning = knownHere();
   const store = new Store(forCoin(initialState(), choice.coin, choice.from));
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
@@ -256,6 +257,7 @@ async function main(): Promise<void> {
   // The flow column (taker flow, active liquidity) sits left of the map, the order book (passive liquidity) right of it.
   const flowCol = document.createElement('div'); flowCol.className = 'flow-col';
   main.append(flowCol, chart, side);
+  if (keepOldTab(window.localStorage, returning, isPhone())) store.set({ phoneTapeTab: true });
   const dock = new Dock(main);
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);
@@ -1148,10 +1150,10 @@ async function main(): Promise<void> {
     syncMapMax();
     if (s.show.cvd) cvd.invalidate(); if (s.show.book) ladder.invalidate();
     // The Scripts tab, like its pane, is there only for scripts drawn in rows: those on the map need neither.
-    // The Liq tab is there while Liquidation levels are on and have an address to be read from; a phone opens on it where they are there for
-    // the coin on screen (BTC only for now), else on the Tape.
+    // The Liq tab is there while Liquidation levels are on and have an address to be read from; one saved as the tab last
+    // left opens only where they are there for the coin on screen (BTC only for now), else the Map does.
     const liqOn = s.liqLevels.on && !!liqLevelsUrl();
-    dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn, liqHere: liqOn && currentCoin().coin === BTC.coin });
+    dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn, liqHere: liqOn && currentCoin().coin === BTC.coin, tape: s.phoneTapeTab });
   };
   script.onRowsChanged = () => layout();
 
@@ -1181,6 +1183,8 @@ async function main(): Promise<void> {
     if (changed.has('glass')) glass.setGlass(state.glass);
     if (changed.has('cvd')) cvd.settingsChanged();
     if (changed.has('flowView') || changed.has('phoneFlow')) cvd.viewChanged();
+    if (changed.has('phoneTapeTab')) layout();
+    if (changed.has('ladderLength')) { ladder.invalidate(); ladder.syncControls(); }
     if (changed.has('phoneTape')) { candle.setShown(candleShown()); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); }
     // A venue switched on or off filters the list as its own settings do: drawn again from the top.
     // Trades' own settings and the venues make its rows again; the whale size, a replay and the clock only redraw them.

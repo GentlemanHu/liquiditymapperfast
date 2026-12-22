@@ -15,7 +15,7 @@ test('a phone\'s Flow tab has a view of its own, Flow or Sizes, Flow at first; k
   saved({ phoneFlow: 'sizes' }, () => assert.equal(initialState(true, true).phoneFlow, 'sizes'));
   assert.ok(!(LAYOUT_KEYS as readonly string[]).includes('phoneFlow'));
   const store = fs.readFileSync('src/app/store.ts', 'utf8');
-  assert.match(store, /'phoneTape', 'phoneFlow', /, 'saved with the page');
+  assert.match(store, /'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', /, 'saved with the page');
 });
 
 test('the Flow tab shows its two keys in sight and a press sets the phone\'s own view; the Tape keeps its tab', () => {

@@ -487,7 +487,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 /* The fold key sits in normal flex flow inside `.tools-legend` at the right end of the LMF deck's header line, guaranteeing zero overlap
    with the LMF plate or the Guide/Plus row below across every zoom level and browser. */
 :where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend { background: transparent; box-shadow: none; border-radius: 0; }
-:where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate { border-radius: 0; color: var(--bar-text); background: var(--bv-bar-bg); padding: 0 4px; }
+:where([data-frame="bevel"]) .toolbar .brand .lmf-plate, :where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate { border-radius: 0; color: var(--bar-text); background: var(--bv-bar-bg); padding: 0 4px; }
 :where([data-frame="bevel"]) .toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule { height: 2px; background: linear-gradient(var(--lo) 0 1px, var(--hi) 1px 2px); }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse { position: static; width: 16px; height: 14px; padding: 0; border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; border-radius: 0; background-color: var(--face); color: var(--text); }
 :root[data-frame="bevel"] .toolbar.cockpit .deck-tools .tools-legend > .bar-collapse:active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
@@ -1373,12 +1373,12 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   letter-spacing: .10em;
   color: var(--caution);
 }
-:where([data-design="neows"][data-theme="dark"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
+:where([data-design="neows"][data-theme="dark"]) .toolbar .brand .lmf-plate, :where([data-design="neows"][data-theme="dark"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
   background: var(--caution);
   color: #111317;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
-:where([data-design="neows"][data-theme="light"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
+:where([data-design="neows"][data-theme="light"]) .toolbar .brand .lmf-plate, :where([data-design="neows"][data-theme="light"]) .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
   background: var(--text);
   color: var(--bg);
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
