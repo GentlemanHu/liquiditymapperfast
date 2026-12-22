@@ -11,6 +11,7 @@
   <script>(function(){try{var s=JSON.parse(localStorage.getItem('hlm-boot-surface')||'null'),h=/^#[0-9a-f]{6}$/i;if(!s||typeof s!=='object')return;var r=document.documentElement;if(typeof s.bg==='string'&&h.test(s.bg))r.style.setProperty('--bg',s.bg);if(typeof s.dark==='boolean')r.dataset.theme=s.dark?'dark':'light';if(typeof s.color==='string'&&h.test(s.color)){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',s.color)}}catch(_){}})();</script>
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preconnect" href="https://history.liquiditymapper.com" crossorigin>
   <!-- Chrome says once, early, that the page can be installed (measured 2026-12-07: 0.6 s after the load, the page built at 1.4 s), so it is caught
        here, before the page's own code arrives; src/app/install.ts takes it. Without this the Install button never showed on a fast phone. -->
   <script>addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__lmfInstall = e; }); addEventListener('appinstalled', function () { window.__lmfInstall = null; });</script>
