@@ -16,6 +16,7 @@ import {
 } from './glass/surface.ts';
 import { recommendedThemes, themeMenuGroups } from './theme-pairings.ts';
 import { createLookPreview, type PreviewMode } from './look-preview.ts';
+import { createStudioGlass } from './studio-glass.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES, PHILOSOPHIES,
   LookSession, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook,
@@ -884,6 +885,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   });
   stageCanvas.append(preview.host);
 
+  // The page behind, seen through the glass on trial (the miniature's own, so hover, sliders and Hold to compare show on both).
+  const sheet = createStudioGlass(backdrop, paletteOf(session.committed.theme));
+
   function syncFocusPreview(): void {
     const show = activeTab === 'customize' && (focusHovered || (!otherAnatHovered && !otherAnatFocused && (focusFocused || focusSticky)));
     preview.setFocusPreview(show);
@@ -951,6 +955,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       }
     }
     preview.resize();
+    sheet.place(narrow);
   };
 
   // ---- Diff-Guarded Control Synchronization (ZERO layout reads!) ----
@@ -1203,6 +1208,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       lastSnapMatKey = snapMatKey;
       preview.update(displaySnap, displayMat);
     }
+    sheet.show(displayMat, displayGlass);
     syncControls(snap);
   };
 
@@ -1520,6 +1526,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
     openDrop?.close();
     preview.destroy();
+    sheet.destroy();
     drag.reset();
     stopShadowTips?.();
     stopMode();

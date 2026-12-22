@@ -19,6 +19,7 @@ import { createLookPreview } from '../src/app/look-preview.ts';
 import { previewPricePoint } from '../src/app/look-preview-map.ts';
 import { createPreviewWaves, previewGlassParams, type PreviewGlassRect } from '../src/app/look-preview-waves.ts';
 import { closeLookStudio, glassSwatchVars, isLookStudioOpen, openLookStudio } from '../src/app/look-studio.ts';
+import { TAKE_MS, createStudioGlass, sheetOf } from '../src/app/studio-glass.ts';
 
 interface RecordingCtx {
   ctx: CanvasRenderingContext2D;
@@ -665,4 +666,102 @@ test('the miniature\'s waves start at the price and at the flow rows\' ends, and
   } finally {
     h.teardown();
   }
+});
+
+test('the sheet behind the Studio: every glass keeps the page recognisable, each slider moves its own share one way', () => {
+  const own = (kind: SurfaceGlass): GlassSettings => ({ kind, rim: null, calm: null, frost: null, split: null });
+  for (const dark of [true, false]) {
+    for (const kind of SURFACE_GLASSES) {
+      const s = sheetOf(own(kind), dark);
+      assert.equal(s.clear, kind === 'clear', 'only Clear shows the page itself');
+      assert.equal(s.ribs, kind === 'fluted');
+      if (kind !== 'clear') assert.ok(s.picture >= 0.24 && s.picture <= 0.85, `${kind} shows the page, and never all of it (${s.picture})`);
+      if (kind !== 'clear') assert.ok(sheetOf({ ...own(kind), frost: 0 }, dark).picture > 0.2, `${kind} without Frost is no flat wall`);
+      let last = sheetOf({ kind, rim: 0, calm: 100, frost: 0, split: 0 }, dark);
+      for (const v of [25, 50, 75, 100]) {
+        const next = sheetOf({ kind, rim: v, calm: 100 - v, frost: v, split: v }, dark);
+        for (const k of ['picture', 'rim', 'inside', 'split'] as const) assert.ok(next[k] > last[k] && next[k] <= 1, `${kind} ${k} grows with its slider`);
+        last = next;
+      }
+    }
+    assert.equal(sheetOf(own('clear'), dark).picture, 0, 'Clear at rest draws no picture');
+    assert.ok(sheetOf(own('smoked'), dark).dark > sheetOf(own('satin'), dark).dark, 'Smoked is the darkest');
+  }
+});
+
+test('the sheet follows the glass on trial, goes with Solid and on a narrow screen, and leaves nothing running', () => {
+  const h = installStudioHarness(false);
+  const timers = new Map<number, number>(), origSet = globalThis.setTimeout, origClear = globalThis.clearTimeout;
+  let id = 0;
+  globalThis.setTimeout = ((_fn: () => void, ms: number) => { timers.set(++id, ms); return id; }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((n: number) => { timers.delete(n); }) as unknown as typeof clearTimeout;
+  try {
+    const backdrop = document.createElement('div');
+    document.body.append(backdrop);
+    const sheet = createStudioGlass(backdrop, { bg: '#101418', dark: true }), fake = backdrop as unknown as FakeElement;
+    const satin: GlassSettings = { ...GLASS_DEFAULTS };
+    sheet.place(false);
+    sheet.show('solid', satin);
+    assert.equal(fake.dataset.glass, undefined, 'Solid is the plain dim');
+    assert.equal(timers.size, 0, 'and takes no picture');
+    sheet.show('glass', satin);
+    assert.equal(fake.dataset.glass, 'matte');
+    assert.deepEqual([...timers.values()], [TAKE_MS], 'one picture waits, a fixed time away');
+    const before = fake.style['--sg-picture'];
+    sheet.show('glass', { ...satin, frost: 90 });
+    assert.ok(Number(fake.style['--sg-picture']) > Number(before), 'a slider shows at once');
+    assert.equal(timers.size, 1, 'and never doubles the clock');
+    sheet.show('glass', { ...satin, kind: 'fluted' });
+    assert.equal(fake.dataset.ribs, '1');
+    sheet.show('glass', { ...satin, kind: 'clear' });
+    assert.equal(fake.dataset.glass, 'clear');
+    assert.equal(timers.size, 0, 'Clear shows the page itself, so no picture is taken');
+    sheet.show('glass', satin);
+    sheet.place(true);
+    assert.equal(fake.dataset.glass, undefined, 'a Studio that covers the screen has nothing behind it');
+    assert.equal(timers.size, 0);
+    sheet.place(false);
+    assert.equal(fake.dataset.glass, 'matte');
+    sheet.destroy();
+    assert.equal(timers.size, 0, 'closed, nothing is left running');
+  } finally {
+    globalThis.setTimeout = origSet; globalThis.clearTimeout = origClear;
+    h.teardown();
+  }
+});
+
+test('the open Studio dresses the page behind it: hover, Hold to compare, Solid, then Escape gives the focus back', () => {
+  const h = installStudioHarness(false);
+  try {
+    const anchor = document.createElement('button');
+    document.body.append(anchor);
+    const state = initialState();
+    state.theme = 'nightfall'; state.themePicked = true; state.material = 'glass'; state.glass = { ...GLASS_DEFAULTS };
+    const store = new Store(state);
+    openLookStudio(anchor, store, { onApplied: () => {}, onEditCustomTheme: () => {} });
+    const backdrop = h.pg.body.querySelector('.look-studio-backdrop')!;
+    const tile = (kind: SurfaceGlass) => h.pg.body.querySelector(`.ls-glass-tile[data-glass-kind="${kind}"]`)! as unknown as FakeElement & { onpointerenter?: (e: { pointerType: string }) => void };
+    assert.equal(backdrop.dataset.glass, 'matte', 'opens in the glass that is on');
+    tile('fluted').onpointerenter?.({ pointerType: 'mouse' });
+    h.flushRaf();
+    assert.equal(backdrop.dataset.ribs, '1', 'a glass pointed at shows behind');
+    tile('clear').click();
+    assert.equal(backdrop.dataset.glass, 'clear');
+    const compare = h.pg.body.querySelector('.ls-compare-btn')! as unknown as FakeElement & { onpointerdown?: (e: object) => void };
+    compare.onpointerdown?.({ pointerType: 'mouse', button: 0, pointerId: 1, preventDefault() {}, currentTarget: compare });
+    h.flushRaf();
+    assert.equal(backdrop.dataset.glass, 'matte', 'Hold to compare shows the glass one came with');
+    h.fns.dispatchEvent(new Event('pointerup'));
+    h.flushRaf();
+    h.pg.body.querySelectorAll('.ls-pane-glass .ls-seg button')[0]!.click();
+    assert.equal(backdrop.dataset.glass, undefined, 'Solid is the plain dim');
+    h.pg.key('Escape');
+    assert.equal(isLookStudioOpen(), false);
+    assert.equal(document.activeElement, anchor, 'the keyboard goes back to the button that opened it');
+    assert.equal(store.state.material, 'glass', 'and nothing was applied');
+  } finally {
+    h.teardown();
+  }
+  const css = fs.readFileSync('src/app/chrome/studio.css', 'utf8');
+  assert.doesNotMatch(css.slice(css.indexOf('.look-studio-backdrop'), css.indexOf('.look-studio {')), /backdrop-filter\s*:|blur\(/, 'the sheet is never a live blur');
 });
