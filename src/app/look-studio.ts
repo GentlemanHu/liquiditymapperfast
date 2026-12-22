@@ -306,7 +306,7 @@ const GLASS_LABEL: Readonly<Record<SurfaceGlass, () => string>> = {
   fluted: () => t('Fluted'),
 };
 const GLASS_NOTE: Readonly<Record<SurfaceGlass, () => string>> = {
-  clear: () => t('Sharp split ripples across the whole panel.'),
+  clear: () => t('Sharp ripples across the whole panel.'),
   satin: () => t('Matte inside, light on the border.'),
   frosted: () => t('Soft light with the blurred chart showing through.'),
   smoked: () => t('Darker glass, quietest inside, crisp rim.'),
@@ -321,10 +321,10 @@ const GLASS_SLIDERS: readonly {
   readonly label: () => string;
   readonly tip: () => string;
 }[] = [
-  { key: 'rim', label: () => t('Border light'), tip: () => t('Brightness of orders and waves on the border; 0% is off.') },
-  { key: 'calm', label: () => t('Inner calm'), tip: () => t('Holds light back behind text; 0% is full, 100% leaves only the rim.') },
-  { key: 'frost', label: () => t('Frost'), tip: () => t('How much blurred chart shows through; 0% shows only the tint.') },
-  { key: 'split', label: () => t('Colour split'), tip: () => t('How far colours part along the rim; 0% stays one colour.') },
+  { key: 'rim', label: () => t('Border light'), tip: () => t('Brightness of order and wave light on the border. 0% turns it off.') },
+  { key: 'calm', label: () => t('Inner calm'), tip: () => t('Dims light behind text. 0% is full light, 100% border only.') },
+  { key: 'frost', label: () => t('Frost'), tip: () => t('How much of the blurred chart shows through. 0% shows only the tint.') },
+  { key: 'split', label: () => t('Colour split'), tip: () => t('How far colours split along the border. 0% stays one colour.') },
 ];
 
 const sameGlass = (a: GlassSettings, b: GlassSettings): boolean =>
