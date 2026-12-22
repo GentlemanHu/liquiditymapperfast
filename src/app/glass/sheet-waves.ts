@@ -185,10 +185,10 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
     if (off) return;
     if (last && at > last && at - last < FRAME_MS) { wake(); return; }
     try {
-      if (gl.isContextLost()) { giveUp('context lost'); return; }
+      if (gl.isContextLost()) { giveUp(new Error('context lost')); return; }
       if (!isReady()) { if (!off) wake(); return; }
       if (!look) return;
-      if (!keepsUp(at)) { giveUp('slow frames'); return; }
+      if (!keepsUp(at)) { giveUp(new Error('slow frames')); return; }
       const now = performance.now(), before = rings.length;
       if (next && now - next.at > START_GAP_MS * 2) next = null;
       if (next && now - startedAt > START_GAP_MS) { add({ ...next, at: now }); startedAt = now; next = null; }
@@ -198,7 +198,7 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
       if (rings.length || next) { last = at; wake(); } else last = 0;
     } catch (error) { giveUp(error); }
   }
-  const onLost = (e: Event): void => { e.preventDefault(); giveUp('context lost'); };
+  const onLost = (e: Event): void => { e.preventDefault(); giveUp(new Error('context lost')); };
   const onVisible = (): void => { last = 0; if (!document.hidden) { dirty = true; wake(); } else if (raf) { cancelAnimationFrame(raf); raf = 0; } };
   canvas.addEventListener('webglcontextlost', onLost);
   document.addEventListener('visibilitychange', onVisible);
