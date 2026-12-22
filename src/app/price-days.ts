@@ -4,17 +4,20 @@
  * far from the price moved when the mark did and was as thick as its bucket (some $150). Here a level is the $10 cell it is in, and stays there.
  *
  * Only what changed since the row before is in a file: `n` how many cells of each list, `k` their numbers (each the step from the one before
- * it in its list), `v` what the cell holds now in units (0: gone). Not on the public server yet: read on one's own computer alone, and the map
- * draws the distance files wherever a day has none.
+ * it in its list), `v` what the cell holds now in units (0: gone). Served beside the Depth days and gated like them (the free days are
+ * everyone's, the older ones a member's). The map draws the distance files wherever a day has none: the record began on 2026-12-16.
  */
+import type { LiqAccess } from './liq-history.ts';
 import type { LiqFamily, LiqRow, PriceCells } from './liq-rows.ts';
 import { curveOf, type LiqView } from './liq-view.ts';
 
 const DAY_MS = 86_400_000;
 /** The page draws nothing farther from the mark than the distance files do. */
 const MAX_SHARE = 0.25;
-/** An open day is asked for again this often; a day that was not there, as well. */
-const AGAIN_MS = 5 * 60_000;
+/** An open day is asked for again this often; one that could not be read, as well. A finished day the server has no file of, once in a while. */
+const AGAIN_MS = 5 * 60_000, ABSENT_MS = 6 * 3_600_000;
+/** The most days of a family kept beyond those in view. */
+const KEEP_DAYS = 8;
 
 /** A family's row: its lists (levels: long, short; orders: stops long and short, take profits long and short). */
 export interface PriceRow { asOf: number; createdAt: number; fetchedAt: number; mark: number; step: number; lists: PriceCells[] }
@@ -110,46 +113,66 @@ export function withPriceRows(rows: readonly LiqRow[], days: readonly (readonly 
   return [...rows.filter(r => !spans.some(([a, b]) => r.asOf >= a && r.asOf <= b)), ...days.flat()].sort((a, b) => a.asOf - b.asOf);
 }
 
-const FILE: Record<LiqFamily, string> = { free: 'levels', groups: 'groups', orders: 'orders', orderGroups: 'order-groups' };
-interface Held { rows: PriceRow[] | null; at: number; busy: boolean }
+interface Held { rows: PriceRow[] | null; at: number; busy: boolean; absent: boolean }
+/** Where the days are, and who reads which of them (the Depth history's own rule, plus/tiers.ts). */
+export interface PriceSource {
+  url(family: LiqFamily, day: string): string | null;
+  /** Read with a pass (through the members' link) or without one. */
+  get(url: string, pass: string | null): Promise<{ status: number; body: unknown }>;
+  access: Pick<LiqAccess, 'freeFrom' | 'pass' | 'windowed'>;
+}
 
 /** The days the map has asked for, each family's read once (a day still being written again every few minutes). */
 export class PriceDays {
   #days = new Map<string, Held>();
   #views = new Map<string, { deps: readonly unknown[]; rows: LiqRow[] }>();
   version = 0;
-  constructor(private base: string | null, private get: (url: string) => Promise<unknown>) {}
+  constructor(private source: PriceSource) {}
 
   /** The view's true-price rows over the days of [t0, t1], a list a day; what is not held is asked for, and `changed` called when it lands. */
   days(view: LiqView, families: readonly LiqFamily[], t0: number, t1: number, now: number, changed: () => void): LiqRow[][] {
-    if (!this.base) return [];
     const out: LiqRow[][] = [], first = Math.floor(t0 / DAY_MS) * DAY_MS, last = Math.min(t1, now);
     if (last - first > 31 * DAY_MS) return [];
+    const { access } = this.source, freeFrom = access.freeFrom(now), pass = access.pass(now), windowed = access.windowed?.() ?? false;
     for (let day = first; day <= last; day += DAY_MS) {
-      const held = families.map(f => this.#day(f, day, now, changed));
+      // A member's day is neither asked for nor drawn without a pass, one held from before included.
+      const paid = (f: LiqFamily): boolean => day < freeFrom || (f !== 'free' && !windowed);
+      if (pass === null && families.some(paid)) continue;
+      const held = families.map(f => this.#day(f, day, now, paid(f) ? pass : null, changed));
       if (held.some(h => !h)) continue;
       const key = `${day}|${view.group}|${curveOf(view)}`, kept = this.#views.get(key);
       if (kept && kept.deps.every((d, i) => d === held[i])) { out.push(kept.rows); continue; }
       const rows = priceRowsOf(view, Object.fromEntries(families.map((f, i) => [f, held[i]!])));
-      if (this.#views.size > 80) this.#views.clear();
       this.#views.set(key, { deps: held, rows }); out.push(rows);
     }
+    this.#letGo(first, last);
     return out;
   }
 
-  #day(family: LiqFamily, day: number, now: number, changed: () => void): PriceRow[] | null {
-    const key = `${family}|${day}`, entry = this.#days.get(key) ?? { rows: null, at: -Infinity, busy: false };
-    const settled = entry.rows !== null && entry.at > day + DAY_MS + 3_600_000;
-    if (!entry.busy && !settled && Math.abs(now - entry.at) > AGAIN_MS) {
+  /** Lets the days farthest from the view go, once more than `KEEP_DAYS` of a family lie outside it. */
+  #letGo(first: number, last: number): void {
+    const dayOf = (key: string): number => Number(key.slice(key.indexOf('|') + 1)), away = (d: number): number => d < first ? first - d : Math.max(0, d - last);
+    const outside = [...new Set([...this.#days.keys()].map(dayOf))].filter(d => away(d) > 0).sort((a, b) => away(b) - away(a));
+    for (const day of outside.slice(0, Math.max(0, outside.length - KEEP_DAYS))) {
+      for (const key of [...this.#days.keys()]) if (dayOf(key) === day && !this.#days.get(key)!.busy) this.#days.delete(key);
+      for (const key of [...this.#views.keys()]) if (key.startsWith(`${day}|`)) this.#views.delete(key);
+    }
+  }
+
+  #day(family: LiqFamily, day: number, now: number, pass: string | null, changed: () => void): PriceRow[] | null {
+    const key = `${family}|${day}`, entry = this.#days.get(key) ?? { rows: null, at: -Infinity, busy: false, absent: false };
+    const over = day + DAY_MS + 3_600_000, settled = entry.rows !== null && entry.at > over;
+    if (!entry.busy && !settled && Math.abs(now - entry.at) > (entry.absent && now > over ? ABSENT_MS : AGAIN_MS)) {
+      const url = this.source.url(family, new Date(day).toISOString().slice(0, 10));
+      if (!url) return entry.rows;
       entry.busy = true; entry.at = now; this.#days.set(key, entry);
-      this.get(`${this.base}${FILE[family]}/${new Date(day).toISOString().slice(0, 10)}.json`).then(raw => {
-        const rows = readPriceDay(raw, family);
+      // Whatever comes instead of a file (none of that day, a refusal, no answer), the distance rows are drawn and nothing is said.
+      this.source.get(url, pass).then(answer => {
+        const rows = answer.status === 200 ? readPriceDay(answer.body, family) : null;
+        entry.absent = answer.status === 404;
         if (rows) { entry.rows = rows; this.version++; changed(); }
-      }, () => { /* No file for that day: the distance rows are drawn, and it is asked for again later. */ }).finally(() => { entry.busy = false; });
+      }, () => {}).finally(() => { entry.busy = false; });
     }
     return entry.rows;
   }
 }
-
-/** Only on one's own computer: the public service has no such files yet. */
-export const priceDaysBase = (host: string): string | null => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) ? '/price-days/' : null;

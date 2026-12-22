@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joinCells, priceDaysBase, priceRowsOf, readPriceDay, withPriceRows, PriceDays, type PriceRow } from '../src/app/price-days.ts';
-import { GLOWS, LEVEL_STYLES, contrastLut, heatGrid, heatReading, heatStrengths, hotColour, withGlow, type HeatInput, type LevelStyle } from '../src/app/liq-heat.ts';
+import { joinCells, priceRowsOf, readPriceDay, withPriceRows, PriceDays, type PriceRow } from '../src/app/price-days.ts';
+import { plusUrls } from '../src/app/liq-url.ts';
+import { GLOWS, LEVEL_STYLES, contrastLut, heatGrid, heatReading, heatStrengths, hotColour, withGlow, litAlpha, litShort, type HeatInput, type LevelStyle } from '../src/app/liq-heat.ts';
 import type { LiqRow, PriceCells } from '../src/app/liq-rows.ts';
 import type { LiqView } from '../src/app/liq-view.ts';
 
@@ -71,10 +72,12 @@ test('where a thin cell falls between two rows changes nothing; a thick one fill
 });
 
 const lut = contrastLut(0);
+/** What `withGlow` made as opacities (0 to 1) and sides (1 long, 2 short). */
+const shown = (lit: Uint16Array): { alpha: Float32Array; side: Uint8Array } => ({ alpha: Float32Array.from(lit, c => litAlpha(c) / 255), side: Uint8Array.from(lit, c => c ? 1 + litShort(c) : 0) });
 const column = (o: Record<number, [number, number]>, cellsN = 100, mark = 50, cellPx = 0.5, style: LevelStyle = 'soft', up = 1): { alpha: Float32Array; side: Uint8Array } => {
   const alpha = new Float32Array(cellsN), side = new Uint8Array(cellsN);
   for (const [j, [a, s]] of Object.entries(o)) { alpha[Number(j)] = a; side[Number(j)] = s; }
-  return withGlow(alpha, side, lut, { cols: 1, cells: cellsN, up, style, cellPx, markAt: Int32Array.of(mark) });
+  return shown(withGlow(alpha, side, lut, { cols: 1, cells: cellsN, up, style, cellPx, markAt: Int32Array.of(mark) }));
 };
 
 test('the glow: wider the stronger, its middle the strongest at the level\'s own row', () => {
@@ -146,15 +149,28 @@ test('the hot colour keeps the hue and goes lighter on dark, deeper on light', (
   }
 });
 
-test('days are read once, a missing one falls back, and only on this computer', async () => {
-  assert.equal(priceDaysBase('liquiditymapper.com'), null); assert.equal(priceDaysBase('127.0.0.1'), '/price-days/');
+test('days are read once, a missing one falls back, and the names are the service\'s', async () => {
   const asked: string[] = []; let changed = 0; const DAY = 86_400_000, now = 10 * DAY;
-  const days = new PriceDays('/p/', async url => { asked.push(url); if (url.includes('1970-01-03')) return file(); throw new Error('HTTP 404'); });
-  const look = (): LiqRow[][] => days.days(LIQ, ['free'], 2 * DAY + 5, 3 * DAY + 5, now, () => { changed++; });
+  const open = { freeFrom: () => 0, pass: () => null, windowed: () => true }, urls = plusUrls('https://x.test/v1/btc/liquidations.json')!;
+  const days = new PriceDays({ url: urls.pricesDay, access: open, get: async url => { asked.push(url); return url.includes('1970-01-03') ? { status: 200, body: file() } : { status: 404, body: null }; } });
+  const look = (at = now): LiqRow[][] => days.days(LIQ, ['free'], 2 * DAY + 5, 3 * DAY + 5, at, () => { changed++; });
   assert.equal(look().length, 0); await new Promise(r => setTimeout(r, 5));
   assert.equal(look().length, 1); look(); assert.equal(changed, 1);
-  assert.deepEqual(asked, ['/p/levels/1970-01-03.json', '/p/levels/1970-01-04.json']);
-  assert.deepEqual(new PriceDays(null, async () => { throw new Error('asked'); }).days(LIQ, ['free'], 0, DAY, now, () => {}), []);
+  assert.deepEqual(asked, ['https://x.test/v1/plus/btc/level-prices/1970-01-03.json', 'https://x.test/v1/plus/btc/level-prices/1970-01-04.json']);
+  look(now + 3_600_000); assert.equal(asked.length, 2, 'a finished day the server has none of is not asked for every few minutes');
+  assert.equal(urls.pricesDay('orderGroups', '2026-12-20'), 'https://x.test/v1/plus/btc/trigger-prices-groups/2026-12-20.json');
+});
+
+test('an older day is asked for and drawn with a pass alone, a refusal says nothing, and far days are let go', async () => {
+  const DAY = 86_400_000, now = 60 * DAY; let pass: string | null = null; const asked: [string, string | null][] = [];
+  const days = new PriceDays({ url: (f, d) => `${f}/${d}`, access: { freeFrom: () => 53 * DAY, pass: () => pass, windowed: () => true },
+    get: async (url, p) => { asked.push([url, p]); return url.endsWith('02-20') ? { status: 403, body: { error: 'plus_required' } } : { status: 200, body: file() }; } });
+  const look = (from: number, to: number): number => days.days(LIQ, ['free'], from * DAY, to * DAY + 5, now, () => {}).length, wait = (): Promise<void> => new Promise(r => setTimeout(r, 5));
+  look(50, 54); await wait(); assert.deepEqual(asked, [['free/1970-02-23', null], ['free/1970-02-24', null]]); assert.equal(look(50, 54), 2);
+  pass = 'p'; look(50, 54); await wait(); assert.deepEqual(asked.slice(2).map(a => a[1]), ['p', 'p', 'p']); assert.equal(look(50, 54), 4, 'the refused day is left to the distance rows');
+  pass = null; assert.equal(look(50, 54), 2, 'a member\'s day is not drawn once the pass is gone');
+  pass = 'p'; look(10, 40); await wait(); asked.length = 0; look(53, 54); look(53, 54); look(10, 14); await wait();
+  assert.ok(asked.length > 0 && asked.every(a => Number(a[0].slice(-2)) < 20), 'the days farthest from the view had been let go');
 });
 
 test('like columns worked out once draw the very same picture and scale as every column by itself', () => {
@@ -170,6 +186,6 @@ test('like columns worked out once draw the very same picture and scale as every
     assert.deepEqual(a.side, b.side); for (let i = 0; i < b.alpha.length; i++) assert.ok(Math.abs(a.alpha[i]! - b.alpha[i]!) < 0.012, `${n} ${shading} ${i}`);
     const markAt = new Int32Array(grid.cols).fill(300), g = { cols: grid.cols, cells: grid.cells, style: 'crisp' as const, up: 2, cellPx: 0.5, markAt };
     const lit = withGlow(a.alpha, a.side, lut, { ...g, runs: grid.runs }), full = withGlow(a.alpha, a.side, lut, g), tall = grid.cells * 2;
-    for (let c = 0; c < grid.cols; c++) if (grid.runs![c]) for (let r = 0; r < grid.runs![c]!; r++) assert.deepEqual(full.alpha.subarray((c + r) * tall, (c + r + 1) * tall), lit.alpha.subarray(c * tall, (c + 1) * tall));
+    for (let c = 0; c < grid.cols; c++) if (grid.runs![c]) for (let r = 0; r < grid.runs![c]!; r++) assert.deepEqual(full.subarray((c + r) * tall, (c + r + 1) * tall), lit.subarray(c * tall, (c + 1) * tall));
   }
 });

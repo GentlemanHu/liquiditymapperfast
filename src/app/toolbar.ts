@@ -62,7 +62,7 @@ import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
 import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
-import { HOT_FROM, HOT_FULL, LEVEL_STYLES, LIQ_CONTRAST, contrastLut, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, withGlow, type LevelStyle } from './liq-heat.ts';
+import { hotShare, LEVEL_STYLES, LIQ_CONTRAST, contrastLut, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, litAlpha, litShort, withGlow, type LevelStyle } from './liq-heat.ts';
 import { SAMPLE, sampleMark, samplePicture } from './liq-sample.ts';
 import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, lookOf, lookScaleOf, withLook, type LiqLookId, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
@@ -388,6 +388,13 @@ const EXTREME_TAGS_ITEM = 'extreme-tags';
 const PANE_TOGGLES: readonly (readonly [keyof AppState['show'], string])[] = [['cvd', t('Flow')], ['book', t('Book')], ['profile', t('Profile')], ['depth', t('Depth')], ['oi', 'OI'], ['sizes', t('Flow history')], ['ls', t('L/S')], ['stats', t('Stats')], ['volume', t('Volume')], ['delta', t('Delta')], ['lt', 'LT'], ['funding', t('Funding')]];
 
 /** Assign a form control's value only when it differs: assigning to an open select closes its popup. */
+/** A theme's colour as red, green and blue, read back from a canvas (which takes any CSS colour). */
+function rgbOfCss(css: string): [number, number, number] {
+  const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  g.fillStyle = css; g.fillRect(0, 0, 1, 1);
+  const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+  return [r!, gr!, b!];
+}
 function setValue(control: HTMLSelectElement | HTMLInputElement, value: string): void { if (control.value !== value) control.value = value; }
 
 /** Light or dim a button's lamp (`.led-btn`): it says whether the feature the button opens is on. Written only when it changes. */
@@ -556,7 +563,8 @@ export class Toolbar {
   #coinNotice = el('div', { class: 'notice info', role: 'status', hidden: true });
   #market = el('select', { class: 'market', ariaLabel: t('Market'), tip: t("Market: whose candles, footprint and open interest the chart shows. The heatmap always combines every enabled venue's book, whatever is chosen here.") });
   #timeframes = el('div', { class: 'seg' });
-  #layer = el('select', { ariaLabel: t('Layer'), tip: t('Layer drawn on the map: the order book, or the liquidation levels as they stood over time (HyperTracker\'s snapshots of Hyperliquid\'s BTC positions), with the kinds, traders and Scales chosen for the liquidation levels.') });
+  /** The map's layer: two buttons side by side, so the second is seen without opening a menu (it was a select until 2026-12-22, easily missed). */
+  #layer = el('div', { class: 'seg liq-traders map-layer', role: 'group', ariaLabel: t('Layer'), tip: t('Layer drawn on the map: the order book, or the liquidation levels as they stood over time (HyperTracker\'s snapshots of Hyperliquid\'s BTC positions), with the kinds, traders and Scales chosen for the liquidation levels.') });
   #toggles = el('div', { class: 'seg toggles' });
   #chips = el('div', { class: 'chips' });
   /** Venues this location cannot reach, beside the live ones, so their absence is explained where it is noticed. */
@@ -1009,10 +1017,12 @@ export class Toolbar {
     }
     this.#timeframes.append(this.#chartType);
     for (const [id, label] of LAYERS) {
-      if (AVAILABLE_LAYERS.includes(id) && (id !== 'liquidation' || liqLevelsUrl())) this.#layer.append(new Option(label, id));
+      if (AVAILABLE_LAYERS.includes(id) && (id !== 'liquidation' || liqLevelsUrl())) {
+        const b = el('button', { type: 'button', textContent: label, onclick: () => this.store.set({ layer: id }) });
+        b.dataset.layer = id; this.#layer.append(b);
+      }
     }
-    this.#layer.hidden = this.#layer.options.length <= 1;
-    this.#layer.onchange = () => this.store.set({ layer: this.#layer.value as Layer });
+    this.#layer.hidden = this.#layer.children.length <= 1;
     for (const [key, label] of PANE_TOGGLES) {
       const button = el('button', { textContent: label, tip: HELP[key as HelpId].tip, onclick: () => {
         const on = !this.store.state.show[key];
@@ -1593,7 +1603,7 @@ export class Toolbar {
         this.#decks = [
           deck('market', t('Market'), [this.#coin, this.#market], [this.#scope, this.#venuesButton!]),
           deck('time', t('Time'), [this.#timeframes], inCorner ? [] : [this.#recenter]),
-          deck('heat', t('Heatmap'), [this.#sourceSlot, ...(LAYER_CHOICE ? [this.#layer] : []), this.#colourSlot], [this.#heatSplit]),
+          deck('heat', t('Heatmap'), [...(LAYER_CHOICE ? [this.#layer] : []), this.#sourceSlot, this.#colourSlot], [this.#heatSplit]),
           deck('panels', t('Panels'), [this.#toggles]),
           // The Range tool is the map corner's Select when the map holds its tools (Karl, 2026-10-27: the deck's Range was the same button twice).
           deck('chart', t('Chart'), [sp.footprint, sp.trades, sp.liquidations, ...(liqLevelsUrl() ? [sp.liqLevels] : []), sp.absorption], [sp.traded, sp.tpo, sp.keyLevels, sp.vwap, this.#scriptsSplit, ...(inCorner ? [] : [this.#range])]),
@@ -2247,7 +2257,7 @@ export class Toolbar {
       setTip(this.#chartType, priceShown ? `${chartTypeTip(state.chartType)} ${t('Click for the other ways to draw the price, or Hidden to take it off the map.')}`
         : t('The price is hidden, so the heatmap and the trade bubbles show with nothing on top. Click to draw it again as candles, outline candles, OHLC bars or a line.'));
     }
-    setValue(this.#layer, state.layer);
+    for (const b of this.#layer.children) { const on = (b as HTMLElement).dataset.layer === state.layer; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     this.#toggleButtons.forEach((b, i) => b.classList.toggle('on', state.show[PANE_TOGGLES[i]![0]]));
     lamp(this.#trades, state.show.bubbles); lamp(this.#liquidations, state.liquidations.on); lamp(this.#liqLevels, state.liqLevels.on); lamp(this.#absorption, state.absorption.on); lamp(this.#highlights, state.highlight.on); lamp(this.#traded, state.show.traded); lamp(this.#keyLevels, state.keyLevels.on); lamp(this.#vwap, state.vwap.on); lamp(this.#tpo, state.tpo.on); lamp(this.#scripts, state.show.script); lamp(this.#footprint, state.show.footprint); lamp(this.#range, state.rangeTool || state.range !== null); lamp(this.#rangeCorner, state.rangeTool || state.range !== null);
     if (this.#awake.checked !== state.keepAwake) this.#awake.checked = state.keepAwake;
@@ -2519,14 +2529,14 @@ export class Toolbar {
   #showLiqKey(theme: string): void {
     const st = this.store.state, drawn = this.liqScaleOf(), shading = drawn?.shading ?? st.liqMap.shading, lut = contrastLut(st.liqMap.contrast);
     const ends = drawn ? liqKeyEnds(shading, drawn) : { lo: '', hi: '' }, cut = drawn ? liqDrawnFrom(shading, drawn, lut) : null;
-    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, ends.loS ?? '', ends.hiS ?? '', cut === null ? '' : `${cut.long}|${cut.short}`, drawn?.caption ?? '', drawn?.takesAlone ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0, drawn?.sides ?? '', drawn?.pooled ?? '', drawn?.moment ? 1 : 0, drawn?.each ? 1 : 0].join('|');
+    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, ends.loS ?? '', ends.hiS ?? '', cut === null ? '' : `${cut.long}|${cut.short}`, drawn?.caption ?? '', drawn?.takesAlone ? 1 : 0, drawn?.hot ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0, drawn?.sides ?? '', drawn?.pooled ?? '', drawn?.moment ? 1 : 0, drawn?.each ? 1 : 0].join('|');
     if (this.#heat.legend.dataset.key === key) return;
     this.#heat.legend.dataset.key = key;
-    const c = sideColours(paletteOf(theme));
+    const p = paletteOf(theme), c = sideColours(p), hotOf = (css: string): string | null => drawn?.hot ? `rgb(${hotColour(rgbOfCss(css), p.dark).join(',')})` : null;
     // One ramp where one side is shown: the sellers' (the longs') or the buyers' (the shorts').
     const sides = drawn?.sides ?? 'both';
-    this.#heat.legend.style.background = sides === 'both' ? `${rampBackground(c.long, shading, lut)} top / 100% 50% no-repeat, ${rampBackground(c.short, shading, lut)} bottom / 100% 50% no-repeat`
-      : rampBackground(sides === 'longs' ? c.long : c.short, shading, lut);
+    this.#heat.legend.style.background = sides === 'both' ? `${rampBackground(c.long, shading, lut, hotOf(c.long))} top / 100% 50% no-repeat, ${rampBackground(c.short, shading, lut, hotOf(c.short))} bottom / 100% 50% no-repeat`
+      : rampBackground(sides === 'longs' ? c.long : c.short, shading, lut, hotOf(sides === 'longs' ? c.long : c.short));
     // Each side: each end names both sides' amounts, each underlined in its side's colour (the upper strip's first).
     const pair = (a: string, b: string): HTMLElement[] => [a, b].map((text, k) => { const mark = el('b', { class: 'side-amt', textContent: text }); mark.style.borderBottomColor = k ? c.short : c.long; return mark; });
     if (ends.loS !== undefined && ends.hiS !== undefined) { this.#heat.lo.replaceChildren(...pair(ends.lo, ends.loS)); this.#heat.hi.replaceChildren(...pair(ends.hi, ends.hiS)); }
@@ -2801,15 +2811,15 @@ export class Toolbar {
         g.globalAlpha = 1; g.fillStyle = css; g.fillRect(0, 0, 1, 1);
         const [r, gr, b] = g.getImageData(0, 0, 1, 1).data, own: [number, number, number] = [r!, gr!, b!], hot = hotColour(own, p.dark);
         return (a: number): string => {
-          const f = m.style === 'plain' ? 0 : Math.max(0, Math.min(1, (a - HOT_FROM) / (HOT_FULL - HOT_FROM)));
+          const f = m.style === 'plain' ? 0 : hotShare(a);
           return `rgb(${own.map((v, k) => Math.round(v + (hot[k]! - v) * f)).join(',')})`;
         };
       });
       g.fillStyle = p.bg; g.fillRect(0, 0, W, H);
       for (let col = 0; col < SAMPLE.cols; col++) for (let j = 0; j < H; j++) {
-        const a = lit.alpha[col * H + j]!;
-        if (!(a > 0)) continue;
-        g.globalAlpha = a * m.opacity / 100; g.fillStyle = inks[lit.side[col * H + j] === 1 ? 0 : 1]!(a);
+        const code = lit[col * H + j]!, a = litAlpha(code) / 255;
+        if (!code) continue;
+        g.globalAlpha = a * m.opacity / 100; g.fillStyle = inks[litShort(code)]!(a);
         g.fillRect(x(col), j, x(col + 1) - x(col), 1);
       }
       // The price, drifting down across the sample, in steps as each snapshot stands.
@@ -3360,14 +3370,14 @@ export class Toolbar {
       if (d.id === 'heat') {
         if (editing) {
           const heatBody = el('div', { class: 'bar-heat-wrap' },
-            el('div', { class: 'deck-row' }, this.#sourceSlot, ...(LAYER_CHOICE ? [this.#layer] : []), this.#colourSlot),
+            el('div', { class: 'deck-row' }, ...(LAYER_CHOICE ? [this.#layer] : []), this.#sourceSlot, this.#colourSlot),
             el('div', { class: 'deck-row' }, this.#heatSplit),
           );
           const box = deck('heat', title, [this.#slotWrap('heatmap', heatBody)]);
           box.classList.add('deck-heat-edit');
           out.push(box);
         } else {
-          out.push(deck('heat', title, [this.#sourceSlot, ...(LAYER_CHOICE ? [this.#layer] : []), this.#colourSlot], [this.#heatSplit]));
+          out.push(deck('heat', title, [...(LAYER_CHOICE ? [this.#layer] : []), this.#sourceSlot, this.#colourSlot], [this.#heatSplit]));
         }
         continue;
       }

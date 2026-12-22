@@ -35,11 +35,16 @@ export const sideColours = (p: { candleUp: string; candleDown: string }): { long
 /**
  * The key's two ramps (Astra 6.3's, the three advisers agreeing, 2026-12-18): one per side, each from faint to full in its own colour, on one
  * set of amounts, drawn through the shading's own strengths and the Contrast curve (not the opacity). A red-to-green bar would read as a
- * scale with a zero in the middle, which this is not. Steps draws its six shades as blocks.
+ * scale with a zero in the middle, which this is not. Steps draws its six shades as blocks. With `hot` (a level style that glows, at true prices)
+ * the ramp ends as the picture's largest levels do: from `HOT_FROM` on towards their paler or deeper colour.
  */
-export function rampBackground(colour: string, shading: LaneShading, lut: Uint8Array): string {
+export function rampBackground(colour: string, shading: LaneShading, lut: Uint8Array, hot: string | null = null): string {
   const pc = (strength: number): string => `${(lut[Math.round(Math.min(1, strength) * 255)]! / 255 * 100).toFixed(1)}%`;
-  const mix = (strength: number): string => `color-mix(in srgb, ${colour} ${pc(strength)}, transparent)`;
+  const inkAt = (strength: number): string => {
+    const f = hot ? Math.round(hotShare(lut[Math.round(Math.min(1, strength) * 255)]! / 255) * 100) : 0;
+    return f > 0 ? `color-mix(in srgb, ${hot} ${f}%, ${colour})` : colour;
+  };
+  const mix = (strength: number): string => `color-mix(in srgb, ${inkAt(strength)} ${pc(strength)}, transparent)`;
   if (shading === 'steps') {
     const n = STEP_SHADES.length, stops = STEP_SHADES.map((s, i) => `${mix(s)} ${(i / n * 100).toFixed(2)}% ${((i + 1) / n * 100).toFixed(2)}%`);
     return `linear-gradient(to right, ${stops.join(', ')})`;
@@ -550,9 +555,14 @@ export interface GlowInput {
   /** The grid's runs of like columns (`HeatGrid.runs`): only the first of each is made, the rest left empty. */
   runs?: Int32Array;
 }
-/** Each pixel's opacity (0 to 1) and side with the glow (`cells * up` a column), from the grid's strengths through the Contrast curve (`lut`). */
-export function withGlow(alpha: Float32Array, side: Uint8Array, lut: Uint8Array, g: GlowInput): { alpha: Float32Array; side: Uint8Array } {
-  const { cols, cells, up } = g, tall = cells * up, out = new Float32Array(cols * tall), sides = new Uint8Array(cols * tall), strength = Float32Array.from(lut, v => v / 255), { ground: least, bands } = GLOWS[g.style];
+/** A pixel of `withGlow`: its opacity (0 to 255) times two, and 1 more on the short side; 0 where there is nothing. */
+export const litAlpha = (code: number): number => code >> 1, litShort = (code: number): number => code & 1;
+/**
+ * Each pixel's opacity and side with the glow (`cells * up` a column) as one number (`litAlpha`, `litShort`: one array to compare and write, of
+ * which a redraw has a million), from the grid's strengths through the Contrast curve (`lut`).
+ */
+export function withGlow(alpha: Float32Array, side: Uint8Array, lut: Uint8Array, g: GlowInput): Uint16Array {
+  const { cols, cells, up } = g, tall = cells * up, out = new Uint16Array(cols * tall), strength = Float32Array.from(lut, v => v / 255), { ground: least, bands } = GLOWS[g.style];
   const fade = Math.max(0, Math.min(1, (GLOW_GONE - g.cellPx) / (GLOW_GONE - GLOW_FULL)));
   // While the glow is there the weak are toned down; without it the cells are as they always were.
   const ground = 1 - (1 - least) * fade, middle = (up - 1) / 2;
@@ -565,30 +575,34 @@ export function withGlow(alpha: Float32Array, side: Uint8Array, lut: Uint8Array,
   const bandOf = Int8Array.from(strength, a => bands.findIndex(x => a >= x.from)), halos = Array.from(strength, (a, k) => {
     const b = bandOf[k]!;
     if (b < 0 || !(fade > 0)) return null;
-    const h = kernels[b]!.map(v => v * a), end = h.findIndex(v => !(v > 0.004));
+    const h = Uint16Array.from(kernels[b]!, v => Math.round(v * a * 255) << 1), end = h.indexOf(0);
     return end < 0 ? h : h.subarray(0, end);
   });
+  const whole = Uint16Array.from(strength, a => Math.round(a * 255) << 1), toned = Uint16Array.from(strength, (a, k) => Math.round((bandOf[k]! >= 0 ? a : a * ground) * 255) << 1);
   for (let c = 0; c < cols; c++) {
     if (g.runs && !g.runs[c]) continue;
     const at = c * cells, to = c * tall, mark = g.markAt[c]!;
     for (let j = 0; j < cells; j++) {
       const raw = alpha[at + j]!;
       if (!(raw > 0)) continue;
-      const k = raw >= 1 ? 255 : (raw * 255 + 0.5) | 0, a = strength[k]!, s = side[at + j]!, halo = mark === -1 ? null : halos[k]!, top = to + j * up;
-      const own = mark === -1 || bandOf[k]! >= 0 ? a : a * ground;
-      for (let r = top; r < top + up; r++) if (own > out[r]!) { out[r] = own; sides[r] = s; }
+      const k = raw >= 1 ? 255 : (raw * 255 + 0.5) | 0, s = side[at + j] === 1 ? 0 : 1, halo = mark === -1 ? null : halos[k]!, top = to + j * up;
+      const own = (mark === -1 ? whole : toned)[k]!;
+      // `own` and the halo are even: greater than what is there means a greater opacity, whichever side holds the pixel.
+      if (own) for (let r = top; r < top + up; r++) if (own > out[r]!) out[r] = own | s;
       if (!halo) continue;
       // Never over the mark: a level's halo stays on the level's own side of the price.
       const lo = to + (j > mark ? Math.max(0, (mark + 1) * up) : 0), hi = to + (j < mark ? Math.min(tall, mark * up) - 1 : tall - 1), n = halo.length;
-      for (let d = 0, r = top - 1; d < n && r >= lo; d++, r--) { const v = halo[d]!; if (v > out[r]!) { out[r] = v; sides[r] = s; } }
-      for (let d = 0, r = top + up; d < n && r <= hi; d++, r++) { const v = halo[d]!; if (v > out[r]!) { out[r] = v; sides[r] = s; } }
+      for (let d = 0, r = top - 1; d < n && r >= lo; d++, r--) { const v = halo[d]!; if (v > out[r]!) out[r] = v | s; }
+      for (let d = 0, r = top + up; d < n && r <= hi; d++, r++) { const v = halo[d]!; if (v > out[r]!) out[r] = v | s; }
     }
   }
-  return { alpha: out, side: sides };
+  return out;
 }
 
 /** From this opacity on a line moves towards its side's hot colour, there at `HOT_FULL`. */
 export const HOT_FROM = 0.62, HOT_FULL = 0.88;
+/** How far towards its hot colour a line of this opacity (0 to 1) is, 0 to 1. */
+export const hotShare = (a: number): number => Math.max(0, Math.min(1, (a - HOT_FROM) / (HOT_FULL - HOT_FROM)));
 /** A side's colour for its largest levels: the same hue, far lighter on a dark ground and far deeper on a light one (in OKLab). */
 export function hotColour(rgb: readonly [number, number, number], dark: boolean): [number, number, number] {
   const lin = rgb.map(v => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number];

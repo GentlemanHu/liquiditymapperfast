@@ -132,7 +132,7 @@ export class HostedMarkets {
       return answer.json();
     };
     let got: Candle[];
-    try { got = await fetchCandles(m.id, MINUTE, whole ? from : m.at - 2 * MINUTE, now, get, { symbol: m.symbol, unit: 1 }); } catch { throw new AskError('Hyperliquid did not answer for the price; try again in a minute'); }
+    try { got = await fetchCandles(m.id, MINUTE, whole ? from : m.at - 2 * MINUTE, now, get, { symbol: m.symbol, unit: 1 }, 12, { now }); } catch { throw new AskError('Hyperliquid did not answer for the price; try again in a minute'); }
     for (const c of got) m.minutes.set(c[0], c);
     for (const t of m.minutes.keys()) if (t < now - KEPT_MS) m.minutes.delete(t);
     m.from = Math.max(whole ? from : m.from, now - KEPT_MS);

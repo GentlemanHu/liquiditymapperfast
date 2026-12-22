@@ -188,6 +188,8 @@ export interface LiqScaleDrawn extends HeatScaleUsed {
   caption: string;
   /** Drawn each moment against its own largest (no amounts), and the sides each on their own scale (`short` then holds the shorts'). */
   moment: boolean; each: boolean;
+  /** The picture's largest levels are drawn in their hot colour (true prices, any style but Plain): the key's ramps then end in it. */
+  hot: boolean;
 }
 
 /** What the map draws, named the way the levels control names it ("Liquidations · Everyone"). */

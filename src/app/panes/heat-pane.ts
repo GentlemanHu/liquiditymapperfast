@@ -114,7 +114,7 @@ import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/sele
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, HOT_FROM, HOT_FULL, contrastLut, heatGrid, heatStrengths, hotColour, usableHeatScale, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
+import { HOLD_CADENCES, hotShare, contrastLut, heatGrid, heatStrengths, hotColour, usableHeatScale, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
 import { keepSides, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
@@ -839,7 +839,7 @@ export class HeatPane {
   /** When the Liquidations layer was last worked out, and the redraw promised for when a moving view rests (`HEAT_EVERY_MS`). */
   #heatAt = -Infinity;
   /** How long the last one took, in ms. */
-  #heatTook = 0;
+  #heatTook = 0; #sharpTimer = 0;
   #heatTimer = 0;
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
   #liqHeadH = liqHeading(undefined, 0, false).band;
@@ -3891,6 +3891,15 @@ export class HeatPane {
     if (hadHeat || hadDrawn) this.range?.refreshHeld();
   }
 
+  /** Asks for a frame once the view may have come to rest, again while it has not: the frame draws the glow at its full sharpness. */
+  #sharpenSoon(): void {
+    window.clearTimeout(this.#sharpTimer);
+    this.#sharpTimer = window.setTimeout(() => {
+      this.invalidate();
+      if (this.#drag?.panning || this.#zoomDrag || this.#scaleDrag) this.#sharpenSoon();
+    }, HEAT_REST_MS + 20);
+  }
+
   /** Paint `alpha`/`side` into `image` with the current Contrast LUT and theme candle colours (fast path for contrast/theme preview). */
   #paintLiqImage(image: HTMLCanvasElement, cols: number, cells: number, alpha: Float32Array, side: Uint8Array, takesAlone: boolean, contrast: number, p: Palette, glow: GlowInput | null = null): void {
     const tall = cells * (glow?.up ?? 1);
@@ -3903,22 +3912,24 @@ export class HeatPane {
       // At true prices (price-days.ts): the big levels glow, their lines paler or deeper than their side's colour (liq-heat.ts `withGlow`).
       const lit = withGlow(alpha, side, lut, glow), hot = [hotColour(lc, p.dark), hotColour(sc, p.dark)];
       // The colours of each opacity, a side at a time, worked out once; a run of like columns is written as one stretch of each line.
-      const inks = [lc, sc].map((rgb, s) => {
-        const ink = new Uint8ClampedArray(256 * 4);
+      const ink = new Uint8ClampedArray(512 * 4);
+      [lc, sc].forEach((rgb, s) => {
         for (let b = 0; b < 256; b++) {
-          const f = glow.style === 'plain' ? 0 : Math.max(0, Math.min(1, (b / 255 - HOT_FROM) / (HOT_FULL - HOT_FROM))), h = hot[s]!;
-          for (let k = 0; k < 3; k++) ink[b * 4 + k] = rgb[k]! + (h[k]! - rgb[k]!) * f;
-          ink[b * 4 + 3] = b;
+          const f = glow.style === 'plain' ? 0 : hotShare(b / 255), h = hot[s]!;
+          const at = (b * 2 + s) * 4;
+          for (let k = 0; k < 3; k++) ink[at + k] = rgb[k]! + (h[k]! - rgb[k]!) * f;
+          ink[at + 3] = b;
         }
-        return new Uint32Array(ink.buffer);
-      }), whole = new Uint32Array(px.buffer);
+      });
+      // `withGlow`'s own numbers are the table's places.
+      const inks = new Uint32Array(ink.buffer), whole = new Uint32Array(px.buffer);
       for (let c = 0; c < cols; c++) {
         const wide = glow.runs ? glow.runs[c]! : 1;
         for (let j = 0, i = c * tall, o = c; wide && j < tall; j++, i++, o += cols) {
-          const a = lit.alpha[i]!;
-          if (!(a > 0)) continue;
-          const ink = inks[lit.side[i] === 1 ? 0 : 1]![Math.round(a * 255)]!;
-          for (let x = o; x < o + wide; x++) whole[x] = ink;
+          const code = lit[i]!;
+          if (!code) continue;
+          const of = inks[code]!;
+          for (let x = o; x < o + wide; x++) whole[x] = of;
         }
       }
       c2.putImageData(data, 0, 0);
@@ -4012,14 +4023,17 @@ export class HeatPane {
       ? { med: scale.short.med, top: scale.short.top, max: scale.short.max, floor: scale.floor, short: { med: scale.med, top: scale.top, max: scale.max } }
       : scale;
     const sameGridWindow = !!heat && heat.baseKey === baseKey && Math.abs(v.t0 - heat.grid.t0) < dt && Math.abs(v.t1 - heat.grid.t1) < dt;
+    // The glow's rows a pixel: two on a sharp screen, one while the view moves (a picture just made is being made again), two again at rest.
+    const sharp = !isCoarse() && this.#dpr >= 1.25 ? 2 : 1, still = !moving && performance.now() - this.#heatAt >= HEAT_REST_MS;
     if (sameGridWindow && heat) {
+      if (heat.glow && heat.glow.up !== sharp && still) { heat.glow.up = sharp; heat.paintKey = ''; }
       // Sub-column live-edge shift or contrast/palette-only change: keep the cached grid/strengths instead of rebuilding ~20 MB every 150 ms.
       if (heat.paintKey !== paintKey) {
         if (heat.glow) heat.glow.style = state.liqMap.style;
         this.#paintLiqImage(heat.image, cols, cells, heat.alpha, heat.side, takesAlone, contrast, p, heat.glow);
         heat.paintKey = paintKey;
         heat.key = key;
-        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heat.heldApplied && state.liqMap.hold, sides, pooled: heat.pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...pubScaleOf(heat.scale) });
+        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heat.heldApplied && state.liqMap.hold, sides, pooled: heat.pool?.group ?? null, caption: liqMapCaption(shown), moment, each, hot: !!heat.glow && heat.glow.style !== 'plain', ...pubScaleOf(heat.scale) });
       }
     } else {
       // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
@@ -4074,14 +4088,15 @@ export class HeatPane {
             if (row?.cells) { const j = Math.floor((v.p1 - row.mark) / dp); markAt[c] = j < 0 ? -2 : Math.min(j, cells); }
           }
           const step = grid.rows.find(r => r.cells)?.cells?.step ?? 0;
-          glow = { cols, cells, style: state.liqMap.style, up: !isCoarse() && this.#dpr >= 1.25 ? 2 : 1, cellPx: step / dp * ph / cells, markAt, runs: grid.runs };
+          glow = { cols, cells, style: state.liqMap.style, up: still ? sharp : 1, cellPx: step / dp * ph / cells, markAt, runs: grid.runs };
         }
         this.#paintLiqImage(image, cols, cells, alpha, side, takesAlone, contrast, p, glow);
         heat = this.#heat = { key, baseKey, paintKey, alpha, side, scale, heldApplied, grid, input, image, glow, takesAlone, sides, pool, gaps, empty, closed: closed !== null && closed > v.t0 };
         this.#heatTook = performance.now() - this.#heatAt;
+        if (glow && glow.up !== sharp) this.#sharpenSoon();
         // A Range box on the layer reads this picture: it says the new one.
         this.range?.refreshHeld();
-        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heldApplied && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...pubScaleOf(scale) });
+        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heldApplied && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, hot: !!glow && glow.style !== 'plain', ...pubScaleOf(scale) });
       }
     }
     if (!heat) return;
@@ -7947,6 +7962,8 @@ export class HeatPane {
 
 /** The Liquidations layer is worked out at most this often while the view moves (liq-heat.ts: some 50 ms a time). */
 const HEAT_EVERY_MS = 150;
+/** How long after a redraw of the Liquidations layer the view counts as at rest. */
+const HEAT_REST_MS = 220;
 
 /** A CSS colour's red, green and blue as the canvas reads it (the palette's colours come in any CSS form). */
 function rgbOf(ctx: CanvasRenderingContext2D, css: string): [number, number, number] {
