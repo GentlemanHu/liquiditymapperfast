@@ -26,6 +26,7 @@ import { StatusBar } from './statusbar.ts';
 import { el } from './dom.ts';
 import { HeatCanvas } from './heatmap/canvas.ts';
 import { FpsMeter } from './fps/meter.ts';
+import { SlowGuard } from './glass/slow-guard.ts';
 import { anchorDate, clock, clockYear, setTimeZone, zoneName } from './format.ts';
 import { setUnits } from './units.ts';
 import { installTips } from './tip.ts';
@@ -882,6 +883,14 @@ async function main(): Promise<void> {
     if (glass.showing) document.documentElement.dataset.glass = store.state.glass.kind;
     else delete document.documentElement.dataset.glass;
   };
+  // Where the page stays slow with Waves on, Waves goes off by itself, once, and says so: put back by hand, it stays.
+  const slowGuard = new SlowGuard({
+    watching: () => glass.showing && !store.state.wavesKept,
+    slow: () => {
+      store.set({ material: 'solid', wavesKept: true });
+      toast(t('Waves turned itself off: the page was running slowly.'), { ms: 15_000, action: { label: t('Turn it back on'), run: () => store.set({ material: 'glass' }) } });
+    },
+  });
   // On a phone the Tape keeps the market's orders from the page's opening, whichever tab shows, so the ring runs there always.
   // The book's cues read the tape for the contact ripples and for what traded beside a change (the hover), so they want it whether or not the ripples are on.
   // The Tape list wants the tape while it is on screen: its column shown and not folded, in its view (a phone's Tape tab showing the list).
@@ -1164,7 +1173,7 @@ async function main(): Promise<void> {
       for (const p of themedAll()) p.setPalette(state.theme);
       toolbar.refitAppearance();
     }
-    if (changed.has('material')) { applyMaterial(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
+    if (changed.has('material')) { applyMaterial(); slowGuard.settle(); hub.setTape(tapeWanted()); if (state.material === 'glass' && liqShown()) glass.greetRim(); }
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }
     if (changed.has('glass')) glass.setGlass(state.glass);

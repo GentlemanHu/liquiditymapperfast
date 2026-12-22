@@ -1478,6 +1478,8 @@
  "Bricks": "Кирпичи",
  "Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page": "Биржи: включайте и выключайте каждую биржу для карты, стакана и колонки потока или выберите, какие биржи питают страницу",
  "Waves": "Волны",
+ "Waves turned itself off: the page was running slowly.": "«Волны» отключились сами: страница работала медленно.",
+ "Turn it back on": "Включить снова",
  "Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen": "Волны: панели и полосы вокруг графика становятся стеклом; крупные ордера и крупные изменения потока освещают его и пускают волны по всему экрану",
  "Colour-blind safe, light": "Для дальтоников, светлая",
  "High contrast": "Высокий контраст",

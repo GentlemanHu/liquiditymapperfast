@@ -1450,6 +1450,8 @@
  "Bricks": "Tuğla",
  "Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page": "Borsalar: her borsayı harita, defter ve akış sütunu için açıp kapatın ya da sayfayı hangi borsaların beslediğini seçin",
  "Waves": "Dalgalar",
+ "Waves turned itself off: the page was running slowly.": "Sayfa yavaş çalıştığı için Dalgalar kendini kapattı.",
+ "Turn it back on": "Yeniden aç",
  "Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen": "Dalgalar: grafiğin çevresindeki çubuklar ve paneller cama dönüşür; büyük emirler ve akıştaki büyük değişimler onu aydınlatır ve ekran boyunca dalgalar gönderir",
  "Colour-blind safe, light": "Renk körlüğüne uygun, açık",
  "High contrast": "Yüksek karşıtlık",

@@ -1450,6 +1450,8 @@
  "Bricks": "Ziegel",
  "Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page": "Börsen: jede Börse für Karte, Orderbuch und Flow-Spalte ein- oder ausschalten, oder wählen, welche Börsen die Seite speisen",
  "Waves": "Wellen",
+ "Waves turned itself off: the page was running slowly.": "Wellen hat sich ausgeschaltet, weil die Seite langsam lief.",
+ "Turn it back on": "Wieder einschalten",
  "Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen": "Wellen: Leisten und Fenster um den Chart werden zu Glas; große Orders und große Änderungen im Flow bringen es zum Leuchten und schicken Wellen über den Bildschirm",
  "Colour-blind safe, light": "Farbenblind-sicher, hell",
  "High contrast": "Hoher Kontrast",

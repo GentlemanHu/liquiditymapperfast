@@ -1412,6 +1412,8 @@
  "Bricks": "砖块",
  "Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page": "交易所：为地图、订单簿和资金流栏逐个开关交易所，或选择哪些交易所为页面提供数据",
  "Waves": "波纹",
+ "Waves turned itself off: the page was running slowly.": "页面运行缓慢，波纹已自动关闭。",
+ "Turn it back on": "重新开启",
  "Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen": "波纹：图表周围的栏和面板变成玻璃，大额订单和资金流的大幅变化会点亮它，并让波纹扩散到整个屏幕",
  "Colour-blind safe, light": "色盲友好（浅色）",
  "High contrast": "高对比度",

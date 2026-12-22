@@ -1483,6 +1483,8 @@
  "Bricks": "Цеглини",
  "Venues: switch each exchange on or off for the map, the book and the flow column, or choose which ones feed the page": "Біржі: вмикайте й вимикайте кожну біржу для карти, стакана та колонки потоку або оберіть, які біржі живлять сторінку",
  "Waves": "Хвилі",
+ "Waves turned itself off: the page was running slowly.": "«Хвилі» вимкнулися самі: сторінка працювала повільно.",
+ "Turn it back on": "Увімкнути знову",
  "Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen": "Хвилі: панелі й смуги навколо графіка стають склом; великі ордери та великі зміни потоку підсвічують його й пускають хвилі по всьому екрану",
  "Colour-blind safe, light": "Для дальтоніків, світла",
  "High contrast": "Висока контрастність",
