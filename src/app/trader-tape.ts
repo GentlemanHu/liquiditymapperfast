@@ -57,8 +57,8 @@ export function readTapeFile(raw: unknown): TapeFile | null {
 
 /* ----------------------------------------------------------- the playhead -- */
 
-/** How many arrivals the lag is judged by, what is added to the latest of them, and its bounds. */
-const ARRIVALS = 15, SLACK_MS = 250, LAG_MAX_MS = 30_000;
+/** How many arrivals the lag is judged by, and what is added to the latest of them. One later than the lag by more than a missed file and its second try is a silence, not the files' pace. */
+const ARRIVALS = 15, SLACK_MS = 250, SILENCE_MS = 6_000;
 export const LAG_FLOOR_MS = 1_000;
 /** The lag comes down by this much of the time that passes (the playhead then runs that much faster than the clock); it goes up at once, by standing. */
 const CATCH_UP = 0.08;
@@ -67,6 +67,7 @@ const CATCH_UP = 0.08;
  * The moment the tape is played at. The files say up to when every order is in (`to`, the exchange's clock); just before one arrives the page
  * has run `now - to` of the one before behind it. The latest of the last arrivals is how far behind the playhead has to run never to stand
  * still for want of a file. It never goes back, nor past what is in. The page's own clock may be off: only differences of it are used.
+ * It hears of the short files alone: the long one is made every 15 s, and judged by it the tape began twenty seconds behind and took minutes to catch up.
  */
 export class TapeClock {
   #to = -Infinity; #head = -Infinity; #lag = NaN; #needs: number[] = []; #last = NaN;
@@ -75,20 +76,20 @@ export class TapeClock {
   get lag(): number { return this.#lag; }
   arrived(to: number, now: number): void {
     if (!(to > this.#to)) return;
-    if (Number.isFinite(this.#to)) {
-      const need = now - this.#to;
-      // A page that was away says nothing of how late the files are.
-      if (need < (Number.isFinite(this.#lag) ? this.#lag : now - to) + LAG_MAX_MS) { this.#needs.push(need); if (this.#needs.length > ARRIVALS) this.#needs.shift(); }
-    }
-    // To begin with: what a file is late, and the time to the next.
+    // To begin with, or after having been away: what a file is late, and the time to the next.
     if (!Number.isFinite(this.#lag)) this.#lag = now - to + TAPE_EVERY_MS + 2 * SLACK_MS;
+    else {
+      const need = now - this.#to;
+      if (need < this.#lag + SILENCE_MS) { this.#needs.push(need); if (this.#needs.length > ARRIVALS) this.#needs.shift(); }
+    }
     this.#to = to;
   }
   /** The playhead at `now`. */
   step(now: number): number {
     const gone = Number.isFinite(this.#last) ? Math.max(0, now - this.#last) : 0;
     this.#last = now;
-    if (!Number.isFinite(this.#to)) return this.#head;
+    // Nothing in yet, or nothing since the page was away: it stands where it stood.
+    if (!Number.isFinite(this.#lag)) return this.#head;
     if (this.#needs.length) {
       const want = Math.max(LAG_FLOOR_MS, Math.max(...this.#needs) + SLACK_MS);
       this.#lag = want > this.#lag ? want : Math.max(want, this.#lag - gone * CATCH_UP);
@@ -128,10 +129,9 @@ export class TraderTape {
     if (on === this.#active) return;
     this.#active = on;
     if (!on) { this.#cancel?.(); this.#cancel = null; return; }
-    if (this.timers.now() - this.#at > 4 * TAPE_EVERY_MS) this.clock.skip();
+    this.clock.skip(); // the time away is not how late the files are
     this.#ask();
   }
-  #at = -Infinity;
   /** The Plus pass came, went or was renewed. */
   accessChanged(): void { this.#gen++; this.#busy = false; this.#cancel?.(); this.#cancel = null; this.state = 'idle'; this.onChange(); if (this.#active) this.#ask(); }
 
@@ -168,14 +168,14 @@ export class TraderTape {
     if (!file) { if (this.state !== 'on') this.state = 'failed'; return Math.max(TAPE_RETRY_MS, Math.min(60, answer?.retryAfter ?? 0) * 1_000); }
     // Orders went by that the short file no longer holds: the long one may.
     if (!start && file.run === this.#run && file.first > this.#next) return 'start';
-    const newer = this.take(file, this.timers.now());
+    const newer = this.take(file, this.timers.now(), start);
     this.state = 'on';
-    return start ? 250 : newer ? TAPE_NEXT_MS : TAPE_SOON_MS;
+    // (A long file no newer than what is held cannot say what went by: the next one will.)
+    return start ? newer ? 250 : TAPE_EVERY_MS : newer ? TAPE_NEXT_MS : TAPE_SOON_MS;
   }
 
-  /** What a file brings that is new: whether it is a newer one than the last. */
-  take(file: TapeFile, now: number): boolean {
-    this.#at = now;
+  /** What a file brings that is new: whether it is a newer one than the last. `long`: the ten-minute one, which tells the playhead nothing. */
+  take(file: TapeFile, now: number, long = false): boolean {
     const begun = Number.isFinite(this.#to), same = file.run === this.#run;
     if (begun && same && file.at <= this.#fileAt) return false; // an older copy of what is held
     this.#fileAt = file.at;
@@ -188,7 +188,7 @@ export class TraderTape {
     for (const h of file.holes) this.#gap(h.from, h.to);
     for (let i = from; i < file.orders.length; i++) { const o = file.orders[i]!; if (o.t > after) this.orders.push({ n: this.#n++, ...o }); }
     this.#run = file.run; this.#next = Math.max(same ? this.#next : 0, file.first + file.orders.length); this.#to = Math.max(this.#to, file.to);
-    this.clock.arrived(this.#to, now);
+    if (!long) this.clock.arrived(this.#to, now);
     if (this.orders.length > TAPE_KEPT) {
       const gone = this.orders.length - Math.round(TAPE_KEPT * 0.8);
       this.since = Math.max(this.since, this.orders[gone - 1]!.t + 1);

@@ -137,6 +137,54 @@ test('the playhead lets orders out by their own time, evenly, and never stands f
   assert.ok(clock.lag < 6_500, `as little behind as the files allow: ${clock.lag}`); assert.ok(clock.lag >= LAG_FLOOR_MS);
 });
 
+/** A service that writes the short file every 2 s and the long one every 15 s (an edge may keep it 10 s more), an order every 100 ms; the page draws every 50 ms. */
+const running = (): { r: ReturnType<typeof reader>; draw: (ms: number) => Promise<void>; behind: () => number } => {
+  const r = reader(url => {
+    const start = url.includes('start'), at = start ? Math.floor((r.at() - T) / 15_000) * 15_000 + T - 10_000 : Math.floor((r.at() - T) / 2_000) * 2_000 + T;
+    const to = at - 2_000, last = Math.floor((to - T) / 100) + 1_000, first = Math.max(0, start ? 0 : last - 600);
+    return ok(file({ at, to, first, from: at - (start ? 600_000 : 60_000), t: T - 100_000 + first * 100 }, Array.from({ length: Math.max(0, last - first) }, (_, i): Raw => [i * 100, 1, 1, 45_000, 0, 0])));
+  });
+  const draw = async (ms: number): Promise<void> => { for (let gone = 0; gone < ms; gone += 50) { await r.run(50); r.tape.release(r.at()); } };
+  return { r, draw, behind: () => r.at() - r.tape.orders[r.tape.out - 1]!.t };
+};
+
+test('it begins as near the market as the short files are, however old the long one was', async () => {
+  const { r, draw, behind } = running();
+  await r.run(20_000); r.tape.setActive(true); await draw(6_000);
+  assert.ok(behind() < 6_500, `${behind()} ms behind six seconds after it was opened`);
+  await draw(30_000); assert.ok(behind() < 6_500, `${behind()} ms behind later`);
+});
+
+test('left and come back to, it goes on near the market, also when a frame is drawn before the first file', async () => {
+  for (const away of [3_000, 7_000, 9_000, 20_000, 45_000, 300_000]) {
+    const { r, draw, behind } = running();
+    await r.run(20_000); r.tape.setActive(true); await draw(20_000);
+    r.tape.setActive(false); await r.run(away); r.tape.release(r.at());
+    r.tape.setActive(true); r.tape.release(r.at()); await draw(6_000);
+    assert.ok(Number.isFinite(r.tape.clock.head), `away ${away}: the playhead is a moment`);
+    const out = r.tape.out; await draw(4_000);
+    assert.ok(r.tape.out > out, `away ${away}: orders go on coming`); assert.ok(behind() < 7_000, `away ${away}: ${behind()} ms behind`);
+    assert.equal(r.tape.gaps.length, 0, `away ${away}: the long file holds what went by`);
+  }
+});
+
+test('a page whose timers slept is back near the market with the next files', () => {
+  // Fifteen seconds without a read: a laptop's nap, a stalled line.
+  const clock = new TapeClock(); let now = T + 2_200;
+  for (let i = 0; i < 20; i++, now += 2_000) { clock.arrived(now - 2_200, now); clock.step(now); }
+  const before = clock.lag; now += 15_000; clock.arrived(now - 2_200, now); clock.step(now);
+  assert.ok(clock.lag < before + 1_000, `one long silence does not set the lag: ${before} to ${clock.lag}`);
+});
+
+test('a long file older than what is held is not asked for again and again', async () => {
+  // The short file jumps past what is held, and the long one is a stale copy.
+  let first = 0, at = T;
+  const r = reader(url => ok(url.includes('start') ? file({ at: T, to: T - 2_000, first: 0 }, some(10)) : file({ at, to: at - 2_000, first }, some(10))));
+  r.tape.setActive(true); await r.run(2_000); at += 4_000; first = 10; await r.run(2_000); at += 4_000; first = 500;
+  const before = r.asked.length; await r.run(10_000);
+  assert.ok(r.asked.length - before <= 14, `${r.asked.length - before} reads in ten seconds`);
+});
+
 test('orders leave in the order they were told, a straggler among later ones without moving those out', () => {
   const tape = reader(() => null).tape;
   tape.take(read({ to: T, t: T - 10_000 }, [[0, 1, 1, 45_000, 0, 0], [5_000, 1, 2, 45_000, 0, 0], [1_000, 1, 3, 45_000, 0, 0]]), T + 2_000);
