@@ -24,7 +24,10 @@
 .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .chip { border-radius: var(--radius); }
 .panel, .menu, dialog.venues, .tour-card { border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 2px 2px 0 var(--shadow); }
-.panel-head { gap: 6px; padding: 3px 4px 3px 10px; min-height: 26px; border-bottom: 1px solid var(--line); }
+/* The title starts and the × ends where the rows below do (styles.css `.panel-body`): at 4 px the × hung in the corner, 20 px past every control (Karl, 2026-12-22). */
+.panel-head { gap: 6px; padding: 5px 14px; min-height: 30px; border-bottom: 1px solid var(--line); }
+/* The Levels pop-up's rows stand 12 px from its edges: its title and × stand with them (the classic frame has a title bar of its own). */
+:where(html:not([data-frame="bevel"])) .lv-pop > .panel-head { padding-inline: 12px; }
 .panel-head h3 { font-size: 12px; font-weight: 700; letter-spacing: .02em; }
 .panel-x { width: 20px; height: 20px; --cross: 8px; --weight: 1.6px; }
 .panel .srow .x:hover { color: var(--ask); }

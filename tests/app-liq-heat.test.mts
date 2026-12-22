@@ -5,7 +5,7 @@ import { LIQ_CONTRAST, REF_PCT, FADE_FROM, contrastBend, contrastLut, liqMapOff,
 import { SAMPLE, SAMPLE_PLACES, sampleCell, samplePicture } from '../src/app/liq-sample.ts';
 import { LAYOUT_KEYS } from '../src/app/store.ts';
 import { liqMapGaps, type LiqGapSource } from '../src/app/panes/depth-gaps.ts';
-import { LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
+import { type LiqLookId, LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
@@ -259,27 +259,48 @@ test('Looks set how strongly the map draws, never what it shows; the visitor\'s 
   assert.deepEqual(readLiqLooks('all'), []);
 });
 
-test('the teaching sample teaches what each rule does: Local lights the narrow wall, not the block; Each moment the quiet half; Each side the shorts', () => {
+test('the looks\' made-up scene tells the looks apart: the walls, the block, the lone levels and the quiet part', () => {
   const cells = SAMPLE.cells, at = (pic: { alpha: Float32Array }, col: number, price: number): number => pic.alpha[col * cells + sampleCell(price)]!;
   const scale = (o: Partial<LiqLookScale> = {}): LiqLookScale => ({ shading: 'balanced', contrast: 0, across: 'view', sideScale: 'shared', ...o });
-  const { band, block, spike } = SAMPLE_PLACES, wall = (band.lo + band.hi) / 2, mid = (block.lo + block.hi) / 2, spot = (spike.lo + spike.hi) / 2, busy = 12, quiet = 3;
-  const standard = samplePicture(scale(), 'both'), local = samplePicture(scale({ shading: 'local' }), 'both');
-  // Balanced draws the wall full (0.88, the ramp's top) and the block; Local the wall and the spike, not the block (each of its levels as
-  // large as its neighbours).
-  assert.ok(at(standard, busy, wall) > 0.85 && at(standard, busy, mid) > 0.25);
-  assert.ok(at(local, busy, wall) > 0.85 && at(local, spike.at, spot) > 0.85, 'Local lights the narrow wall and the spike');
-  assert.ok(at(local, busy, mid) < 0.1, 'Local leaves the block');
-  // Each moment: the quiet half's wall as strong as the busy half's; on the whole view a third weaker.
-  const moment = samplePicture(scale({ across: 'moment' }), 'both');
-  assert.ok(Math.abs(at(moment, quiet, mid) - at(moment, busy, mid)) < 0.05 && at(standard, quiet, mid) < 0.7 * at(standard, busy, mid));
-  // Each side: the shorts' block stronger than on the scale both share.
-  assert.ok(at(samplePicture(scale({ sideScale: 'each' }), 'both'), busy, mid) > 1.3 * at(standard, busy, mid));
-  // Largest only: through Contrast −90 the wall and the spike stay, the dust goes.
-  const lut = contrastLut(-90), shown = (pic: { alpha: Float32Array }, col: number, price: number): number => lut[Math.round(Math.min(1, at(pic, col, price)) * 255)]!;
-  assert.ok(shown(standard, busy, wall) > 200 && shown(standard, spike.at, spot) > 0 && shown(standard, busy, 97_000) < 8);
-  // Sides alone: the other side is not drawn.
+  const wall = SAMPLE_PLACES.walls[0]!.price, block = SAMPLE_PLACES.block[2]!.price, lone = SAMPLE_PLACES.lone[1]!.price, early = SAMPLE_PLACES.early[0]!.price, busy = 48, quiet = 12;
+  const pics = new Map(LIQ_LOOKS.map(l => [l.id, samplePicture(l.scale)] as const)), of = (id: LiqLookId): { alpha: Float32Array } => pics.get(id)!;
+  const drawn = (id: LiqLookId, col: number, price: number): number => contrastLut(LIQ_LOOKS.find(l => l.id === id)!.scale.contrast)[Math.round(Math.min(1, at(of(id), col, price)) * 255)]! / 255;
+  assert.ok(drawn('standard', busy, wall) > 0.8 && drawn('standard', busy, block) > 0.4, 'Standard: the wall full, the block well lit');
+  assert.ok(drawn('largest', busy, wall) > 0.8 && drawn('largest', busy, block) < 0.2, 'Largest only keeps the wall and drops the block');
+  assert.ok(at(of('standouts'), busy, block) < 0.1 && at(of('standouts'), busy, lone) > 0.8 && at(of('standard'), busy, lone) < 0.5, 'Stand-outs lights the lone level, not the block');
+  assert.ok(at(of('longview'), quiet, early) > 1.5 * at(of('standard'), quiet, early), 'Quiet times too brings the quiet part up');
+  // No two looks draw the same picture: at least a fiftieth of the cells differ plainly between any two.
+  const ids = [...pics.keys()], cellsOf = (id: LiqLookId): number[] => { const lut = contrastLut(LIQ_LOOKS.find(l => l.id === id)!.scale.contrast); return Array.from(of(id).alpha, v => lut[Math.round(Math.min(1, v) * 255)]!); };
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const a = cellsOf(ids[i]!), b = cellsOf(ids[j]!), differ = a.filter((v, k) => Math.abs(v - b[k]!) > 30).length / a.length;
+    assert.ok(differ > 0.02, `${ids[i]} and ${ids[j]} look alike: ${differ}`);
+  }
+  // A cut is a part of the same picture, and one side alone draws the other not at all.
+  const cut = samplePicture(scale(), 'both', { from: 30, to: 60, p0: 101_500, p1: 104_000 });
+  assert.deepEqual([cut.cols, cut.cells], [30, 20]);
+  assert.equal(cut.alpha[(busy - 30) * 20 + Math.floor((104_000 - SAMPLE_PLACES.walls[1]!.price) / SAMPLE.step)], at(of('standard'), busy, SAMPLE_PLACES.walls[1]!.price));
   const longs = samplePicture(scale(), 'longs');
-  assert.ok(at(longs, busy, wall) > 0.85 && at(longs, busy, mid) === 0);
+  assert.ok(at(longs, busy, wall) > 0.8 && at(longs, busy, SAMPLE_PLACES.walls[1]!.price) === 0);
+});
+
+test('a saved look keeps its level style; one saved before keeps none and leaves it; the visitor\'s own is named before a ready-made one', () => {
+  const d = LIQ_MAP_DEFAULTS, bold = { name: 'Mine', ...lookScaleOf(d), style: 'bold' as const }, old = { name: 'Old', ...lookScaleOf({ ...d, contrast: -40 }) };
+  assert.equal(lookOf({ ...d, style: 'bold' }, [bold]), 'saved:0');
+  assert.equal(lookOf(d, [bold]), 'standard', 'another level style: not that look any more');
+  assert.equal(withLook(d, bold).style, 'bold');
+  assert.equal(withLook({ ...d, style: 'soft' }, LIQ_LOOKS[2]!.scale).style, 'soft', 'a ready-made look leaves the level style');
+  assert.equal(withLook({ ...d, style: 'soft' }, old).style, 'soft');
+  assert.equal(lookOf({ ...d, contrast: -40, style: 'plain' }, [old]), 'saved:0');
+  assert.deepEqual(readLiqLooks([bold, old, { ...bold, style: 'neon' }]), [bold, old, { name: 'Mine', ...lookScaleOf(d) }]);
+});
+
+test('Save look is never greyed out: it opens the name\'s field or says why there is nothing to save, and Esc leaves the name, not the panel', () => {
+  const bar = fs.readFileSync('src/app/toolbar.ts', 'utf8'), start = bar.indexOf('  #liqLooks('), body = bar.slice(start, bar.indexOf('\n  }\n', start));
+  assert.doesNotMatch(body, /disabled/);
+  assert.match(body, /Saved already as \{name\}\./);
+  assert.match(body, /Six looks at most: remove one to save another\./);
+  assert.match(body, /dataset\.escape/);
+  assert.match(fs.readFileSync('src/app/ui.ts', 'utf8'), /dataset\.escape !== undefined && root\.contains\(event\.target\)\) return;/);
 });
 
 test('Cell details pins the Liquidations reading: the card, its menu row and a click On hover take the layer, and a flip lets it go', () => {

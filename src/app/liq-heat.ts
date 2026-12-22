@@ -96,13 +96,13 @@ export interface HeatInput {
   /** Amounts in coins (each bucket's dollars over its own price), else dollars. */
   coins?: boolean;
   /**
-   * Compare across: Each moment. Each snapshot is drawn against its own largest level (`momentWeights`), before its time in a column is
+   * Compare over time: Each moment. Each snapshot is drawn against its own largest level (`momentWeights`), before its time in a column is
    * weighed, so a cell holds a share of that moment's largest (0 to 1), not an amount; levels under the Lanes' floor in dollars are left out.
    */
   perMoment?: boolean;
   /** Under Each moment, the other PnL group's rows: its snapshot of the same time counts in the moment's largest, so both share it. */
   momentWith?: readonly LiqRow[] | null;
-  /** Side scale: Each side. The longs and the shorts each on their own scale (`heatStrengths`), and under Each moment their own largest. */
+  /** Longs and shorts: Own scales. The longs and the shorts each on their own scale (`heatStrengths`), and under Each moment their own largest. */
   eachSide?: boolean;
   /** Next snapshot's `asOf` after the viewport when known (from look-ahead): prevents treating the last in-view row as the live tail during an outage. */
   nextAsOf?: number | null;
@@ -358,7 +358,7 @@ function localOf(row: LiqRow, edges: readonly number[], bl: readonly Bucket[], b
  * `held` (Colour range: Hold) draws Balanced and Steps on a scale taken earlier instead, so a shade keeps its amount as the chart moves;
  * Local, which has no range, ignores it. `pool` (the other of +PnL and −PnL, the same view and grid) adds its cells to the scale alone: the
  * two groups share one, so a shade is the same amount in both and a flip between them moves nothing in the key. Local ignores it too.
- * Side scale: Each side (`input.eachSide`) gives the shorts a scale of their own (`short`; the fields above are the longs'), a cell lit by
+ * Longs and shorts: Own scales (`input.eachSide`) gives the shorts a scale of their own (`short`; the fields above are the longs'), a cell lit by
  * the side stronger on its own scale. Under Each moment (`input.perMoment`) the cells are shares of each moment's largest: no floor applies
  * (the floor was taken in dollars before) and nothing is held.
  */

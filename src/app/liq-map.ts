@@ -40,9 +40,9 @@ export interface LiqMapSettings {
   sides: LiqSides;
   /** How strongly the map shows under the candles, 25 to 100 %; the key is not changed by it (the advisers: it is not part of the scale). */
   opacity: number;
-  /** Compare across: the whole view (amounts) or each moment (each snapshot against its own largest; liq-heat.ts `perMoment`). */
+  /** Compare over time: the whole view (amounts) or each moment (each snapshot against its own largest; liq-heat.ts `perMoment`). */
   across: LiqAcross;
-  /** Side scale: the longs and the shorts on one scale or each on its own (liq-heat.ts `eachSide`); with one side shown it has its own. */
+  /** Longs and shorts: the longs and the shorts on one scale or each on its own (liq-heat.ts `eachSide`); with one side shown it has its own. */
   sideScale: LiqSideScale;
   /** How a level is drawn: Crisp, Soft, Bold or Plain (liq-heat.ts `GLOWS`); never what it stands for. */
   style: LevelStyle;
@@ -52,7 +52,8 @@ export interface LiqMapSettings {
  * Largest only's Contrast was chosen on 8787 between −80 and −100 as the design asked: −90.
  */
 export type LiqLookScale = Pick<LiqMapSettings, 'shading' | 'contrast' | 'across' | 'sideScale'>;
-export interface LiqSavedLook extends LiqLookScale { name: string }
+/** A visitor's own look: its level style too, which the five leave as it is (none in a look saved before 2026-12-22: it leaves it too). */
+export interface LiqSavedLook extends LiqLookScale { name: string; style?: LevelStyle }
 export type LiqLookId = 'standard' | 'steps' | 'largest' | 'standouts' | 'longview';
 export const LIQ_LOOKS: readonly { id: LiqLookId; scale: LiqLookScale }[] = [
   { id: 'standard', scale: { shading: 'balanced', contrast: 0, across: 'view', sideScale: 'shared' } },
@@ -63,18 +64,19 @@ export const LIQ_LOOKS: readonly { id: LiqLookId; scale: LiqLookScale }[] = [
 ];
 export const LIQ_SAVED_MAX = 6, LIQ_LOOK_NAME_MAX = 24;
 /** The settings with a look's scaling, Hold let go. */
-export const withLook = (m: LiqMapSettings, scale: LiqLookScale): LiqMapSettings => ({ ...m, shading: scale.shading, contrast: scale.contrast, across: scale.across, sideScale: scale.sideScale, hold: false });
+export const withLook = (m: LiqMapSettings, look: LiqLookScale & { style?: LevelStyle }): LiqMapSettings =>
+  ({ ...m, shading: look.shading, contrast: look.contrast, across: look.across, sideScale: look.sideScale, style: look.style ?? m.style, hold: false });
 /** The scaling the settings draw with, to save as a look. */
 export const lookScaleOf = (m: LiqMapSettings): LiqLookScale => ({ shading: m.shading, contrast: m.contrast, across: m.across, sideScale: m.sideScale });
-/** Whether the settings draw as a look does (under Local, Compare across and Side scale do nothing, so they are not compared). */
+/** Whether the settings draw as a look does (under Local, Compare over time and Longs and shorts do nothing, so they are not compared). */
 export const drawsAs = (m: LiqLookScale, look: LiqLookScale): boolean =>
   look.shading === m.shading && look.contrast === m.contrast && (m.shading === 'local' || (look.across === m.across && look.sideScale === m.sideScale));
-/** The look the settings stand on: a preset's id, a saved look's place (`saved:2`), or null (their own). */
+/** The place of the saved look the settings are, its level style too; -1 for none. */
+export const savedLookOf = (m: LiqMapSettings, saved: readonly LiqSavedLook[]): number => saved.findIndex(l => drawsAs(m, l) && (l.style === undefined || l.style === m.style));
+/** The look the settings stand on: a saved look's place (`saved:2`; the visitor's own first), a preset's id, or null (their own). */
 export function lookOf(m: LiqMapSettings, saved: readonly LiqSavedLook[] = []): string | null {
-  const preset = LIQ_LOOKS.find(l => drawsAs(m, l.scale));
-  if (preset) return preset.id;
-  const i = saved.findIndex(l => drawsAs(m, l));
-  return i >= 0 ? `saved:${i}` : null;
+  const i = savedLookOf(m, saved);
+  return i >= 0 ? `saved:${i}` : LIQ_LOOKS.find(l => drawsAs(m, l.scale))?.id ?? null;
 }
 export type LiqAcross = 'view' | 'moment';
 export type LiqSideScale = 'shared' | 'each';
@@ -109,7 +111,8 @@ function readSavedLook(saved: unknown): LiqSavedLook[] {
   const l = saved as Partial<Record<keyof LiqSavedLook, unknown>>, name = typeof l.name === 'string' ? l.name.trim().slice(0, LIQ_LOOK_NAME_MAX) : '';
   if (!name || !LANE_SHADINGS.includes(l.shading as LaneShading) || typeof l.contrast !== 'number' || !Number.isFinite(l.contrast)) return [];
   if (!LIQ_ACROSS.includes(l.across as LiqAcross) || !LIQ_SIDE_SCALES.includes(l.sideScale as LiqSideScale)) return [];
-  return [{ name, shading: l.shading as LaneShading, contrast: Math.max(LIQ_CONTRAST.min, Math.min(LIQ_CONTRAST.max, Math.round(l.contrast))), across: l.across as LiqAcross, sideScale: l.sideScale as LiqSideScale }];
+  return [{ name, shading: l.shading as LaneShading, contrast: Math.max(LIQ_CONTRAST.min, Math.min(LIQ_CONTRAST.max, Math.round(l.contrast))), across: l.across as LiqAcross, sideScale: l.sideScale as LiqSideScale,
+    ...(LEVEL_STYLES.includes(l.style as LevelStyle) ? { style: l.style as LevelStyle } : {}) }];
 }
 
 /** One kind of one group's levels, as a view. */

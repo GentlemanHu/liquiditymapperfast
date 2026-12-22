@@ -3983,7 +3983,7 @@ export class HeatPane {
     const chosen = state.liqMap.shading, shading: LaneShading = s.wide && chosen === 'local' ? 'balanced' : chosen;
     const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, atPrices ? Math.min(1400, Math.round(ph)) : Math.min(1000, Math.round(ph / 2)));
     const takesAlone = view.takes && !view.liq && !view.stops, coins = inCoins(), sides = state.liqMap.sides;
-    // Compare across and Side scale (liq-map.ts): Local compares each level with its neighbours and has neither; one side has its own scale.
+    // Compare over time and Longs and shorts (liq-map.ts): Local compares each level with its neighbours and has neither; one side has its own scale.
     const moment = shading !== 'local' && state.liqMap.across === 'moment', each = shading !== 'local' && sides === 'both' && state.liqMap.sideScale === 'each';
     // The other PnL group, for the scale both share (Local compares each level with its own neighbours and shares none).
     const partner = shading !== 'local' ? shown.partner : null;
