@@ -107,9 +107,16 @@ export function priceRowsOf(view: LiqView, by: Partial<Record<LiqFamily, readonl
   return out;
 }
 
+/** Days whose rows lie no farther apart than this are joined (`withPriceRows`). */
+const JOIN_MS = 2 * 3_600_000;
 /** The distance rows with those of the true-price rows' own time taken out, and the true-price rows in their place, by time. */
 export function withPriceRows(rows: readonly LiqRow[], days: readonly (readonly LiqRow[])[]): LiqRow[] {
-  const spans = days.filter(d => d.length).map(d => [d[0]!.asOf, d[d.length - 1]!.asOf] as const);
+  // Two days in a row are one stretch: a distance row between the evening's last and the next day's first drew as a streak at midnight.
+  const spans: [number, number][] = [];
+  for (const d of days.filter(d => d.length).sort((x, y) => x[0]!.asOf - y[0]!.asOf)) {
+    const from = d[0]!.asOf, to = d[d.length - 1]!.asOf, last = spans[spans.length - 1];
+    if (last && from - last[1] <= JOIN_MS) last[1] = Math.max(last[1], to); else spans.push([from, to]);
+  }
   return [...rows.filter(r => !spans.some(([a, b]) => r.asOf >= a && r.asOf <= b)), ...days.flat()].sort((a, b) => a.asOf - b.asOf);
 }
 

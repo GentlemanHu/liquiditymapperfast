@@ -189,3 +189,10 @@ test('like columns worked out once draw the very same picture and scale as every
     for (let c = 0; c < grid.cols; c++) if (grid.runs![c]) for (let r = 0; r < grid.runs![c]!; r++) assert.deepEqual(full.subarray((c + r) * tall, (c + r + 1) * tall), lit.subarray(c * tall, (c + 1) * tall));
   }
 });
+
+test('no distance row stands between two days in a row, one does where a day is missing', () => {
+  const at = (h: number): LiqRow => row(h * 3_600_000, 50_000, { 4500: 1 }), old = (h: number): LiqRow => ({ ...at(h), cells: undefined });
+  const hours = (rows: readonly LiqRow[]): number[] => rows.map(r => r.asOf / 3_600_000);
+  assert.deepEqual(hours(withPriceRows([old(12), old(23.9), old(24.1)], [[at(1), at(23.75)], [at(24.2), at(40)]])), [1, 23.75, 24.2, 40]);
+  assert.deepEqual(hours(withPriceRows([old(12), old(30), old(60)], [[at(1), at(23.75)], [at(48), at(50)]])), [1, 23.75, 30, 48, 50, 60]);
+});
