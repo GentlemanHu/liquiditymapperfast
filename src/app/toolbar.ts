@@ -207,6 +207,127 @@ function deck(id: string, title: string, ...rows: HTMLElement[][]): HTMLElement 
   return box;
 }
 
+export interface DeckPopoverLayoutInput {
+  readonly deckId: string;
+  /** Visible non-segmented controls (split buttons, LED buttons, plain buttons, etc.). */
+  readonly itemCount: number;
+  /** Visible pane toggle buttons inside `.seg.toggles` (0 when absent). */
+  readonly paneCount: number;
+  /** Longest label text among non-segmented controls. */
+  readonly maxItemLabel: string;
+  /** Longest label text among `.seg.toggles` buttons. */
+  readonly maxPaneLabel: string;
+  /** Active `html[data-led]` indicator style (`badge` needs extra left clearance). */
+  readonly ledStyle?: string;
+  /** Active `html[data-philosophy]` (`neumorphism` needs wider gutters for outer shadow clearance). */
+  readonly philosophy?: string;
+  /** Active `html[data-frame]` (`textmode` monospace runs wider). */
+  readonly frame?: string;
+}
+
+export interface DeckPopoverLayout {
+  readonly kind: 'panes' | 'splits' | 'mixed';
+  /** Column count for split/item grid (`0` when `kind === 'panes'`). */
+  readonly cols: number;
+  /** Column count for `.seg.toggles` grid (`0` when `kind === 'splits'`). */
+  readonly paneCols: number;
+  /** Target popover panel width in px (clamped to viewport by `openPanel`). */
+  readonly width: number;
+}
+
+/** Whether a button `click` event came from keyboard activation (Enter/Space) rather than a pointer click/tap. */
+export function isKeyboardActivation(event: { detail?: number; pointerType?: string } | null | undefined): boolean {
+  if (!event) return false;
+  if (typeof event.pointerType === 'string' && event.pointerType !== '') return false;
+  return (event.detail ?? 0) === 0;
+}
+
+/**
+ * Restore inline `grid-column` spans that were temporarily cleared while a deck's rows lived inside a popover,
+ * and re-register every restored node in `tracked` (`#spanned`) so subsequent `#alignDecks()` / `#unfit()` passes
+ * can never leave stale `span N` styles behind if `#alignDecks()` ran while the popover was open.
+ */
+export function restoreSpannedGridCols<T extends { style: { gridColumn: string } }>(
+  saved: readonly { el: T; val: string }[],
+  tracked: T[],
+): void {
+  for (const { el: node, val } of saved) {
+    node.style.gridColumn = val;
+    if (!tracked.includes(node)) tracked.push(node);
+  }
+}
+
+/** Estimate rendered label width in px at the desktop panel font size (12px) across all 12 languages. */
+function estimatePopoverLabelPx(text: string, mono = false): number {
+  let px = 0;
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x2e80) px += 12.5;
+    else if (mono) px += 7.5;
+    else if (ch === ' ') px += 3.6;
+    else if ('ilIjtfr1.,'.includes(ch)) px += 4.3;
+    else if (/[WMmwА-ЯЁЖШЩЮФ]/.test(ch)) px += 8.5;
+    else if (/[A-Z]/.test(ch)) px += 7.6;
+    else px += 6.6;
+  }
+  return Math.ceil(px);
+}
+
+/**
+ * Plan symmetric CSS Grid column counts and pixel width for a collapsed desktop deck popover.
+ * - Pure pane decks (`Panels`): 1 col for 1 item, 2 cols for 2 or 4 items, 3 cols for 3 or 5+ items (default 12 -> 3×4).
+ * - Pure split/item decks (`Chart`, `Alerts`, custom): 1 col for 1–3 items (zero blank tail cell), 2 cols for 4+ items (Alerts 2×2, Chart 2×5).
+ * - Mixed custom decks: stack panes grid and splits grid vertically to one shared edge-to-edge width.
+ * - Width adapts automatically to localized label lengths (all 12 languages), wide `data-led="badge"` indicators, `textmode` monospace, and `neumorphism` shadow gutters.
+ */
+export function planDeckPopoverLayout(input: DeckPopoverLayoutInput): DeckPopoverLayout {
+  const itemCount = Math.max(0, Math.floor(input.itemCount));
+  const paneCount = Math.max(0, Math.floor(input.paneCount));
+  const kind: DeckPopoverLayout['kind'] = paneCount > 0 && itemCount > 0 ? 'mixed' : paneCount > 0 ? 'panes' : 'splits';
+
+  const paneCols = paneCount === 0 ? 0 : paneCount === 1 ? 1 : (paneCount === 2 || paneCount === 4) ? 2 : 3;
+  const cols = itemCount === 0
+    ? 0
+    : (kind === 'mixed' && itemCount === 2 && paneCols >= 2)
+      ? 2
+      : itemCount <= 3
+        ? 1
+        : 2;
+
+  const mono = input.frame === 'textmode';
+  const badgeExtra = input.ledStyle === 'badge' ? 14 : 0;
+  const neu = input.philosophy === 'neumorphism';
+  // Panel chrome: horizontal panel-body padding (28px, or 36px in Neumorphism) + 4px shell border.
+  const panelChrome = neu ? 40 : 32;
+  const splitColGap = neu ? 12 : 8;
+  const paneColGap = neu ? 10 : 6;
+
+  let splitNeed = 0;
+  if (cols > 0) {
+    const labelPx = estimatePopoverLabelPx(input.maxItemLabel, mono);
+    // Split cell chrome: LED left pad (22px + badgeExtra) + right pad (10px) + settings cap (24px) + safety (8px).
+    const cellW = Math.max(cols === 1 ? 176 : 134, labelPx + 64 + badgeExtra);
+    splitNeed = cellW * cols + splitColGap * (cols - 1) + panelChrome;
+  }
+
+  let paneNeed = 0;
+  if (paneCols > 0) {
+    const labelPx = estimatePopoverLabelPx(input.maxPaneLabel, mono);
+    // Pane button chrome: horizontal padding (14px) + safety (10px).
+    const cellW = Math.max(paneCols === 1 ? 140 : 96, labelPx + 24);
+    paneNeed = cellW * paneCols + paneColGap * (paneCols - 1) + panelChrome;
+  }
+
+  const floorW = kind === 'panes'
+    ? (paneCols === 1 ? 200 : paneCols === 2 ? 260 : 336)
+    : cols <= 1
+      ? 220
+      : (input.deckId === 'alerts' ? 304 : 340);
+  const raw = Math.max(floorW, splitNeed, paneNeed);
+  const width = Math.min(468, Math.ceil(raw / 2) * 2);
+  return { kind, cols, paneCols, width };
+}
+
 /** Top bar: market, timeframe, layer, pane toggles, heatmap colour, venues, appearance. */
 
 export class Toolbar {
@@ -384,7 +505,7 @@ export class Toolbar {
   #fittedCollapsed = '';
   #deckCollapseBtns = new Map<HTMLElement, { deckId: string; title: string; button: HTMLButtonElement; label: HTMLElement }>();
   #deckExpandedW = new Map<HTMLElement, number>();
-  #deckPopover: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel } | null = null;
+  #deckPopover: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel; cleanup: () => void } | null = null;
   #tempTfShown: string | null = null;
   /** Status-bar entry to live top-bar customization (with quiet suggestion dot when local usage has advice). */
   #barButton = el('button', { type: 'button', class: 'bar-customize-btn', textContent: t('Bar'), tip: t('Customize the top bar: reorder decks, hide unused buttons, create custom decks, or let an AI suggest a layout.') });
@@ -719,12 +840,13 @@ export class Toolbar {
     };
     this.#liqLevels.onclick = () => this.store.set(togglePatch(this.store.state, 'liqLevels'));
     this.#alertSplits = { highlights: splitButton(this.#highlights, this.#alertKeys.highlights), notify: splitButton(this.#notifyButton, this.#alertKeys.notify), sound: splitButton(this.#soundButton, this.#alertKeys.sound), waves: splitButton(this.#glass, this.#alertKeys.waves) };
-    this.#alertKeys.notify.onclick = () => this.#openNotify(this.#alertKeys.notify);
+    // Anchor desktop Notify panel to `#notifyBell` (which lives inside the deck fieldset even when `#alertSplits.notify` is temporarily hosted inside a collapsed deck popover).
+    this.#alertKeys.notify.onclick = () => this.#openNotify(compactBar() ? this.#alertKeys.notify : this.#notifyBell);
     this.#notifyBell.onclick = () => this.#openNotify(this.#notifyBell);
     // The lamp switches Notify; with nowhere to send yet it opens the panel instead, where a pop-up or a phone channel is set up.
     this.#notifyButton.onclick = () => {
       const notify = this.#notify; if (!notify) return;
-      if (!notify.settings.on && !notify.channels().length) { notify.set({ on: true }); this.#openNotify(this.#alertKeys.notify); return; }
+      if (!notify.settings.on && !notify.channels().length) { notify.set({ on: true }); this.#openNotify(compactBar() ? this.#alertKeys.notify : this.#notifyBell); return; }
       notify.set({ on: !notify.settings.on });
     };
     // The buttons that have a key, or can be given one: their tooltips end with the one they have now (tip.ts).
@@ -1491,13 +1613,14 @@ export class Toolbar {
       const btn = el('button', { type: 'button', class: 'led-btn deck-collapse-btn' }, stack, caret);
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.setAttribute('aria-expanded', 'false');
-      btn.onclick = () => this.#toggleDeckPopover(deckEl, deckId, title, btn);
+      btn.onclick = event => this.#toggleDeckPopover(deckEl, deckId, title, btn, isKeyboardActivation(event));
       deckEl.append(btn);
       this.#deckCollapseBtns.set(deckEl, { deckId, title, button: btn, label });
     }
   }
 
-  #restoreDeckPopoverRows(pop: { deckEl: HTMLElement; button: HTMLButtonElement; rows: HTMLElement[] }): void {
+  #restoreDeckPopoverRows(pop: { deckEl: HTMLElement; button: HTMLButtonElement; rows: HTMLElement[]; cleanup: () => void }): void {
+    pop.cleanup();
     for (const row of pop.rows) {
       if (row.parentElement !== pop.deckEl) {
         if (pop.button.parentElement === pop.deckEl) pop.button.before(row);
@@ -1516,26 +1639,142 @@ export class Toolbar {
     this.#restoreDeckPopoverRows(pop);
   }
 
-  #toggleDeckPopover(deckEl: HTMLElement, deckId: string, title: string, btn: HTMLButtonElement): void {
+  #toggleDeckPopover(deckEl: HTMLElement, deckId: string, title: string, btn: HTMLButtonElement, keyboardOpen = false): void {
     if (this.#deckPopover?.deckEl === deckEl) {
       this.#closeDeckPopover();
       return;
     }
     const rows = [...deckEl.querySelectorAll<HTMLElement>(':scope > .deck-row')];
     if (!rows.length) return;
-    const width = deckId === 'panels' ? 350 : deckId === 'alerts' ? 310 : 390;
-    let record: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel } | null = null;
+
+    // Clear any inline `grid-column` spans applied by `#alignDecks()` while rows live in the popover grid,
+    // tag each row's role (`data-pop-row`) so CSS needs zero `:has()`, and collect longest labels for sizing.
+    const savedGridCols: Array<{ el: HTMLElement; val: string }> = [];
+
+    // Inside a collapsed popover there is room for words: temporarily promote the compact top-bar `#notifyBell`
+    // into its full labelled `.split` counterpart (`#alertSplits.notify`) so Alerts & custom decks align uniformly,
+    // restoring `#notifyBell` to its exact sibling slot on close.
+    let swappedNotify: { parent: HTMLElement; next: ChildNode | null } | null = null;
+    if (this.#alertSplits && rows.some(r => r.contains(this.#notifyBell)) && this.#notifyBell.parentElement) {
+      if (this.#notifyBell.style.gridColumn) {
+        savedGridCols.push({ el: this.#notifyBell, val: this.#notifyBell.style.gridColumn });
+        this.#notifyBell.style.removeProperty('grid-column');
+      }
+      if (this.#notifyBell.dataset.state && !this.#notifyButton.dataset.state) {
+        this.#notifyButton.dataset.state = this.#notifyBell.dataset.state;
+      }
+      swappedNotify = { parent: this.#notifyBell.parentElement, next: this.#notifyBell.nextSibling };
+      this.#notifyBell.replaceWith(this.#alertSplits.notify);
+    }
+
+    const rootDs = document.documentElement.dataset;
+    const mono = rootDs.frame === 'textmode';
+    const pickLonger = (cur: string, next: string): string =>
+      estimatePopoverLabelPx(next, mono) > estimatePopoverLabelPx(cur, mono) ? next : cur;
+    let itemCount = 0, paneCount = 0;
+    let maxItemLabel = '', maxPaneLabel = '';
+
+    for (const row of rows) {
+      const seg = row.querySelector<HTMLElement>(':scope > .seg.toggles');
+      if (seg) {
+        row.dataset.popRow = 'panes';
+        for (const child of seg.children) {
+          if (!(child instanceof HTMLElement) || child.hidden) continue;
+          paneCount++;
+          maxPaneLabel = pickLonger(maxPaneLabel, child.textContent?.trim() ?? '');
+        }
+        continue;
+      }
+      row.dataset.popRow = 'splits';
+      for (const child of row.children) {
+        if (!(child instanceof HTMLElement) || child.hidden) continue;
+        if (child.style.gridColumn) {
+          savedGridCols.push({ el: child, val: child.style.gridColumn });
+          child.style.removeProperty('grid-column');
+        }
+        itemCount++;
+        const main = child.classList.contains('split') ? child.firstElementChild : child;
+        const text = main?.textContent?.trim() || main?.getAttribute('aria-label')?.trim() || '';
+        maxItemLabel = pickLonger(maxItemLabel, text);
+      }
+    }
+
+    const layout = planDeckPopoverLayout({
+      deckId,
+      itemCount,
+      paneCount,
+      maxItemLabel,
+      maxPaneLabel,
+      ledStyle: rootDs.led,
+      philosophy: rootDs.philosophy,
+      frame: rootDs.frame,
+    });
+
+    let panelRef: Panel | null = null;
+    // On pointer open, focus lives silently on `panel.root` (`tabIndex = -1`, `outline: none`) so Safari/WebKit
+    // (which does not focus `<button>` on mouse click) and Chrome/Firefox all step directly onto the first control
+    // on a single `Tab` press without painting a focus ring on mouse open.
+    const onPanelKeydown = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Tab' && !ev.shiftKey && panelRef && document.activeElement === panelRef.root) {
+        const first = panelRef.body.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
+        if (first) {
+          ev.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
+    };
+
+    let cleaned = false;
+    const cleanup = (): void => {
+      if (cleaned) return;
+      cleaned = true;
+      panelRef?.root.removeEventListener('keydown', onPanelKeydown);
+      if (swappedNotify && this.#alertSplits) {
+        const { parent, next } = swappedNotify;
+        if (this.#alertSplits.notify.parentElement === parent) {
+          this.#alertSplits.notify.replaceWith(this.#notifyBell);
+        } else if (next && next.parentNode === parent) {
+          parent.insertBefore(this.#notifyBell, next);
+        } else {
+          parent.append(this.#notifyBell);
+        }
+      }
+      restoreSpannedGridCols(savedGridCols, this.#spanned);
+      for (const row of rows) delete row.dataset.popRow;
+    };
+
+    let record: { deckEl: HTMLElement; deckId: string; button: HTMLButtonElement; rows: HTMLElement[]; panel: Panel; cleanup: () => void } | null = null;
     const panel = openPanel(btn, {
       title,
-      width,
+      width: layout.width,
       align: 'left',
       onClose: () => {
         if (record) this.#restoreDeckPopoverRows(record);
+        else cleanup();
         if (this.#deckPopover === record) this.#deckPopover = null;
       },
     }, (_tools, body) => {
+      // Tag the panel shell BEFORE `openPanel` measures `natural()` height so philosophy padding/gaps apply on frame 1.
+      const shell = body.parentElement;
+      if (shell) {
+        shell.classList.add('deck-popover');
+        shell.tabIndex = -1;
+        shell.dataset.deck = deckId;
+        shell.dataset.kind = layout.kind;
+        if (layout.cols > 0) shell.dataset.cols = String(layout.cols);
+        if (layout.paneCols > 0) shell.dataset.paneCols = String(layout.paneCols);
+      }
       const wrap = el('div', { class: 'deck-popover-body' }, ...rows);
       wrap.dataset.deck = deckId;
+      wrap.dataset.kind = layout.kind;
+      if (layout.cols > 0) {
+        wrap.dataset.cols = String(layout.cols);
+        wrap.style.setProperty('--deck-pop-cols', String(layout.cols));
+      }
+      if (layout.paneCols > 0) {
+        wrap.dataset.paneCols = String(layout.paneCols);
+        wrap.style.setProperty('--deck-pop-pane-cols', String(layout.paneCols));
+      }
       wrap.addEventListener('click', event => {
         if (this.#barEditing || compactBar()) return;
         const id = this.#controlIdOfNode(event.target as Node);
@@ -1546,12 +1785,18 @@ export class Toolbar {
       });
       body.append(wrap);
     });
+    panelRef = panel;
+    panel.root.addEventListener('keydown', onPanelKeydown);
     btn.classList.add('open');
     btn.setAttribute('aria-expanded', 'true');
-    record = { deckEl, deckId, button: btn, rows, panel };
+    record = { deckEl, deckId, button: btn, rows, panel, cleanup };
     this.#deckPopover = record;
-    const firstControl = panel.body.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
-    firstControl?.focus({ preventScroll: true });
+    if (keyboardOpen) {
+      const firstControl = panel.body.querySelector<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
+      firstControl?.focus({ preventScroll: true });
+    } else {
+      panel.root.focus({ preventScroll: true });
+    }
   }
 
   #deckControlIds(deckId: string): BarControlId[] {
@@ -2624,7 +2869,7 @@ export class Toolbar {
       ...this.#tfButtons.values(),
       ...this.#paneButtons.values(),
       ...(this.#splits ? Object.values(this.#splits) : []),
-      ...(this.#alertSplits ? [this.#alertSplits.highlights, this.#alertSplits.sound, this.#alertSplits.waves] : []),
+      ...(this.#alertSplits ? [this.#alertSplits.highlights, this.#alertSplits.notify, this.#alertSplits.sound, this.#alertSplits.waves] : []),
     ];
     for (const node of allLive) if (node) { node.inert = false; node.classList.remove('seg-marked', 'seg-row-start', 'seg-top-row'); }
     for (const b of this.#tfButtons.values()) b.classList.remove('tf-temp');
@@ -2653,6 +2898,7 @@ export class Toolbar {
     if (hit(this.#positions)) return 'positions';
     if (this.#alertSplits) {
       if (hit(this.#alertSplits.highlights)) return 'highlights';
+      if (hit(this.#alertSplits.notify)) return 'notify';
       if (hit(this.#alertSplits.sound)) return 'sound';
       if (hit(this.#alertSplits.waves)) return 'waves';
     }

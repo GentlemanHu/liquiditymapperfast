@@ -107,6 +107,8 @@ const PREVIEW_TOKEN_RESET_CSS = `
   --bl-shadow-idle: initial;
   --bl-shadow-hi: initial;
   --bl-shadow-on: initial;
+  --fb-ink: initial;
+  --fb-in: initial;
 }
 `;
 
@@ -346,6 +348,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let suppressNextCompareClick = false;
   let activeTab: 'style' | 'customize' = 'style';
   const tabScroll: Record<'style' | 'customize', number> = { style: 0, customize: 0 };
+  let focusHovered = false;
+  let focusFocused = false;
+  let focusSticky = false;
+  let otherAnatHovered = false;
+  let otherAnatFocused = false;
 
   const isNarrow = (): boolean => compactBar() || window.innerWidth <= STUDIO_NARROW_MAX;
   const isShortLandscape = (): boolean => isNarrow() && window.innerWidth > window.innerHeight && window.innerHeight <= STUDIO_LANDSCAPE_MAX_H;
@@ -512,17 +519,45 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     nameOf: Readonly<Record<V & string, () => string>>,
     extraSegClass = '',
   ): { map: Map<V, HTMLButtonElement>; readout: HTMLElement; seg: HTMLElement } => {
+    const isFocus = key === 'focus';
     const seg = el('div', { class: 'seg plain ls-seg', role: 'group', ariaLabel: label });
     if (extraSegClass) seg.classList.add(extraSegClass);
     seg.dataset.count = String(values.length);
-    seg.onpointerleave = () => applySnapshot(session.previewLook(null));
+    seg.dataset.anat = key;
+    seg.onpointerleave = () => {
+      if (isFocus) focusHovered = false;
+      else otherAnatHovered = false;
+      syncFocusPreview();
+      applySnapshot(session.previewLook(null));
+    };
     const map = new Map<V, HTMLButtonElement>();
     for (const v of values) {
       const b = el('button', { type: 'button', textContent: nameOf[v as V & string]() });
-      b.onpointerenter = e => { if (e.pointerType === 'touch') return; applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>)); };
-      b.onfocus = () => applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
-      b.onblur = e => { if (!seg.contains(e.relatedTarget as Node | null)) applySnapshot(session.previewLook(null)); };
+      b.dataset.value = String(v);
+      b.onpointerenter = e => {
+        if (e.pointerType === 'touch') return;
+        if (isFocus) focusHovered = true;
+        else otherAnatHovered = true;
+        syncFocusPreview();
+        applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
+      };
+      b.onfocus = () => {
+        if (isFocus) focusFocused = true;
+        else otherAnatFocused = true;
+        syncFocusPreview();
+        applySnapshot(session.previewLook({ [key]: v } as Partial<LookSettings>));
+      };
+      b.onblur = e => {
+        if (!seg.contains(e.relatedTarget as Node | null)) {
+          if (isFocus) focusFocused = false;
+          else otherAnatFocused = false;
+          syncFocusPreview();
+          applySnapshot(session.previewLook(null));
+        }
+      };
       b.onclick = () => {
+        focusSticky = isFocus;
+        syncFocusPreview();
         if (comparing && useTouchCompare()) comparing = false;
         applySnapshot(session.stageLook({ [key]: v } as Partial<LookSettings>), true);
       };
@@ -530,10 +565,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       seg.append(b);
     }
     const readout = el('span', { class: 'ls-anat-val' });
-    anatomyList.append(el('div', { class: 'ls-anat-row' },
+    const row = el('div', { class: 'ls-anat-row' },
       el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: label }), readout),
       seg,
-    ));
+    );
+    row.dataset.anat = key;
+    anatomyList.append(row);
     return { map, readout, seg };
   };
 
@@ -659,6 +696,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     initialCompact: isNarrow(),
   });
   stageCanvas.append(preview.host);
+
+  function syncFocusPreview(): void {
+    const show = activeTab === 'customize' && (focusHovered || (!otherAnatHovered && !otherAnatFocused && (focusFocused || focusSticky)));
+    preview.setFocusPreview(show);
+  }
 
   const syncScopeLayout = (): void => {
     const docEl = document.documentElement;
@@ -969,6 +1011,12 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     stylePane.hidden = next !== 'style';
     customizePane.hidden = next !== 'customize';
     inspectorScroll.scrollTop = tabScroll[next];
+    focusHovered = false;
+    focusFocused = false;
+    focusSticky = false;
+    otherAnatHovered = false;
+    otherAnatFocused = false;
+    syncFocusPreview();
     applySnapshot(session.clearPreview(), true);
   };
   styleTabBtn.onclick = () => setTab('style');
@@ -1155,6 +1203,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const auto = autoTheme(isPhone() && isCoarse(), prefersDark());
     stagedMaterial = 'solid';
     hoverMaterial = null;
+    focusSticky = false;
+    syncFocusPreview();
     applySnapshot(session.reset(auto), true);
   };
   cancelBtn.onclick = () => close(false);

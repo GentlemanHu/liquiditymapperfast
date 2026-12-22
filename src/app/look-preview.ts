@@ -39,6 +39,8 @@ export interface LookPreviewController {
   update(snapshot: LookSnapshot, material: SurfaceMaterial): void;
   /** Switch visible preview overlay mode (`app` default, `panel` floating settings, `states` open menu + 3x2 button matrix). */
   setMode(mode: PreviewMode): void;
+  /** Show or hide a live simulated focus indicator on an authentic control in the active `app` or `panel` preview mode. */
+  setFocusPreview(active: boolean): void;
   /** Update responsive narrow/phone layout state & re-measure canvas if resized. */
   setCompact(compact: boolean): void;
   /** Sync language/direction attributes from `documentElement`. */
@@ -134,13 +136,13 @@ function makeSplitKey(
   state: 'off' | 'on' | 'locked',
   note: '' | 'running' | 'error',
   extraClass = '',
-): { wrap: HTMLElement; cfg: HTMLButtonElement } {
+): { wrap: HTMLElement; main: HTMLButtonElement; cfg: HTMLButtonElement } {
   const main = el('button', { type: 'button', class: 'led-btn', textContent: label, tabIndex: -1 });
   main.dataset.state = state;
   if (note) main.dataset.note = note;
   const cfg = el('button', { type: 'button', class: 'split-cfg', tabIndex: -1, ariaHidden: 'true' });
   const wrap = el('span', { class: extraClass ? `split ${extraClass}` : 'split' }, main, cfg);
-  return { wrap, cfg };
+  return { wrap, main, cfg };
 }
 
 export function createLookPreview(opts: LookPreviewOptions): LookPreviewController {
@@ -152,6 +154,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   // Keep desktop cockpit CSS rules active inside the miniature even on phones; narrow recomposition uses `data-mini-compact`.
   candidateScope.dataset.layout = 'desktop';
   candidateScope.dataset.miniMode = 'app';
+  candidateScope.dataset.miniFocus = '0';
   let currentCompact = Boolean(opts.initialCompact);
   candidateScope.dataset.miniCompact = currentCompact ? '1' : '0';
 
@@ -344,10 +347,11 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
 
   const panelSwitchInput = el('input', { type: 'checkbox', checked: true, tabIndex: -1 });
   const panelSwitch = el('label', { class: 'switch' }, panelSwitchInput, el('i'));
+  const panelSpotBtn = el('button', { type: 'button', textContent: t('Spot'), tabIndex: -1 });
   const panelSeg = el('div', { class: 'seg plain ls-mini-panel-seg' },
     el('button', { type: 'button', class: 'on', textContent: t('All'), tabIndex: -1 }),
     el('button', { type: 'button', textContent: t('Perp'), tabIndex: -1 }),
-    el('button', { type: 'button', textContent: t('Spot'), tabIndex: -1 }),
+    panelSpotBtn,
   );
   const panelNum = el('input', { type: 'number', value: '78420', step: '10', readOnly: true, tabIndex: -1 });
   const panelRange = el('input', { type: 'range', min: '0', max: '100', value: '68', tabIndex: -1 });
@@ -479,6 +483,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   // ---- State & Caches ----
   let destroyed = false;
   let currentMode: PreviewMode = 'app';
+  let focusPreviewActive = false;
   let prevLookState: LookElementState | undefined;
   let lastSig = '';
   let lastThemeKey = '';
@@ -740,6 +745,17 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     }
   };
 
+  const syncFocusTarget = (): void => {
+    const showApp = focusPreviewActive && currentMode === 'app';
+    const showPanelNum = focusPreviewActive && currentMode === 'panel' && !currentCompact;
+    const showPanelSeg = focusPreviewActive && currentMode === 'panel' && currentCompact;
+    if (liqKey.main.classList.contains('ls-sim-focus') !== showApp) liqKey.main.classList.toggle('ls-sim-focus', showApp);
+    if (panelNum.classList.contains('ls-sim-focus') !== showPanelNum) panelNum.classList.toggle('ls-sim-focus', showPanelNum);
+    if (panelSpotBtn.classList.contains('ls-sim-focus') !== showPanelSeg) panelSpotBtn.classList.toggle('ls-sim-focus', showPanelSeg);
+    const attr = focusPreviewActive ? '1' : '0';
+    if (candidateScope.dataset.miniFocus !== attr) candidateScope.dataset.miniFocus = attr;
+  };
+
   const setMode = (mode: PreviewMode): void => {
     if (destroyed || mode === currentMode) return;
     currentMode = mode;
@@ -748,8 +764,17 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     hoverCard.hidden = mode !== 'app';
     floatingPanel.hidden = mode !== 'panel';
     statesOverlay.hidden = mode !== 'states';
+    syncFocusTarget();
     glassRectsDirty = true;
     if (activeMaterial === 'glass') drawWavesFrame();
+  };
+
+  const setFocusPreview = (active: boolean): void => {
+    if (destroyed) return;
+    const next = Boolean(active);
+    if (next === focusPreviewActive) return;
+    focusPreviewActive = next;
+    syncFocusTarget();
   };
 
   const setCompact = (compact: boolean): void => {
@@ -758,6 +783,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     if (next === currentCompact) return;
     currentCompact = next;
     candidateScope.dataset.miniCompact = next ? '1' : '0';
+    syncFocusTarget();
     syncConnItem();
     measureAndRender();
   };
@@ -789,5 +815,5 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     host.remove();
   };
 
-  return { host, update, setMode, setCompact, syncDocumentMeta, resize, destroy };
+  return { host, update, setMode, setFocusPreview, setCompact, syncDocumentMeta, resize, destroy };
 }

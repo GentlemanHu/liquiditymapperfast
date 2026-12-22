@@ -1060,7 +1060,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--hi) 24%, var(--face)) 0 47%,
     color-mix(in srgb, var(--lo) 10%, var(--face)) 49%,
-    var(--face) 51% 100%);
+    var(--face) 51% 100%), var(--face);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--hi) 42%, transparent),
     inset 0 -2px 0 color-mix(in srgb, var(--lo) 42%, transparent),
@@ -1071,7 +1071,7 @@ html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .
   border-color: color-mix(in srgb, var(--ui) 52%, var(--edge));
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--lo) 34%, var(--well)) 0 48%,
-    color-mix(in srgb, var(--ui) 16%, var(--face)) 50% 100%);
+    color-mix(in srgb, var(--ui) 16%, var(--face)) 50% 100%), color-mix(in srgb, var(--ui) 16%, var(--face));
   box-shadow:
     inset 0 2px 3px rgba(0, 0, 0, .28),
     inset 0 -1px 0 color-mix(in srgb, var(--hi) 28%, transparent);
@@ -2968,31 +2968,138 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
   box-shadow: inset 0 1.5px 2px color-mix(in srgb, #000000 45%, transparent), inset 0 -1px 0 color-mix(in srgb, #ffffff 12%, transparent);
 }
 
-/* --- Focus Outline Styles (`data-focus`) — placed after `data-finish` so Brackets corner `box-shadow` wins over Flat/Machined finishes --- */
+/* --- Focus Outline Styles (`data-focus`) — placed after `data-finish` so Ring, Dashed, and Brackets corner reticles win cleanly --- */
+:root[data-focus] .ls-sim-focus {
+  position: relative;
+  z-index: 2;
+}
 :root[data-focus="ring"] :is(button, select, summary):focus-visible,
+:root[data-focus="ring"][data-finish][data-theme] :is(button:not(.coin-row, .bar-collapse), select, summary):focus-visible,
 :root[data-focus="ring"] :is(input, a):focus-visible,
-:root[data-focus="ring"] .ls-sim-focus {
+:root[data-focus="ring"][data-philosophy][data-theme]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], textarea, .panel .rl-prompt, .key-form .key-in):focus-visible,
+:root[data-focus="ring"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="ring"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible,
+:root[data-focus="ring"] .ls-sim-focus,
+:root[data-focus="ring"][data-finish] .look-studio .ls-sim-focus {
   outline: 2px solid var(--ui);
   outline-offset: 1px;
 }
-:root[data-focus="dashed"] :is(button, select, summary):focus-visible,
-:root[data-focus="dashed"] :is(input, a):focus-visible,
-:root[data-focus="dashed"] .ls-sim-focus {
-  outline: 1px dashed var(--ui);
-  outline-offset: -3px;
-}
-:root[data-focus="dashed"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible {
+:root[data-focus="ring"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible,
+:root[data-focus="ring"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="ring"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible {
   outline-offset: 2px;
+}
+:root[data-focus="ring"] .menu-item:focus-visible,
+:root[data-focus="ring"][data-finish][data-theme] .menu-item:focus-visible {
+  outline: 2px solid var(--ui);
+  outline-offset: -2px;
+}
+
+:root[data-focus="dashed"] :is(button, select, summary):focus-visible,
+:root[data-focus="dashed"][data-finish][data-theme] :is(button:not(.coin-row, .bar-collapse), select, summary):focus-visible,
+:root[data-focus="dashed"] :is(input, a):focus-visible,
+:root[data-focus="dashed"][data-philosophy][data-theme]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], textarea, .panel .rl-prompt, .key-form .key-in):focus-visible,
+:root[data-focus="dashed"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="dashed"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible,
+:root[data-focus="dashed"] .ls-sim-focus,
+:root[data-focus="dashed"][data-finish] .look-studio .ls-sim-focus {
+  outline: 2px dashed var(--ui);
+  outline-offset: 1px;
+}
+:root[data-focus="dashed"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible,
+:root[data-focus="dashed"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i,
+:root[data-focus="dashed"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline-offset: 2px;
+}
+:root[data-focus="dashed"] .menu-item:focus-visible,
+:root[data-focus="dashed"][data-finish][data-theme] .menu-item:focus-visible {
+  outline: 2px dashed var(--ui);
+  outline-offset: -2px;
+}
+
+:root[data-focus="brackets"] {
+  --fb-ink: var(--ui);
+  --fb-in: 1px;
+}
+:root[data-focus="brackets"]:is([data-frame="bevel"], [data-design="material"], [data-design="neumorph"], [data-design="frosted"], [data-design="softmatte"], [data-design="linear"]) {
+  --fb-in: 2px;
 }
 :root[data-focus="brackets"] :is(button, select, summary):focus-visible,
 :root[data-focus="brackets"][data-finish] :is(button, select, summary):focus-visible,
-:root[data-focus="brackets"] :is(input, a):focus-visible,
+:root[data-focus="brackets"][data-finish][data-theme] :is(button:not(.coin-row), select, summary):focus-visible,
+:root[data-focus="brackets"] :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], input:not([type])):focus-visible,
+:root[data-focus="brackets"][data-philosophy][data-theme]:not([data-frame="bevel"]) :is(input[type="number"], input[type="text"], input[type="search"], input[type="time"], input[type="datetime-local"], input[type="date"], input[type="password"], textarea, .panel .rl-prompt, .key-form .key-in):focus-visible,
 :root[data-focus="brackets"] :is(.toolbar, .statusbar, .pane-head, .panel, .sheet, .replay-bar, .ls-specimen) button.on:focus-visible,
 :root[data-focus="brackets"] .ls-sim-focus,
 :root[data-focus="brackets"][data-finish] .look-studio .ls-sim-focus {
-  outline: 1px solid color-mix(in srgb, var(--ui) 55%, transparent);
+  outline: 2px solid transparent;
   outline-offset: 1px;
-  box-shadow: inset 2px 2px 0 -1px var(--ui), inset -2px -2px 0 -1px var(--ui), 0 0 0 1px color-mix(in srgb, var(--ui) 35%, transparent);
+  background-image:
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink)),
+    linear-gradient(var(--fb-ink), var(--fb-ink));
+  background-repeat: no-repeat;
+  background-attachment: scroll;
+  background-origin: padding-box;
+  background-clip: padding-box;
+  background-position:
+    left var(--fb-in) top var(--fb-in),
+    left var(--fb-in) top var(--fb-in),
+    right var(--fb-in) top var(--fb-in),
+    right var(--fb-in) top var(--fb-in),
+    left var(--fb-in) bottom var(--fb-in),
+    left var(--fb-in) bottom var(--fb-in),
+    right var(--fb-in) bottom var(--fb-in),
+    right var(--fb-in) bottom var(--fb-in);
+  background-size:
+    min(9px, 32%) 2px, 2px min(6px, 28%),
+    min(9px, 32%) 2px, 2px min(6px, 28%),
+    min(9px, 32%) 2px, 2px min(6px, 28%),
+    min(9px, 32%) 2px, 2px min(6px, 28%);
+}
+/* Machined panel non-plain active seg buttons use a gradient shorthand in panels.css; preserve opaque tinted fill under Brackets reticle */
+:root[data-focus="brackets"][data-design="machined"][data-frame="editor"] .panel:not(.look-studio, .ls-inline-panel) .seg:not(.plain) button.on:focus-visible {
+  background-color: color-mix(in srgb, var(--ui) 18%, var(--face));
+}
+/* High-contrast inverse reticle ink strictly on solid-accent, inverse-video, or Bevel navy surfaces */
+:root[data-focus="brackets"]:is([data-frame="textmode"], [data-design="baseline"][data-theme="light"]:not([data-frame="bevel"])) :is(button.on:focus-visible, button.on.ls-sim-focus),
+:root[data-focus="brackets"][data-frame="textmode"] :is(.ls-apply-btn, .ls-compare-btn.on, .menu-item):focus-visible {
+  --fb-ink: var(--bg);
+}
+:root[data-focus="brackets"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(
+  .ls-apply-btn,
+  .ls-compare-btn.on,
+  .liq-lock[aria-pressed="true"],
+  .sheet-tiles > button.tour-btn,
+  .tour-invite button.tour-invite-go,
+  button.guide-tour,
+  .tour-card button.tour-next,
+  .panel button.rl-copy-prompt,
+  .sheet .seg:is(.scope, .zone-seg, .liq-traders) button.on
+):is(:focus-visible, .ls-sim-focus),
+:root[data-focus="brackets"]:is([data-design="baseline"], [data-design="mixer"]):not([data-frame="bevel"], [data-frame="textmode"]) .panel .seg:not(.plain) button.on:is(:focus-visible, .ls-sim-focus) {
+  --fb-ink: var(--on-ui, #ffffff);
+}
+:root[data-focus="brackets"][data-frame="bevel"] :is(.ls-compare-btn.on, .menu-item):focus-visible {
+  --fb-ink: var(--bar-text);
+}
+/* Preserve Win95 Bevel <select> dropdown glyph while focused under Brackets */
+:root[data-focus="brackets"][data-frame="bevel"][data-finish][data-theme] select:focus-visible {
+  background: var(--bv-down) right 7px top calc(50% - 0.5px) / 7px 4px no-repeat border-box, conic-gradient(var(--face), var(--face)) right 4px top 4px / 12px calc(100% - 8px) no-repeat border-box, linear-gradient(var(--bv-well), var(--bv-well));
+  outline: 2px solid var(--ui);
+  outline-offset: 1px;
+}
+/* Native checkboxes, radios, sliders, links, and toggle switches keep crisp accessible outlines without disturbing checkmark/track graphics */
+:root[data-focus="brackets"] :is(input[type="checkbox"], input[type="radio"], input[type="range"], a):focus-visible,
+:root[data-focus="brackets"][data-theme] .panel label > :is(input[type="checkbox"], input[type="radio"]):focus-visible,
+:root[data-focus="brackets"][data-theme] :is(.panel, .sheet) .switch input:focus-visible + i {
+  outline: 2px solid var(--ui);
+  outline-offset: 2px;
 }
 
 /* Keep live top-bar editor grips and mini controls clean across all designs, philosophies, and bevel finishes (Astra checklist). */
@@ -3074,7 +3181,7 @@ html[data-bar="compact"]:where([data-design="vellum"], [data-design="precision"]
 }
 /* Hover / focus / open backlit legend: full energized core + crisp 1px bloom */
 :root[data-theme="dark"][data-backlight]:not([data-backlight="off"]) :is(
-  .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(:hover, :focus-visible, .open),
+  .toolbar .deck button:where(:not(:disabled, .help, .split-cfg, .bar-collapse, .bar-expand, .bar-grip, .bar-ed-mini, .bar-ed-keep, .led-btn[data-state="locked"], .led-btn[data-note="error"])):is(:hover, :focus-visible, .open, .ls-sim-focus),
   .toolbar .deck select:where(:not(:disabled)):is(:hover, :focus-visible),
   .toolbar .deck .split > .split-cfg:where(:not(:disabled)):is(:hover, :focus-visible, .open),
   .toolbar .tb-bar :is(.market, .tb-time .seg button, .plus-btn[data-light="on"]):where(:not(:disabled)):is(:hover, :focus-visible, .open),
