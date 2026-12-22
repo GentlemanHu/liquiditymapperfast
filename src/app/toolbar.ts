@@ -11,7 +11,7 @@ import type { VenueEntry } from './source.ts';
 import { clock, usd, zoneName } from './format.ts';
 import { amount, coinText } from './units.ts';
 import { venueLabel } from './panes/ladder-pane.ts';
-import { el } from './dom.ts';
+import { el, setHidden } from './dom.ts';
 import { BAR_ZOOM_FLOOR, DEFAULT_COLLAPSE_ORDER, ROWS_ORDER, arrangeBar, planBarCollapse, type BarFit } from './bar-fit.ts';
 import {
   BAR_CONTROLS, CONTROL_BY_ID, isCustomDeckId, paneControlId, tfControlId,
@@ -102,6 +102,7 @@ import { buildTradedPanel } from './traded/panel.ts';
 import type { ProfileRoom } from './traded/arrange.ts';
 import { venueMark } from './venue-marks.ts';
 import { readWaveStrength } from './glass/waves.ts';
+import { SURFACE_GLASSES, tuned, type GlassSettings, type SurfaceGlass } from './glass/surface.ts';
 import type { Notify } from './notify/notify.ts';
 import { buildNotifyPanel } from './notify/panel.ts';
 import type { DrawController } from './draw/controller.ts';
@@ -122,6 +123,214 @@ function hiddenByFilter(venue: string, kind: 'spot' | 'perp' | null, scope: stri
 const LAYERS: [Layer, string][] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
 /** What the Waves strength does, for its slider in the Waves panel and in a phone's Settings. */
 const WAVE_STRENGTH_TIP = t('How strongly the waves are drawn, from barely there at the left to strong at the right. A busy market is held back at any strength.');
+
+/** The four per-panel optical overrides exposed under Fine-tune (`glass/surface.ts`). */
+export type GlassSliderKey = 'rim' | 'calm' | 'frost' | 'split';
+
+/** Minimal store surface needed by `buildPopupGlass` (both the real `Store` and test fakes satisfy this). */
+export interface GlassStore {
+  readonly state: { readonly glass: GlassSettings };
+  set(patch: Partial<Pick<AppState, 'glass'>>): void;
+}
+
+/** Shared words for the desktop Waves panel and the phone Settings sheet, kept short for phone keys and narrow rows. */
+export interface PopupGlassTexts {
+  readonly label: string;
+  readonly fineTune: string;
+  readonly modified: string;
+  readonly kinds: Readonly<Record<SurfaceGlass, string>>;
+  readonly notes: Readonly<Record<SurfaceGlass, string>>;
+  readonly sliders: readonly { readonly key: GlassSliderKey; readonly name: string; readonly tip: string }[];
+  readonly reset: string;
+  readonly resetTip: string;
+}
+
+export interface PopupGlassControls {
+  readonly kindRow: HTMLElement;
+  readonly fold: HTMLDetailsElement;
+  readonly resetRow: HTMLElement;
+  follow(): void;
+}
+
+/** Whether any of the four optical sliders differs from the active glass kind's own preset. */
+export const hasCustomGlass = (glass: GlassSettings): boolean =>
+  glass.rim !== null || glass.calm !== null || glass.frost !== null || glass.split !== null;
+
+/** Words for Pop-up glass and its Fine-tune fold: one source for the desktop Waves panel and the phone Settings sheet. */
+export function popupGlassTexts(): PopupGlassTexts {
+  return {
+    label: t('Pop-up glass'),
+    fineTune: t('Fine-tune'),
+    modified: t('Modified'),
+    kinds: {
+      // Context separates the glass kind from the verb "Clear" used to wipe local settings (e.g. Spanish "Borrar").
+      clear: tc('Clear', 'pop-up glass'),
+      satin: t('Satin'),
+      frosted: t('Frosted'),
+      smoked: t('Smoked'),
+      fluted: t('Fluted'),
+    },
+    notes: {
+      clear: t('Sharp split ripples across the whole panel.'),
+      satin: t('Matte inside, light on the border.'),
+      frosted: t('Soft light with the blurred chart showing through.'),
+      smoked: t('Darker glass, quietest inside, crisp rim.'),
+      fluted: t('Vertical ribs bend the blurred chart sideways.'),
+    },
+    sliders: [
+      { key: 'rim', name: t('Border light'), tip: t('Brightness of orders and waves on the border; 0% is off.') },
+      { key: 'calm', name: t('Inner calm'), tip: t('Holds light back behind text; 0% is full, 100% leaves only the rim.') },
+      { key: 'frost', name: t('Frost'), tip: t('How much blurred chart shows through; 0% shows only the tint.') },
+      { key: 'split', name: t('Colour split'), tip: t('How far colours part along the rim; 0% stays one colour.') },
+    ],
+    reset: t('Back to this glass\'s own values'),
+    resetTip: t('Return the four sliders to this glass\'s own values.'),
+  };
+}
+
+/**
+ * Pop-up glass controls shared by the desktop Waves panel (`layout: 'panel'`, kind `<select>`) and the phone Settings sheet
+ * (`layout: 'sheet'`, one row of five 44 px keys). Both mount the same four `rangeRow` sliders and reset key inside a `Fine-tune`
+ * `<details>` fold that starts closed until any override is non-null, writes `store.state.glass`, and follows external store
+ * updates without rebuilding under a dragged slider.
+ */
+export function buildPopupGlass(
+  store: GlassStore,
+  options: { layout: 'panel' | 'sheet'; onToggle?: () => void },
+): PopupGlassControls {
+  const texts = popupGlassTexts();
+  const g = store.state.glass, vals = tuned(g);
+  const pct = (v: number): string => `${v}%`;
+  let wasCustom = hasCustomGlass(g);
+  let dragging: HTMLInputElement | null = null;
+  const trackDrag = (input: HTMLInputElement): void => {
+    input.addEventListener('pointerdown', () => { dragging = input; }, { passive: true });
+    const end = (): void => { if (dragging === input) dragging = null; };
+    input.addEventListener('pointerup', end, { passive: true });
+    input.addEventListener('pointercancel', end, { passive: true });
+    input.addEventListener('blur', end);
+  };
+
+  let kindRow: HTMLElement;
+  let kindSelect: HTMLSelectElement | null = null;
+  let kindDesc: HTMLElement | null = null;
+  let kindButtons: Map<SurfaceGlass, HTMLButtonElement> | null = null;
+  let kindNoteEl: HTMLElement | null = null;
+
+  const pickKind = (kind: SurfaceGlass): void => {
+    store.set({ glass: { kind, rim: null, calm: null, frost: null, split: null } });
+    follow();
+  };
+
+  if (options.layout === 'panel') {
+    kindRow = selectRow(
+      texts.label,
+      texts.notes[g.kind],
+      SURFACE_GLASSES.map(k => [k, texts.kinds[k]] as [string, string]),
+      g.kind,
+      v => {
+        const kind = SURFACE_GLASSES.includes(v as SurfaceGlass) ? (v as SurfaceGlass) : store.state.glass.kind;
+        pickKind(kind);
+      },
+    );
+    kindSelect = kindRow.querySelector<HTMLSelectElement>('select');
+    kindDesc = kindRow.querySelector<HTMLElement>('.desc');
+  } else {
+    kindButtons = new Map<SurfaceGlass, HTMLButtonElement>();
+    for (const k of SURFACE_GLASSES) {
+      const btn = el('button', {
+        type: 'button',
+        class: k === g.kind ? 'glass-kind on' : 'glass-kind',
+        textContent: texts.kinds[k],
+        tip: texts.notes[k],
+        onclick: () => pickKind(k),
+      });
+      btn.dataset.glassKind = k;
+      btn.setAttribute('aria-pressed', String(k === g.kind));
+      kindButtons.set(k, btn);
+    }
+    const group = el('div', { class: 'glass-kinds', role: 'group', ariaLabel: texts.label }, ...kindButtons.values());
+    kindNoteEl = el('p', { class: 'sheet-note glass-kind-note', textContent: texts.notes[g.kind] });
+    kindRow = el('div', { class: 'sheet-field stack glass-kind-field' },
+      el('span', { class: 'sheet-label', textContent: texts.label }),
+      group,
+      kindNoteEl);
+  }
+
+  const resetBtn = button(
+    texts.reset,
+    () => {
+      store.set({ glass: { kind: store.state.glass.kind, rim: null, calm: null, frost: null, split: null } });
+      follow();
+    },
+    texts.resetTip,
+    'glass-reset-btn',
+  );
+  const resetRow = el('p', { class: 'panel-note glass-reset', hidden: !wasCustom }, resetBtn);
+  const foldSum = el('span', { class: 'liq-sec-sum', textContent: wasCustom ? texts.modified : '' });
+
+  const updateCustom = (cg: GlassSettings): void => {
+    const custom = hasCustomGlass(cg);
+    setHidden(resetRow, !custom);
+    const sumText = custom ? texts.modified : '';
+    if (foldSum.textContent !== sumText) foldSum.textContent = sumText;
+    // Open the fold when an override appears from outside; leave a fold the user opened or closed manually alone.
+    if (custom && !wasCustom && !fold.open) {
+      fold.open = true;
+      options.onToggle?.();
+    }
+    wasCustom = custom;
+  };
+
+  const sliders = texts.sliders.map(({ key, name, tip }) => {
+    const row = rangeRow(name, tip, { min: 0, max: 100, step: 1, value: vals[key], format: pct }, v => {
+      const next: GlassSettings = { ...store.state.glass, [key]: v };
+      store.set({ glass: next });
+      updateCustom(next);
+    });
+    // Mark sheet sliders as `.sheet-field` so holding one triggers the sheet's live peek fade (`#fillSheet`).
+    if (options.layout === 'sheet') row.classList.add('sheet-field', 'stack', 'glass-slider-field');
+    const input = row.querySelector<HTMLInputElement>('input[type="range"]')!;
+    const out = row.querySelector<HTMLOutputElement>('output')!;
+    trackDrag(input);
+    return { key, row, input, out };
+  });
+
+  const fold = el('details', { class: 'liq-sec glass-tune', open: wasCustom },
+    el('summary', {}, el('span', { class: 'liq-sec-name', textContent: texts.fineTune }), foldSum),
+    ...sliders.map(x => x.row),
+    resetRow,
+  );
+  if (options.onToggle) fold.addEventListener('toggle', options.onToggle);
+
+  const follow = (): void => {
+    const cg = store.state.glass, cv = tuned(cg);
+    const desc = texts.notes[cg.kind];
+    if (kindSelect && kindDesc) {
+      setValue(kindSelect, cg.kind);
+      if (kindDesc.textContent !== desc) { kindDesc.textContent = desc; setTip(kindRow, desc); }
+    }
+    if (kindButtons && kindNoteEl) {
+      for (const [k, btn] of kindButtons) {
+        const on = k === cg.kind;
+        if (btn.classList.contains('on') !== on) {
+          btn.classList.toggle('on', on);
+          btn.setAttribute('aria-pressed', String(on));
+        }
+      }
+      if (kindNoteEl.textContent !== desc) kindNoteEl.textContent = desc;
+    }
+    for (const { key, input, out } of sliders) {
+      if (dragging === input) continue;
+      setValue(input, String(cv[key]));
+      const txt = pct(cv[key]);
+      if (out.textContent !== txt) out.textContent = txt;
+    }
+    updateCustom(cg);
+  };
+
+  return { kindRow, fold, resetRow, follow };
+}
 /** A chosen venue that has no book for this long gets a chip saying so (a start-up that is merely slow does not). */
 const IDLE_GRACE_MS = 20_000;
 /**
@@ -720,6 +929,10 @@ export class Toolbar {
    */
   #chartType = el('button', { type: 'button', class: 'chart-type', ariaLabel: t('Chart type') });
   #candlePanel: Panel | null = null;
+  /** Brings the open Waves panel's switch, kind, sliders and reset button to the store in place without rebuilding. */
+  #wavesPanelFollow: (() => void) | null = null;
+  /** Brings the open Settings sheet's Pop-up glass keys, sliders and fold to the store in place without rebuilding. */
+  #wavesSheetFollow: (() => void) | null = null;
   /** The drawing tools' button (draw/bar.ts, set by the page), in the map's corner beside Select. */
   #drawCorner: HTMLElement | null = null;
   setDrawButton(button: HTMLElement): void { this.#drawCorner = button; this.#arrange(); }
@@ -875,7 +1088,7 @@ export class Toolbar {
     this.#highlights.onclick = () => this.store.set(togglePatch(this.store.state, 'highlights'));
     this.#alertKeys.waves.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildWaves(tools, body);
-      this.#track(togglePanel(this.#alertKeys.waves, { title: t('Waves'), width: 400, align: 'left' }, build), build);
+      this.#track(togglePanel(this.#alertKeys.waves, { title: t('Waves'), width: 400, align: 'left', onClose: () => { this.#wavesPanelFollow = null; } }, build), build);
     };
     this.#heatKey.onclick = () => {
       const build = (tools: HTMLElement, body: HTMLElement): void => this.#buildHeat(tools, body, () => this.#heatPanel?.render(build));
@@ -1857,7 +2070,7 @@ export class Toolbar {
     // The sheet's own heading says "Venues", so the button beside it says what it does.
     this.#venuesLabel.textContent = t('Choose…'); this.#venuesCount.hidden = true;
     this.#sheet = openSheet(t('Settings'), body => this.#fillSheet(body), () => {
-      this.#sheet = null; this.#heatLitRow = null; this.#sheetKey = '';
+      this.#sheet = null; this.#heatLitRow = null; this.#sheetKey = ''; this.#wavesSheetFollow = null;
       this.#sheetLevels?.destroy(); this.#sheetLevels = null;
       this.#more.classList.remove('open'); this.#venuesLabel.textContent = t('Venues'); this.#venuesCount.hidden = false; if (!isPhone()) this.onHeatPanelClose();
     });
@@ -1918,6 +2131,8 @@ export class Toolbar {
     const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
     litRow.hidden = this.store.state.layer === 'liquidation' || this.store.state.heat.scale !== 'walls';
     this.#heatLitRow = plan.map ? litRow : null;
+    const popupGlass = buildPopupGlass(this.store, { layout: 'sheet' });
+    this.#wavesSheetFollow = popupGlass.follow;
     this.#heatctl.replaceChildren();
     body.replaceChildren(
       ...own,
@@ -1948,7 +2163,9 @@ export class Toolbar {
       section('venues', t('Venues'), [field(t('Market'), this.#market, true), field(t('Markets'), this.#scope, true), el('div', { class: 'sheet-chips' }, this.#chips, this.#blocked)], this.#venuesButton!),
       section('alerts', t('Alerts'), [tiles(this.#alertSplits!.highlights, this.#alertSplits!.sound, this.#alertSplits!.notify),
         field(t('Waves'), el('label', { class: 'switch', tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen') }, this.#glassSwitch, el('i'))),
-        field(t('Wave strength'), el('span', { class: 'wave-strength', tip: WAVE_STRENGTH_TIP }, this.#waveStrength, this.#waveStrengthOut))]),
+        field(t('Wave strength'), el('span', { class: 'wave-strength', tip: WAVE_STRENGTH_TIP }, this.#waveStrength, this.#waveStrengthOut)),
+        popupGlass.kindRow,
+        popupGlass.fold]),
       section('appearance', t('Appearance'), [field(t('Language'), this.#language), field(t('Theme'), this.#theme), field(t('Time zone'), this.#zoneSeg), field(t('Units'), this.#unitsSeg),
         ...(wakeLockSupported() ? [field(t('Keep screen on'), el('label', { class: 'switch', tip: t('Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.') }, this.#awake, el('i')))] : []),
         field(t('Price in the title'), el('label', { class: 'switch', tip: t('The tab\'s title starts with the price and which way the candle under way is going.') }, this.#tabPrice, el('i'))),
@@ -2030,6 +2247,8 @@ export class Toolbar {
     if (this.#glassSwitch.checked !== (state.material === 'glass')) this.#glassSwitch.checked = state.material === 'glass';
     setValue(this.#waveStrength, String(state.waveStrength));
     if (this.#waveStrengthOut.textContent !== `${state.waveStrength}%`) this.#waveStrengthOut.textContent = `${state.waveStrength}%`;
+    this.#wavesPanelFollow?.();
+    this.#wavesSheetFollow?.();
     setValue(this.#heat.smooth, state.heat.smooth);
     setValue(this.#heat.scale, state.heat.scale);
     setValue(this.#heat.details, state.cellDetails);
@@ -2616,14 +2835,44 @@ export class Toolbar {
 
   /**
    * The Waves panel (Karl, 2026-11-06: "a configuration key to the Waves button just like the Sounds button has, with a scale so people can
-   * adjust the strength"): the same switch as the lamp, how strongly the waves are drawn, and what holds them back on a busy market.
+   * adjust the strength"): the same switch as the lamp, how strongly the waves and sparks are drawn, the pop-up glass kind and its four
+   * optical sliders (`glass/surface.ts`), and what holds waves back on a busy market.
    */
   #buildWaves(_tools: HTMLElement, body: HTMLElement): void {
     const s = this.store.state;
-    // Nothing else in the panel depends on the switch, so it is not built again: the keyboard stays on the switch.
+    const pct = (v: number): string => `${v}%`;
+    let dragging: HTMLInputElement | null = null;
+    const wavesRow = switchRow(t('Waves'), t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), s.material === 'glass', on => this.store.set({ material: on ? 'glass' : 'solid' }));
+    const wavesCheck = wavesRow.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const strengthRow = rangeRow(t('Strength'), WAVE_STRENGTH_TIP, { min: 0, max: 100, step: 5, value: s.waveStrength, format: pct }, v => this.store.set({ waveStrength: readWaveStrength(v) }));
+    const strengthInput = strengthRow.querySelector<HTMLInputElement>('input[type="range"]')!;
+    const strengthOut = strengthRow.querySelector<HTMLOutputElement>('output')!;
+    strengthInput.addEventListener('pointerdown', () => { dragging = strengthInput; }, { passive: true });
+    const endDrag = (): void => { if (dragging === strengthInput) dragging = null; };
+    strengthInput.addEventListener('pointerup', endDrag, { passive: true });
+    strengthInput.addEventListener('pointercancel', endDrag, { passive: true });
+    strengthInput.addEventListener('blur', endDrag);
+
+    const popupGlass = buildPopupGlass(this.store, { layout: 'panel', onToggle: () => openedPanel()?.reposition() });
+
+    // Follow external store changes (Design Studio, shortcuts) in place without rebuilding under a dragged slider.
+    const follow = (): void => {
+      const st = this.store.state;
+      if (wavesCheck.checked !== (st.material === 'glass')) wavesCheck.checked = st.material === 'glass';
+      if (dragging !== strengthInput) {
+        setValue(strengthInput, String(st.waveStrength));
+        const stxt = pct(st.waveStrength);
+        if (strengthOut.textContent !== stxt) strengthOut.textContent = stxt;
+      }
+      popupGlass.follow();
+    };
+    this.#wavesPanelFollow = follow;
+
     body.append(
-      switchRow(t('Waves'), t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), s.material === 'glass', on => this.store.set({ material: on ? 'glass' : 'solid' })),
-      rangeRow(t('Strength'), WAVE_STRENGTH_TIP, { min: 0, max: 100, step: 5, value: s.waveStrength, format: v => `${v}%` }, v => this.store.set({ waveStrength: readWaveStrength(v) })),
+      wavesRow,
+      strengthRow,
+      popupGlass.kindRow,
+      popupGlass.fold,
       note(t('A busy market holds its waves back by itself: orders that come together at one place make one larger wave, only a few start each second, and the fuller the screen already is, the smaller each new one, so a cascade looks about as lively as an ordinary busy moment. The strength applies on top.')),
     );
   }

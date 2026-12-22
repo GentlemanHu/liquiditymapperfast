@@ -9,7 +9,7 @@ import {
 import { PALETTES, THEME_ORDER, setCustomPalettes } from '../src/app/theme.ts';
 import {
   PREVIEW_BUBBLES, PREVIEW_CANDLES, PREVIEW_MARK_PRICE, PREVIEW_WALLS,
-  createPreviewMap, previewBubblePoints, previewRampCss,
+  createPreviewMap, previewPricePoint, previewRampCss,
 } from '../src/app/look-preview-map.ts';
 import { createLookPreview } from '../src/app/look-preview.ts';
 import { rewritePreviewSelector } from '../src/app/look-studio.ts';
@@ -383,11 +383,8 @@ test('createLookPreview isolates candidate ShadowRoot and performs ZERO chart re
     h.flushRaf(32);
     assert.equal(Number(wavesCanvas.dataset.frames), framesAfterSolid, 'Waves Solid performs zero wave frame renders on rAF');
 
-    const pts = previewBubblePoints(480, 340);
-    assert.equal(pts.length, PREVIEW_BUBBLES.length, 'projects every trade bubble for wave emission');
-    for (const pt of pts) {
-      assert.ok(pt.x > 0 && pt.x < 480 && pt.y > 0 && pt.y < 340, 'bubble wave origins sit inside chart plot');
-    }
+    const price = previewPricePoint(480, 340);
+    assert.ok(price.x > 300 && price.x < 480 && price.y > 0 && price.y < 340, 'the price waves start at the last candle, inside the plot');
 
     // Switch across all 3 overlay modes (`app` -> `panel` -> `states` -> `app`) and verify active split-cfg `.open` + overlay visibility.
     const hoverCard = scope.querySelector('.ls-mini-hovercard')!;

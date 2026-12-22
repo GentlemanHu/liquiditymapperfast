@@ -886,15 +886,163 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
    do the filled buttons (the tour's `.tour-btn` in a phone's Settings and `.tour-invite-go`, the Run locally panel's Copy for AI; the full bar has had no Tour button since 2026-11-17, when Plus took its place): the accent is their fill and what their label is written on, so
    a pale glass face under it was white on white in the light themes and near-black on near-black in the dark ones (Karl, 2026-11-01). A
    new control that is filled with a colour of its own is named in the list below, or the glass takes the fill and its label is lost.
-   A panel or menu lying over the bars or over another panel is solid (`glass-over`, set by the canvas, `solidOf`): the bars' controls sit above
-   the canvas, and a panel's text under a dropdown's list, so they would show through it. */
+   A live surface lying over the bars or over another live surface is solid (`glass-over`, set by the canvas, `solidOf`): the bars' controls sit above
+   the canvas, and a panel's text under a dropdown's list, so they would show through it. A live surface touching only bars also gets `glass-rimmed`
+   (`rimmedOf`), whose solid face is inset by 4 px via a sized background (no pseudo-element) so the canvas's live lit rim shows round it; a
+   stacked pop-up over another pop-up stays opaque matte glass (`glass-over` alone) in the chosen pop-up glass's own matte tokens (`--gm-*`). */
 .ui-glass { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; }
+
+/* Matte glass tokens (`html[data-material="glass"][data-glass="..."]`): quiet top-left light, flat middle, crisp border doing the work,
+   one step deeper over a live panel (a hair lighter on dark themes, a hair whiter on light ones, with a soft contact shadow).
+   Never applied to Classic 95 (`bevel`) or Text mode (`textmode`), whose frames stay solid and crisp. */
+html[data-material="glass"] {
+  --gm-corner: var(--radius);
+  --gm-surface: color-mix(in srgb, #ffffff 5%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 18%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 20%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 10%, transparent);
+  --gm-inner: rgba(0, 0, 0, .38);
+  --gm-shadow: 0 2px 5px rgba(0, 0, 0, .28), 0 10px 24px rgba(0, 0, 0, .30);
+  --gm-shadow-modal: 0 4px 12px rgba(0, 0, 0, .34), 0 20px 44px rgba(0, 0, 0, .42);
+  --gm-well: color-mix(in srgb, var(--well, var(--bg)) 88%, var(--panel));
+  --gm-ctl-bg: color-mix(in srgb, var(--face, var(--panel)) 86%, var(--panel));
+  --gm-ctl-border: color-mix(in srgb, #ffffff 20%, var(--edge, var(--line)));
+}
+html[data-material="glass"][data-glass="clear"] {
+  --gm-surface: color-mix(in srgb, #ffffff 4%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 24%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 28%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 15%, transparent);
+  --gm-inner: rgba(0, 0, 0, .44);
+}
+html[data-material="glass"][data-glass="satin"] {
+  --gm-surface: color-mix(in srgb, #ffffff 5%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 18%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 20%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 10%, transparent);
+  --gm-inner: rgba(0, 0, 0, .38);
+}
+html[data-material="glass"][data-glass="frosted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 7%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 22%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 26%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 14%, transparent);
+  --gm-inner: rgba(0, 0, 0, .32);
+}
+html[data-material="glass"][data-glass="smoked"] {
+  /* Live smoked glass mixes panel tint 38% toward black; matte smoked sits one step lighter (22% toward black) so depth stays legible. */
+  --gm-surface: color-mix(in srgb, #000000 22%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 16%, color-mix(in srgb, #000000 18%, var(--panel)));
+  --gm-top: color-mix(in srgb, #ffffff 16%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 8%, transparent);
+  --gm-inner: rgba(0, 0, 0, .52);
+}
+html[data-material="glass"][data-glass="fluted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 6%, var(--panel));
+  --gm-border: color-mix(in srgb, #ffffff 21%, var(--panel));
+  --gm-top: color-mix(in srgb, #ffffff 23%, transparent);
+  --gm-left: color-mix(in srgb, #ffffff 13%, transparent);
+  --gm-inner: rgba(0, 0, 0, .36);
+}
+html[data-material="glass"][data-theme="light"] {
+  --gm-surface: color-mix(in srgb, #ffffff 42%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 20%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .82);
+  --gm-left: rgba(255, 255, 255, .52);
+  --gm-inner: rgba(0, 0, 0, .09);
+  --gm-shadow: 0 2px 6px rgba(0, 0, 0, .09), 0 10px 24px rgba(0, 0, 0, .10);
+  --gm-shadow-modal: 0 4px 12px rgba(0, 0, 0, .12), 0 20px 44px rgba(0, 0, 0, .16);
+  --gm-well: color-mix(in srgb, var(--well, var(--bg)) 86%, #ffffff);
+  --gm-ctl-bg: color-mix(in srgb, var(--face, var(--panel)) 84%, #ffffff);
+  --gm-ctl-border: color-mix(in srgb, var(--text) 24%, var(--edge, var(--line)));
+}
+html[data-material="glass"][data-theme="light"][data-glass="clear"] {
+  --gm-surface: color-mix(in srgb, #ffffff 32%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 25%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .90);
+  --gm-left: rgba(255, 255, 255, .60);
+  --gm-inner: rgba(0, 0, 0, .12);
+}
+html[data-material="glass"][data-theme="light"][data-glass="satin"] {
+  --gm-surface: color-mix(in srgb, #ffffff 42%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 20%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .82);
+  --gm-left: rgba(255, 255, 255, .52);
+  --gm-inner: rgba(0, 0, 0, .09);
+}
+html[data-material="glass"][data-theme="light"][data-glass="frosted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 58%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 18%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .94);
+  --gm-left: rgba(255, 255, 255, .66);
+  --gm-inner: rgba(0, 0, 0, .07);
+}
+html[data-material="glass"][data-theme="light"][data-glass="smoked"] {
+  /* Live smoked light mixes 16% toward slate; matte smoked sits lighter/whiter above it while holding its cool slate tone. */
+  --gm-surface: color-mix(in srgb, #40454d 8%, color-mix(in srgb, #ffffff 28%, var(--panel)));
+  --gm-border: color-mix(in srgb, var(--text) 26%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .72);
+  --gm-left: rgba(255, 255, 255, .44);
+  --gm-inner: rgba(0, 0, 0, .14);
+}
+html[data-material="glass"][data-theme="light"][data-glass="fluted"] {
+  --gm-surface: color-mix(in srgb, #ffffff 48%, var(--panel));
+  --gm-border: color-mix(in srgb, var(--text) 22%, var(--panel));
+  --gm-top: rgba(255, 255, 255, .86);
+  --gm-left: rgba(255, 255, 255, .58);
+  --gm-inner: rgba(0, 0, 0, .10);
+}
+
 html[data-material="glass"] :is(.toolbar:not(.ls-mock-bar), .statusbar, .dock) { position: relative; z-index: 52; background: transparent; box-shadow: none; }
 html[data-material="glass"] .toolbar:not(.ls-mock-bar) .deck { background: transparent; box-shadow: none; }
 html[data-material="glass"] .toolbar:not(.ls-mock-bar) .deck.deck-tools > legend { box-shadow: none; }
 html[data-material="glass"] main .splitter { z-index: 52; }
 html[data-material="glass"] main .splitter:not(:hover):not(.active) { background: transparent; border-color: transparent; }
-html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: transparent; }
+/* Live pane-hosted surfaces lift above canvas.ui-glass (z-index 50) while their host pane is not trapped inside a maximized pane (z-index 20). */
+html[data-material="glass"] .pane:not(.maxed) > :is(.draw-editor, .popover) { z-index: 55; }
+html[data-material="glass"] .chart-col.max-lower > .pane.heat > .draw-editor { z-index: 3; }
+html[data-material="glass"] .pos-inspector { z-index: 62; }
+/* Live glass pieces stay transparent so the WebGL glass canvas behind them renders their material, frost and lit border. */
+html[data-material="glass"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector):not(.glass-over),
+html[data-material="glass"] .pane:not(.maxed) > :is(.draw-editor, .popover):not(.glass-over) {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Stacked pop-ups (`glass-over` without `glass-rimmed`): matte glass one step deeper, quiet top-left light, flat middle, zero backdrop-filter. */
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over:not(.glass-rimmed) {
+  background: var(--gm-surface);
+  border-color: var(--gm-border);
+  box-shadow:
+    inset 0 1px 0 var(--gm-top),
+    inset 1px 0 0 var(--gm-left),
+    inset 0 -1px 0 var(--gm-inner),
+    var(--gm-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Live surfaces touching only a bar (`glass-over.glass-rimmed`): 4 px inset solid matte fill leaves the canvas's live lit rim visible round it. */
+html[data-material="glass"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--gm-surface), var(--gm-surface)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-material="glass"][data-philosophy="neumorphism"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--neu-bg), var(--neu-bg)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+}
+html[data-material="glass"][data-frame="bevel"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--face), var(--face)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+}
+html[data-material="glass"][data-frame="textmode"] :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover).glass-over.glass-rimmed {
+  background: linear-gradient(var(--panel), var(--panel)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+}
+html[data-material="glass"] :is(.panel, .lv-pop).glass-over.glass-rimmed > .panel-head { background: transparent; }
+html[data-material="glass"][data-frame="bevel"] :is(.panel, .lv-pop).glass-over.glass-rimmed > .panel-head { background: var(--bv-bar-bg); }
+html[data-material="glass"][data-frame="textmode"] :is(.panel, .lv-pop).glass-over.glass-rimmed > .panel-head { background: linear-gradient(var(--text), var(--text)) 1px 1px / calc(100% - 2px) calc(100% - 1px) no-repeat transparent; }
 /* Keep the Classic 95 (bevel) and text-mode frames crisp for the live bar editor drawer. */
 :root[data-frame="bevel"] .bar-editor,
 :root[data-frame="bevel"] .bar-ed-head,
@@ -908,6 +1056,11 @@ html[data-material="glass"] :is(.panel, .menu):not(.glass-over) { background: tr
 :where([data-frame="textmode"]) .bar-editor { box-shadow: none; border-bottom: 2px double var(--line); }
 :where([data-frame="textmode"]) .bar-ed-keep { background: var(--text); color: var(--bg); border-color: var(--text); }
 html[data-material="glass"] :is(.toolbar, .statusbar, .dock, .panel, .menu) :is(button:not(.on):not(.help):not(.menu-item):not(.data-item):not(.chip):not(.dock-tab):not(.waves-btn):not(.tour-btn):not(.tour-invite-go):not(.key-go):not(.data-go):not(.pos-why):not(.rl-copy-prompt):not(.bar-ed-keep):not(.bar-grip):not(.ls-apply-btn):not(.install:hover):not(:active), select) { background-color: color-mix(in srgb, var(--face) 82%, transparent); }
+/* Bounded faces for controls inside live glass surfaces without lengthening the `:not()` list above. */
+html[data-material="glass"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.pos-inspector .pi-foot button:not(:hover, :active), .draw-editor .draw-widths button:not(.on, :hover, :active), .lv-pop .lv-radio:not(.sel, :hover, :active), .lv-pop .lv-fold:not(.unfolded, :hover, :active), .lv-pop .lv-view:not(:hover, :active)) {
+  background-color: var(--gm-ctl-bg);
+  border-color: var(--gm-ctl-border);
+}
 html[data-material="glass"] .panel-tools { background: color-mix(in srgb, var(--face) 70%, transparent); }
 html[data-material="glass"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--panel); }
 html[data-material="glass"][data-frame="bevel"] :is(.look-studio, .look-studio .menu, .look-studio .ls-inline-panel) { background: var(--face); }
@@ -2126,10 +2279,46 @@ html[data-bar="compact"]:where([data-philosophy="glassmorphism"]:not([data-frame
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps th.lb-st { background: var(--gl-surface); }
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr[data-step]:hover th.lb-st { background: color-mix(in srgb, var(--text) 6%, var(--gl-surface)); }
 :root[data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .lb-steps tbody tr.lit th.lb-st { background: color-mix(in srgb, var(--text) 12%, var(--gl-surface)); }
-/* Harmonize Waves (`data-material="glass"`) with Glassmorphism: let WebGL ui-glass refract transparent panels without stacking CSS backdrop-filter, while keeping .look-studio transparent over its ::before frost */
-html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio), .menu):not(.glass-over) {
+/* Harmonize Waves (`data-material="glass"`) with Glassmorphism: the WebGL glass canvas supplies the frost (`effectiveGlass`),
+   so CSS `backdrop-filter` is turned off on every floating, rimmed, stacked and modal surface (never stacking CSS blur on top of the
+   canvas or chart), while keeping `.look-studio` transparent over its own `::before` studio preview frost. */
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio), .menu):not(.glass-over),
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector,
+  .pane .popover, .draw-editor, .draw-rail, .draw-say, .pane .depth-lens, .pane.heat .replay-bar,
+  .bar-editor, .hovercard, .tip, .toast, .shot-toast, .map-said,
+  dialog.venues, dialog.coins, dialog.guide, .tour-card, .sheet, .lv-sheet, .panel .srow.dragging
+) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* Live Glassmorphism pop-ups reveal the WebGL canvas's frost directly while keeping Glassmorphism's luminous border & inset catchlight. */
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector
+):not(.glass-over),
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .pane:not(.maxed) > :is(.draw-editor, .popover):not(.glass-over) {
+  background: transparent;
+}
+/* Rimmed Glassmorphism pop-ups over bars inherit the active matte glass fill inset 4 px and strictly zero CSS backdrop-filter. */
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover
+).glass-over.glass-rimmed {
+  background: linear-gradient(var(--gm-surface), var(--gm-surface)) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat transparent;
+  background-origin: border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Stacked Glassmorphism pop-ups over another pop-up step cleanly into solid matte glass. */
+:root[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"], [data-frame="textmode"]) :is(
+  .panel:not(.look-studio, .ls-inline-panel), .lv-pop, .menu:not(.ls-inline-menu), .pos-inspector, .draw-editor, .pane .popover
+).glass-over:not(.glass-rimmed) {
+  background: var(--gm-surface);
+  border-color: var(--gm-border);
+  box-shadow:
+    inset 0 1px 0 var(--gm-top),
+    inset 1px 0 0 var(--gm-left),
+    inset 0 -1px 0 var(--gm-inner),
+    var(--gm-shadow);
 }
 html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .look-studio {
   background: transparent;

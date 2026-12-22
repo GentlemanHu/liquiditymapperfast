@@ -507,7 +507,7 @@ test('Korry N-type transilluminated Key Backlight resolves on dark themes only a
   assert.ok(menuTs.includes('else if (!desktopLocked) lockDesktopGeometry();'), 'openMenu restores desktop geometry lock when transitioning back from compact mode');
 });
 
-test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stability, grouped More themes, Compare non-mutation, focus trap, and atomic Apply', async () => {
+test('Design Studio runtime behavior: three tabs, Top-3 curated themes stability, grouped More themes, Compare non-mutation, focus trap, and atomic Apply', async () => {
   const pg = new FakePage();
   const teardown = pg.install();
   const scheduled = new Map<number, FrameRequestCallback>();
@@ -580,10 +580,11 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     // 1. No redundant Design dropdown; 5 canonical philosophies + 14 design chips + Style/Customize tabs render cleanly.
     assert.equal(pg.body.querySelector('.ls-drop-btn'), null, 'redundant Design dropdown is removed');
     const tabs = pg.body.querySelectorAll('.ls-tab');
-    assert.equal(tabs.length, 2, 'Style and Customize tabs rendered');
+    assert.equal(tabs.length, 3, 'Style, Glass and Customize tabs rendered');
     assert.equal(tabs[0]!.dataset.tab, 'style');
-    assert.equal(tabs[1]!.dataset.tab, 'customize');
-    assert.equal(tabs[1]!.dataset.modified, '0', 'Customize tab modified dot starts off for default anatomy');
+    assert.equal(tabs[1]!.dataset.tab, 'glass');
+    assert.equal(tabs[2]!.dataset.tab, 'customize');
+    assert.equal(tabs[2]!.dataset.modified, '0', 'Customize tab modified dot starts off for default anatomy');
 
     const philRows = pg.body.querySelectorAll('.ls-phil-row');
     assert.equal(philRows.length, 6, 'Design Studio renders 6 design philosophy rows');
@@ -705,7 +706,7 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     // 10. Switch to Customize tab (preserving Style scroll position) -> 7 anatomy controls, 3x2 LED specimens, live glow sync, and modified dot!
     const scrollBox = pg.body.querySelector('.ls-inspector-scroll') as unknown as FakeElement & { scrollTop: number };
     scrollBox.scrollTop = 140;
-    tabs[1]!.click();
+    tabs[2]!.click();
     assert.equal(pg.body.querySelector('.ls-pane-style')!.hidden, true, 'Style pane hides on Customize tab');
     assert.equal(pg.body.querySelector('.ls-pane-customize')!.hidden, false, 'Customize pane shows on Customize tab');
     assert.equal(scrollBox.scrollTop, 0, 'Customize tab starts at its own saved scroll offset');
@@ -734,7 +735,7 @@ test('Design Studio runtime behavior: two-column tabs, Top-3 curated themes stab
     // Avionics MFD defaults ledGlow to 'off' -> inline LED icons mirror resolved ledGlow without changing outer shell.
     assert.equal(ledSeg.dataset.ledGlow, 'off', 'inline LED specimens reflect resolved ledGlow=off on Avionics MFD');
     ledBtns[4]!.click(); // stage Signal LED
-    assert.equal(tabs[1]!.dataset.modified, '1', 'staging an anatomy override lights Customize tab modified dot');
+    assert.equal(tabs[2]!.dataset.modified, '1', 'staging an anatomy override lights Customize tab modified dot');
 
     // Switching back to Style restores Style scroll position!
     scrollBox.scrollTop = 95;

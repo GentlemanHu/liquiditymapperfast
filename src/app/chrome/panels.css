@@ -2220,27 +2220,29 @@ html[data-bar="compact"]:where([data-frame="bevel"]) .panel:where(:not(.look-stu
 }
 
 /* ===================================================================================================================================
- * 6. WAVES (`html[data-material="glass"]`) INNER-CARD LEGIBILITY GUARD
- *    Keep resting floating panel inner cards crisply legible (>= 4.5:1) over transparent WebGL Waves glass without backdrop-filter
- *    (Preserves active/selected accent fills on .lv-fold.unfolded, .layout-card.on, .srow.dragging, and never touches .panel itself)
+ * 6. WAVES (`html[data-material="glass"]`) INNER-CARD & CONTROL BOUNDS
+ *    Keep controls inside live and matte glass surfaces (inputs, wells, segmented groups, selected rows, sliders, switches) clearly
+ *    bounded with >= 4.5:1 contrast across all 26 themes and zero CSS `backdrop-filter`.
+ *    Glassmorphism live pop-ups let the WebGL canvas's frost breathe cleanly through their headers while keeping luminous borders.
  * =================================================================================================================================== */
-html[data-material="glass"]:where([data-design]:not([data-design="baseline"], [data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) :is(
+html[data-material="glass"]:where(:not([data-frame="bevel"], [data-frame="textmode"])) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(
   .help-inline, .script-about, .lv-pic, .lv-fold:not(.unfolded), .lv-view, .layout-card:not(.on) > .layout-apply, .author-link,
   .pp-heal, .pp-confirm, .pp-replace, .srow:not(.dragging), .script-source, .candle-preview, .liq-sample,
-  .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now
+  .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now, .pos-range, .rl-more
 ) {
-  background-color: color-mix(in srgb, var(--panel) 84%, transparent);
+  background-color: var(--gm-well);
+  border-color: var(--gm-ctl-border);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html[data-material="glass"]:where([data-philosophy="neumorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) :is(
+html[data-material="glass"][data-philosophy="neumorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio, .ls-inline-panel, .glass-over), .lv-pop:not(.glass-over)) :is(
   .help-inline, .script-about, .lv-pic, .lv-fold:not(.unfolded), .lv-view, .layout-card:not(.on) > .layout-apply, .author-link,
   .pp-heal, .pp-confirm, .pp-replace, .srow:not(.dragging), .script-source, .candle-preview, .liq-sample,
   .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now
 ) {
   background-color: color-mix(in srgb, var(--neu-bg) 88%, transparent);
 }
-html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) :is(
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio, .ls-inline-panel, .glass-over), .lv-pop:not(.glass-over)) :is(
   .help-inline, .script-about, .lv-pic, .lv-fold:not(.unfolded), .lv-view, .layout-card:not(.on) > .layout-apply, .author-link,
   .pp-heal, .pp-confirm, .pp-replace, .srow:not(.dragging), .script-source, .candle-preview, .liq-sample,
   .notify-topic code, .pp-key, .fps-rate, .fps-helps, .emphasis-key, .place-sketch-wrap, .script-table-box, .layout-now
@@ -2249,10 +2251,84 @@ html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-fr
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel:where(:not(.look-studio, .ls-inline-panel, .glass-over)) > .panel-head {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gl-rim) 20%, color-mix(in srgb, var(--panel) 80%, transparent)), color-mix(in srgb, var(--panel) 80%, transparent));
+/* Glassmorphism live pop-up headers: translucent top sheen so the WebGL canvas's frost stays visible across the whole window. */
+html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) :is(.panel:not(.look-studio, .ls-inline-panel, .glass-over), .lv-pop:not(.glass-over)) > .panel-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gl-rim) 22%, color-mix(in srgb, var(--panel) 44%, transparent)), color-mix(in srgb, var(--panel) 36%, transparent));
   border-bottom: 1px solid var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim);
+}
+/* Stacked matte pop-up headers (`glass-over` without `glass-rimmed`): flat matte step matching the matte surface. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop).glass-over:not(.glass-rimmed) > .panel-head {
+  background: color-mix(in srgb, var(--title) 36%, var(--gm-surface));
+  border-bottom: 1px solid var(--gm-ctl-border);
+  box-shadow: inset 0 1px 0 var(--gm-top);
+}
+/* Inputs & textareas on live and matte glass: solid recessed well so fields never wash out over bright chart walls. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(
+  input[type="text"], input[type="number"], input[type="search"], input[type="password"],
+  input[type="date"], input[type="time"], input[type="datetime-local"], textarea,
+  .pp-key, .script-source, .anchor-date, .anchor-time, .pos-fav-paste
+) {
+  background: var(--gm-well);
+  color: var(--text);
+  border: 1px solid var(--gm-ctl-border);
+}
+/* Segmented groups: crisp bounds on unselected segments and unmistakable selection on active segments. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(.seg > button:not(.on, :hover, :focus-visible, :active), .lv-seg > .lv-radio:not(.sel, :hover, :focus-visible, :active)) {
+  background-color: var(--gm-ctl-bg);
+  border-color: var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .lv-seg:not(.off) > .lv-radio.sel {
+  background-color: color-mix(in srgb, var(--ui) 22%, var(--gm-surface));
+  border-color: var(--ui);
+  color: var(--text);
+}
+/* Unchecked switches & checkboxes: solid bounded track/box so controls never disappear into frosted or fluted glass. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(.switch input:not(:checked) + i, .lv-row:not([aria-checked="true"]) .lv-sw) {
+  background: color-mix(in srgb, var(--text) 16%, var(--gm-well));
+  box-shadow: inset 0 0 0 1px var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .switch i::after,
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .lv-sw::after {
+  background: var(--gm-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) .lv-cell:not(.sel) .lv-box {
+  background: var(--gm-well);
+  border-color: var(--gm-ctl-border);
+}
+/* Custom range slider tracks inside panels and popovers (excludes native baseline sliders so thumb metrics stay exact). */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"], [data-design="baseline"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) input[type="range"]::-webkit-slider-runnable-track {
+  background: var(--gm-well);
+  border: 1px solid var(--gm-ctl-border);
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"], [data-design="baseline"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) input[type="range"]::-moz-range-track {
+  background: var(--gm-well);
+  border: 1px solid var(--gm-ctl-border);
+}
+/* Hovered & selected rows in menus, panels and levels popovers: opaque contrast mix rather than faint transparent wash. */
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .menu:not(.ls-inline-menu) .menu-item.current {
+  background: color-mix(in srgb, var(--ui) 11%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .menu:not(.ls-inline-menu) .menu-item:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ui) 20%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) :is(.panel:not(.look-studio, .ls-inline-panel), .lv-pop) :is(
+  .opt:hover, .field:hover, .tier-row:hover, .offbar-row:hover, .keylevel-grid label:hover, .lv-row:hover, .lv-cell:hover
+) {
+  background: color-mix(in srgb, var(--text) 9%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .panel:not(.look-studio, .ls-inline-panel) .srow.dragging {
+  background: color-mix(in srgb, var(--ui) 16%, var(--gm-surface));
+  border-color: var(--ui);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .panel:not(.look-studio, .ls-inline-panel) button.gf-row.on {
+  background: color-mix(in srgb, var(--plus) 18%, var(--gm-surface));
+}
+:root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .panel:not(.look-studio, .ls-inline-panel) :is(.trader-row.on, .data-list > button.on) {
+  background: color-mix(in srgb, var(--ui) 18%, var(--gm-surface));
 }
 
 /* ===================================================================================================================================
@@ -2966,9 +3042,11 @@ html[data-material="glass"]:where([data-philosophy="glassmorphism"]:not([data-fr
   background-color: color-mix(in srgb, var(--neu-bg) 64%, transparent);
 }
 :where(html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"])) .panel.deck-popover:where(:not(.glass-over)) .deck-popover-body {
-  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 16%, color-mix(in srgb, var(--panel) 46%, transparent)) 0%, color-mix(in srgb, var(--panel) 38%, transparent) 100%);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--gl-rim) 16%, color-mix(in srgb, var(--panel) 32%, transparent)) 0%, color-mix(in srgb, var(--panel) 24%, transparent) 100%);
   border-color: var(--gl-border);
   box-shadow: inset 0 1px 0 var(--gl-rim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :where(html[data-material="glass"][data-philosophy="glassmorphism"]:not([data-frame="bevel"]) .panel.deck-popover:not(.glass-over)) .seg.toggles > button.on {
   background: color-mix(in srgb, var(--ui) 24%, color-mix(in srgb, var(--panel) 84%, transparent));
