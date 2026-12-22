@@ -62,7 +62,7 @@ import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
 import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
-import { LEVEL_STYLES, LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts, type LevelStyle } from './liq-heat.ts';
+import { HOT_FROM, HOT_FULL, LEVEL_STYLES, LIQ_CONTRAST, contrastLut, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, withGlow, type LevelStyle } from './liq-heat.ts';
 import { SAMPLE, sampleMark, samplePicture } from './liq-sample.ts';
 import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, lookOf, lookScaleOf, withLook, type LiqLookId, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
@@ -2774,7 +2774,7 @@ export class Toolbar {
   }
   /**
    * The teaching sample (liq-sample.ts), between Show and Strength: made-up levels drawn as the map draws them with the settings now. A
-   * change of Shading, Compare across or Side scale fades from the picture before to the new one, also across the panel built again for it
+   * change of Level style, Shading, Compare across or Side scale fades from the picture before to the new one, also across the panel built again for it
    * (the same open panel's `body`), not under reduced motion; Contrast, Opacity and Sides redraw at once, as the map does.
    */
   #liqSample(body: HTMLElement): { root: HTMLElement; follow: () => void } {
@@ -2785,14 +2785,29 @@ export class Toolbar {
     const draw = (m: LiqMapSettings, theme: string): HTMLCanvasElement => {
       const p = paletteOf(theme), c = sideColours(p), pic = document.createElement('canvas'), g = pic.getContext('2d')!;
       pic.width = W; pic.height = H;
-      const { alpha, side } = samplePicture(lookScaleOf(m), m.sides), lut = contrastLut(m.contrast), x = (k: number): number => Math.round(k * W / SAMPLE.cols), y = (j: number): number => Math.round(j * H / SAMPLE.cells);
+      const { alpha, side } = samplePicture(lookScaleOf(m), m.sides), lut = contrastLut(m.contrast), x = (k: number): number => Math.round(k * W / SAMPLE.cols);
       g.fillStyle = p.bg; g.fillRect(0, 0, W, H);
-      for (let col = 0; col < SAMPLE.cols; col++) for (let j = 0; j < SAMPLE.cells; j++) {
-        const i = col * SAMPLE.cells + j, a = alpha[i]!;
+      // Each level a line in the middle of its cell, with the glow of the level style, as the map draws it.
+      const tall = H / SAMPLE.cells, thin = new Float32Array(SAMPLE.cols * H), sides = new Uint8Array(thin.length), markAt = new Int32Array(SAMPLE.cols);
+      for (let col = 0; col < SAMPLE.cols; col++) {
+        markAt[col] = Math.floor((SAMPLE.p1 - sampleMark(col)) / (SAMPLE.p1 - SAMPLE.p0) * H);
+        for (let j = 0; j < SAMPLE.cells; j++) { const at = col * H + j * tall + tall / 2, i = col * SAMPLE.cells + j; thin[at] = alpha[i]!; sides[at] = side[i]!; }
+      }
+      const lit = withGlow(thin, sides, lut, { cols: SAMPLE.cols, cells: H, style: m.style, up: 1, cellPx: 1, markAt });
+      const inks = [c.long, c.short].map(css => {
+        g.globalAlpha = 1; g.fillStyle = css; g.fillRect(0, 0, 1, 1);
+        const [r, gr, b] = g.getImageData(0, 0, 1, 1).data, own: [number, number, number] = [r!, gr!, b!], hot = hotColour(own, p.dark);
+        return (a: number): string => {
+          const f = m.style === 'plain' ? 0 : Math.max(0, Math.min(1, (a - HOT_FROM) / (HOT_FULL - HOT_FROM)));
+          return `rgb(${own.map((v, k) => Math.round(v + (hot[k]! - v) * f)).join(',')})`;
+        };
+      });
+      g.fillStyle = p.bg; g.fillRect(0, 0, W, H);
+      for (let col = 0; col < SAMPLE.cols; col++) for (let j = 0; j < H; j++) {
+        const a = lit.alpha[col * H + j]!;
         if (!(a > 0)) continue;
-        g.globalAlpha = lut[Math.round(Math.min(1, a) * 255)]! / 255 * m.opacity / 100;
-        g.fillStyle = side[i] === 1 ? c.long : c.short;
-        g.fillRect(x(col), y(j), x(col + 1) - x(col), y(j + 1) - y(j));
+        g.globalAlpha = a * m.opacity / 100; g.fillStyle = inks[lit.side[col * H + j] === 1 ? 0 : 1]!(a);
+        g.fillRect(x(col), j, x(col + 1) - x(col), 1);
       }
       // The price, drifting down across the sample, in steps as each snapshot stands.
       g.globalAlpha = 0.85; g.strokeStyle = p.text; g.lineWidth = 1.5; g.beginPath();
@@ -2806,7 +2821,7 @@ export class Toolbar {
     };
     let raf = 0, done = 0;
     const follow = (): void => {
-      const st = this.store.state, m = st.liqMap, rule = `${m.shading}|${m.across}|${m.sideScale}`, full = `${rule}|${m.contrast}|${m.opacity}|${m.sides}|${st.theme}`;
+      const st = this.store.state, m = st.liqMap, rule = `${m.shading}|${m.across}|${m.sideScale}|${m.style}`, full = `${rule}|${m.contrast}|${m.opacity}|${m.sides}|${st.theme}`;
       const was = this.#liqSampleWas;
       if (was?.canvas === canvas && was.full === full) return;
       // No fade in a hidden page (no animation frames run there) nor under reduced motion; a timer draws the new picture whole should the
