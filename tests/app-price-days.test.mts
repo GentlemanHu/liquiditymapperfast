@@ -161,8 +161,8 @@ test('like columns worked out once draw the very same picture and scale as every
   let seed = 7; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const some = (from: number, to: number): Record<number, number> => Object.fromEntries(Array.from({ length: 120 }, () => [from + Math.floor(rnd() * (to - from)), Math.round(rnd() ** 6 * 5e7)]));
   const make = (n: number): LiqRow[] => Array.from({ length: n }, (_, i) => row(Math.round(i * 4_000_000 / n) + 13, 50_000 + rnd() * 500, some(4400, 5000), some(5060, 5600)));
-  for (const n of [5, 11, 70]) for (const shading of ['balanced', 'steps', 'local'] as const) for (const eachSide of [false, true]) {
-    const inp = input(make(n), { eachSide }), other = input(make(n), { eachSide });
+  for (const n of [5, 11, 70]) for (const shading of ['balanced', 'steps', 'local'] as const) for (const eachSide of [false, true]) for (const more of [{}, { perMoment: true }, { keptSide: 'long' as const }]) {
+    const inp = input(make(n), { eachSide, ...more }), other = input(make(n), { eachSide, ...more });
     const grid = heatGrid(inp), pool = heatGrid(other), alone = { ...grid, runs: undefined }, poolAlone = { ...pool, runs: undefined };
     if (n < 20) assert.ok([...grid.runs!].some(k => k > 1)); assert.equal(grid.runs!.reduce((a, b) => a + b, 0), grid.cols);
     const a = heatStrengths(grid, shading, inp, null, pool), b = heatStrengths(alone, shading, inp, null, poolAlone);

@@ -838,6 +838,8 @@ export class HeatPane {
   #heat: (LiqHeatPicture & { key: string; baseKey: string; paintKey: string; alpha: Float32Array; side: Uint8Array; scale: HeatScaleUsed; heldApplied: boolean; image: HTMLCanvasElement; glow: GlowInput | null; gaps: LiqGap[]; empty: boolean; closed: boolean }) | null = null;
   /** When the Liquidations layer was last worked out, and the redraw promised for when a moving view rests (`HEAT_EVERY_MS`). */
   #heatAt = -Infinity;
+  /** How long the last one took, in ms. */
+  #heatTook = 0;
   #heatTimer = 0;
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
   #liqHeadH = liqHeading(undefined, 0, false).band;
@@ -4021,10 +4023,10 @@ export class HeatPane {
       }
     } else {
       // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
-      // `HEAT_EVERY_MS`, and once more when the view rests.
-      const since = performance.now() - this.#heatAt;
-      if (heat && heat.key !== key && since < HEAT_EVERY_MS) {
-        if (!this.#heatTimer) this.#heatTimer = window.setTimeout(() => { this.#heatTimer = 0; this.invalidate(); }, HEAT_EVERY_MS - since + 5);
+      // `HEAT_EVERY_MS` (where one takes long, a quarter of the time at the most), and once more when the view rests.
+      const since = performance.now() - this.#heatAt, every = Math.min(600, Math.max(HEAT_EVERY_MS, 4 * this.#heatTook));
+      if (heat && heat.key !== key && since < every) {
+        if (!this.#heatTimer) this.#heatTimer = window.setTimeout(() => { this.#heatTimer = 0; this.invalidate(); }, every - since + 5);
       } else if (heat?.key !== key) {
         this.#heatAt = performance.now();
         // Look ahead past the viewport when the last in-view row stops short of the end, so outages use the same intervals as gap detection.
@@ -4076,6 +4078,7 @@ export class HeatPane {
         }
         this.#paintLiqImage(image, cols, cells, alpha, side, takesAlone, contrast, p, glow);
         heat = this.#heat = { key, baseKey, paintKey, alpha, side, scale, heldApplied, grid, input, image, glow, takesAlone, sides, pool, gaps, empty, closed: closed !== null && closed > v.t0 };
+        this.#heatTook = performance.now() - this.#heatAt;
         // A Range box on the layer reads this picture: it says the new one.
         this.range?.refreshHeld();
         this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heldApplied && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...pubScaleOf(scale) });

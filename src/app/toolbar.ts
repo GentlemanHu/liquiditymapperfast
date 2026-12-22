@@ -759,6 +759,7 @@ export class Toolbar {
   #liqSameBox = el('input', { type: 'checkbox' });
   #liqKindSel = el('select', { ariaLabel: t('Kinds') });
   #liqSidesSel = el('select', { ariaLabel: t('Sides') });
+  #liqStyleSel = el('select', { ariaLabel: t('Level style') });
   #liqLookSel = el('select', { ariaLabel: t('Looks') });
   #liqAcrossSel = el('select', { ariaLabel: t('Compare across') });
   #liqSideScaleSel = el('select', { ariaLabel: t('Side scale') });
@@ -1143,6 +1144,8 @@ export class Toolbar {
     for (const k of MAP_KINDS) this.#liqKindSel.append(new Option(kindName(k), k));
     // A paid kind without Plus changes nothing: the select goes back to the kind drawn.
     this.#liqKindSel.onchange = () => { this.#pressLiqShow({ kind: this.#liqKindSel.value as LiqCurve }); setValue(this.#liqKindSel, curveOf(this.#liqShown().view)); };
+    for (const v of LEVEL_STYLES) this.#liqStyleSel.append(new Option(styleWords(v).name, v));
+    this.#liqStyleSel.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, style: this.#liqStyleSel.value as LevelStyle } });
     for (const v of LIQ_SIDES) this.#liqSidesSel.append(new Option(sidesName(v), v));
     this.#liqSidesSel.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, sides: this.#liqSidesSel.value as LiqSides } });
     this.#liqLookSel.onchange = () => {
@@ -2162,7 +2165,7 @@ export class Toolbar {
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
         ...(LAYER_CHOICE && !this.#layer.hidden ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot),
-        ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Same as the levels column'), (() => { this.#liqSameBox.setAttribute('aria-label', t('Same as the levels column')); return el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
+        ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Level style'), this.#liqStyleSel), field(t('Same as the levels column'), (() => { this.#liqSameBox.setAttribute('aria-label', t('Same as the levels column')); return el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel), field(t('Compare across'), this.#liqAcrossSel), field(t('Side scale'), this.#liqSideScaleSel)]),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Level style'), this.#heat.smooth),
@@ -2282,7 +2285,7 @@ export class Toolbar {
     if (liq) {
       this.#showLiqTraders(state);
       const shown = this.#liqShown(state);
-      setValue(this.#liqKindSel, curveOf(shown.view)); setValue(this.#liqSidesSel, state.liqMap.sides);
+      setValue(this.#liqKindSel, curveOf(shown.view)); setValue(this.#liqSidesSel, state.liqMap.sides); setValue(this.#liqStyleSel, state.liqMap.style);
       setValue(this.#liqAcrossSel, state.liqMap.across); setValue(this.#liqSideScaleSel, state.liqMap.sideScale);
       // The looks' list: the five, the visitor's own, and "Own settings" while the settings are none of them.
       const lookAt = lookOf(state.liqMap, state.liqLooks) ?? '', lookKey = `${state.liqLooks.map(l => l.name).join('|')}|${lookAt === ''}|${language()}`;

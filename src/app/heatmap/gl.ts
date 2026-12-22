@@ -27,7 +27,7 @@ export interface HeatStyle {
 
 /**
  * A glow in the picture alone: a cell from `from` of the ramp up (0 to 1) lights the rows above and below it, falling off with `sigma` rows
- * from `peak` of its own place on the ramp; the cells under it stand at `ground` of theirs. The grid, its amounts and what the pointer reads
+ * from `peak` of its own place on the ramp; the cells under it are drawn at `ground` of their opacity, in their own colour. The grid, its amounts and what the pointer reads
  * stay as they are.
  */
 export interface BookGlow { from: number; sigma: number; peak: number; ground: number }
@@ -91,15 +91,16 @@ uniform float dollar;  // a dollar in the grid's units: 1, or a dollar's worth o
 uniform float shift;   // contrast shift added to pre-scored ramp positions
 uniform vec3 bidC, bidS, askC, askS;
 uniform vec4 glow;     // from, sigma in rows (0: none), peak, ground (BookGlow)
-// A cell's place on the ramp, 0 or less where it is not drawn.
-float place(ivec2 cell) {
-  if (range.w > 1.5) { float sc = texelFetch(scoreTex, cell, 0).r; return sc <= -1e8 ? -1.0 : sc + shift; }
+// A cell's place on its ramp (0 or less where it is not drawn), and 1 where the asks hold it (two hues).
+vec2 place(ivec2 cell) {
+  if (range.w > 1.5) { float sc = texelFetch(scoreTex, cell, 0).r; return vec2(sc <= -1e8 ? -1.0 : sc + shift, 0.0); }
   vec2 v = texelFetch(grid, cell, 0).rg;
   float total = v.r + v.g;
-  if (total <= 0.0) return -1.0;
+  if (total <= 0.0) return vec2(-1.0, 0.0);
+  if (range.w > 0.5) return vec2(clamp((max(v.r, v.g) - range.x) / max(range.y - range.x, 1e-6 * dollar), 0.0, 1.0), v.g > v.r ? 1.0 : 0.0);
   // One ramp for size, log-scaled; cells below the window stay background so the ramp's zero colour never shows as a box.
   float lo = log(max(range.x, dollar)), hi = log(max(range.y, range.x * 1.0001 + dollar));
-  return (log(total) - lo) / max(hi - lo, 1e-6);
+  return vec2((log(total) - lo) / max(hi - lo, 1e-6), 0.0);
 }
 void main() {
   float t = mix(view.x, view.y, uv.x);
@@ -108,29 +109,29 @@ void main() {
   if (q.x < 0.0 || q.x >= 1.0 || q.y < 0.0 || q.y >= 1.0) discard;
   ivec2 size = textureSize(grid, 0);
   ivec2 cell = ivec2(q * vec2(size));
-  if (range.w > 1.5 || range.w < 0.5) {
-    float s = place(cell);
-    if (glow.y > 0.0) {
-      if (s > 0.0 && s < glow.x) s *= glow.w;
-      int reach = min(16, int(ceil(glow.y * 3.0)));
-      for (int d = 1; d <= reach; d++) {
-        float fall = glow.z * exp(-0.5 * float(d * d) / (glow.y * glow.y));
-        if (cell.y + d < size.y) { float a = place(cell + ivec2(0, d)); if (a >= glow.x) s = max(s, min(a, 1.0) * fall); }
-        if (cell.y >= d) { float b = place(cell - ivec2(0, d)); if (b >= glow.x) s = max(s, min(b, 1.0) * fall); }
+  vec2 s = place(cell);
+  float faint = 1.0;
+  if (glow.y > 0.0) {
+    // The weak are drawn fainter, in their own colour (a colour is an amount); the light of a big level beside them goes over them.
+    if (s.x < glow.x) faint = glow.w;
+    int reach = min(16, int(ceil(glow.y * 3.0)));
+    for (int d = 1; d <= reach; d++) {
+      float fall = glow.z * exp(-0.5 * float(d * d) / (glow.y * glow.y));
+      for (int k = -1; k <= 1; k += 2) {
+        int y = cell.y + k * d;
+        if (y < 0 || y >= size.y) continue;
+        vec2 n = place(ivec2(cell.x, y));
+        if (n.x >= glow.x && min(n.x, 1.0) * fall > s.x) { s = vec2(min(n.x, 1.0) * fall, n.y); faint = 1.0; }
       }
     }
-    if (s <= 0.0) discard;
-    color = vec4(texture(lut, vec2(clamp(s, 0.0, 1.0), 0.5)).rgb, smoothstep(0.0, 0.06, s) * range.z);
+  }
+  if (s.x <= 0.0) discard;
+  if (range.w > 0.5 && range.w < 1.5) {
+    bool isAsk = s.y > 0.5;
+    color = vec4(mix(isAsk ? askS : bidS, isAsk ? askC : bidC, s.x), pow(s.x, 0.75) * range.z * faint);
     return;
   }
-  vec2 v = texelFetch(grid, cell, 0).rg;
-  float total = v.r + v.g;
-  if (total <= 0.0) discard;
-  bool isAsk = v.g > v.r;
-  float a = clamp((max(v.r, v.g) - range.x) / max(range.y - range.x, 1e-6 * dollar), 0.0, 1.0);
-  if (a <= 0.0) discard;
-  vec3 c = mix(isAsk ? askS : bidS, isAsk ? askC : bidC, a);
-  color = vec4(c, pow(a, 0.75) * range.z);
+  color = vec4(texture(lut, vec2(clamp(s.x, 0.0, 1.0), 0.5)).rgb, smoothstep(0.0, 0.06, s.x) * range.z * faint);
 }`;
 
 interface GlSlot {
