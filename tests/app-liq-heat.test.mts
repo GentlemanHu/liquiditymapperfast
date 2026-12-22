@@ -206,7 +206,7 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
   const d = LIQ_MAP_DEFAULTS;
   assert.deepEqual(readLiqMap(undefined), d);
-  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared' });
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared', style: 'crisp' });
   // A setting saved before the map showed anything of its own reads as the column's, both sides.
   assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
   assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });

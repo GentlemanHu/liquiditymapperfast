@@ -114,12 +114,14 @@ import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/sele
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, contrastLut, heatGrid, heatStrengths, usableHeatScale, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
+import { HOLD_CADENCES, HOT_FROM, HOT_FULL, contrastLut, heatGrid, heatStrengths, hotColour, usableHeatScale, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
 import { keepSides, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
-import { liqHistoryChanged, onLiqHistory, sharedLiqHistory } from '../liq-history-shared.ts';
-import { LIQ_HOLD_MS } from '../liq-history.ts';
+import { liqHistoryChanged, onLiqHistory, sharedLiqHistory, sharedPriceDays } from '../liq-history-shared.ts';
+import { LIQ_HOLD_MS, familiesFor } from '../liq-history.ts';
+import { withPriceRows } from '../price-days.ts';
+import type { LiqRow as HistoryRow } from '../liq-rows.ts';
 import { cellMenuItems, cellMode, macMenuClick, macPointer, menuFooter, menuHint, menuTitle, travelled } from '../heatmap/cell-menu.ts';
 import { CLOSE_TAB, OUTLINE_MS, REST_MS, REST_PX, cardHeight, cardWidth, paintBandOutline, paintCloseTab, paintRestCard, peakOf, rowHistory, spansDays, venueShares, type RestCard } from '../heatmap/rest-card.ts';
 import { drawVenueMark } from '../venue-marks.ts';
@@ -833,7 +835,7 @@ export class HeatPane {
    * where the column is drawn (`#paintLiqColumn`); the heading's band is as tall as what it holds (`#liqHeadH`), History included.
    */
   /** The Liquidations layer's last drawing (liq-heat.ts): what it was made for, its grid, strengths, and picture, kept while nothing it reads changed. */
-  #heat: (LiqHeatPicture & { key: string; baseKey: string; paintKey: string; alpha: Float32Array; side: Uint8Array; scale: HeatScaleUsed; heldApplied: boolean; image: HTMLCanvasElement; gaps: LiqGap[]; empty: boolean; closed: boolean }) | null = null;
+  #heat: (LiqHeatPicture & { key: string; baseKey: string; paintKey: string; alpha: Float32Array; side: Uint8Array; scale: HeatScaleUsed; heldApplied: boolean; image: HTMLCanvasElement; glow: GlowInput | null; gaps: LiqGap[]; empty: boolean; closed: boolean }) | null = null;
   /** When the Liquidations layer was last worked out, and the redraw promised for when a moving view rests (`HEAT_EVERY_MS`). */
   #heatAt = -Infinity;
   #heatTimer = 0;
@@ -3884,12 +3886,38 @@ export class HeatPane {
   }
 
   /** Paint `alpha`/`side` into `image` with the current Contrast LUT and theme candle colours (fast path for contrast/theme preview). */
-  #paintLiqImage(image: HTMLCanvasElement, cols: number, cells: number, alpha: Float32Array, side: Uint8Array, takesAlone: boolean, contrast: number, p: Palette): void {
-    if (image.width !== cols || image.height !== cells) { image.width = cols; image.height = cells; }
-    const c2 = image.getContext('2d')!, data = c2.createImageData(cols, cells), px = data.data;
+  #paintLiqImage(image: HTMLCanvasElement, cols: number, cells: number, alpha: Float32Array, side: Uint8Array, takesAlone: boolean, contrast: number, p: Palette, glow: GlowInput | null = null): void {
+    const tall = cells * (glow?.up ?? 1);
+    if (image.width !== cols || image.height !== tall) { image.width = cols; image.height = tall; }
+    const c2 = image.getContext('2d')!, data = c2.createImageData(cols, tall), px = data.data;
     // Coloured by what the levels do (Karl's rule): the longs' liquidations and stops sell, below the price, in the falling colour; the
     // shorts' buy, above it, in the rising one. Take profits alone the other way round, as the stripe draws them.
     const lc = rgbOf(c2, takesAlone ? p.candleUp : p.candleDown), sc = rgbOf(c2, takesAlone ? p.candleDown : p.candleUp), lut = contrastLut(contrast);
+    if (glow) {
+      // At true prices (price-days.ts): the big levels glow, their lines paler or deeper than their side's colour (liq-heat.ts `withGlow`).
+      const lit = withGlow(alpha, side, lut, glow), hot = [hotColour(lc, p.dark), hotColour(sc, p.dark)];
+      // The colours of each opacity, a side at a time, worked out once; a run of like columns is written as one stretch of each line.
+      const inks = [lc, sc].map((rgb, s) => {
+        const ink = new Uint8ClampedArray(256 * 4);
+        for (let b = 0; b < 256; b++) {
+          const f = glow.style === 'plain' ? 0 : Math.max(0, Math.min(1, (b / 255 - HOT_FROM) / (HOT_FULL - HOT_FROM))), h = hot[s]!;
+          for (let k = 0; k < 3; k++) ink[b * 4 + k] = rgb[k]! + (h[k]! - rgb[k]!) * f;
+          ink[b * 4 + 3] = b;
+        }
+        return new Uint32Array(ink.buffer);
+      }), whole = new Uint32Array(px.buffer);
+      for (let c = 0; c < cols; c++) {
+        const wide = glow.runs ? glow.runs[c]! : 1;
+        for (let j = 0, i = c * tall, o = c; wide && j < tall; j++, i++, o += cols) {
+          const a = lit.alpha[i]!;
+          if (!(a > 0)) continue;
+          const ink = inks[lit.side[i] === 1 ? 0 : 1]![Math.round(a * 255)]!;
+          for (let x = o; x < o + wide; x++) whole[x] = ink;
+        }
+      }
+      c2.putImageData(data, 0, 0);
+      return;
+    }
     for (let c = 0; c < cols; c++) for (let j = 0; j < cells; j++) {
       const i = c * cells + j, a = alpha[i]!;
       if (!(a > 0)) continue;
@@ -3913,6 +3941,10 @@ export class HeatPane {
     const history = sharedLiqHistory(), v = this.view, wallNow = Date.now(), now = pageNow(), shown = liqMapShown(state.liqMap, state.liqLevels, plusOn(), compareLocked()), view = shown.view;
     history.ensure(v.t0, v.t1, wallNow, liqHistoryChanged, view);
     const s = history.series(v.t0, v.t1, view), shape = history.shape(view), index = history.index;
+    // The days there are at true prices (price-days.ts) in place of the distance rows of the same time; the wide rollups have none.
+    const prices = sharedPriceDays(), fineOf = (of: LiqView): HistoryRow[][] => s.wide ? [] : prices.days(of, familiesFor(of), v.t0, v.t1, wallNow, liqHistoryChanged);
+    const fine = fineOf(view), atPrices = fine.some(d => d.length > 0);
+    if (atPrices) s.rows = withPriceRows(s.rows, fine);
     // The states the Depth pane says (lower-panes.ts `#liqSeries`): nothing recorded yet; a file the view needs that could not be read; the
     // profitable traders' orders not on the server; else loading.
     if (!shape.wide && index && index.first === null) { this.#clearLiqHeat(); this.#sayHeat(ctx, pw, ph, t('No liquidation levels recorded yet.')); return; }
@@ -3930,14 +3962,16 @@ export class HeatPane {
     // The map's own shading (liq-map.ts). Local measures a bucket against its neighbours, which the 4-hour rollups' 13 wide buckets do not
     // have: there Balanced is drawn and the key says why (the three advisers, 2026-12-18).
     const chosen = state.liqMap.shading, shading: LaneShading = s.wide && chosen === 'local' ? 'balanced' : chosen;
-    const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, Math.min(1000, Math.round(ph / 2)));
+    const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, atPrices ? Math.min(1400, Math.round(ph)) : Math.min(1000, Math.round(ph / 2)));
     const takesAlone = view.takes && !view.liq && !view.stops, coins = inCoins(), sides = state.liqMap.sides;
     // Compare across and Side scale (liq-map.ts): Local compares each level with its neighbours and has neither; one side has its own scale.
     const moment = shading !== 'local' && state.liqMap.across === 'moment', each = shading !== 'local' && sides === 'both' && state.liqMap.sideScale === 'each';
     // The other PnL group, for the scale both share (Local compares each level with its own neighbours and shares none).
     const partner = shading !== 'local' ? shown.partner : null;
     if (partner) history.ensure(v.t0, v.t1, wallNow, liqHistoryChanged, partner);
-    const ps = partner ? history.series(v.t0, v.t1, partner) : null, pooled = !!(ps?.edges && ps.rows.length && ps.wide === s.wide);
+    const ps = partner ? history.series(v.t0, v.t1, partner) : null;
+    if (ps && partner) { const more = fineOf(partner); if (more.some(d => d.length > 0)) ps.rows = withPriceRows(ps.rows, more); }
+    const pooled = !!(ps?.edges && ps.rows.length && ps.wide === s.wide);
     // Colour range (liq-map.ts `hold`): Hold draws on the scale on screen when it was pressed, let go when what is drawn changes (kind,
     // traders, unit, the rollups; not a flip between +PnL and −PnL, whose scale is shared, nor Sides); Auto follows the view but keeps its
     // scale while the chart is dragged, worked out again when it rests. Local has no range: it compares each level with its neighbours. A
@@ -3962,8 +3996,8 @@ export class HeatPane {
       }
     }
     const contrast = state.liqMap.contrast;
-    const baseKey = [history.version, viewKey(view), v.p0, v.p1, cols, cells, shading, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, held ? `${held.med}|${held.top}|${held.short?.med ?? ''}|${held.short?.top ?? ''}` : '', sides, pooled ? ps!.rows.length : '-', moment, each].join('|');
-    const paintKey = [contrast, p.candleUp, p.candleDown].join('|');
+    const baseKey = [history.version, prices.version, viewKey(view), v.p0, v.p1, cols, cells, shading, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, held ? `${held.med}|${held.top}|${held.short?.med ?? ''}|${held.short?.top ?? ''}` : '', sides, pooled ? ps!.rows.length : '-', moment, each].join('|');
+    const paintKey = [contrast, p.candleUp, p.candleDown, p.dark, state.liqMap.style].join('|');
     const key = `${baseKey}|${v.t0}|${v.t1}|${paintKey}`;
     const dt = (v.t1 - v.t0) / cols;
     let heat = this.#heat;
@@ -3975,7 +4009,8 @@ export class HeatPane {
     if (sameGridWindow && heat) {
       // Sub-column live-edge shift or contrast/palette-only change: keep the cached grid/strengths instead of rebuilding ~20 MB every 150 ms.
       if (heat.paintKey !== paintKey) {
-        this.#paintLiqImage(heat.image, cols, cells, heat.alpha, heat.side, takesAlone, contrast, p);
+        if (heat.glow) heat.glow.style = state.liqMap.style;
+        this.#paintLiqImage(heat.image, cols, cells, heat.alpha, heat.side, takesAlone, contrast, p, heat.glow);
         heat.paintKey = paintKey;
         heat.key = key;
         this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heat.heldApplied && state.liqMap.hold, sides, pooled: heat.pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...pubScaleOf(heat.scale) });
@@ -4023,8 +4058,20 @@ export class HeatPane {
           if (state.liqMap.hold) this.#liqMapHeld = { at: holdAt, scale };
         }
         const image = this.#heat?.image ?? document.createElement('canvas');
-        this.#paintLiqImage(image, cols, cells, alpha, side, takesAlone, contrast, p);
-        heat = this.#heat = { key, baseKey, paintKey, alpha, side, scale, heldApplied, grid, input, image, takesAlone, sides, pool, gaps, empty, closed: closed !== null && closed > v.t0 };
+        // The glow: per column, whether what stood there is at true prices and where its mark is.
+        let glow: GlowInput | null = null;
+        if (atPrices) {
+          const dp = (v.p1 - v.p0) / cells, markAt = new Int32Array(cols).fill(-1);
+          for (let c = 0; c < cols; c++) {
+            const row = grid.rows[grid.rowAt[c]!];
+            // Above the picture is -2, so it is not taken for "not at true prices".
+            if (row?.cells) { const j = Math.floor((v.p1 - row.mark) / dp); markAt[c] = j < 0 ? -2 : Math.min(j, cells); }
+          }
+          const step = grid.rows.find(r => r.cells)?.cells?.step ?? 0;
+          glow = { cols, cells, style: state.liqMap.style, up: !isCoarse() && this.#dpr >= 1.25 ? 2 : 1, cellPx: step / dp * ph / cells, markAt, runs: grid.runs };
+        }
+        this.#paintLiqImage(image, cols, cells, alpha, side, takesAlone, contrast, p, glow);
+        heat = this.#heat = { key, baseKey, paintKey, alpha, side, scale, heldApplied, grid, input, image, glow, takesAlone, sides, pool, gaps, empty, closed: closed !== null && closed > v.t0 };
         // A Range box on the layer reads this picture: it says the new one.
         this.range?.refreshHeld();
         this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heldApplied && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, ...pubScaleOf(scale) });

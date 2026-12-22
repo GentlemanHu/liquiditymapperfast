@@ -6,7 +6,7 @@
 import type { LiqGap } from './panes/depth-gaps.ts';
 import { t } from './i18n.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
-import { stretches, bucketsOf, LIQ_CONTRAST, heatGrid, heatReading, ofLongs, type HeatGrid, type HeatInput, type HeatScaleUsed } from './liq-heat.ts';
+import { stretches, bucketsOf, LEVEL_STYLES, LIQ_CONTRAST, type LevelStyle, heatGrid, heatReading, ofLongs, type HeatGrid, type HeatInput, type HeatScaleUsed } from './liq-heat.ts';
 import { BALANCED_RATIO, ratioWords } from './mirror.ts';
 import { amount } from './units.ts';
 import { clockYear } from './format.ts';
@@ -44,6 +44,8 @@ export interface LiqMapSettings {
   across: LiqAcross;
   /** Side scale: the longs and the shorts on one scale or each on its own (liq-heat.ts `eachSide`); with one side shown it has its own. */
   sideScale: LiqSideScale;
+  /** How a level is drawn: Crisp, Soft, Bold or Plain (liq-heat.ts `GLOWS`); never what it stands for. */
+  style: LevelStyle;
 }
 /**
  * Looks (the 2026-12-18 design, round 3): how strongly the map is drawn, never what it shows; each lets go of Hold (Colour range back to Auto).
@@ -79,7 +81,7 @@ export type LiqSideScale = 'shared' | 'each';
 export const LIQ_ACROSS: readonly LiqAcross[] = ['view', 'moment'];
 export const LIQ_SIDE_SCALES: readonly LiqSideScale[] = ['shared', 'each'];
 export const LIQ_OPACITY = { min: 25, max: 100 } as const;
-export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: LIQ_OPACITY.max, across: 'view', sideScale: 'shared' };
+export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: LIQ_OPACITY.max, across: 'view', sideScale: 'shared', style: 'crisp' };
 
 /** A saved or linked value, every field checked; anything else gets its default. */
 export function readLiqMap(saved: unknown): LiqMapSettings {
@@ -93,6 +95,7 @@ export function readLiqMap(saved: unknown): LiqMapSettings {
     sides: LIQ_SIDES.includes(s.sides as LiqSides) ? s.sides as LiqSides : d.sides, opacity: Math.max(LIQ_OPACITY.min, Math.min(LIQ_OPACITY.max, o)),
     across: LIQ_ACROSS.includes(s.across as LiqAcross) ? s.across as LiqAcross : d.across,
     sideScale: LIQ_SIDE_SCALES.includes(s.sideScale as LiqSideScale) ? s.sideScale as LiqSideScale : d.sideScale,
+    style: LEVEL_STYLES.includes(s.style as LevelStyle) ? s.style as LevelStyle : d.style,
   };
 }
 /**

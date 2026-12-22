@@ -62,7 +62,7 @@ import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
 import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
-import { LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts } from './liq-heat.ts';
+import { LEVEL_STYLES, LIQ_CONTRAST, contrastLut, drawnFrom, rampBackground, sideColours, stepAmounts, type LevelStyle } from './liq-heat.ts';
 import { SAMPLE, sampleMark, samplePicture } from './liq-sample.ts';
 import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, lookOf, lookScaleOf, withLook, type LiqLookId, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
@@ -346,6 +346,13 @@ const LIQ_RANGE_MOMENT_TIP = t('Each moment draws every snapshot against its own
 const LOCK_OPEN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></svg>';
 const LOCK_SHUT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const COLOUR_RANGE_TIP = t('Auto: the colour window follows the data (recomputed on recenter, market change, zoom and every 10 s). Off: it stays where it is.');
+/** The Liquidations map's level styles (liq-heat.ts `GLOWS`), each with what it does. */
+function styleWords(s: LevelStyle): { name: string; hint: string } {
+  if (s === 'soft') return { name: t('Soft'), hint: t('Big levels glow and the small ones stay visible around them. The glow is emphasis only: the bright line is the price.') };
+  if (s === 'bold') return { name: t('Bold'), hint: t('The widest glow, for a small screen or a wide view. The glow is emphasis only: the bright line is the price.') };
+  if (s === 'plain') return { name: t('Plain'), hint: t('Every level as a thin line, without a glow.') };
+  return { name: t('Crisp'), hint: t('Big levels glow, the rest step back. The glow is emphasis only: the bright line is the price.') };
+}
 const SMOOTHING_TIP = t('Vertical smoothing when price rows get thin (zoomed out): Auto smooths with a ~5 px Gaussian below 15 px per row, so far walls stay visible; Off draws every row exactly.');
 /**
  * Cell details (heatmap/cell-menu.ts): what opens the card of a map cell. A mouse has three choices; a touch screen two, its On being the menu
@@ -2690,6 +2697,7 @@ export class Toolbar {
       : m.hold ? t('Hold: the amounts stay as you move the chart; kept when you switch between +PnL and −PnL.') : t('Auto: the amounts follow the view, kept while you drag.'),
     [['auto', t('Auto')], ['hold', t('Hold')]], m.hold && !moment ? 'hold' : 'auto', v => set({ hold: v === 'hold' }));
     if (local || moment) dim(range);
+    const styleRow = selectRow(t('Level style'), styleWords(m.style).hint, LEVEL_STYLES.map(s => [s, styleWords(s).name] as [string, string]), m.style, v => { set({ style: v as LevelStyle }); rebuild(); });
     let strength: { root: HTMLElement; say: () => void } | null = null;
     const contrast = rangeRow(t('Contrast'), t('Right brings the smaller levels up, left leaves only the largest; the middle draws the map as it is. Double-click to reset.'),
       { min: LIQ_CONTRAST.min, max: LIQ_CONTRAST.max, step: 1, value: m.contrast, format: v => v > 0 ? `+${v}` : String(v) }, v => { set({ contrast: v }); strength?.say(); });
@@ -2722,7 +2730,7 @@ export class Toolbar {
     };
     const reset = button(t('Reset map'), () => { this.store.set({ liqMap: { ...LIQ_MAP_DEFAULTS } }); rebuild(); },
       t('The map\'s settings as they first were: the same as the levels column, both sides, Balanced, Auto, Contrast in the middle, full opacity. Your saved looks stay.'), 'liq-reset');
-    body.append(looks.root, show.root, sample.root, strong.root, reading.root, el('div', { class: 'liq-foot' }, reset));
+    body.append(looks.root, styleRow, show.root, sample.root, strong.root, reading.root, el('div', { class: 'liq-foot' }, reset));
   }
   /**
    * The Liquidations panel's Looks (liq-map.ts `LIQ_LOOKS`): the five, then the visitor's own, each a chip that sets the map's scaling; the

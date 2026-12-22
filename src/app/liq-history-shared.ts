@@ -5,9 +5,17 @@
  */
 import { LiqHistory } from './liq-history.ts';
 import { DEPTH_HISTORY_ACCESS } from './plus/tiers.ts';
+import { PriceDays, priceDaysBase } from './price-days.ts';
 
 let shared: LiqHistory | null = null;
 const listeners = new Set<() => void>();
+/** The days at their true prices (price-days.ts), read by the Liquidations map alone; empty where there are none. */
+let prices: PriceDays | null = null;
+export const sharedPriceDays = (): PriceDays => prices ??= new PriceDays(priceDaysBase(location.hostname), async url => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json() as Promise<unknown>;
+});
 export const sharedLiqHistory = (): LiqHistory => shared ??= new LiqHistory(undefined, DEPTH_HISTORY_ACCESS);
 /** Tells every reader that something new has come (the history's `ensure` callback). */
 export const liqHistoryChanged = (): void => { for (const listener of listeners) listener(); };
