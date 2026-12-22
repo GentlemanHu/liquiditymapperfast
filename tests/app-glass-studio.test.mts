@@ -20,6 +20,9 @@ import { previewPricePoint } from '../src/app/look-preview-map.ts';
 import { createPreviewWaves, previewGlassParams, type PreviewGlassRect } from '../src/app/look-preview-waves.ts';
 import { closeLookStudio, glassSwatchVars, isLookStudioOpen, openLookStudio } from '../src/app/look-studio.ts';
 import { TAKE_MS, createStudioGlass, sheetOf } from '../src/app/studio-glass.ts';
+import { LIFE_MS, createSheetWaves, ringAt } from '../src/app/glass/sheet-waves.ts';
+import { feedTape, setOrderSink, sheetTakes } from '../src/app/glass/sheet-feed.ts';
+import { STRIDE, type TapeRing } from '../src/app/tape/ring.ts';
 
 interface RecordingCtx {
   ctx: CanvasRenderingContext2D;
@@ -698,7 +701,7 @@ test('the sheet follows the glass on trial, goes with Solid and on a narrow scre
   try {
     const backdrop = document.createElement('div');
     document.body.append(backdrop);
-    const sheet = createStudioGlass(backdrop, { bg: '#101418', dark: true }), fake = backdrop as unknown as FakeElement;
+    const sheet = createStudioGlass(backdrop, { bg: '#101418', dark: true, bid: '#22cc88', ask: '#ee5566' }), fake = backdrop as unknown as FakeElement;
     const satin: GlassSettings = { ...GLASS_DEFAULTS };
     sheet.place(false);
     sheet.show('solid', satin);
@@ -764,4 +767,44 @@ test('the open Studio dresses the page behind it: hover, Hold to compare, Solid,
   }
   const css = fs.readFileSync('src/app/chrome/studio.css', 'utf8');
   assert.doesNotMatch(css.slice(css.indexOf('.look-studio-backdrop'), css.indexOf('.look-studio {')), /backdrop-filter\s*:|blur\(/, 'the sheet is never a live blur');
+});
+
+test('a ring behind the Studio grows, thins and is gone at the end of its life, and crosses a larger screen in the same time', () => {
+  const ring = { x: 0, y: 0, amp: 1, side: 0 as const, at: 1_000 };
+  assert.equal(ringAt(ring, 1_000, 1080).amp, 0, 'it comes up from nothing');
+  let last = ringAt(ring, 1_100, 1080);
+  for (let t = 1_300; t < 1_000 + LIFE_MS; t += 200) {
+    const next = ringAt(ring, t, 1080);
+    assert.ok(next.reach > last.reach && next.width > last.width && next.amp < last.amp && next.amp > 0, `at ${t}`);
+    last = next;
+  }
+  assert.equal(ringAt(ring, 1_000 + LIFE_MS, 1080).amp, 0);
+  assert.equal(ringAt(ring, 2_000, 2160).reach, 2 * ringAt(ring, 2_000, 1080).reach);
+  assert.ok(ringAt({ ...ring, amp: 1.3 }, 2_000, 1080).width > ringAt({ ...ring, amp: 0.6 }, 2_000, 1080).width, 'a larger order, a longer wave');
+  const h = installStudioHarness(false);
+  try {
+    assert.equal(createSheetWaves(document.createElement('canvas'), { dark: true, buy: [0, 1, 0], sell: [1, 0, 0] }, { studio: () => ({ x: 0, y: 0, w: 1, h: 1 }), gain: () => 1, changed: () => {} }), null, 'no WebGL2: no waves, and the calm sheet stays');
+  } finally { h.teardown(); }
+});
+
+test('the sheet is fed each large order once, only while it takes them', () => {
+  const h = installStudioHarness(false);
+  try {
+    const data = new Float32Array(8 * STRIDE), ring = { data, written: 0, first: 0, capacity: 8, t0: 0, p0: 100 } as unknown as { -readonly [K in keyof TapeRing]: TapeRing[K] };
+    const add = (price: number, usd: number): void => { data.set([ring.written, price, usd, 0, 0, 0], (ring.written % 8) * STRIDE); ring.written++; };
+    const spot = (price: number): { x: number; y: number } | null => price > 150 ? null : { x: price, y: 1 }, got: [number, number, number][] = [];
+    add(1, 90_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    assert.equal(sheetTakes(), false);
+    setOrderSink((x, _y, usd, _min, side) => { got.push([x, usd, side]); });
+    assert.equal(sheetTakes(), true);
+    add(2, 60_000); add(3, -70_000); add(4, 10_000); add(99, 80_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    assert.deepEqual(got, [[102, 60_000, 0], [103, -70_000, 1]], 'nothing from before it opened, nothing small, nothing off the map, nothing twice');
+    setOrderSink(null);
+    add(5, 60_000);
+    feedTape(ring as TapeRing, spot, 50_000);
+    assert.equal(got.length, 2);
+  } finally { setOrderSink(null); h.teardown(); }
 });

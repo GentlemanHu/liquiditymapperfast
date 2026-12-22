@@ -27,6 +27,7 @@ import { el } from './dom.ts';
 import { HeatCanvas } from './heatmap/canvas.ts';
 import { FpsMeter } from './fps/meter.ts';
 import { SlowGuard } from './glass/slow-guard.ts';
+import { feedOrder, feedTape, sheetTakes } from './glass/sheet-feed.ts';
 import { anchorDate, clock, clockYear, setTimeZone, zoneName } from './format.ts';
 import { setUnits } from './units.ts';
 import { installTips } from './tip.ts';
@@ -854,7 +855,7 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', e => { if (e.key === 'Escape' && liqFull.on && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); liqFull.leave(); } });
   // The glass around the chart (glass/ui-glass.ts): lit by the large orders where the map shows them.
   const glass = new UiGlass((price, t) => heat.liveSpot(price, t), () => hub.tape);
-  cvd.onLargeFlow = (x, y, usd) => glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1);
+  cvd.onLargeFlow = (x, y, usd) => { glass.pulse(x, y, usd, scaledUsd(100_000), usd > 0 ? 0 : 1); feedOrder(x, y, usd, scaledUsd(100_000)); };
   glass.onWave = strength => toolbar.flashWaves(strength);
   glass.setStrength(store.state.waveStrength);
   glass.setGlass(store.state.glass);
@@ -884,8 +885,9 @@ async function main(): Promise<void> {
     else delete document.documentElement.dataset.glass;
   };
   // Where the page stays slow with Waves on, Waves goes off by itself, once, and says so: put back by hand, it stays.
+  // Not behind an open Design Studio, whose own waves stop by themselves there (glass/sheet-waves.ts).
   const slowGuard = new SlowGuard({
-    watching: () => glass.showing && !store.state.wavesKept,
+    watching: () => glass.showing && !store.state.wavesKept && !sheetTakes(),
     slow: () => {
       store.set({ material: 'solid', wavesKept: true });
       toast(t('Waves turned itself off: the page was running slowly.'), { ms: 15_000, action: { label: t('Turn it back on'), run: () => store.set({ material: 'glass' }) } });
@@ -911,7 +913,7 @@ async function main(): Promise<void> {
   dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
-  hub.onTape = () => { heat.tapeArrived(); candle.tapeArrived(); glass.tapeArrived(); ladder.tapeArrived(); cvd.trades.tapeArrived(); };
+  hub.onTape = () => { heat.tapeArrived(); candle.tapeArrived(); glass.tapeArrived(); ladder.tapeArrived(); cvd.trades.tapeArrived(); feedTape(hub.tape, (price, t) => heat.liveSpot(price, t), scaledUsd(50_000)); };
   // The column shown or hidden, folded or its view changed: the tape is wanted again or not, and a list that now shows reads the ring.
   cvd.onVisibility = () => { hub.setTape(tapeWanted()); };
   // The hooks are in: the column's lists follow the tab now. Its constructor asked before they were, so a phone that opens on the Map kept the

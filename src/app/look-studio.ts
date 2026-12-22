@@ -886,7 +886,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   stageCanvas.append(preview.host);
 
   // The page behind, seen through the glass on trial (the miniature's own, so hover, sliders and Hold to compare show on both).
-  const sheet = createStudioGlass(backdrop, paletteOf(session.committed.theme));
+  const pagePalette = paletteOf(session.committed.theme);
+  const sheet = createStudioGlass(backdrop, {
+    bg: pagePalette.bg, dark: pagePalette.dark, bid: pagePalette.bid, ask: pagePalette.ask, strength: () => store.state.waveStrength,
+    studio: () => { const r = root.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
+  });
 
   function syncFocusPreview(): void {
     const show = activeTab === 'customize' && (focusHovered || (!otherAnatHovered && !otherAnatFocused && (focusFocused || focusSticky)));

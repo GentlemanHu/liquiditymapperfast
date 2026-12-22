@@ -8,6 +8,7 @@ import { PRESS, PUSH_WIDTH, WAKE_BREAK_MS, WAKE_WIDTH, pushAmp, wakeAmp } from '
 import { GLASS_DEFAULTS, GLASS_OWN, READ_DOWN_MS, READ_UP_MS, lightOf, orderStrength, panelOrderStrength, placePanelSpark, readGlass, sparkPointOn, strengthShare, textLimit, type GlassSettings, type PanelSparkSpec, type RectBox, type SurfaceLight } from './surface.ts';
 import { built, startProgram, uniforms, type Building } from '../gl-build.ts';
 import { liveCanvas } from '../live-canvas.ts';
+import { sheetTakes } from './sheet-feed.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { compactBar, isCoarse, isPhone, onLayoutMode } from '../device.ts';
 
@@ -693,7 +694,7 @@ export class UiGlass {
    * buy's or a sell's. Nothing without the field, with reduced motion, or while the glass is off.
    */
   pulse(x: number, y: number, usd: number, min: number, side: 0 | 1): void {
-    if (!this.#on || !this.#field || this.#reduced?.matches || document.hidden) return;
+    if (!this.#on || !this.#field || this.#reduced?.matches || document.hidden || sheetTakes()) return;
     this.#field.order(x, y, usd, min, side, performance.now());
     this.schedule();
   }
@@ -917,7 +918,7 @@ export class UiGlass {
    */
   tapeArrived(): void {
     const ring = this.ring();
-    if (!this.showing || !ring || document.hidden || this.#reduced?.matches) { if (ring) this.#seen = ring.written; return; }
+    if (!this.showing || !ring || document.hidden || this.#reduced?.matches || sheetTakes()) { if (ring) this.#seen = ring.written; return; }
     const p = this.#palette; if (!p) return;
     const min = scaledUsd(25_000), from = Math.max(this.#seen, ring.first, ring.written - 4000), now = performance.now();
     const buy = rgb(p.bid), sell = rgb(p.ask), beforeBar = this.#barSparks.length;

@@ -2,6 +2,10 @@ import { el } from './dom.ts';
 import { isLiveCanvas } from './live-canvas.ts';
 import { lightOf, tuned, type GlassSettings } from './glass/surface.ts';
 import type { SurfaceMaterial } from './chrome-profile.ts';
+import { setOrderSink } from './glass/sheet-feed.ts';
+import { RIB, RIB_REACH, createSheetWaves, type Box, type SheetWaves } from './glass/sheet-waves.ts';
+import { strengthGain } from './glass/waves.ts';
+import { rgb } from './theme.ts';
 
 /**
  * The page behind the Design Studio as one sheet of the glass being tried (Karl, 2026-12-22: "convert the entire background into whatever glass
@@ -15,13 +19,16 @@ import type { SurfaceMaterial } from './chrome-profile.ts';
  * Never `backdrop-filter` (AGENTS.md: blurring canvases that repaint all the time is the costliest paint there is). The page's picture is taken at an
  * eighth of its size, `TAKE_MS` apart, softened there by halving and doubling, and each one is laid over the last at `BLEND`, so the picture drifts and
  * never blinks. Tint, ribs and the light on the window's border are CSS over it: a slider moved takes no new picture.
+ *
+ * Over the picture run the market's waves (glass/sheet-waves.ts), which bend it. Where they cannot (reduced motion, no WebGL2, a computer that
+ * falls behind) the picture alone is shown, as calm as it was made first.
  */
 export const TAKE_MS = 250, BLEND = 0.35;
 /** On a slow computer the pictures come further apart: one never takes more than this share of the page's time. */
 const SHARE = 0.04;
 const DOWN = 8, MAX_SIDE = 512;
-/** One rib of Fluted on a sheet this size (CSS px): a pop-up's 9 px ribs would shimmer across a whole window. The ribs are drawn at a quarter of the size. */
-const RIB = 24, RIB_DOWN = 4;
+/** A pop-up's 9 px ribs would shimmer across a whole window, so Fluted's are `RIB` wide here. Without the waves they are drawn at a quarter of the size. */
+const RIB_DOWN = 4;
 
 /** What the sheet shows of one glass; every share 0..1. */
 export interface SheetLook {
@@ -33,6 +40,8 @@ export interface SheetLook {
   dark: number;
   /** Light on the window's border, its colour split, and the light inside. */
   rim: number; split: number; inside: number;
+  /** The Frost slider: how soft a wave's crest is. */
+  frost: number;
   /** Fluted's ribs. */
   ribs: boolean;
 }
@@ -45,7 +54,7 @@ export function sheetOf(glass: GlassSettings, dark: boolean): SheetLook {
     // A light page behind a light Studio would swallow it: less of it shows there.
     picture: (clear ? 0.85 * frost : 0.3 + 0.55 * frost) * (dark ? 1 : 0.8),
     dark: (dark ? 0.5 : 0.32) + light.tintSmoke * (dark ? 0.9 : 1.2),
-    rim: s.rim / 100, split: s.split / 100, inside: (1 - s.calm / 100) ** 1.2,
+    rim: s.rim / 100, split: s.split / 100, inside: (1 - s.calm / 100) ** 1.2, frost: s.frost / 100,
     ribs: light.ribWidth > 0,
   };
 }
@@ -91,14 +100,19 @@ function sized(l: Layer, w: number, h: number): boolean {
   return true;
 }
 
-/** Dress `backdrop` (the Studio's dim) in the glass on trial. `bg` is the page's own background; `dark` its polarity. */
-export function createStudioGlass(backdrop: HTMLElement, page: { bg: string; dark: boolean }): StudioGlass {
-  const canvas = el('canvas', { class: 'sg-picture', ariaHidden: 'true' });
+/** The page the sheet lies over: its background, polarity and the sides' colours; where the Studio is, and the person's Strength (0 to 100). */
+export interface SheetPage { bg: string; dark: boolean; bid: string; ask: string; studio?: () => Box; strength?: () => number }
+
+/** Dress `backdrop` (the Studio's dim) in the glass on trial. */
+export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): StudioGlass {
+  const canvas = el('canvas', { class: 'sg-picture', ariaHidden: 'true' }), sea = el('canvas', { class: 'sg-waves', ariaHidden: 'true' });
   const ribs = el('div', { class: 'sg-ribs', ariaHidden: 'true' }), light = el('div', { class: 'sg-light', ariaHidden: 'true' });
-  backdrop.append(canvas, ribs, light);
+  backdrop.append(canvas, sea, ribs, light);
   const out = layer(canvas), sharp = layer(), half = layer(), quarter = layer(), soft = layer();
   /** Without a 2D canvas the page is not pictured: the glass is its tint and its light over the plain dim. */
   let works = out !== null && sharp !== null && half !== null && quarter !== null && soft !== null;
+  const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let waves: SheetWaves | null = null, tried = false;
   let look: SheetLook | null = null, narrow = false, blocks: Block[] | null = null, fresh = true, timer: ReturnType<typeof setTimeout> | null = null, closed = false;
 
   const wanted = (): boolean => works && !closed && !narrow && !document.hidden && look !== null && look.picture > 0.001;
@@ -140,7 +154,7 @@ export function createStudioGlass(backdrop: HTMLElement, page: { bg: string; dar
     const n = Math.ceil(window.innerWidth / RIB), step = RIB / RIB_DOWN, H = Math.max(8, Math.round(window.innerHeight / RIB_DOWN));
     sized(out!, n * step, H);
     canvas.style.width = `${n * RIB}px`;
-    const rib = RIB * w / window.innerWidth, reach = rib * 2.4;
+    const rib = RIB * w / window.innerWidth, reach = rib * RIB_REACH;
     for (let i = 0; i < n; i++) {
       const at = Math.max(0, Math.min(w - reach, (i + 0.5) * rib - reach / 2));
       out!.ctx.drawImage(src, at, 0, reach, h, i * step, 0, step, H);
@@ -153,8 +167,8 @@ export function createStudioGlass(backdrop: HTMLElement, page: { bg: string; dar
     if (!wanted()) return;
     const began = performance.now();
     try {
-      if (anew || fresh) take();
-      paint();
+      if (anew || fresh) { take(); waves?.picture(soft!.canvas); }
+      if (!waves?.ready) paint();
     } catch (error) {
       // A canvas that cannot be copied: the sheet goes on as its tint alone.
       works = false; backdrop.dataset.picture = '0';
@@ -166,23 +180,49 @@ export function createStudioGlass(backdrop: HTMLElement, page: { bg: string; dar
   const onVisible = (): void => { if (document.hidden) stop(); else run(true); };
   document.addEventListener('visibilitychange', onVisible);
 
+  /** The waves over the picture: made with the first glass shown, once for this opening, and gone for good if they fail or motion is reduced. */
+  const drop = (): void => { setOrderSink(null); waves?.destroy(); waves = null; delete backdrop.dataset.waves; sea.remove(); };
+  const wave = (): void => {
+    if (still?.matches) { if (waves) { drop(); run(false); } return; }
+    if (!tried) {
+      tried = true;
+      let gone = false;
+      waves = createSheetWaves(sea, { dark: page.dark, buy: rgb(page.bid), sell: rgb(page.ask) }, {
+        studio: page.studio ?? (() => ({ x: 0, y: 0, w: 0, h: 0 })), gain: () => strengthGain(page.strength?.() ?? 50),
+        changed: () => {
+          if (waves?.ready) { backdrop.dataset.waves = '1'; return; }
+          if (!gone) { gone = true; drop(); if (!closed) run(false); }
+        },
+      });
+      if (!waves) { sea.remove(); return; }
+      if (!fresh) waves.picture(soft!.canvas);
+      waves.ring(0.8);
+    }
+    if (!waves) return;
+    setOrderSink(look && !narrow ? waves.order : null);
+    if (look) { waves.show(look); waves.ring(0.55); }
+  };
+  const onStill = (): void => { if (key) wave(); };
+  still?.addEventListener?.('change', onStill);
+
   let key = '';
   const dress = (): void => {
     const on = look !== null && !narrow, next = on ? JSON.stringify(look) : '';
     if (next === key) return;
     key = next;
-    if (!on) { delete backdrop.dataset.glass; run(false); return; }
+    if (!on) { delete backdrop.dataset.glass; setOrderSink(null); run(false); return; }
     const s = look!, set = (name: string, v: number): void => backdrop.style.setProperty(name, v.toFixed(3));
     // Clear keeps the page itself in sight; a card without 2D canvases keeps it too, rather than a flat wall.
     backdrop.dataset.glass = s.clear || !works ? 'clear' : 'matte';
     backdrop.dataset.ribs = s.ribs ? '1' : '0';
     set('--sg-picture', s.picture); set('--sg-dark', s.dark); set('--sg-rim', s.rim); set('--sg-split', s.split); set('--sg-inside', s.inside);
     run(false);
+    wave();
   };
 
   return {
     show(material, glass) { look = material === 'glass' ? sheetOf(glass, page.dark) : null; dress(); },
-    place(next) { narrow = next; blocks = null; fresh = true; dress(); if (look) run(true); },
-    destroy() { closed = true; stop(); document.removeEventListener('visibilitychange', onVisible); },
+    place(next) { narrow = next; blocks = null; fresh = true; dress(); waves?.place(); if (look) run(true); },
+    destroy() { closed = true; stop(); still?.removeEventListener?.('change', onStill); drop(); document.removeEventListener('visibilitychange', onVisible); },
   };
 }

@@ -8,6 +8,11 @@
 .look-studio-backdrop > .sg-picture { display: block; width: 100%; height: 100%; right: auto; }
 .look-studio-backdrop[data-glass] > .sg-picture { opacity: var(--sg-picture, 0); }
 .look-studio-backdrop[data-picture="0"] > .sg-picture { opacity: 0; }
+/* The waves carry the picture themselves (its share is in their pixels), so the calm one gives way at once, not in a fade through the tint. */
+.look-studio-backdrop > .sg-waves { display: block; width: 100%; height: 100%; }
+.look-studio-backdrop[data-glass][data-waves="1"] > .sg-waves { opacity: 1; }
+.look-studio-backdrop[data-waves="1"] > .sg-picture { opacity: 0; }
+.look-studio-backdrop[data-waves="1"] > :is(.sg-waves, .sg-picture) { transition: none; }
 /* The tint covers the page, darker than the panel it is mixed from, so the Studio stands clear of it on light themes too. */
 .look-studio-backdrop[data-glass="matte"] { background: color-mix(in srgb, var(--panel) calc((1 - var(--sg-dark, .5)) * 100%), #000000); }
 /* Fluted: 24 px reeds, a lit side and a groove each, on the same places as the picture's own slices. */
