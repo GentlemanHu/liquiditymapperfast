@@ -25,9 +25,10 @@ test('the Flow tab shows its two keys in sight and a press sets the phone\'s own
   assert.match(main, /cvd\.phoneView = \(\) => isPhone\(\) \? \(dock\.tab === 'candle' \? 'trades' : store\.state\.phoneFlow\) : null;/);
   assert.match(main, /if \(changed\.has\('flowView'\) \|\| changed\.has\('phoneFlow'\)\) cvd\.viewChanged\(\);/);
   assert.match(pane, /if \(!isPhone\(\)\) \{ if \(this\.store\.state\.flowView !== id\) this\.store\.set\(\{ flowView: id \}\); return; \}/);
-  assert.match(pane, /if \(id !== 'trades' && this\.store\.state\.phoneFlow !== id\) this\.store\.set\(\{ phoneFlow: id \}\);/);
+  assert.match(pane, /if \(id !== 'trades' && id !== 'traders' && this\.store\.state\.phoneFlow !== id\) this\.store\.set\(\{ phoneFlow: id \}\);/);
   assert.match(css, /html\[data-layout\^="phone"\] \.pane\.cvd:not\(\[data-view="trades"\]\) \.pane-head strong\.cvd-views \{ display: flex;/);
   assert.match(css, /strong\.cvd-views \.cvd-view\[data-view="trades"\] \{ display: none; \}/);
+  assert.match(css, /strong\.cvd-views \.cvd-view\[data-view="traders"\] \{ display: none; \}/, 'By trader is a desktop view for now');
   assert.match(css, /html\[data-layout="phone"\] \.pane\.cvd:not\(\[data-view="trades"\]\) \.cvd-seg \{ order: 3; flex: 1 0 100%; \}/, 'the spans a row of their own under the keys');
 });
 

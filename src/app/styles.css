@@ -606,6 +606,12 @@ html[data-layout="desktop"] .pane.heat .map-tools.compact :is(.map-select, .map-
 .cvd-notice-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cvd-notice-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .cvd-notice-btn { flex: 0 0 auto; white-space: nowrap; }
+/* The By trader view's one choice, in sight under the header: which groups the rows are. */
+.cvd-split { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.cvd-split[hidden] { display: none; }
+.cvd-split .seg { display: flex; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.cvd-split .seg button { flex: 1 1 auto; min-width: max-content; padding: 2px 5px; font-size: 11px; white-space: nowrap; }
+.cvd-views .cvd-view[hidden] { display: none; }
 .cvd-wrap canvas { position: absolute; left: 0; top: 0; display: block; }
 .cvd-wrap canvas.cvd-flash, .cvd-wrap canvas.cvd-line { pointer-events: none; }
 .pane.cvd .cvd-span-select, .pane.cvd .cvd-seg[hidden] { display: none; }
@@ -616,7 +622,7 @@ html[data-layout="desktop"] .pane.heat .map-tools.compact :is(.map-select, .map-
 .pane-head strong.cvd-views { display: inline-flex; font-size: 11.5px; }
 .cvd-views .cvd-view { padding: 1px 7px; font-weight: 650; white-space: nowrap; }
 .pane.cvd.narrow .cvd-views .cvd-view { padding-left: 4px; padding-right: 4px; }
-.pane.cvd.narrower .cvd-views .cvd-view { padding-left: 2px; padding-right: 2px; }
+.pane.cvd.narrower .cvd-views .cvd-view { padding-left: 2px; padding-right: 2px; font-size: 10.5px; }
 .cvd-views .cvd-view .short, .pane.cvd.narrow .cvd-views .cvd-view .long { display: none; }
 .pane.cvd.narrow .cvd-views .cvd-view .short { display: inline; }
 html[data-layout="desktop"] .side-head > strong.cvd-views { max-width: none; overflow: visible; flex: 0 0 auto; }
@@ -1280,6 +1286,7 @@ dialog.tour .tour-card { z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; animation: none; } }
 
 button.icon-btn { display: inline-grid; place-items: center; padding: 3px 7px; }
+button.icon-btn.cvd-gear[hidden] { display: none; }
 button.install { border-color: var(--ui); color: var(--ui); font-weight: 600; }
 button.install:hover { background: var(--ui); color: var(--bg); border-color: var(--ui); }
 button.install[hidden] { display: none; }

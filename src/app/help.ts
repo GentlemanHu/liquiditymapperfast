@@ -14,7 +14,7 @@ import { lifeFigure } from './positions/life-figure.ts';
  * button opens (Trades, Absorption, Highlights, Sounds) has it in its panel's tool strip; a settings window opened from a pane's header
  * shares that pane's. Windows that only do a job (About, Install, the venue menu, the venue and coin pickers) explain themselves and have none.
  */
-export type HelpId = 'profile' | 'traded' | 'absorption' | 'depth' | 'oi' | 'candles' | 'footprint' | 'lt' | 'mirror' | 'volume' | 'bubbles' | 'heatmap' | 'depthPane' | 'oiPane' | 'ltPane' | 'stats' | 'orderBook' | 'cvd' | 'trades' | 'book' | 'highlights' | 'sounds' | 'range' | 'liquidations' | 'liqLevels' | 'keyLevels' | 'vwap' | 'tpo' | 'delta' | 'deltaPane' | 'ls' | 'lsPane' | 'lsNet' | 'funding' | 'fundingPane' | 'replay' | 'candlePane' | 'script' | 'scriptPane' | 'sizes' | 'notify' | 'cvdSizes' | 'positions' | 'marketOrders';
+export type HelpId = 'profile' | 'traded' | 'absorption' | 'depth' | 'oi' | 'candles' | 'footprint' | 'lt' | 'mirror' | 'volume' | 'bubbles' | 'heatmap' | 'depthPane' | 'oiPane' | 'ltPane' | 'stats' | 'orderBook' | 'cvd' | 'trades' | 'book' | 'highlights' | 'sounds' | 'range' | 'liquidations' | 'liqLevels' | 'keyLevels' | 'vwap' | 'tpo' | 'delta' | 'deltaPane' | 'ls' | 'lsPane' | 'lsNet' | 'funding' | 'fundingPane' | 'replay' | 'candlePane' | 'script' | 'scriptPane' | 'sizes' | 'notify' | 'cvdSizes' | 'cvdTraders' | 'positions' | 'marketOrders';
 
 export interface HelpTopic {
   title: string;
@@ -397,6 +397,14 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       t("Every line has its own scale, so compare shapes, not heights. Beside each row: each kind's net over the span drawn (≈ where bars without order sizes fall in it: the figure leaves them out), and the size's share of the volume of all six over the window set in the gear. Hover a row for its numbers."),
       t("The sizes are kept only as each minute's order statistics, so these lines move a minute at a time (over a long span, five minutes or more) where the By venue view's move every second. A stretch recorded before order sizes were kept has none: the lines break there. The markets are those of the top row, and the Spot / Perp filter counts here too."),
       t("Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. Each is a dot: the larger the order, the larger its dot, on one scale for all rows. Where dots would cover one another the largest is drawn, and of a size with too many orders to read them all, some from every part of the stretch. The box says how many of how many are on the chart: zoom in, or choose a shorter span, for more. They light up with Trades off too, only while the row is pointed at. Orders of the smallest size (under $25K for BTC) are not recorded one by one: each of its small dots stands for a round sum of them, which the box names.")],
+  },
+  cvdTraders: {
+    title: t('Flow by trader'), guide: 'flow-traders',
+    tip: t('By trader: what groups of traders bought less what they sold at market on Hyperliquid BTC, by all-time profit or by account size.'),
+    body: [t('A line rising means the group bought more at market than it sold. Each starts at zero at the left edge, and the figure beside it is its net over the span drawn. The top row is everyone on Hyperliquid BTC, not every exchange as in the other views: the rows under it add up to it.'),
+      t('The rows share one scale, so a dollar is as tall in each and a small group looks small; the dotted line is zero. The top row has a scale of its own.'),
+      t("A trader is counted in the group of the last check before the trade. All-time profit includes open positions, so a price move alone can move a trader to another group. Unlabelled is the traders whose group is not known."),
+      t("Only orders at market are counted, not resting orders that were filled: a falling line does not prove that a group's position shrank. One large wallet can be most of a group's flow. The recording begins on 8 December 2026 and moves a minute at a time.")],
   },
   trades: {
     title: t('Tape'), guide: 'flow-trades',

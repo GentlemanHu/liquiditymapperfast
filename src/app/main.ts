@@ -39,7 +39,7 @@ import { ScreenWake } from './wake.ts';
 import { HeatPane, TIME_H, gutter, gutterAt, leftGutter } from './panes/heat-pane.ts';
 import { positionSpot } from './panes/go-to.ts';
 import { LadderPane } from './panes/ladder-pane.ts';
-import { CvdPane } from './panes/cvd-pane.ts';
+import { CvdPane, type TraderFeed } from './panes/cvd-pane.ts';
 import { TNS_LOOKBACK_MS } from './tns/model.ts';
 import type { FlowLike } from './trades/blocks.ts';
 import { BarStatsPane, barStatsHeldKey, DepthPane, LtPane, OiPane, oiHeldKey } from './panes/lower-panes.ts';
@@ -110,7 +110,7 @@ import './mobile.css';
 import './chrome.css';
 import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
-import { setPlusDoors, setPlusHeal } from './plus/panel.ts';
+import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
 import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { TraderCard } from './positions/trader/card.ts';
@@ -324,6 +324,12 @@ async function main(): Promise<void> {
   const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
   // Shared live-flows reader for Market orders by group in the positions pane (Plus, BTC only, asked only when that view is shown).
   const liveFlows = positions ? new LiveFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl, pass => { plus().refused(pass); }) : null;
+  let traderFeed: TraderFeed | null = null;
+  // The flow column's By trader view (cvd/traders.ts) reads the same files over a window of its own (its span, not the map's), so with a reader of its own.
+  if (positions) {
+    const flows = new LiveFlows(linkedWebFetch, plusPass, liqLevelsUrl, pass => { plus().refused(pass); });
+    traderFeed = { flows, allowed: () => plusPass(Date.now()) !== null, seePlus: from => { togglePlus(from); } };
+  }
   // Favourite traders (positions/trader/favourites.ts): shared source with the card, 60 s refresh timer only while active.
   const traderSource = positions?.lives ? new TraderSource(positions.lives.reads, positions.lives) : null;
   const favouriteStore = traderSource ? new FavouriteStore() : null;
@@ -446,6 +452,7 @@ async function main(): Promise<void> {
   const scriptRows = (s: typeof store.state): boolean => s.show.script && script.hasRows;
   const ladder = new LadderPane(side, store, kernels, hub);
   const cvd = column = new CvdPane(flowCol, store, hub, heat.view);
+  if (traderFeed) { const feed: TraderFeed = traderFeed; cvd.setTraders(feed); plus().subscribe(() => { feed.flows.accessChanged(); cvd.invalidate(); }); }
   cvd.onPick = () => { heat.invalidateHover(); };
   // The phone's Candle view: a tab of its own that fills the area (panes/candle-pane.ts); it counts the markets the map's footprint counts.
   const candle = new CandlePane(main, store, hub, kernels, s => heat.footprintMarkets(s));
@@ -506,7 +513,7 @@ async function main(): Promise<void> {
   ];
   const arrange = new Layout(main, chart, { left: flowCol, right: side }, strip, [
     // The folded column's strip stands alone, so its tabs name the column (Flow by venue, Flow by size: 2026-12-04); the header's keys sit under it.
-    { id: 'cvd', root: cvd.root, head: cvd.controls, title: t('Flow'), views: [{ id: 'flow', title: t('Flow by venue') }, { id: 'sizes', title: t('Flow by size') }, { id: 'trades', title: t('Tape') }] },
+    { id: 'cvd', root: cvd.root, head: cvd.controls, title: t('Flow'), views: [{ id: 'flow', title: t('Flow by venue') }, { id: 'sizes', title: t('Flow by size') }, ...(traderFeed ? [{ id: 'traders', title: t('Flow by trader') }] : []), { id: 'trades', title: t('Tape') }] },
     { id: 'book', root: ladder.root, head: ladder.controls, title: t('Order Book') },
   ]);
   // What the person does to the layout (layouts/actions.ts): the layouts panel, a pane's close button and the edge tab of a closed side pane (the Panels row in the top bar flips the same switches).
@@ -586,7 +593,7 @@ async function main(): Promise<void> {
     if (from === null) return null;
     return { label: t('Add a Depth panel'), refused: canAddDepth(s.depthFirst, s.depthCopies) ? null : depthPanesFull(DEPTH_PANES_MAX), run: () => arrange.onPaneItem(from, 'add-depth') };
   };
-  arrange.onView = (id, view) => { if (id === 'cvd' && (view === 'flow' || view === 'trades' || view === 'sizes') && store.state.flowView !== view) store.set({ flowView: view }); };
+  arrange.onView = (id, view) => { if (id === 'cvd' && (view === 'flow' || view === 'trades' || view === 'sizes' || view === 'traders') && store.state.flowView !== view) store.set({ flowView: view }); };
   // Trades reads the tape ring (blocks and each order), the per-second flow the Flow lines hold (any size before the tape) and the recording's
   // large orders (the browser's memory or the local server: free, never an exchange); a click takes the map to an order or a block's time.
   cvd.trades.ring = () => hub.tape;

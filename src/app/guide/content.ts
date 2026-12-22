@@ -230,7 +230,7 @@ export const SECTIONS: readonly Section[] = [
         'Older blocks come from what the page already holds, and nothing is fetched: any size from its per-second record of every exchange, from $25,000 from its recording of large orders, smaller sizes only from when the page began listening.',
         'Point at the list to hold it still. Beside a wide list, the details of the newest second (or the block you click) show each market\'s dollars and price move, the largest orders, and notes such as large orders on several exchanges within 5 ms.',
       ] },
-      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: Flow by venue, Flow by size and Tape. On a phone the Flow tab has two keys, By venue and By size, and the Tape tab shows the list, where a tap on a block opens its details.' },
+      { t: 'note', text: 'With the column closed, the strip along the window\'s edge has a tab for each view: Flow by venue, Flow by size, Flow by trader and Tape. On a phone the Flow tab has two keys, By venue and By size, and the Tape tab shows the list, where a tap on a block opens its details.' },
     ],
   },
   {
@@ -242,6 +242,18 @@ export const SECTIONS: readonly Section[] = [
         'Beside each row: each kind\'s net over the span drawn (≈ where bars without order sizes fall in it) and the size\'s share of the volume of all six over the window set in the gear.',
         '**On the chart.** Point at a row and the orders of that size light up on the chart, where they happened, while the other trades step back. Each is a dot: the larger the order, the larger its dot, on one scale for all rows. Where dots would cover one another the largest is drawn, and of a size with too many orders to read them all, some from every part of the stretch. The box says how many of how many are on the chart: zoom in, or choose a shorter span, for more. They light up with **Trades** off too, only while the row is pointed at. Orders of the smallest size (under $25K for BTC) are not recorded one by one: each of its small dots stands for a round sum of them, which the box names. This needs a mouse.',
         'The sizes are kept only as each minute\'s order statistics, so the lines move a minute at a time (over a long span, five minutes or more). A stretch recorded before order sizes were kept breaks the lines.',
+      ] },
+    ],
+  },
+  {
+    id: 'flow-traders', title: 'Flow by trader', tiers: true,
+    blocks: [
+      { t: 'p', text: 'By trader: what groups of traders bought less what they sold at market on Hyperliquid BTC, by all-time profit or by account size.' },
+      { t: 'list', items: [
+        'A line rising means the group bought more at market than it sold. Each starts at zero at the left edge, and the figure beside it is its net over the span drawn. The top row is everyone on Hyperliquid BTC, not every exchange as in the other views: the rows under it add up to it.',
+        'The rows share one scale, so a dollar is as tall in each and a small group looks small; the dotted line is zero. The top row has a scale of its own.',
+        'A trader is counted in the group of the last check before the trade. All-time profit includes open positions, so a price move alone can move a trader to another group. Unlabelled is the traders whose group is not known.',
+        'Only orders at market are counted, not resting orders that were filled: a falling line does not prove that a group\'s position shrank. One large wallet can be most of a group\'s flow. The recording begins on 8 December 2026 and moves a minute at a time.',
       ] },
     ],
   },

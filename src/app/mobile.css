@@ -947,6 +947,7 @@ html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views { display: none
 html[data-layout^="phone"] .pane.cvd:not([data-view="trades"]) .pane-head strong.cvd-views { display: flex; order: 0; flex: 1 1 0; min-width: 0; max-width: none; overflow: visible; font-size: 15px; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 6px; font-size: 15px; font-weight: 700; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view[data-view="trades"] { display: none; }
+html[data-layout^="phone"] .pane.cvd .pane-head strong.cvd-views .cvd-view[data-view="traders"] { display: none; }
 html[data-layout="phone"] .pane.cvd:not([data-view="trades"]) .cvd-seg { order: 3; flex: 1 0 100%; }
 /* Held sideways the two keys stand at the row's start at their words' width, the spans and the readout after them. */
 html[data-layout="phone-landscape"] .pane.cvd:not([data-view="trades"]) .pane-head strong.cvd-views { flex: 0 0 auto; }

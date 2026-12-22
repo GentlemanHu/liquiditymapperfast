@@ -348,6 +348,18 @@ Trades reach the recorder from every connector (the browser source runs the exch
 - **Figures.** Beside each row each kind's net over the span drawn, as in By venue, with ≈ where bars without order sizes fall in the span (the figure leaves them out; in coins a dash where a bar had no price to convert at), and the size's share of the six sizes' volume over the window the gear's Share over sets; the top row and the hover read as By venue's, and the hover adds the bars a line is read from. The gear holds what applies: the share's window, the dot rows, Flow history and the sound.
 - **On a phone.** The Flow tab's second key; the phone keeps its own choice (`phoneFlow`), so a view saved on a desktop never decides it.
 
+### By trader
+
+**By trader** (Karl, 2026-12-22: "we have the CVD flow panels ... what if we add a couple more of those, but based on the all-time PnL ... and also the same thing for the wallet size") is the third tab of the flow column's name, between By size and Tape, on a page with the paid tiers (`cvd/traders.ts`, pure; `tests/app-cvd-traders.test.mts`; drawn by `panes/cvd-pane.ts`). A row for each HyperTracker group of traders: the running delta of what it bought less what it sold at market on **Hyperliquid BTC**, from the minute files the Market orders pane draws as bars (`live-flows.ts`), so nothing new is recorded or asked of an exchange.
+
+- **Three choices**, in sight under the header rather than in the gear (`cvd.traders`): `+PnL | −PnL` (the first), the eight groups by all-time profit, the eight by account size. Unlabelled stands last in each; it was 14 % of the volume over 9–22 December.
+- **The top row is Everyone on Hyperliquid BTC**, marked as Hyperliquid's, not the ALL VENUES lines of the other views, so the rows add up to it bar by bar. The dot rows, which count every exchange, are put away here.
+- **One scale.** The rows share the dollars a pixel stands for, each about the middle of its own line with its zero dotted, so a group that hardly trades looks it; the top row has its own. (By size gives each line its own scale.)
+- **Bars.** The finest of 1, 5 and 15 minutes, 1 and 4 hours and a day that gives at most two a pixel column; hours at least past seven days, since the reader holds eight day files. The column has a reader of its own: `LiveFlows` keeps one window, and the Market orders pane's is the map's.
+- **Gaps.** A bar inside the recording with nothing recorded breaks the lines, which go on from where they stood, and the figures say ≈. A file not read yet is waited for, never called a gap; until it is there the figures say ≈ too. Lines end at the moment the files speak to.
+- **Its limits**, said in its help: takers alone, so a falling line does not prove a group's position shrank; the group is that of the last check before the trade, and all-time profit includes open positions; one wallet can be most of a group's flow (over half of the largest losers' orders from $25K in about a third of the hours, 19–22 December).
+- Its rows light nothing on the map. Not on a phone yet.
+
 ### What a row lights on the chart
 
 Point at a row of **By size** or **By venue** with a mouse and its orders light up on the chart, where they happened, while the other trades step back (Karl, 2026-12-15: "if I hover over the 5 million orders, I would see exactly where they happened").
