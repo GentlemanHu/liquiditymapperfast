@@ -38,7 +38,7 @@ import { fitScale, steadyScale } from '../liq-math.ts';
 import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
 import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBetween, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
+import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, COMPACT_LANE_W, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripAlpha, stripePlan, stripsWidth, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
 import { FlowLink, isPrint, paintLinked, type LinkedMark } from './flow-link.ts';
@@ -77,12 +77,12 @@ import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
 import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
 import { liqLevelsUrl, traderSplit, type LiqGroup } from '../liq-url.ts';
 import { compareLocked, curveOf, groupName, heldBack, kindName, laneGroupsOf, levelsDescription, liveAsk, liveLaneSplit, liveLaneView, liveSplit, liveView, takesBeside, lockedChoice, lockedNote, narrowView, ownTakes, pairApart, pairColumns, pairKey, plusOn, sharedScale, viewKey, viewParts, type LiqPair, type LiqView } from '../liq-view.ts';
-import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, readFailed, pairDescription, pairName, snapshotGap, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
+import { apartTitles, columnNotes, columnTip, columnTitles, liqWhy, takesLeftOut, takesRatioWords, narrowFor, ordersAbsent, readFailed, pairDescription, pairName, snapshotGap, splitName, splitNotes, splitTip, staleOfAll, staleWords } from '../liq-words.ts';
 import { levelsOrderSide } from '../order-side.ts';
 import { asOfLabelY, edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
 import { layNote, noStripeHeld, paintStripe, stripeNote, stripeStands, type LaneCaption, type StripeHeld, type StripePainted } from '../liq-stripe.ts';
-import { toggleLevels } from '../levels-control.ts';
+import { levelsMap, toggleLevels } from '../levels-control.ts';
 import { linesToAsk } from '../sizes.ts';
 import { MAX_COUNT, chartKinds, linesCount, linesSource, profileAnchorOf, resolveZone, type LineKind, type TradedSettings } from '../traded/settings.ts';
 import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, PROFILE_FINE_REACH_MS, anchorAt, anchorSnapshot, anchorTag, answerFits, snapshotDue, type AnchorSnapshot, type ProfileAnchorStart } from '../traded/anchor.ts';
@@ -273,6 +273,7 @@ let PANE_W = Infinity;
 export const PROFILE_STRIP_W = 16;
 export function setCompactGutters(compact: boolean, paneW = Infinity): void {
   COMPACT = compact; PANE_W = paneW;
+  levelsMap.strip = compact;
   AXIS_W = Math.max(compact ? 58 : 64, axisNeed()); PROFILE_W = compact ? 84 : 128; TRADED_W = compact ? 0 : 96;
   COLUMNS_FIT = TRADED_W > 0 ? Math.max(1, Math.floor((paneW / 2 - AXIS_W - PROFILE_W) / TRADED_W)) : 0;
 }
@@ -387,7 +388,9 @@ export const liqColumnShown = (state: AppState): boolean => { const l = state.li
 const splitLadder = (state: AppState): LiqPair[] => { const pair = liveSplit(state.liqLevels); return !pair ? [] : pair.whole ? [pair, pair.whole] : [pair]; };
 /** The widths a split chosen asks of the liquidation column (`splitWidth`: a sub-column a column), widest first, or none. */
 const splitAsked = (state: AppState): number[] => splitLadder(state).map(splitWidth);
-const liqColumnW = (state: AppState): number => liqColumnWidth({ shown: liqColumnShown(state), compact: COMPACT, strip: PROFILE_STRIP_W, column: PROFILE_W, split: liqColumnShown(state) ? splitAsked(state) : 0,
+/** What a compact map's liquidation column takes: one strip, or under a split a strip a column (`stripsWidth`; Karl, 2026-12-22: on a phone no choice of groups changed the map). */
+const compactStripW = (state: AppState): number => { const n = liveSplit(state.liqLevels)?.cols.length ?? 1; return n > 1 ? stripsWidth(n) : PROFILE_STRIP_W; };
+const liqColumnW = (state: AppState): number => liqColumnWidth({ shown: liqColumnShown(state), compact: COMPACT, strip: COMPACT ? compactStripW(state) : PROFILE_STRIP_W, column: PROFILE_W, split: liqColumnShown(state) ? splitAsked(state) : 0,
   plotUnsplit: PANE_W - (AXIS_W + PROFILE_W + profileColumnW(state) + (sideColumns(state).right.length + sideColumns(state).left.length) * TRADED_W), floor: MAP_PLOT_FLOOR });
 /** The split the liquidation column draws this frame: the widest of the ones the chosen split can draw that the room holds, or null. */
 export const drawnSplit = (state: AppState): LiqPair | null => {
@@ -398,16 +401,16 @@ export const drawnSplit = (state: AppState): LiqPair | null => {
 /** Whether the liquidation column is drawn split this frame (two sub-columns or more): a split chosen and drawn, and room for it. */
 export const liqSplitDrawn = (state: AppState): boolean => drawnSplit(state) !== null;
 /**
- * What the stripe's lanes draw on a stripe `width` px wide (0: a compact map, one lane) for these settings: the groups chosen for the lanes
+ * What the stripe's lanes draw on a stripe `width` px wide (`compact`: a narrow map's, whose lanes may be thinner) for these settings: the groups chosen for the lanes
  * (`laneChoice`: the profiles', or others; none at all where they are switched off), as a split (`pair`) or one group's. A phone's map follows
  * its Liq tab's buttons, which choose one set for both. `view` is the source's own (`liveView`).
  */
-export function stripeLanesOf(state: AppState, view: LiqView, width: number): { plan: StripePlan; pair: LiqPair | null } {
-  const s = state.liqLevels, apart = !isPhone() && s.laneGroups !== undefined;
+export function stripeLanesOf(state: AppState, view: LiqView, width: number, compact = false): { plan: StripePlan; pair: LiqPair | null } {
+  const s = state.liqLevels, least = compact ? COMPACT_LANE_W : undefined, apart = !isPhone() && s.laneGroups !== undefined;
   if (apart && !s.laneGroups?.length) return { plan: { lanes: [], takes: null, takesWhose: null, standalone: false }, pair: null };
-  if (!apart) { const pair = liveSplit(s); return { plan: stripePlan(pair, width), pair }; }
+  if (!apart) { const pair = liveSplit(s); return { plan: stripePlan(pair, width, { least }), pair }; }
   const pair = liveLaneSplit(s), alone = pair ? null : liveLaneView(s);
-  return { plan: stripePlan(pair, width, { alone: alone && viewKey(alone) !== viewKey(view) ? alone : null, takesGroup: view.group }), pair };
+  return { plan: stripePlan(pair, width, { least, alone: alone && viewKey(alone) !== viewKey(view) ? alone : null, takesGroup: view.group }), pair };
 }
 /** The width the book profile takes: its column, the strip in a compact map beside the liquidation column (`PROFILE_STRIP_W`), or 0. */
 export function profileColumnW(state: AppState): number { return !state.show.profile ? 0 : COMPACT && liqColumnShown(state) ? PROFILE_STRIP_W : PROFILE_W; }
@@ -435,6 +438,15 @@ export function liqSubBoxFrame(at: number, subX0: number, pw: number, ph: number
   const head = at === 0 ? tools : Math.max(liqHead, tools); // the right one's box is wider than the left sub-column: it reaches over the map as well
   return { x: subX0, bounds: { x0: 0, y0: head + boxH + 4 <= ph ? head : 0, x1: at === 0 ? pw : subX0, y1: ph } };
 }
+/**
+ * A row of a compact map's liquidation strip, as the book's: its levels as the strength of their side's colour, the largest (`max`) the boldest;
+ * longs below the price, shorts above, in the candles' colours as in the column. By the logarithm, not the book's square root: the levels are a
+ * few spikes (one of 24M made a 100K row 19 % strong, too faint to see), and this gives that row about 40 %.
+ */
+function paintStripRow(ctx: CanvasRenderingContext2D, x: number, w: number, y: number, h: number, long: number, short: number, max: number, below: string, above: string): void {
+  const level = Math.max(long, short);
+  if (level > 0) { ctx.globalAlpha = stripAlpha(level, max); ctx.fillStyle = long >= short ? below : above; ctx.fillRect(x, y, w, h); }
+}
 /** The room a column's card takes over the plot at its right end (its usual widest, 250 px of words, with its padding and its gap). */
 const CARD_ROOM = 300;
 /**
@@ -459,7 +471,7 @@ export function gutterAt(paneW: number, state: AppState): number {
   const book = !state.show.profile ? 0 : compact && liq ? PROFILE_STRIP_W : profile;
   const sides = state.show.traded && fit > 0 ? arrangeSides(state.traded.placements, fit) : NO_SIDES, rest = axis + book + (sides.right.length + sides.left.length) * traded;
   // The liquidation column by the frame's own rule (`liqColumnW`), at this width: a split only where the plot keeps the floor.
-  const liqW = liqColumnWidth({ shown: liq, compact, strip: PROFILE_STRIP_W, column: profile, split: splitAsked(state), plotUnsplit: paneW - rest - profile, floor: MAP_PLOT_FLOOR });
+  const liqW = liqColumnWidth({ shown: liq, compact, strip: compactStripW(state), column: profile, split: splitAsked(state), plotUnsplit: paneW - rest - profile, floor: MAP_PLOT_FLOOR });
   return rest + liqW;
 }
 /**
@@ -1228,9 +1240,9 @@ export class HeatPane {
       button.addEventListener('click', () => {
         toggleLevels(button, this.store, { oneSeries: () => {
           // What the column draws instead of the split chosen, said: one series without room for any split, the groups added up without room
-          // for side by side (2026-12-03); null while it draws the split chosen.
+          // for side by side (2026-12-03); null while it draws the split chosen, as a compact map's strips always do.
           const pair = liveSplit(this.store.state.liqLevels), drawn = drawnSplit(this.store.state);
-          return !pair ? null : !drawn ? narrowFor(pair) : pairKey(drawn) !== pairKey(pair) ? narrowFor(pair, drawn) : null;
+          return !pair || COMPACT ? null : !drawn ? narrowFor(pair) : pairKey(drawn) !== pairKey(pair) ? narrowFor(pair, drawn) : null;
         }, depthFrom: null });
       });
     }
@@ -1402,7 +1414,7 @@ export class HeatPane {
     const bands = this.#bands.hoverKey(state, { view: this.view, ph });
     // On a split liquidation column Mirror reads the sub-column under the pointer (`#paintLiqSplit`): a move across the divider at one height
     // changes what the overlay draws (Sol, review 2026-11-19).
-    const drawnCols = profile?.column === 'liq' && profile.x !== undefined ? drawnSplit(state)?.cols.length ?? 0 : 0;
+    const drawnCols = profile?.column === 'liq' && profile.x !== undefined ? (COMPACT ? liveSplit(state.liqLevels) : drawnSplit(state))?.cols.length ?? 0 : 0;
     const side = drawnCols > 0 ? `,${subIndexAt(profile!.x!, pw, liqColumnW(state), drawnCols)}` : '';
     return `${strip}|${focus}|${pin}|${bands}|${profile ? `${profile.column},${profile.y}${side}` : ''}|${traded ? `${traded.side},${traded.i},${traded.y}` : ''}`;
   }
@@ -1557,7 +1569,7 @@ export class HeatPane {
   /** How many lanes of levels the choice asks for right of the live edge (1 where it compares nothing, or none are drawn). */
   #lanesAsked(state: AppState): number {
     const s = state.liqLevels;
-    if (!s.on || COMPACT || isPhone() || currentCoin().coin !== 'BTC') return 1;
+    if (!s.on || currentCoin().coin !== 'BTC') return 1;
     const groups = laneGroupsOf(lockedChoice(s, compareLocked())).length;
     return plusOn() ? Math.max(1, groups) : 1;
   }
@@ -2040,7 +2052,7 @@ export class HeatPane {
    */
   /** Draw again for the countdown when nothing else has for most of a second (a quiet market): the page shown, the candles on. */
   tick(): void {
-    if (document.visibilityState === 'visible' && this.store.state.show.candles && !isPhone() && performance.now() - this.#lastRender > 900) this.invalidate();
+    if (document.visibilityState === 'visible' && this.store.state.show.candles && performance.now() - this.#lastRender > 900) this.invalidate();
   }
 
   /** Replay: its moment becomes the map's live edge (at the span the map has), followed as it moves on. */
@@ -2478,7 +2490,7 @@ export class HeatPane {
     // The countdown to the candle's close sits under the price tag (above it at the foot of the axis), inside the band kept clear of other tags.
     // To the close of the candle drawn: zoomed out, the longer one, whose length the top bar lights.
     const markY = Math.min(ph - 8, Math.max(8, v.yOf(mark, ph))), tf = this.#zoomedShown(state) ? this.drawnTf(state) : TIMEFRAMES[state.timeframe] ?? 3_600_000;
-    const clockText = mark > 0 && this.#pricePainted(state) && !isPhone() ? countdown(pageNow(), tf) : null, clockBelow = markY + 9 + COUNTDOWN_H <= ph;
+    const clockText = mark > 0 && this.#pricePainted(state) ? countdown(pageNow(), tf) : null, clockBelow = markY + 9 + COUNTDOWN_H <= ph;
     const band = { y0: markY - 9 - (clockText && !clockBelow ? COUNTDOWN_H : 0), y1: markY + 9 + (clockText && clockBelow ? COUNTDOWN_H : 0) };
     const keyTags = placeKeyTags([...this.#drawTags, ...this.#valueTags, ...this.#keyTags, ...this.#vwapTags], mark > 0 ? [band] : [], ph);
     for (let q = Math.ceil(v.p0 / pStep) * pStep; q <= v.p1; q += pStep) { const y = v.yOf(q, ph); if (y > 6 && y < ph - 6 && !underTag(keyTags, y) && !(mark > 0 && y > band.y0 && y < band.y1)) ctx.fillText(fmtPrice(q, pStep), axisX + 6, y); }
@@ -3610,11 +3622,11 @@ export class HeatPane {
     if (src.state === 'off' || src.state === 'other-coin' || replaying()) { this.#placeLiqPhone(null); return; }
     src.observe(this.#dollarPrice(state));
     // Under a split of liquidations beside stops the stripe draws both (a lane each), so the note says both, and when their orders stood.
-    // A split of traders draws a lane a group where the stripe has room for them (`laneViews`; a compact map one), from the groups chosen for
+    // A split of traders draws a lane a group where the stripe has room for them (`laneViews`), from the groups chosen for
     // the lanes, the profiles' own or others (`stripeLanesOf`).
-    const x0 = this.#liqStripeLeft(pw), { plan, pair } = stripeLanesOf(state, view, COMPACT ? 0 : pw - x0);
+    const x0 = this.#liqStripeLeft(pw), { plan, pair } = stripeLanesOf(state, view, pw - x0, COMPACT);
     // A phone's button says what they are and whose (`#placeLiqPhone`), so the note under it is the venue, the time and whose data.
-    const phone = isPhone() && liqColumnW(state) < PROFILE_W, button = phone ? this.#placeLiqPhone(plan.lanes[0]?.view ?? view) : this.#placeLiqPhone(null);
+    const phone = isPhone() && liqColumnW(state) < PROFILE_W, button = phone ? this.#placeLiqPhone(view, pair) : this.#placeLiqPhone(null);
     let note = stripeNote(src, view, pair, plan, phone);
     const stands = !!plan.lanes.length && stripeStands(src, plan);
     if (stands && src.candlesLate()) note = `${note} · ${t('Hyperliquid\'s candles could not be read, so a level price has passed may still show.')}`;
@@ -3652,10 +3664,12 @@ export class HeatPane {
    * A phone's button to what the levels show, under the legend: named for what the stripe draws and whose ("Liq levels · Everyone"), a lock
    * where a Plus choice is held back. Returns the height it takes over the note (0: out of sight, `view` null).
    */
-  #placeLiqPhone(view: LiqView | null): number {
+  #placeLiqPhone(view: LiqView | null, pair: LiqPair | null = null): number {
     const button = this.#liqPhone;
     if (!view) { if (!button.hidden) button.hidden = true; return 0; }
-    const s = this.store.state.liqLevels, curve = curveOf(view), words = `${curve === 'liq' ? t('Liq levels') : kindName(curve)} · ${groupName(view.group)}`, top = `${this.#legendBox.bottom + 6}px`;
+    const s = this.store.state.liqLevels, curve = curveOf(view), kind = curve === 'liq' ? t('Liq levels') : kindName(curve);
+    // A split is named by its columns (`pairName`): one group's kinds side by side with whose they are, several groups by name.
+    const words = !pair ? `${kind} · ${groupName(view.group)}` : pair.split === 'kinds' ? `${pairName(pair)} · ${groupName(view.group)}` : pairApart(pair) ? `${pair.split === 'cohorts' ? t('All three') : splitName(pair.split)} · ${t('Liq | Stops')}` : `${kind} · ${pair.split === 'cohorts' ? t('All three') : pairName(pair)}`, top = `${this.#legendBox.bottom + 6}px`;
     if (button.textContent !== words) { button.textContent = words; button.setAttribute('aria-label', `${words}. ${t('Press to choose what the levels show.')}`); }
     button.classList.toggle('locked', heldBack(s, plusOn()));
     if (button.style.top !== top) button.style.top = top;
@@ -3676,25 +3690,27 @@ export class HeatPane {
     ctx.save();
     const narrow = pw < NARROW_PLOT, title = nameFont(rowNameSize(narrow)), SAMPLE = 12;
     const wide = (font: string, words: string): number => { ctx.font = font; return ctx.measureText(words).width; };
-    // A phone or a narrow plot pins them to the plot's right edge, in the lanes' order (`pinnedCaptions`, placed in `#paintLiqPlates`): the
-    // lanes start at the live edge, and plates that followed them slid and jumped with every pan (Karl, 2026-11-29).
+    // A phone or a narrow plot names every lane upright (Karl, 2026-12-22), through the same `laneNames` as a wide map's thin lanes: they keep
+    // their height while a hand moves the map. Where the plot is too low for the words (a phone held sideways), rows pinned to its right edge
+    // in the lanes' order (`pinnedCaptions`, placed in `#paintLiqPlates`): level plates that followed the lanes slid and jumped (2026-11-29).
     // Three lanes or more too narrow for their plates are each named over their own lane (`laneNamesStep`), and pinned too only where a lane is
     // thinner than an upright plate.
-    const own = narrow || isPhone() || items.filter(item => item.words && !item.dashed).length < 3, size = rowNameSize(narrow);
+    const small = narrow || isPhone(), said = items.length > 0 && items.every(item => item.words), own = small ? !said : items.filter(item => item.words && !item.dashed).length < 3, size = rowNameSize(narrow);
     const key = own ? '' : `${size}|${items.map(item => `${item.words}${item.old ? '!' : ''}`).join('|')}`, was = this.#laneNamed?.key === key ? this.#laneNamed : null;
     const down = textRunsDown(), names = own ? [] : items.map(item => {
       const whole = SAMPLE + wide(title, item.words) + 12;
       return { ...item, need: whole, tall: Math.ceil((item.dashed ? SAMPLE : 0) + (down ? downLength(ctx, item.words) : wide(title, item.words)) + 12), groupW: Math.ceil(wide(title, item.group)) + 12, kindW: Math.ceil((item.dashed ? SAMPLE : 0) + wide(title, item.kind)) + 12 };
     });
-    const step = own ? 'own' : laneNamesStep(names, was?.step ?? null);
-    this.#laneNamed = own ? null : { key, step, y: was && (was.step === step || this.#followHeld()) ? was.y : null };
+    const low = small && Math.max(0, ...names.map(name => name.tall)) > this.plotH * 0.6;
+    const step = own || low ? 'own' : small ? 'upright' : laneNamesStep(names, was?.step ?? null);
+    this.#laneNamed = step === 'own' && small ? null : own ? null : { key, step, y: was && (was.step === step || this.#followHeld()) ? was.y : null };
     this.#laneNames = null;
     if (step === 'rows' || step === 'upright') {
       this.#laneNames = { step, items: names }; this.#liqPlates = null; this.#liqPinned = false;
       ctx.restore();
       return;
     }
-    this.#liqPinned = narrow || isPhone() || step === 'row';
+    this.#liqPinned = small || step === 'row';
     // The take profits' plate goes first where not every plate has room (rank 1): the split's own lanes keep theirs.
     this.#liqPlates = items.map(item => {
       // A title's plate is as wide as its title; the out-of-date line under the titles is a plate of its own (`#paintLiqPlates`).
@@ -3767,7 +3783,7 @@ export class HeatPane {
     const p = this.#palette, pw = this.plotW, size = rowNameSize(pw < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(pw), named = this.#laneNamed, down = step === 'upright' && textRunsDown();
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = bodyFont(10);
-    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
+    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, packed: pw < NARROW_PLOT || isPhone(), keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
       top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
     if (named) named.y = y;
     if (held) {
@@ -6105,6 +6121,7 @@ export class HeatPane {
     // falls back to (`narrowView`: liquidations and stops added up, or everyone's levels) and says so in its heading (`narrowNote`).
     const pair = liveSplit(state.liqLevels), drawn = strip ? null : drawnSplit(state);
     if (drawn) { this.#paintLiqSplit(ctx, state, pw, ph, drawn); return; }
+    if (strip && pair) { this.#paintLiqStrips(ctx, state, pw, ph, pair); return; }
     const set: LiqSet = pair?.split === 'kinds' ? src.setOf(narrowView(pair)) : src;
     this.#liqDrawnSet = set;
     const s = set.levels && set.state === 'ready' && !replaying() ? set.standing() : null;
@@ -6174,11 +6191,7 @@ export class HeatPane {
       if (y1 < 0 || y0 > ph) continue;
       const hgt = Math.max(1, y1 - y0 - 0.5), long = prof.long[r]!, short = prof.short[r]!;
       if (strip) {
-        // The strip, as the book's: each row's levels as the strength of their side's colour, the largest the boldest; longs below the price,
-        // shorts above, in the candles' colours as in the column. By the logarithm, not the book's square root: the levels are a few spikes
-        // (one of 24M made a 100K row 19 % strong, too faint to see), and this gives that row about 40 %.
-        const level = Math.max(long, short);
-        if (level > 0) { ctx.globalAlpha = 0.22 + 0.78 * Math.log1p(level / (maxLevel / 1000)) / Math.log1p(1000); ctx.fillStyle = long >= short ? below : above; ctx.fillRect(x0 + 1, y0, W - 1, hgt); }
+        paintStripRow(ctx, x0 + 1, W - 1, y0, hgt, long, short, maxLevel, below, above);
         continue;
       }
       if (alone) {
@@ -6236,6 +6249,45 @@ export class HeatPane {
       this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, frame.x, box.y, frame.bounds, p, k => k === 'above' ? (alone ? p.candleDown : p.candleUp) : k === 'below' ? (alone ? p.candleUp : p.candleDown) : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text, box.placement); });
     }
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, ph); ctx.stroke();
+  }
+
+  /**
+   * A split on a compact map (a phone's): a strip a column, left to right as the wide column's sub-columns, each its own set's levels
+   * (Karl, 2026-12-22: until then one strip of everyone's, whatever groups were chosen). Their strengths on the scales chosen (`scaleRuns`:
+   * the same dollars the same strength across the strips, or each on its own). A strip whose set is not ready stays empty. The pointer reads
+   * the strip under it; the seam beside the book weighs what the split adds up to (`narrowView`).
+   */
+  #paintLiqStrips(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number, pair: LiqPair): void {
+    const p = this.#palette, v = this.view, W = liqColumnW(state), { sets, stands, tss } = this.#splitColumns(pair), subs = subColumnsOf(pw, W, sets.length);
+    this.#liqDrawnSet = pair.split === 'kinds' ? this.hub.liqLevels.setOf(narrowView(pair)) : this.hub.liqLevels;
+    this.#placeLiqKind(null, W, state); this.#placeLiqHistory(null, liqHeading(document.documentElement.dataset.frame, 0, false));
+    const step = niceStep(v.p1 - v.p0, ph / 3), price = this.#liqPrice(state);
+    const profs = stands.map(st => st ? liqProfile(st, step, v.p0, v.p1, price) : null);
+    const scales = scalesOfRuns(profs.map((prof): SubScale => prof ?? { maxLevel: 0, maxCum: 0 }), scaleRuns(pair));
+    ctx.save(); ctx.beginPath(); ctx.rect(pw, 0, W, ph); ctx.clip();
+    ctx.fillStyle = p.panel; ctx.fillRect(pw, 0, W, ph);
+    subs.forEach((sub, i) => {
+      const prof = profs[i];
+      if (!prof) return;
+      const alone = sets[i]?.levels?.kind === 'takes', below = alone ? p.candleUp : p.candleDown, above = alone ? p.candleDown : p.candleUp;
+      for (let r = 0; r < prof.long.length; r++) {
+        const lo = (prof.row0 + r) * step, y1 = v.yOf(lo, ph), y0 = v.yOf(lo + step, ph);
+        if (y1 >= 0 && y0 <= ph) paintStripRow(ctx, sub.x0 + 1, sub.w - 1, y0, Math.max(1, y1 - y0 - 0.5), prof.long[r]!, prof.short[r]!, scales[i]!.maxLevel, below, above);
+      }
+    });
+    ctx.globalAlpha = 1; this.#beyondSaid = { above: false, below: false }; this.#profileBox = null;
+    const hv = this.#profileHover, at = hv?.x !== undefined ? subIndexAt(hv.x, pw, W, sets.length) : 0, st = stands[at], set = sets[at], sub = subs[at]!;
+    if (st && set) this.#paintLiqColumnMirror(ctx, state, st, price, sub.x0, ph, sub.w, set, tss[at] ?? null);
+    ctx.restore();
+    ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath();
+    for (const { x0 } of subs) { ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, ph); }
+    ctx.stroke();
+    const box = this.#profileBox as { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null; // set by #paintLiqColumnMirror above
+    if (!box) return;
+    // No name stands over a strip, so the box says whose it is (or which kind), as the wide column's titles do.
+    box.lines.unshift({ text: columnTitles(pairColumns(pair))[at]!, bold: true });
+    const colour = (k: MirrorLine['color']): string => k === 'above' ? p.candleUp : k === 'below' ? p.candleDown : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text;
+    this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, pw, box.y, { x0: 0, y0: Math.min(this.#toolsFoot(), ph / 3), x1: pw, y1: ph }, p, colour, box.placement); });
   }
 
   /**

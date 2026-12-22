@@ -1274,7 +1274,9 @@ export class Toolbar {
    * reach (the chart holds its last 500 candles), goes to the start of them for an earlier moment and to the live edge for one to come.
    */
   openGoTo(): void {
-    const host = this.goTo; if (!host || !this.#goto.isConnected) return;
+    // A phone has no corner key: Settings' tile opens it there, a sheet that covers the map, so it goes away once the map has moved.
+    const phone = compactBar(), anchor = phone ? this.#more : this.#goto;
+    const host = this.goTo; if (!host || !anchor.isConnected) return;
     const zone = this.store.state.timeZone;
     let message = '';
     const build = (_tools: HTMLElement, body: HTMLElement): void => {
@@ -1289,6 +1291,7 @@ export class Toolbar {
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { host.live(); message = t('That is still to come: back at the live edge.'); }
         else { host.go(where.t); message = where.clamped === 'before' ? t('Nothing is held that far back: at the start of what is, {time}.', { time: clock(where.t, true) }) : t('At {time}.', { time: clock(where.t, true) }); }
+        if (phone) { panel?.close(); toast(message); return; }
         panel?.render(build);
       };
       input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
@@ -1310,7 +1313,7 @@ export class Toolbar {
       body.append(note([liqLayer && levels !== null ? t('Liquidation levels are recorded from {time}.', { time: clock(levels, true) }) : depth !== null ? t('Depth is recorded from {time}.', { time: clock(depth, true) }) : '', candles !== null ? t('Candles at this timeframe reach back to {time}.', { time: clock(candles, true) }) : ''].filter(Boolean).join(' ')));
       requestAnimationFrame(() => input.focus());
     };
-    const panel = togglePanel(this.#goto, { title: t('Go to'), width: 340, align: 'right', stays: true }, build);
+    const panel = togglePanel(anchor, { title: t('Go to'), width: 340, align: 'right', stays: true }, build);
   }
 
   #openLayouts(anchor: HTMLElement): void {
@@ -2136,7 +2139,7 @@ export class Toolbar {
     this.#heatctl.replaceChildren();
     body.replaceChildren(
       ...own,
-      section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
+      section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
       section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
       // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
       ...(isPhone() ? [] : [section('layouts', t('Layouts'), [tiles(button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),
