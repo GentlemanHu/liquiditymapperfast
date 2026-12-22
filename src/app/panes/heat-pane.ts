@@ -71,6 +71,8 @@ import { goToBounds, goToTimeWindow, overviewFitPrices, sameBounds, type PriceFi
 import { language, t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { FREE_DAYS, plusFree, plusTiers } from '../plus/config.ts';
+import { togglePlus } from '../plus/panel.ts';
+import { setTip } from '../tip.ts';
 import { openMenu, type MenuItem } from '../menu.ts';
 import { toast } from '../toast.ts';
 import { blockMsOf, editScope, withEdits } from '../tpo/settings.ts';
@@ -842,6 +844,8 @@ export class HeatPane {
   #heatTook = 0; #sharpTimer = 0;
   #heatTimer = 0;
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
+  /** The lock where the Liquidations layer's history is closed to this visitor (Plus), at the closed stretch's near end, as in the Depth pane; Plus opens only from a press on it. */
+  readonly #liqLock = el('button', { type: 'button', class: 'plus-lock', hidden: true });
   #liqHeadH = liqHeading(undefined, 0, false).band;
   /** What each column's longest bar holds, said under it on the time axis's strip once that is drawn (`#sayBarMax`); made afresh each frame. */
   #barMax: { x: number; text: string }[] = [];
@@ -1251,7 +1255,8 @@ export class HeatPane {
       });
     }
     // The pointer's layer right after the overlay: over it and under what is stacked over it, as when it was drawn into the overlay.
-    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#said, this.#tableTools);
+    this.#liqLock.addEventListener('click', () => { togglePlus(this.#liqLock); });
+    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#liqLock, this.#said, this.#tableTools);
     this.#bindTableTools();
     host.append(this.root);
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
@@ -2402,7 +2407,9 @@ export class HeatPane {
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     // Background layer: paint the Liquidations raster before PnL position circles, grid, watermark, and candles so it never covers overlays.
+    this.#liqLockAt = null;
     if (state.layer === 'liquidation') this.#paintLiqHeat(ctx, state, pw, ph); else this.#clearLiqHeat();
+    this.#placeLiqLock(pw, ph);
     // The PnL positions (under the tiers, while on): over the heatmap, under everything else drawn on it, the candles crisp in front.
     this.positionsLayer?.(ctx, pw, ph);
     // grid
@@ -3944,6 +3951,50 @@ export class HeatPane {
     c2.putImageData(data, 0, 0);
   }
 
+  /** Where the lock on the closed stretch stands (a plot x), or null with nothing closed in view; set by each drawing. */
+  #liqLockAt: number | null = null;
+  /** The lock's size and what it was read for (the plot's, and the frame, whose font it takes): read again only when that changes, not every frame. */
+  #liqLockSize = { key: '', w: 0, h: 0, end: 0 };
+  /**
+   * The stretch of the view recorded but closed to this visitor (Plus: from the history's first snapshot to the free days' start), hatched
+   * faintly under the candles to a dashed line, as the Depth pane draws it (Karl, 2026-12-22: zoomed out, it was blank without a word).
+   */
+  #paintLiqClosed(ctx: CanvasRenderingContext2D, first: number, closed: number, pw: number, ph: number): void {
+    const v = this.view, p = this.#palette, x0 = Math.max(0, v.xOf(first, pw)), x1 = Math.min(pw, v.xOf(closed, pw));
+    if (!(x1 > x0 + 1)) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, ph); ctx.clip();
+    ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.14; ctx.lineWidth = 1; ctx.beginPath();
+    // The hatch keeps its place on the chart while the view moves: it starts from the line, not from the screen.
+    for (let x = v.xOf(closed, pw) % 12 - ph - 12 + Math.floor(x0 / 12) * 12; x < x1; x += 12) { ctx.moveTo(x, ph); ctx.lineTo(x + ph, 0); }
+    ctx.stroke();
+    if (x1 < pw) { ctx.globalAlpha = 0.7; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(Math.round(x1) - 0.5, 0); ctx.lineTo(Math.round(x1) - 0.5, ph); ctx.stroke(); }
+    ctx.restore();
+    this.#liqLockAt = x1;
+  }
+  /** The lock at the closed stretch's near end, at the plot's foot (the legend and the tools hold its top); out of sight with nothing closed in view. */
+  #placeLiqLock(pw: number, ph: number): void {
+    const at = this.#liqLockAt, lock = this.#liqLock;
+    if (at === null) { if (!lock.hidden) lock.hidden = true; return; }
+    const text = t('Earlier history: Plus');
+    if (lock.textContent !== text) {
+      lock.textContent = text;
+      setTip(lock, t('The liquidation levels\' history is free for the last {n} days. What is older is part of Plus, which pays for the servers that record it. Press for what Plus is.', { n: FREE_DAYS }));
+    }
+    if (lock.hidden) lock.hidden = false;
+    // Beside Live where that shows: it stands at the plot's foot too, at the right.
+    const size = this.#liqLockSize, html = document.documentElement.dataset;
+    const key = `${pw}|${ph}|${html.frame ?? ''}|${html.material ?? ''}|${this.#liveButton.hidden}`;
+    if (size.key !== key || !size.w) {
+      size.key = key; size.w = lock.offsetWidth; size.h = lock.offsetHeight;
+      size.end = Math.min(pw - 4, (this.liveArea?.x0 ?? Infinity) - 6);
+    }
+    // Left of the line; where the stretch is narrower than the lock, from the plot's edge on.
+    const x = Math.max(4, Math.min(size.end - size.w, at - size.w - 8));
+    const left = `${Math.round(this.#left + x)}px`, top = `${Math.round(ph - size.h - 10)}px`;
+    if (lock.style.left !== left) lock.style.left = left;
+    if (lock.style.top !== top) lock.style.top = top;
+  }
+
   /**
    * The Liquidations layer (liq-heat.ts): the liquidation levels' history of the kinds and traders the map shows (liq-map.ts `liqMapShown`:
    * the levels column's, or its own; everyone's liquidations without Plus), of the sides it shows, on its own shading, under the candles. BTC
@@ -3968,11 +4019,13 @@ export class HeatPane {
     // profitable traders' orders not on the server; else loading.
     if (!shape.wide && index && index.first === null) { this.#clearLiqHeat(); this.#sayHeat(ctx, pw, ph, t('No liquidation levels recorded yet.')); return; }
     const closed = s.wide ? null : history.closedBefore(wallNow);
+    if (closed !== null && index?.first) this.#paintLiqClosed(ctx, index.first, closed, pw, ph);
     const checkFrom = Math.max(v.t0, closed ?? -Infinity, index?.first ?? -Infinity), checkTo = Math.min(v.t1, wallNow);
     const pendingDays = !s.wide && !s.rows.length && checkTo > checkFrom && !history.holds(view, checkFrom, checkTo);
     const absentOnly = !s.rows.length && !view.liq && history.ordersAbsent(view, v.t0, v.t1);
     if (!s.edges || (!s.rows.length && (shape.failed || absentOnly || pendingDays))) {
       this.#clearLiqHeat();
+      if (closed !== null && Math.min(v.t1, wallNow) <= closed) { this.#sayHeat(ctx, pw, ph, t('This stretch of the liquidation levels\' history is part of Plus.')); return; }
       this.#sayHeat(ctx, pw, ph, shape.failed ? readFailed(shape.failed, view) : history.ordersAbsent(view, v.t0, v.t1) ? ordersAbsent(view.group) : t('The liquidation levels\' history is loading…'));
       return;
     }
