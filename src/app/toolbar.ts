@@ -62,7 +62,7 @@ import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
 import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
-import { hotShare, LEVEL_STYLES, LIQ_CONTRAST, contrastLut, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, litAlpha, litShort, withGlow, type LevelStyle } from './liq-heat.ts';
+import { hotShare, LEVEL_STYLES, LIQ_CONTRAST, contrastLut, liqMapOff, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, litAlpha, litShort, withGlow, type LevelStyle } from './liq-heat.ts';
 import { SAMPLE, sampleMark, samplePicture } from './liq-sample.ts';
 import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, lookOf, lookScaleOf, withLook, type LiqLookId, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
@@ -2315,7 +2315,7 @@ export class Toolbar {
     if (this.#colourSlot.firstChild !== colour) { this.#colourSlot.replaceChildren(colour); heatDeckChanged = true; }
     this.#layerRows(liq);
     if (this.#heatPanel && this.#heatPanelBuild && this.#heatPanelFor !== this.#heatPanelKey()) this.#heatPanel.render(this.#heatPanelBuild);
-    setTip(this.#heat.contrast, liq ? t('Contrast: right brings the smaller levels up, left leaves only the largest; the middle draws the map as it is. Double-click to reset.') : t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.'));
+    setTip(this.#heat.contrast, liq ? t('Contrast: right brings the smaller levels up, left leaves only the largest, and the far left switches the map off; the middle draws the map as it is. Double-click to reset.') : t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.'));
     this.#showHeatKey(state.theme, liq, shifted);
     for (const c of [this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
     // Colour range: the order book's Auto, or under the layer its own (lit while the amounts follow the view); Local has no range to hold.
@@ -2527,8 +2527,8 @@ export class Toolbar {
    * start and the last's; Local: two to sixteen times the levels around). The tip says it in words, with what the map draws.
    */
   #showLiqKey(theme: string): void {
-    const st = this.store.state, drawn = this.liqScaleOf(), shading = drawn?.shading ?? st.liqMap.shading, lut = contrastLut(st.liqMap.contrast);
-    const ends = drawn ? liqKeyEnds(shading, drawn) : { lo: '', hi: '' }, cut = drawn ? liqDrawnFrom(shading, drawn, lut) : null;
+    const st = this.store.state, drawn = this.liqScaleOf(), shading = drawn?.shading ?? st.liqMap.shading, lut = contrastLut(st.liqMap.contrast), off = liqMapOff(st.liqMap.contrast);
+    const ends = off ? { lo: t('Off'), hi: '' } : drawn ? liqKeyEnds(shading, drawn) : { lo: '', hi: '' }, cut = drawn && !off ? liqDrawnFrom(shading, drawn, lut) : null;
     const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, ends.loS ?? '', ends.hiS ?? '', cut === null ? '' : `${cut.long}|${cut.short}`, drawn?.caption ?? '', drawn?.takesAlone ? 1 : 0, drawn?.hot ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0, drawn?.sides ?? '', drawn?.pooled ?? '', drawn?.moment ? 1 : 0, drawn?.each ? 1 : 0].join('|');
     if (this.#heat.legend.dataset.key === key) return;
     this.#heat.legend.dataset.key = key;
@@ -2542,7 +2542,7 @@ export class Toolbar {
     if (ends.loS !== undefined && ends.hiS !== undefined) { this.#heat.lo.replaceChildren(...pair(ends.lo, ends.loS)); this.#heat.hi.replaceChildren(...pair(ends.hi, ends.hiS)); }
     else { this.#heat.lo.textContent = ends.lo; this.#heat.hi.textContent = ends.hi; }
     this.#heat.lo.hidden = !ends.lo; this.#heat.hi.hidden = !ends.hi;
-    setTip(this.#heat.legend, drawn ? liqKeyTip(shading, drawn, cut) : t('Liquidation levels through time: the upper strip the longs\' (they sell), the lower the shorts\' (they buy).'));
+    setTip(this.#heat.legend, off ? t('The map is off: move the slider to the right to bring it back.') : drawn ? liqKeyTip(shading, drawn, cut) : t('Liquidation levels through time: the upper strip the longs\' (they sell), the lower the shorts\' (they buy).'));
   }
   #showTheme(id: string): void {
     const p = paletteOf(id), key = themeKey(id);
@@ -2691,11 +2691,12 @@ export class Toolbar {
       kinds, traders,
       selectRow(t('Sides'), sidesHint(m.sides), LIQ_SIDES.map(v => [v, sidesName(v)] as [string, string]), m.sides, v => { set({ sides: v as LiqSides }); rebuild(); }));
     // Strength: Contrast and Opacity are read as they slide (the panel is not built again under the pointer), the section's line with them.
+    const contrastText = (v: number): string => liqMapOff(v) ? t('Off') : v > 0 ? `+${v}` : String(v);
     const strengthSum = (): string => {
       const q = this.store.state.liqMap;
       const ql = q.shading === 'local', qm = !ql && q.across === 'moment';
       return [lookWords(q.shading).name, qm ? t('Each moment') : '', !ql && q.sides === 'both' && q.sideScale === 'each' ? t('Each side') : '', ql || qm ? '' : q.hold ? t('Hold') : t('Auto'),
-        q.contrast ? `${t('Contrast')} ${q.contrast > 0 ? '+' : ''}${q.contrast}` : '', q.opacity < LIQ_OPACITY.max ? `${q.opacity} %` : ''].filter(Boolean).join(' · ');
+        q.contrast ? `${t('Contrast')} ${contrastText(q.contrast)}` : '', q.opacity < LIQ_OPACITY.max ? `${q.opacity} %` : ''].filter(Boolean).join(' · ');
     };
     const dim = (row: HTMLElement): HTMLElement => { row.querySelector('select')!.disabled = true; row.classList.add('dim'); return row; };
     const moment = !local && m.across === 'moment';
@@ -2714,8 +2715,8 @@ export class Toolbar {
     if (local || moment) dim(range);
     const styleRow = selectRow(t('Level style'), styleWords(m.style).hint, LEVEL_STYLES.map(s => [s, styleWords(s).name] as [string, string]), m.style, v => { set({ style: v as LevelStyle }); rebuild(); });
     let strength: { root: HTMLElement; say: () => void } | null = null;
-    const contrast = rangeRow(t('Contrast'), t('Right brings the smaller levels up, left leaves only the largest; the middle draws the map as it is. Double-click to reset.'),
-      { min: LIQ_CONTRAST.min, max: LIQ_CONTRAST.max, step: 1, value: m.contrast, format: v => v > 0 ? `+${v}` : String(v) }, v => { set({ contrast: v }); strength?.say(); });
+    const contrast = rangeRow(t('Contrast'), t('Right brings the smaller levels up, left leaves only the largest, and the far left switches the map off; the middle draws the map as it is. Double-click to reset.'),
+      { min: LIQ_CONTRAST.min, max: LIQ_CONTRAST.max, step: 1, value: m.contrast, format: contrastText }, v => { set({ contrast: v }); strength?.say(); });
     const slider = contrast.querySelector('input')!;
     slider.ondblclick = () => { slider.value = String(LIQ_CONTRAST.neutral); slider.dispatchEvent(new Event('input')); };
     const opacity = rangeRow(t('Opacity'), t('How strongly the map shows under the candles; its key is not changed.'),
@@ -2735,7 +2736,7 @@ export class Toolbar {
     this.#liqPanelFollow = () => {
       if (!body.isConnected) { this.#liqPanelFollow = null; return; }
       const q = this.store.state.liqMap;
-      for (const [input, v, text] of [[slider, q.contrast, q.contrast > 0 ? `+${q.contrast}` : String(q.contrast)], [opSlider, q.opacity, `${q.opacity} %`]] as const) {
+      for (const [input, v, text] of [[slider, q.contrast, contrastText(q.contrast)], [opSlider, q.opacity, `${q.opacity} %`]] as const) {
         if (document.activeElement === input || input.value === String(v)) continue;
         input.value = String(v);
         const out = input.nextElementSibling;

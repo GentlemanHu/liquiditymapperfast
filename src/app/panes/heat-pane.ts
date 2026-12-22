@@ -114,7 +114,7 @@ import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/sele
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, hotShare, contrastLut, heatGrid, heatStrengths, hotColour, usableHeatScale, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
+import { HOLD_CADENCES, hotShare, contrastLut, liqMapOff, heatGrid, heatStrengths, hotColour, usableHeatScale, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
 import { keepSides, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
@@ -3952,6 +3952,8 @@ export class HeatPane {
    */
   #paintLiqHeat(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const p = this.#palette;
+    // Contrast at its left end: the layer is off.
+    if (liqMapOff(state.liqMap.contrast)) { this.#clearLiqHeat(); return; }
     if (currentCoin().coin !== 'BTC' || !liqLevelsUrl()) { this.#clearLiqHeat(); this.#sayHeat(ctx, pw, ph, t('Liquidation levels are for BTC only for now.')); return; }
     // Loading and access cutoff use real wall time so replay never collides with the Depth pane's clock or shifts the free-history gate;
     // drawing and reading cut at `pageNow()`.
@@ -4137,7 +4139,7 @@ export class HeatPane {
    */
   #mapRecordedFrom(state: AppState): number {
     if (state.layer !== 'liquidation') return this.hub.depthSince();
-    return currentCoin().coin === 'BTC' && liqLevelsUrl() ? sharedLiqHistory().index?.first ?? 0 : 0;
+    return currentCoin().coin === 'BTC' && liqLevelsUrl() && !liqMapOff(state.liqMap.contrast) ? sharedLiqHistory().index?.first ?? 0 : 0;
   }
 
   /** The scale the layer was last fitted to the view (`at`: what was drawn), and the one Hold keeps (`#paintLiqHeat`). */

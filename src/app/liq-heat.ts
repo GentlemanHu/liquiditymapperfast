@@ -66,12 +66,17 @@ const TOP_BYTE = Math.round(0.88 * 255);
  * it): -100 to 100, as drawn in the middle, the thumb resting there (the order book's rests at 50). Each cell's opacity is bent by a power,
  * the strongest cells as they are (0.88 x (a / 0.88)^g): 1/2 at the right end (the small levels come up), 4 at the left (only the largest
  * stay; a half-strength cell at 6 %), two of the three advisers' choice over Fable's 8 (round 3).
+ * Past -90 (the look Largest only) the whole picture fades, and at the left end the layer is off (`liqMapOff`), as the order book's slider
+ * empties its map there (Karl, 2026-12-22).
  */
 export const LIQ_CONTRAST = { min: -100, max: 100, neutral: 0 } as const;
 export const contrastBend = (c: number): number => c >= 0 ? 2 ** (-c / 100) : 4 ** (-c / 100);
+export const FADE_FROM = -90;
+/** The slider at its left end: the layer draws, reads and loads nothing. */
+export const liqMapOff = (contrast: number): boolean => contrast <= LIQ_CONTRAST.min;
 export function contrastLut(contrast: number): Uint8Array {
-  const g = contrastBend(contrast), lut = new Uint8Array(256);
-  for (let k = 1; k < 256; k++) lut[k] = k >= TOP_BYTE ? k : Math.round(TOP_BYTE * Math.pow(k / TOP_BYTE, g));
+  const g = contrastBend(contrast), kept = Math.max(0, Math.min(1, (contrast - LIQ_CONTRAST.min) / (FADE_FROM - LIQ_CONTRAST.min))), lut = new Uint8Array(256);
+  for (let k = 1; k < 256; k++) lut[k] = Math.round(kept * (k >= TOP_BYTE ? k : TOP_BYTE * Math.pow(k / TOP_BYTE, g)));
   return lut;
 }
 

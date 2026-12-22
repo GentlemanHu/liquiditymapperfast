@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LIQ_CONTRAST, REF_PCT, contrastBend, contrastLut, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
+import { LIQ_CONTRAST, REF_PCT, FADE_FROM, contrastBend, contrastLut, liqMapOff, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
 import { SAMPLE, SAMPLE_PLACES, sampleCell, samplePicture } from '../src/app/liq-sample.ts';
 import { LAYOUT_KEYS } from '../src/app/store.ts';
 import { liqMapGaps, type LiqGapSource } from '../src/app/panes/depth-gaps.ts';
@@ -133,7 +133,7 @@ test('the deck\'s key: the longs\' ramp in the falling colour, the shorts\' in t
   assert.equal(steps.match(/color-mix/g)!.length, 6);
   assert.ok(steps.includes('0.00% 16.67%') && steps.includes('83.33% 100.00%'));
   // Contrast to the left fades the faint end of the key as it fades the map.
-  assert.match(rampBackground('#a00', 'balanced', contrastLut(-100)), /#a00 0\.0%, transparent\) 0\.0%/);
+  assert.match(rampBackground('#a00', 'balanced', contrastLut(-90)), /#a00 0\.0%, transparent\) 0\.0%/);
 });
 
 test('the key\'s amounts: the median and full strength (the 99.5th percentile, not one outlier), the coloured floor, Steps\' shades', () => {
@@ -152,7 +152,7 @@ test('the key\'s amounts: the median and full strength (the 99.5th percentile, n
   assert.ok(Math.abs(c.med - s.med / 100_000) / c.med < 0.05, `the median in coins (${c.med} against ${s.med / 100_000})`);
   assert.equal(c.floor, LANE_FLOOR / 100_000);
   // Drawn from: as drawn, at the floor; with Contrast to the left, from a larger amount; Local lights by neighbours and says none.
-  const flat = drawnFrom('balanced', s, contrastLut(0))!, left = drawnFrom('balanced', s, contrastLut(-100))!;
+  const flat = drawnFrom('balanced', s, contrastLut(0))!, left = drawnFrom('balanced', s, contrastLut(-90))!;
   assert.ok(flat > 0 && left > flat, `${flat} then ${left}`);
   assert.equal(drawnFrom('local', s, contrastLut(0)), null);
   // Steps: a ninth of the median, then three times each.
@@ -191,16 +191,24 @@ test('a reading names the longs below the mark, and with take profits alone abov
   assert.equal(ofLongs('short', true), true, 'and above it the longs\' (sells)');
 });
 
+test('Contrast at its left end switches the layer off, the way there a fade without a jump', () => {
+  assert.ok(contrastLut(-100).every(v => v === 0), 'nothing is left, the strongest included');
+  assert.ok(liqMapOff(-100) && !liqMapOff(-99) && !liqMapOff(0));
+  const tops = Array.from({ length: 11 }, (_, k) => contrastLut(FADE_FROM - k)[255]!);
+  assert.equal(tops[0], 255, 'Largest only draws the strongest in full');
+  for (let k = 1; k < tops.length; k++) assert.ok(tops[k]! < tops[k - 1]! && tops[k - 1]! - tops[k]! <= 27, `step ${k}: ${tops[k]}`);
+});
+
 test('Contrast bends the layer: the middle draws as it is, right brings small levels up, left leaves the largest, the strongest kept', () => {
-  const mid = contrastLut(LIQ_CONTRAST.neutral), right = contrastLut(100), left = contrastLut(-100), top = Math.round(0.88 * 255);
+  const mid = contrastLut(LIQ_CONTRAST.neutral), right = contrastLut(100), left = contrastLut(FADE_FROM), top = Math.round(0.88 * 255);
   for (let k = 0; k < 256; k++) assert.equal(mid[k], k, 'the middle changes nothing');
   assert.ok(right[40]! > 40 && left[40]! < 40, 'a faint cell');
-  assert.equal(left[40], 0, 'gone at the far left');
+  assert.ok(left[40]! <= 1, 'as good as gone at Largest only');
   for (const lut of [mid, right, left]) { assert.equal(lut[0], 0); assert.ok(Math.abs(lut[top]! - top) <= 1, 'the strongest stays'); }
   for (let k = 1; k < 256; k++) assert.ok(right[k]! >= right[k - 1]! && left[k]! >= left[k - 1]!, 'never out of order');
-  // The two ends' powers (round 3, two of three advisers): 4 at the left, 1/2 at the right; a half-strength cell 6 % and 71 % of full.
+  // The two ends' powers (the left one reached only as the picture fades out; round 3, two of three advisers): 4 at the left, 1/2 at the right; a half-strength cell 6 % and 71 % of full.
   assert.equal(contrastBend(-100), 4); assert.equal(contrastBend(100), 0.5); assert.equal(contrastBend(0), 1);
-  assert.ok(Math.abs(left[Math.round(top / 2)]! / top - 0.0625) < 0.01 && Math.abs(right[Math.round(top / 2)]! / top - Math.SQRT1_2) < 0.01);
+  assert.ok(Math.abs(left[Math.round(top / 2)]! / top - 0.5 ** contrastBend(FADE_FROM)) < 0.01 && Math.abs(right[Math.round(top / 2)]! / top - Math.SQRT1_2) < 0.01);
 });
 
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
