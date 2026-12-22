@@ -85,6 +85,7 @@ import type { Alerts } from './sound/alerts.ts';
 import type { Panel } from './ui.ts';
 import { HEAT_STYLES, legendBackground, type HeatStyleId } from './heatmap/lut.ts';
 import { HEAT_LIT, readHeatLit, readHeatScale, type HeatScale } from './heatmap/scales.ts';
+import { readBookLevels } from './heatmap/gl.ts';
 import { CONTRAST } from './heatmap/window.ts';
 import { CHART_HIDDEN, CHART_TYPES, chartChoiceName, chartChoiceOf, chartChoicePatch, chartTypeGlyph, chartTypeName, chartTypeTip, readChartChoice, type ChartChoice } from './chart-type.ts';
 import { compactBar, isCoarse, isPhone, layoutMode, onLayoutMode } from './device.ts';
@@ -353,7 +354,8 @@ function styleWords(s: LevelStyle): { name: string; hint: string } {
   if (s === 'plain') return { name: t('Plain'), hint: t('Every level as a thin line, without a glow.') };
   return { name: t('Crisp'), hint: t('Big levels glow, the rest step back. The glow is emphasis only: the bright line is the price.') };
 }
-const SMOOTHING_TIP = t('Vertical smoothing when price rows get thin (zoomed out): Auto smooths with a ~5 px Gaussian below 15 px per row, so far walls stay visible; Off draws every row exactly.');
+const SMOOTHING_TIP = t('How the order book\'s levels are drawn when price rows get thin (zoomed out). Smooth spreads each over a few pixels, so far walls stay visible. Crisp, Soft and Bold draw every row exactly and let the big walls glow: the glow is emphasis only. Plain draws every row exactly.');
+const BOOK_LEVEL_OPTIONS: [string, string][] = [['auto', t('Smooth')], ['crisp', t('Crisp')], ['soft', t('Soft')], ['bold', t('Bold')], ['off', t('Plain')]];
 /**
  * Cell details (heatmap/cell-menu.ts): what opens the card of a map cell. A mouse has three choices; a touch screen two, its On being the menu
  * (the box's tap), and a saved On hover shown there as On without being rewritten.
@@ -737,7 +739,7 @@ export class Toolbar {
     style: el('select', { ariaLabel: t('Colours'), tip: `${t('Heatmap colouring.')} ${HEAT_STYLES.map(s => `${s.label}: ${s.title}.`).join(' ')}` }),
     lo: el('i'), hi: el('i'), legend: el('span', { class: 'legend' }),
     contrast: el('input', { type: 'range', min: String(CONTRAST.min), max: String(CONTRAST.max), step: '1', tip: t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.') }),
-    smooth: el('select', { ariaLabel: t('Smoothing'), tip: SMOOTHING_TIP }),
+    smooth: el('select', { ariaLabel: t('Level style'), tip: SMOOTHING_TIP }),
     scale: el('select', { ariaLabel: t('Colour scale'), tip: COLOUR_SCALE_TIP }),
     lit: el('input', { type: 'range', min: String(HEAT_LIT.min), max: String(HEAT_LIT.max), step: String(HEAT_LIT.step), ariaLabel: t('Walls lit'), tip: WALLS_LIT_TIP }),
     litOut: el('output'),
@@ -1122,8 +1124,8 @@ export class Toolbar {
     const liqLayer = (): boolean => this.store.state.layer === 'liquidation';
     this.#heat.contrast.oninput = () => liqLayer() ? this.store.set({ liqMap: { ...this.store.state.liqMap, contrast: Number(this.#heat.contrast.value) } }) : this.store.set({ heat: { ...this.store.state.heat, contrast: Number(this.#heat.contrast.value) } });
     this.#heat.contrast.ondblclick = () => liqLayer() ? this.store.set({ liqMap: { ...this.store.state.liqMap, contrast: LIQ_CONTRAST.neutral } }) : this.store.set({ heat: { ...this.store.state.heat, contrast: CONTRAST.neutral } });
-    for (const [value, label] of [['auto', t('Smooth: auto')], ['off', t('Smooth: off')]] as const) this.#heat.smooth.append(new Option(label, value));
-    this.#heat.smooth.onchange = () => this.store.set({ heat: { ...this.store.state.heat, smooth: this.#heat.smooth.value as 'auto' | 'off' } });
+    for (const [value, label] of BOOK_LEVEL_OPTIONS) this.#heat.smooth.append(new Option(label, value));
+    this.#heat.smooth.onchange = () => this.store.set({ heat: { ...this.store.state.heat, smooth: readBookLevels(this.#heat.smooth.value) } });
     for (const [value, label] of HEAT_SCALE_OPTIONS) this.#heat.scale.append(new Option(label, value));
     this.#heat.scale.onchange = () => this.store.set({ heat: { ...this.store.state.heat, scale: readHeatScale(this.#heat.scale.value) } });
     this.#wireHeatScaleSelect(this.#heat.scale);
@@ -2163,7 +2165,7 @@ export class Toolbar {
         ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Same as the levels column'), (() => { this.#liqSameBox.setAttribute('aria-label', t('Same as the levels column')); return el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel), field(t('Compare across'), this.#liqAcrossSel), field(t('Side scale'), this.#liqSideScaleSel)]),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
-        field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Smoothing'), this.#heat.smooth),
+        field(t('Contrast'), this.#heatScale, true), field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Level style'), this.#heat.smooth),
         field(t('Colour scale'), this.#heat.scale)]), litRow,
         // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
         field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details),
@@ -2637,7 +2639,7 @@ export class Toolbar {
     if (scaleSelect) this.#wireHeatScaleSelect(scaleSelect);
     body.append(
       selectRow(t('Colour range'), COLOUR_RANGE_TIP, choices, h.auto ? 'auto' : 'off', v => set({ auto: v === 'auto' })),
-      selectRow(t('Smoothing'), SMOOTHING_TIP, choices, h.smooth, v => set({ smooth: v === 'off' ? 'off' : 'auto' })),
+      selectRow(t('Level style'), SMOOTHING_TIP, BOOK_LEVEL_OPTIONS, h.smooth, v => set({ smooth: readBookLevels(v) })),
       scaleRow,
     );
     if (h.scale === 'walls') body.append(

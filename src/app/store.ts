@@ -3,6 +3,7 @@ import type { CandleRow, LayerLevel, Market, OiBar } from './types.ts';
 import type { OiPart } from './oi-change.ts';
 import type { TimeZone } from './format.ts';
 import { HEAT_STYLES, type HeatStyleId } from './heatmap/lut.ts';
+import { readBookLevels, type BookLevels } from './heatmap/gl.ts';
 import { HEAT_LIT, readHeatLit, readHeatScale, type HeatScale } from './heatmap/scales.ts';
 import { clampContrast } from './heatmap/window.ts';
 import { readLiqLooks, readLiqMap, type LiqMapSettings, type LiqSavedLook } from './liq-map.ts';
@@ -228,7 +229,7 @@ export interface AppState {
   heatmapSource: string;
   disabledVenues: string[];
   /** Heatmap colouring: ramp style, one contrast slider (-100 to 100, 50 = percentile baseline; see heatmap/window.ts), colour scale, Walls lit (%) and whether the baseline follows the data. */
-  heat: { style: HeatStyleId; auto: boolean; contrast: number; smooth: 'auto' | 'off'; scale: HeatScale; lit: number };
+  heat: { style: HeatStyleId; auto: boolean; contrast: number; smooth: BookLevels; scale: HeatScale; lit: number };
   /** The Liquidations layer's own settings (liq-map.ts): its shading and its Contrast, apart from the order book's and the column's. */
   liqMap: LiqMapSettings;
   /** The visitor's own looks for the Liquidations layer (liq-map.ts `readLiqLooks`): theirs, not a layout's. */
@@ -444,7 +445,7 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
     depthCopies: copies, depthFirst: saved.depthFirst !== false || !copies.length,
     traded,
     scope: saved.scope === 'spot' || saved.scope === 'perp' ? saved.scope : 'all',
-    heat: { ...heat, style: HEAT_STYLES.some(style => style.id === heat.style) ? heat.style : 'size', smooth: heat.smooth === 'off' ? 'off' : 'auto', contrast: clampContrast(heat.contrast), scale: readHeatScale(heat.scale), lit: readHeatLit(heat.lit) },
+    heat: { ...heat, style: HEAT_STYLES.some(style => style.id === heat.style) ? heat.style : 'size', smooth: readBookLevels(heat.smooth), contrast: clampContrast(heat.contrast), scale: readHeatScale(heat.scale), lit: readHeatLit(heat.lit) },
     lt: { ...sameShape(LT_DEFAULTS, saved.lt), view: lt?.view === 'imbalance' ? 'imbalance' : 'lines' },
     // Bounded against a broken save, not below the statistics there are (38 since 2026-10-20: a cap of 24 lost the All preset's last 14 on reload).
     barStats: Array.isArray(saved.barStats) ? saved.barStats.filter((id): id is string => typeof id === 'string').slice(0, 64) : [...DEFAULT_BAR_STATS],

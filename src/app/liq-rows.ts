@@ -3,8 +3,9 @@
  * for a member's questions), checked and added up. Pure: nothing here asks for anything or knows the page.
  */
 
-import type { CellPair } from './price-days.ts';
-
+/** Dollars by price cell, ascending: cell `k` is `[k * step, (k + 1) * step)`. */
+export interface PriceCells { k: Int32Array; usd: Float32Array }
+export interface CellPair { step: number; long: PriceCells; short: PriceCells }
 export interface LiqIndex { edges: readonly number[]; first: number | null; last: number | null }
 /**
  * One snapshot: `long[i]` and `short[i]` are the dollars within bucket `i`'s upper edge of the mark (each bucket holds the ones inside it),

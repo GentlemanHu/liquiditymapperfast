@@ -7,7 +7,7 @@
  * it in its list), `v` what the cell holds now in units (0: gone). Not on the public server yet: read on one's own computer alone, and the map
  * draws the distance files wherever a day has none.
  */
-import type { LiqFamily, LiqRow } from './liq-rows.ts';
+import type { LiqFamily, LiqRow, PriceCells } from './liq-rows.ts';
 import { curveOf, type LiqView } from './liq-view.ts';
 
 const DAY_MS = 86_400_000;
@@ -16,9 +16,6 @@ const MAX_SHARE = 0.25;
 /** An open day is asked for again this often; a day that was not there, as well. */
 const AGAIN_MS = 5 * 60_000;
 
-/** Dollars by price cell, ascending: cell `k` is `[k * step, (k + 1) * step)`. */
-export interface PriceCells { k: Int32Array; usd: Float32Array }
-export interface CellPair { step: number; long: PriceCells; short: PriceCells }
 /** A family's row: its lists (levels: long, short; orders: stops long and short, take profits long and short). */
 export interface PriceRow { asOf: number; createdAt: number; fetchedAt: number; mark: number; step: number; lists: PriceCells[] }
 

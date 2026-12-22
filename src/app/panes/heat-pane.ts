@@ -1,4 +1,4 @@
-import type { HeatRenderer, HeatStyle } from '../heatmap/gl.ts';
+import { bookGlow, type HeatRenderer, type HeatStyle } from '../heatmap/gl.ts';
 import { HeatCanvas, heatRenderer } from '../heatmap/canvas.ts';
 import { buildLut } from '../heatmap/lut.ts';
 import { CONTRAST, baselineFor, clampContrast, colourWindow, heldInUnits, nextBaseline, type Baseline } from '../heatmap/window.ts';
@@ -551,7 +551,7 @@ export class HeatPane {
   onGraphicsFailed: () => void = () => {};
   readonly overlay = document.createElement('canvas');
   readonly view = new View({ t0: 0, t1: 0, p0: 0, p1: 0 });
-  stats = { p15: 0, p50: 0, p96: 0, max: 0 };
+  stats: RasterStats = { p15: 0, p50: 0, p96: 0, max: 0 };
   /** Mirror-hover comparison for the pointer over the profile column, or null (read by tests, drawn on the profile). */
   mirror: MirrorStats | null = null;
   /** The pointer on one of the columns beside the map (the liquidation column or the profile column), for its Mirror comparison. */
@@ -1666,7 +1666,7 @@ export class HeatPane {
   }
 
   #currentScaleViewKey(state: AppState, ids: readonly string[]): string {
-    return scaleViewKey({ ids, plotW: this.plotW, plotH: this.plotH, smooth: state.heat.smooth !== 'off', coins: inCoins(), lit: state.heat.lit });
+    return scaleViewKey({ ids, plotW: this.plotW, plotH: this.plotH, smooth: state.heat.smooth === 'auto', coins: inCoins(), lit: state.heat.lit });
   }
   #viewTag(ids: readonly string[], smooth: boolean, scale: HeatScale): string {
     return `${ids.join(',')}|${this.plotW}x${this.plotH}|${smooth ? 's' : 'r'}|${scale}`;
@@ -1695,7 +1695,7 @@ export class HeatPane {
 
   /** Swap a cached scale entry onto the map immediately (rebinds GPU texture slot when available, else re-uploads). */
   #applyCachedScale(entry: ScaleCacheEntry, state: AppState, ids: readonly string[], isPreview: boolean): void {
-    const smooth = state.heat.smooth !== 'off';
+    const smooth = state.heat.smooth === 'auto';
     this.stats = entry.stats;
     this.#grid = { data: entry.data, w: entry.w, h: entry.h, bounds: entry.bounds, coins: entry.coins, floor: entry.floor }; this.#gridGen++;
     this.#score = entry.score;
@@ -1862,7 +1862,7 @@ export class HeatPane {
     const ids = this.#enabledIds();
     if (!ids.length) return;
     const state = this.store.state, { heat } = state;
-    const smooth = heat.smooth !== 'off', coins = inCoins();
+    const smooth = heat.smooth === 'auto', coins = inCoins();
     const vk = this.#currentScaleViewKey(state, ids);
     const drawn = this.#targetScale(state);
     const drawnKey = this.#rasterKeyFor(ids, smooth, drawn, coins, heat.lit);
@@ -1957,7 +1957,7 @@ export class HeatPane {
       this.#score = score;
       this.#groups = groups;
       this.#groupsScale = scale;
-      const smooth = heat.smooth !== 'off';
+      const smooth = heat.smooth === 'auto';
       // A raster of the committed scale keeps what its request wrote (`#manageRaster`: the key, data version and time it was asked with), so
       // a resize, a venue switched or new columns while it was made still ask again. A preview or warm answer is drawn only for the view as
       // it is now (`routeRasterAnswer`), and its request wrote none of them.
@@ -1999,7 +1999,7 @@ export class HeatPane {
       return;
     }
     const ids = this.#enabledIds();
-    const smooth = heat.smooth !== 'off', coins = inCoins();
+    const smooth = heat.smooth === 'auto', coins = inCoins();
     const scale = this.#targetScale(state);
     const vk = this.#currentScaleViewKey(state, ids);
     if (this.#scaleCache.size) {
@@ -2040,12 +2040,16 @@ export class HeatPane {
     this.#stepWarm();
   }
 
+  /** How tall the finest price row of the raster drawn is, in CSS pixels (none known: as thin as they come). */
+  #bookRowPx(): number { return (this.stats.step ?? 0) * this.plotH / Math.max(1e-9, this.view.p1 - this.view.p0); }
+
   #style(): HeatStyle {
     // The window in the units of the grid drawn: the page's, or for a moment after a switch those it was made in.
     const p = this.#palette, { heat } = this.store.state, w = this.#windowIn(this.#grid?.coins ?? inCoins());
     const opacity = heat.style === 'size' ? this.#lodFrame.heatmapOpacity : (p.dark ? 0.95 : 1) * this.#lodFrame.heatmapOpacity;
     const shift = 0.75 * (clampContrast(heat.contrast) - CONTRAST.neutral) / CONTRAST.neutral;
-    return { bid: rgb(p.bid), bidSoft: rgb(p.bidSoft), ask: rgb(p.ask), askSoft: rgb(p.askSoft), min: w.lo, max: w.hi, mode: heat.style, opacity, floor: this.#grid?.floor ?? 1, shift, straight: this.#groupsScale === 'walls' };
+    return { bid: rgb(p.bid), bidSoft: rgb(p.bidSoft), ask: rgb(p.ask), askSoft: rgb(p.askSoft), min: w.lo, max: w.hi, mode: heat.style, opacity, floor: this.#grid?.floor ?? 1, shift, straight: this.#groupsScale === 'walls',
+      glow: heat.smooth === 'auto' || heat.smooth === 'off' ? null : bookGlow(heat.smooth, this.#bookRowPx()) };
   }
 
   /**

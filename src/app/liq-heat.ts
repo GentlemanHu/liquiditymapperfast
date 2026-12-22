@@ -17,7 +17,7 @@
  * - Sides are never blended: a cell shows the side with more of it.
  */
 import type { LiqRow } from './liq-rows.ts';
-import type { PriceCells } from './price-days.ts';
+import type { PriceCells } from './liq-rows.ts';
 import { LANE_FLOOR, STEP_RATIO, STEP_SHADES, heatOver, localStrengths, stepStrength, type LaneShading, type LocalWiden, type ShadeRow } from './liq-math.ts';
 
 /** The reference width a cell's dollars are shaded at, in percent of the mark: the history's fine bucket (history.rs `FINE_PCT`). */

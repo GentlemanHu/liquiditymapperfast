@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joinCells, priceDaysBase, priceRowsOf, readPriceDay, withPriceRows, PriceDays, type PriceCells, type PriceRow } from '../src/app/price-days.ts';
+import { joinCells, priceDaysBase, priceRowsOf, readPriceDay, withPriceRows, PriceDays, type PriceRow } from '../src/app/price-days.ts';
 import { GLOWS, LEVEL_STYLES, contrastLut, heatGrid, heatReading, heatStrengths, hotColour, withGlow, type HeatInput, type LevelStyle } from '../src/app/liq-heat.ts';
-import type { LiqRow } from '../src/app/liq-rows.ts';
+import type { LiqRow, PriceCells } from '../src/app/liq-rows.ts';
 import type { LiqView } from '../src/app/liq-view.ts';
 
 const LIQ: LiqView = { liq: true, stops: false, takes: false, group: 'all' } as LiqView;
