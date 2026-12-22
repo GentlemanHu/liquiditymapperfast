@@ -5017,5 +5017,15 @@
  "Colour split": "색상 분리",
  "How far colours split along the border. 0% stays one colour.": "테두리를 따라 색이 갈라지는 폭. 0%는 한 가지 색을 유지합니다.",
  "Back to this glass's own values": "이 유리의 기본값으로 되돌리기",
- "Return the four sliders to this glass's own values.": "네 개의 슬라이더를 이 유리의 기본값으로 되돌립니다."
+ "Return the four sliders to this glass's own values.": "네 개의 슬라이더를 이 유리의 기본값으로 되돌립니다.",
+ "+PnL vs −PnL": "+PnL 대 −PnL",
+ "Mixed": "혼재",
+ "Compare": "비교",
+ "Part of Plus.": "Plus 기능입니다.",
+ "Comparing the two groups is part of Plus.": "두 그룹 비교는 Plus 기능입니다.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "두 배 이상 보유한 그룹의 색으로 표시하며, 아니면 혼재입니다.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "색은 그 레벨을 누가 더 많이 보유했는지 보여 줍니다. 상대 그룹의 두 배 이상이면 그 그룹의 색, 아니면 혼재입니다. 진하기는 두 그룹을 합친 크기입니다.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL 대 −PnL: 각 레벨을 상대의 두 배 이상 보유한 그룹의 색으로, 아니면 혼재 색으로 표시합니다. 진하기는 두 그룹을 합친 크기입니다.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "위쪽 띠: +PnL 트레이더가 두 배 이상 보유. 가운데: 혼재. 아래쪽: −PnL 트레이더가 두 배 이상 보유. 음영은 두 그룹의 합입니다.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "청산 지도에서 비교를 누르면 각 레벨이 더 많이 보유한 그룹의 색으로 표시됩니다: +PnL 트레이더, −PnL 트레이더 또는 혼재."
 }

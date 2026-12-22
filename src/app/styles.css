@@ -250,6 +250,8 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .heat-slot[hidden] { display: none; }
 /* The Liquidations layer's Traders in the Source slot (toolbar.ts `#liqTraders`): three buttons as wide as their names. */
 .liq-traders button { white-space: nowrap; }
+/* Compare without Plus: a small lock before its word, as on the levels button; pressed, it says what Plus is. */
+.liq-traders button.compare-locked::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: -0.5px; background: currentColor; opacity: .7; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }
 :is(.toolbar, .sheet) .legend { display: flex; justify-content: space-between; align-items: center; height: 14px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 4px; }
 :is(.toolbar, .sheet) .legend i { font-style: normal; font-size: 9px; line-height: 1; color: #fff; }
 /* The words sit on the colour ramp, which starts near white on a light theme: a dark chip under each keeps white readable (a blurred shadow
@@ -1048,6 +1050,13 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
    pressed and read like any button. */
 .pane .plus-lock { position: absolute; z-index: 4; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; font-size: 11px; white-space: nowrap; }
 .pane .plus-lock[hidden] { display: none; }
+/* +PnL vs −PnL: the names of the map's three colours, at the plot's foot (heat-pane.ts `#placeLiqWho`). */
+.pane .liq-who-key { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 10px; height: 22px; padding: 0 8px; font-size: 11px; white-space: nowrap; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+/* Both stand over the volume bars: nothing of these shows through, whatever the material. */
+:root .pane.heat .plus-lock { background: var(--panel); }
+.pane .liq-who-key[hidden] { display: none; }
+.pane .liq-who-key span { display: inline-flex; align-items: center; gap: 5px; }
+.pane .liq-who-key i { width: 10px; height: 10px; border-radius: 2px; }
 .pane .plus-lock::before { content: ""; flex: none; width: 11px; height: 11px; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='1.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='9' rx='1.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat; }

@@ -5413,5 +5413,15 @@
  "Colour split": "Separazione colore",
  "How far colours split along the border. 0% stays one colour.": "Quanto si separano i colori sul bordo. 0% resta un solo colore.",
  "Back to this glass's own values": "Torna ai valori di questo vetro",
- "Return the four sliders to this glass's own values.": "Riporta i quattro cursori ai valori propri di questo vetro."
+ "Return the four sliders to this glass's own values.": "Riporta i quattro cursori ai valori propri di questo vetro.",
+ "+PnL vs −PnL": "+PnL contro −PnL",
+ "Mixed": "Misto",
+ "Compare": "Confronta",
+ "Part of Plus.": "Fa parte di Plus.",
+ "Comparing the two groups is part of Plus.": "Il confronto tra i due gruppi fa parte di Plus.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "Colorato in base al gruppo che detiene almeno il doppio, o misto.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "Il colore dice chi detiene di più di un livello: almeno il doppio dell’altro gruppo, o misto. L’intensità dice quanto è grande, i due gruppi insieme.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL contro −PnL: ogni livello nel colore del gruppo che ne detiene di più, almeno il doppio dell’altro, o misto. L’intensità dice quanto è grande, i due gruppi insieme.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Striscia in alto: i trader +PnL detengono almeno il doppio. Al centro: misto. In basso: i trader −PnL detengono almeno il doppio. La tonalità è dei due gruppi insieme.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "Sulla mappa Liquidazioni, Confronta colora ogni livello in base al gruppo che ne detiene di più: i trader +PnL, i trader −PnL, o misto."
 }

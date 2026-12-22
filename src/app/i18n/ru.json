@@ -5518,5 +5518,15 @@
  "Colour split": "Расщепление цвета",
  "How far colours split along the border. 0% stays one colour.": "Насколько цвета расходятся по рамке. 0% оставляет один цвет.",
  "Back to this glass's own values": "Вернуть значения этого стекла",
- "Return the four sliders to this glass's own values.": "Вернуть четыре ползунка к значениям этого стекла."
+ "Return the four sliders to this glass's own values.": "Вернуть четыре ползунка к значениям этого стекла.",
+ "+PnL vs −PnL": "+PnL против −PnL",
+ "Mixed": "Смешанно",
+ "Compare": "Сравнить",
+ "Part of Plus.": "Входит в Plus.",
+ "Comparing the two groups is part of Plus.": "Сравнение двух групп входит в Plus.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "Цвет группы, у которой как минимум вдвое больше, или смешанно.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "Цвет показывает, у кого больше на уровне: как минимум вдвое больше, чем у другой группы, или смешанно. Насыщенность показывает размер, обе группы вместе.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL против −PnL: каждый уровень в цвете группы, у которой его больше, как минимум вдвое, или смешанно. Насыщенность показывает размер, обе группы вместе.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Верхняя полоса: у трейдеров +PnL как минимум вдвое больше. Средняя: смешанно. Нижняя: у трейдеров −PnL как минимум вдвое больше. Оттенок — обе группы вместе.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "На карте «Ликвидации» кнопка «Сравнить» окрашивает каждый уровень по группе, у которой его больше: трейдеры +PnL, трейдеры −PnL или смешанно."
 }

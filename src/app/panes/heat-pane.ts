@@ -116,9 +116,9 @@ import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/sele
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, hotShare, contrastLut, liqMapOff, heatGrid, heatStrengths, hotColour, usableHeatScale, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
+import { HOLD_CADENCES, LEADS, hotShare, contrastLut, liqMapOff, heatGrid, heatStrengths, hotColour, usableHeatScale, whoColours, whoHolds, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
-import { keepSides, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
+import { keepSides, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, pairRows, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory, sharedPriceDays } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS, familiesFor } from '../liq-history.ts';
@@ -846,6 +846,8 @@ export class HeatPane {
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
   /** The lock where the Liquidations layer's history is closed to this visitor (Plus), at the closed stretch's near end, as in the Depth pane; Plus opens only from a press on it. */
   readonly #liqLock = el('button', { type: 'button', class: 'plus-lock', hidden: true });
+  /** The colours of +PnL vs −PnL, named on the map itself at its foot while it is drawn (a phone has no key in a toolbar). */
+  readonly #liqWho = el('div', { class: 'liq-who-key', hidden: true }); #liqWhoOn = false;
   #liqHeadH = liqHeading(undefined, 0, false).band;
   /** What each column's longest bar holds, said under it on the time axis's strip once that is drawn (`#sayBarMax`); made afresh each frame. */
   #barMax: { x: number; text: string }[] = [];
@@ -1256,7 +1258,7 @@ export class HeatPane {
     }
     // The pointer's layer right after the overlay: over it and under what is stacked over it, as when it was drawn into the overlay.
     this.#liqLock.addEventListener('click', () => { togglePlus(this.#liqLock); });
-    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#liqLock, this.#said, this.#tableTools);
+    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#liqLock, this.#liqWho, this.#said, this.#tableTools);
     this.#bindTableTools();
     host.append(this.root);
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
@@ -2407,9 +2409,10 @@ export class HeatPane {
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     // Background layer: paint the Liquidations raster before PnL position circles, grid, watermark, and candles so it never covers overlays.
-    this.#liqLockAt = null;
+    this.#liqLockAt = null; this.#liqWhoOn = false;
     if (state.layer === 'liquidation') this.#paintLiqHeat(ctx, state, pw, ph); else this.#clearLiqHeat();
     this.#placeLiqLock(pw, ph);
+    this.#placeLiqWho(ph);
     // The PnL positions (under the tiers, while on): over the heatmap, under everything else drawn on it, the candles crisp in front.
     this.positionsLayer?.(ctx, pw, ph);
     // grid
@@ -3908,22 +3911,23 @@ export class HeatPane {
   }
 
   /** Paint `alpha`/`side` into `image` with the current Contrast LUT and theme candle colours (fast path for contrast/theme preview). */
-  #paintLiqImage(image: HTMLCanvasElement, cols: number, cells: number, alpha: Float32Array, side: Uint8Array, takesAlone: boolean, contrast: number, p: Palette, glow: GlowInput | null = null): void {
+  #paintLiqImage(image: HTMLCanvasElement, cols: number, cells: number, alpha: Float32Array, side: Uint8Array, takesAlone: boolean, contrast: number, p: Palette, glow: GlowInput | null = null, compare = false): void {
     const tall = cells * (glow?.up ?? 1);
     if (image.width !== cols || image.height !== tall) { image.width = cols; image.height = tall; }
     const c2 = image.getContext('2d')!, data = c2.createImageData(cols, tall), px = data.data;
     // Coloured by what the levels do (Karl's rule): the longs' liquidations and stops sell, below the price, in the falling colour; the
     // shorts' buy, above it, in the rising one. Take profits alone the other way round, as the stripe draws them.
-    const lc = rgbOf(c2, takesAlone ? p.candleUp : p.candleDown), sc = rgbOf(c2, takesAlone ? p.candleDown : p.candleUp), lut = contrastLut(contrast);
+    // Comparing +PnL and −PnL, by who holds more instead (`whoHolds`): the side is said by where a level stands, above the price or below it.
+    const who = whoColours(p.dark), inksOf = (compare ? [who.plus, who.minus, who.mixed] : takesAlone ? [p.candleUp, p.candleDown] : [p.candleDown, p.candleUp]).map(css => rgbOf(c2, css)), lut = contrastLut(contrast);
     if (glow) {
       // At true prices (price-days.ts): the big levels glow, their lines paler or deeper than their side's colour (liq-heat.ts `withGlow`).
-      const lit = withGlow(alpha, side, lut, glow), hot = [hotColour(lc, p.dark), hotColour(sc, p.dark)];
+      const lit = withGlow(alpha, side, lut, glow), hot = inksOf.map(rgb => hotColour(rgb, p.dark, compare));
       // The colours of each opacity, a side at a time, worked out once; a run of like columns is written as one stretch of each line.
-      const ink = new Uint8ClampedArray(512 * 4);
-      [lc, sc].forEach((rgb, s) => {
+      const ink = new Uint8ClampedArray(256 * 4 * 4);
+      inksOf.forEach((rgb, s) => {
         for (let b = 0; b < 256; b++) {
           const f = glow.style === 'plain' ? 0 : hotShare(b / 255), h = hot[s]!;
-          const at = (b * 2 + s) * 4;
+          const at = (b * 4 + s) * 4;
           for (let k = 0; k < 3; k++) ink[at + k] = rgb[k]! + (h[k]! - rgb[k]!) * f;
           ink[at + 3] = b;
         }
@@ -3945,7 +3949,7 @@ export class HeatPane {
     for (let c = 0; c < cols; c++) for (let j = 0; j < cells; j++) {
       const i = c * cells + j, a = alpha[i]!;
       if (!(a > 0)) continue;
-      const o = (j * cols + c) * 4, rgb = side[i] === 1 ? lc : sc;
+      const o = (j * cols + c) * 4, rgb = inksOf[side[i]! - 1] ?? inksOf[1]!;
       px[o] = rgb[0]; px[o + 1] = rgb[1]; px[o + 2] = rgb[2]; px[o + 3] = lut[Math.round(Math.min(1, a) * 255)]!;
     }
     c2.putImageData(data, 0, 0);
@@ -3970,6 +3974,23 @@ export class HeatPane {
     if (x1 < pw) { ctx.globalAlpha = 0.7; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(Math.round(x1) - 0.5, 0); ctx.lineTo(Math.round(x1) - 0.5, ph); ctx.stroke(); }
     ctx.restore();
     this.#liqLockAt = x1;
+  }
+  /** The names of the comparison's colours at the plot's foot, at its left (`#liqWho`); a comparison is Plus, so the lock is never there with it. */
+  #placeLiqWho(ph: number): void {
+    const key = this.#liqWho, on = this.#liqWhoOn;
+    if (key.hidden === on) key.hidden = !on;
+    if (!on) return;
+    const c = whoColours(this.#palette.dark), made = `${c.plus}|${ph}|${this.#left}|${this.#liqLockAt === null}`;
+    if (key.dataset.made === made) return;
+    if (!key.dataset.made?.startsWith(`${c.plus}|`)) {
+      key.replaceChildren(...([[c.plus, `${groupName('profitable')} ≥ ${LEADS}×`], [c.mixed, t('Mixed')], [c.minus, `${groupName('losing')} ≥ ${LEADS}×`]] as const).map(([colour, name]) => {
+        const dot = el('i'); dot.style.background = colour;
+        return el('span', {}, dot, name);
+      }));
+      setTip(key, t('The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.'));
+    }
+    key.dataset.made = made;
+    key.style.left = `${Math.round(this.#left) + 10}px`; key.style.top = `${Math.round(ph - key.offsetHeight - (this.#liqLockAt === null ? 10 : 36))}px`;
   }
   /** The lock at the closed stretch's near end, at the plot's foot (the legend and the tools hold its top); out of sight with nothing closed in view. */
   #placeLiqLock(pw: number, ph: number): void {
@@ -4009,24 +4030,33 @@ export class HeatPane {
     // Loading and access cutoff use real wall time so replay never collides with the Depth pane's clock or shifts the free-history gate;
     // drawing and reading cut at `pageNow()`.
     const history = sharedLiqHistory(), v = this.view, wallNow = Date.now(), now = pageNow(), shown = liqMapShown(state.liqMap, state.liqLevels, plusOn(), compareLocked()), view = shown.view;
-    history.ensure(v.t0, v.t1, wallNow, liqHistoryChanged, view);
-    const s = history.series(v.t0, v.t1, view), shape = history.shape(view), index = history.index;
+    // What the drawing needs read. Comparing +PnL and −PnL it is both groups' files, which are the −PnL traders' (everyone's less the others').
+    const compare = shown.compare, needs: LiqView = compare ? { ...view, group: 'losing' } : view, plusView: LiqView = { ...view, group: 'profitable' };
+    history.ensure(v.t0, v.t1, wallNow, liqHistoryChanged, needs);
+    const s = history.series(v.t0, v.t1, view), shape = history.shape(needs), index = history.index;
     // The days there are at true prices (price-days.ts) in place of the distance rows of the same time; the wide rollups have none.
-    const prices = sharedPriceDays(), fineOf = (of: LiqView): HistoryRow[][] => s.wide ? [] : prices.days(of, familiesFor(of), v.t0, v.t1, wallNow, liqHistoryChanged);
+    const prices = sharedPriceDays(), fineOf = (of: LiqView): HistoryRow[][] => s.wide ? [] : prices.days(of, familiesFor(compare ? needs : of), v.t0, v.t1, wallNow, liqHistoryChanged);
     const fine = fineOf(view), atPrices = fine.some(d => d.length > 0);
     if (atPrices) s.rows = withPriceRows(s.rows, fine);
+    // Comparing: the snapshots both have, one for one (liq-map.ts `pairRows`).
+    let plusRows: HistoryRow[] | null = null;
+    if (compare) {
+      const more = fineOf(plusView), theirs = history.series(v.t0, v.t1, plusView).rows;
+      const pair = pairRows(s.rows, more.some(d => d.length > 0) ? withPriceRows(theirs, more) : theirs);
+      s.rows = pair.all; plusRows = pair.plus;
+    }
     // The states the Depth pane says (lower-panes.ts `#liqSeries`): nothing recorded yet; a file the view needs that could not be read; the
     // profitable traders' orders not on the server; else loading.
     if (!shape.wide && index && index.first === null) { this.#clearLiqHeat(); this.#sayHeat(ctx, pw, ph, t('No liquidation levels recorded yet.')); return; }
     const closed = s.wide ? null : history.closedBefore(wallNow);
     if (closed !== null && index?.first) this.#paintLiqClosed(ctx, index.first, closed, pw, ph);
     const checkFrom = Math.max(v.t0, closed ?? -Infinity, index?.first ?? -Infinity), checkTo = Math.min(v.t1, wallNow);
-    const pendingDays = !s.wide && !s.rows.length && checkTo > checkFrom && !history.holds(view, checkFrom, checkTo);
-    const absentOnly = !s.rows.length && !view.liq && history.ordersAbsent(view, v.t0, v.t1);
+    const pendingDays = !s.wide && !s.rows.length && checkTo > checkFrom && !history.holds(needs, checkFrom, checkTo);
+    const absentOnly = !s.rows.length && !view.liq && history.ordersAbsent(needs, v.t0, v.t1);
     if (!s.edges || (!s.rows.length && (shape.failed || absentOnly || pendingDays))) {
       this.#clearLiqHeat();
       if (closed !== null && Math.min(v.t1, wallNow) <= closed) { this.#sayHeat(ctx, pw, ph, t('This stretch of the liquidation levels\' history is part of Plus.')); return; }
-      this.#sayHeat(ctx, pw, ph, shape.failed ? readFailed(shape.failed, view) : history.ordersAbsent(view, v.t0, v.t1) ? ordersAbsent(view.group) : t('The liquidation levels\' history is loading…'));
+      this.#sayHeat(ctx, pw, ph, shape.failed ? readFailed(shape.failed, needs) : history.ordersAbsent(needs, v.t0, v.t1) ? ordersAbsent(needs.group) : t('The liquidation levels\' history is loading…'));
       return;
     }
     // A row stands to the next one, at most three times the series' cadence: 90 minutes for the ~29-minute rows, 12 hours for 4-hour rollups.
@@ -4068,7 +4098,7 @@ export class HeatPane {
       }
     }
     const contrast = state.liqMap.contrast;
-    const baseKey = [history.version, prices.version, viewKey(view), v.p0, v.p1, cols, cells, shading, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, held ? `${held.med}|${held.top}|${held.short?.med ?? ''}|${held.short?.top ?? ''}` : '', sides, pooled ? ps!.rows.length : '-', moment, each].join('|');
+    const baseKey = [history.version, prices.version, viewKey(view), v.p0, v.p1, cols, cells, shading, coins, Math.floor(now / 60_000), closed ?? '', s.rows.length, s.wide, held ? `${held.med}|${held.top}|${held.short?.med ?? ''}|${held.short?.top ?? ''}` : '', sides, pooled ? ps!.rows.length : '-', moment, each, compare].join('|');
     const paintKey = [contrast, p.candleUp, p.candleDown, p.dark, state.liqMap.style].join('|');
     const key = `${baseKey}|${v.t0}|${v.t1}|${paintKey}`;
     const dt = (v.t1 - v.t0) / cols;
@@ -4085,10 +4115,10 @@ export class HeatPane {
       // Sub-column live-edge shift or contrast/palette-only change: keep the cached grid/strengths instead of rebuilding ~20 MB every 150 ms.
       if (heat.paintKey !== paintKey) {
         if (heat.glow) heat.glow.style = state.liqMap.style;
-        this.#paintLiqImage(heat.image, cols, cells, heat.alpha, heat.side, takesAlone, contrast, p, heat.glow);
+        this.#paintLiqImage(heat.image, cols, cells, heat.alpha, heat.side, takesAlone, contrast, p, heat.glow, compare);
         heat.paintKey = paintKey;
         heat.key = key;
-        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heat.heldApplied && state.liqMap.hold, sides, pooled: heat.pool?.group ?? null, caption: liqMapCaption(shown), moment, each, hot: !!heat.glow && heat.glow.style !== 'plain', ...pubScaleOf(heat.scale) });
+        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heat.heldApplied && state.liqMap.hold, sides, pooled: heat.pool?.group ?? null, caption: liqMapCaption(shown), moment, each, compare, hot: !!heat.glow && heat.glow.style !== 'plain', ...pubScaleOf(heat.scale) });
       }
     } else {
       // A redraw costs some 50 ms: while the view moves the last picture is drawn where it now stands, worked out again at most every
@@ -4103,7 +4133,7 @@ export class HeatPane {
         if (s.rows.length) {
           const lastAsOf = s.rows.reduce((m, r) => Math.max(m, r.asOf), -Infinity);
           if (Math.min(v.t1, now) - lastAsOf > capMs) {
-            for (const r of history.rows(v.t0, v.t1 + 2 * 86_400_000, view)) {
+            for (const r of history.rows(v.t0, v.t1 + 2 * 86_400_000, needs)) {
               if (r.asOf > lastAsOf && (nextAsOf === null || r.asOf < nextAsOf)) nextAsOf = r.asOf;
             }
           }
@@ -4115,7 +4145,7 @@ export class HeatPane {
         const grid = heatGrid(input);
         keepSides(grid, sides, takesAlone);
         // Where nothing could be recorded (depth-gaps.ts `liqMapGaps`), read as the Depth pane reads them.
-        const gaps = liqMapGaps(view, s.rows, { rows: (t0, t1, of) => history.rows(t0, t1, of), holds: (of, from, to) => history.holds(of, from, to),
+        const gaps = liqMapGaps(needs, s.rows, { rows: (t0, t1, of) => history.rows(t0, t1, of), holds: (of, from, to) => history.holds(of, from, to),
           ensure: (t0, t1, of) => history.ensure(t0, t1, wallNow, liqHistoryChanged, of) }, { t0: v.t0, t1: v.t1, now, capMs, closedTo: closed ?? -Infinity });
         // Nothing in force anywhere in view: said in words (below), as the Depth pane says it.
         const empty = grid.rowAt.every(k => k < 0);
@@ -4126,7 +4156,10 @@ export class HeatPane {
           const pin: HeatInput = { ...input, rows: ps!.rows, edges: ps!.edges!, momentWith: moment ? s.rows : null, nextAsOf: null };
           pool = { grid: held ? null : sidesGrid(pin, sides, takesAlone), input: pin, group: partner!.group };
         }
-        const { alpha, side, heldApplied, ...scale } = heatStrengths(grid, shading, input, held, pool?.grid);
+        const { alpha, side: lit, heldApplied, ...scale } = heatStrengths(grid, shading, input, held, pool?.grid);
+        // Comparing: who holds each level, in amounts whatever the shades say (Each moment's are shares).
+        const amounts: HeatInput = { ...input, perMoment: false, momentWith: null }, plus = plusRows ? sidesGrid({ ...amounts, rows: plusRows }, sides, takesAlone) : null;
+        const side = plus ? whoHolds(moment ? sidesGrid(amounts, sides, takesAlone) : grid, plus, lit) : lit;
         // The scale the view was fitted to, for Hold to take and for a drag to keep; capture only a usable scale.
         if (!heldApplied && shading !== 'local' && !moment && fits && usableHeatScale(scale, each)) {
           this.#liqFit = { at: fitAt, hold: holdAt, scale };
@@ -4145,16 +4178,17 @@ export class HeatPane {
           const step = grid.rows.find(r => r.cells)?.cells?.step ?? 0;
           glow = { cols, cells, style: state.liqMap.style, up: still ? sharp : 1, cellPx: step / dp * ph / cells, markAt, runs: grid.runs };
         }
-        this.#paintLiqImage(image, cols, cells, alpha, side, takesAlone, contrast, p, glow);
-        heat = this.#heat = { key, baseKey, paintKey, alpha, side, scale, heldApplied, grid, input, image, glow, takesAlone, sides, pool, gaps, empty, closed: closed !== null && closed > v.t0 };
+        this.#paintLiqImage(image, cols, cells, alpha, side, takesAlone, contrast, p, glow, compare);
+        heat = this.#heat = { key, baseKey, paintKey, alpha, side, scale, heldApplied, grid, input, image, glow, takesAlone, sides, pool, plus, gaps, empty, closed: closed !== null && closed > v.t0 };
         this.#heatTook = performance.now() - this.#heatAt;
         if (glow && glow.up !== sharp) this.#sharpenSoon();
         // A Range box on the layer reads this picture: it says the new one.
         this.range?.refreshHeld();
-        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heldApplied && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, hot: !!glow && glow.style !== 'plain', ...pubScaleOf(scale) });
+        this.#publishLiqScale({ shading, chosen, view, coins, wide: s.wide, takesAlone, contrast, held: heldApplied && state.liqMap.hold, sides, pooled: pool?.group ?? null, caption: liqMapCaption(shown), moment, each, compare, hot: !!glow && glow.style !== 'plain', ...pubScaleOf(scale) });
       }
     }
     if (!heat) return;
+    this.#liqWhoOn = compare;
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     ctx.imageSmoothingEnabled = false;
@@ -4221,7 +4255,7 @@ export class HeatPane {
     const near = (a: number, b: number): boolean => Math.abs(a - b) <= 0.02 * Math.max(Math.abs(a), Math.abs(b));
     if (was && was.shading === next.shading && was.chosen === next.chosen && was.coins === next.coins && was.wide === next.wide && was.takesAlone === next.takesAlone && was.held === next.held
       && was.contrast === next.contrast && was.sides === next.sides && was.pooled === next.pooled && was.caption === next.caption && viewKey(was.view) === viewKey(next.view)
-      && was.moment === next.moment && was.each === next.each && near(was.med, next.med) && near(was.top, next.top) && near(was.floor, next.floor)
+      && was.compare === next.compare && was.moment === next.moment && was.each === next.each && near(was.med, next.med) && near(was.top, next.top) && near(was.floor, next.floor)
       && near(was.short?.med ?? 0, next.short?.med ?? 0) && near(was.short?.top ?? 0, next.short?.top ?? 0)) return;
     this.onStats();
   }

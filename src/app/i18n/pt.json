@@ -5413,5 +5413,15 @@
  "Colour split": "Separação de cor",
  "How far colours split along the border. 0% stays one colour.": "Quanto as cores se separam na borda. 0% mantém uma só cor.",
  "Back to this glass's own values": "Voltar aos valores deste vidro",
- "Return the four sliders to this glass's own values.": "Restaura os quatro controles aos valores próprios deste vidro."
+ "Return the four sliders to this glass's own values.": "Restaura os quatro controles aos valores próprios deste vidro.",
+ "+PnL vs −PnL": "+PnL vs. −PnL",
+ "Mixed": "Misto",
+ "Compare": "Comparar",
+ "Part of Plus.": "Parte do Plus.",
+ "Comparing the two groups is part of Plus.": "Comparar os dois grupos faz parte do Plus.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "Colorido pelo grupo que detém pelo menos o dobro, ou misto.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "A cor diz quem detém mais de um nível: pelo menos o dobro do outro grupo, ou misto. A intensidade diz o tamanho, os dois grupos juntos.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL vs. −PnL: cada nível na cor do grupo que detém mais, pelo menos o dobro do outro, ou misto. A intensidade diz o tamanho, os dois grupos juntos.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Faixa de cima: os traders +PnL detêm pelo menos o dobro. Meio: misto. De baixo: os traders −PnL detêm pelo menos o dobro. O tom é dos dois grupos juntos.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "No mapa de Liquidações, Comparar colore cada nível pelo grupo que detém mais: os traders +PnL, os traders −PnL, ou misto."
 }

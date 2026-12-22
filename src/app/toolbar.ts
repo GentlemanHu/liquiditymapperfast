@@ -60,11 +60,11 @@ import { LIQUIDATION_LIMITS, LIQUIDATION_MINIMUMS, coverageLines, type Liquidati
 import { buildKeyLevelPanel } from './keylevels/panel.ts';
 import { buildLiqLevelPanel, releaseLiqLevelPanel } from './liq-panel.ts';
 import type { LiqLevelsSource } from './liq-levels.ts';
-import { LIQ_GROUPS, liqLevelsUrl, type LiqGroup } from './liq-url.ts';
+import { liqLevelsUrl } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
-import { LEVEL_STYLES, LIQ_CONTRAST, contrastLut, liqMapOff, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, type LevelStyle } from './liq-heat.ts';
+import { LEVEL_STYLES, LIQ_CONTRAST, contrastLut, liqMapOff, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, whoColours, type LevelStyle } from './liq-heat.ts';
 import { drawLookPicture, STYLE_CUT } from './liq-look-pic.ts';
-import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, drawsAs, lookOf, lookScaleOf, savedLookOf, withLook, type LiqLookId, type LiqLookScale, type LiqSavedLook, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, pressMapShow, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
+import { LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, drawsAs, lookOf, lookScaleOf, savedLookOf, withLook, type LiqLookId, type LiqLookScale, type LiqSavedLook, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, MAP_TRADERS, pressMapShow, tradersName, tradersOf, type MapTraders, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
@@ -765,7 +765,7 @@ export class Toolbar {
   #sourceSlot = el('span', { class: 'heat-slot' });
   #colourSlot = el('span', { class: 'heat-slot' });
   /** The map's Traders under the layer, in the Source slot (liq-map.ts): Everyone, +PnL, −PnL; the lit one is what the map draws. */
-  #liqTraders = el('div', { class: 'seg liq-traders', role: 'group', ariaLabel: t('Traders') }, ...LIQ_GROUPS.map(g => { const b = el('button', { type: 'button', textContent: groupName(g) }); b.dataset.group = g; return b; }));
+  #liqTraders = el('div', { class: 'seg liq-traders', role: 'group', ariaLabel: t('Traders') }, ...MAP_TRADERS.map(g => { const b = el('button', { type: 'button', textContent: g === 'compare' ? t('Compare') : groupName(g) }); b.dataset.group = g; return b; }));
   /** The map's Show rows in a phone's Settings sheet (`#fillSheet`), under the layer alone; the desktop's panel builds its own. */
   #liqSameBox = el('input', { type: 'checkbox' });
   #liqKindSel = el('select', { ariaLabel: t('Kinds') });
@@ -1155,7 +1155,7 @@ export class Toolbar {
     this.#heat.legend.append(this.#heat.lo, this.#heat.hi);
     for (const shading of LANE_SHADINGS) this.#liqShading.append(new Option(lookWords(shading).name, shading));
     this.#liqShading.onchange = () => this.store.set({ liqMap: { ...this.store.state.liqMap, shading: this.#liqShading.value as LaneShading } });
-    for (const b of this.#liqTraders.children) (b as HTMLButtonElement).onclick = () => { if (this.#pressLiqShow({ group: (b as HTMLElement).dataset.group as LiqGroup })) togglePlus(b as HTMLElement); };
+    for (const b of this.#liqTraders.children) (b as HTMLButtonElement).onclick = () => { if (this.#pressLiqShow({ group: (b as HTMLElement).dataset.group as MapTraders })) togglePlus(b as HTMLElement); };
     for (const k of MAP_KINDS) this.#liqKindSel.append(new Option(kindName(k), k));
     // A paid kind without Plus changes nothing: the select goes back to the kind drawn.
     this.#liqKindSel.onchange = () => { this.#pressLiqShow({ kind: this.#liqKindSel.value as LiqCurve }); setValue(this.#liqKindSel, curveOf(this.#liqShown().view)); };
@@ -1174,7 +1174,7 @@ export class Toolbar {
     this.#liqOpacity.oninput = () => { const v = Number(this.#liqOpacity.value); this.#liqOpacityOut.textContent = `${v} %`; this.store.set({ liqMap: { ...this.store.state.liqMap, opacity: v } }); };
     this.#liqSameBox.onchange = () => {
       const view = this.#liqShown().view;
-      this.store.set({ liqMap: { ...this.store.state.liqMap, ...(this.#liqSameBox.checked ? { same: true } : { same: false, kind: curveOf(view), group: view.group }) } });
+      this.store.set({ liqMap: { ...this.store.state.liqMap, ...(this.#liqSameBox.checked ? { same: true, compare: false } : { same: false, kind: curveOf(view), group: view.group, compare: false }) } });
     };
     this.#source.onchange = () => this.store.set({ heatmapSource: this.#source.value });
     this.#theme.onclick = () => this.#openThemes();
@@ -2513,16 +2513,24 @@ export class Toolbar {
    * nothing and says so (true): the deck's buttons then open the Plus panel from their click; a select's change does not (Plus opens only
    * on a click or a key, plus-tiers.test), where the Kinds row's line says what the history keeps.
    */
-  #pressLiqShow(change: { kind?: LiqCurve; group?: LiqGroup }): boolean {
-    const r = pressMapShow(this.#liqShown().view, change, plusOn());
+  #pressLiqShow(change: { kind?: LiqCurve; group?: MapTraders }): boolean {
+    const r = pressMapShow(this.#liqShown(), change, plusOn(), compareLocked());
     if (r && r !== 'plus') this.store.set({ liqMap: { ...this.store.state.liqMap, ...r } });
     return r === 'plus';
   }
   #showLiqTraders(state: AppState): void {
     const shown = this.#liqShown(state), same = state.liqMap.same;
-    for (const b of this.#liqTraders.children) {
-      const on = (b as HTMLElement).dataset.group === shown.view.group;
+    const who = tradersOf(shown), ink = whoColours(paletteOf(state.theme).dark), locked = compareLocked();
+    for (const b of this.#liqTraders.children as Iterable<HTMLElement>) {
+      const g = b.dataset.group as MapTraders, on = g === who;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+      // Comparing, the two groups' buttons wear their colours: the buttons are the names the map's colours need.
+      const line = who !== 'compare' ? '' : g === 'profitable' ? `inset 0 -3px ${ink.plus}` : g === 'losing' ? `inset 0 -3px ${ink.minus}` : '';
+      if (b.dataset.line !== line) { b.dataset.line = line; b.style.boxShadow = line; }
+      if (g === 'compare' && b.dataset.locked !== String(locked)) {
+        b.dataset.locked = String(locked); b.classList.toggle('compare-locked', locked);
+        setTip(b, `${t('+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.')}${locked ? ` ${t('Part of Plus.')}` : ''}`);
+      }
     }
     const local = (this.liqScaleOf()?.shading ?? state.liqMap.shading) === 'local';
     setTip(this.#liqTraders, `${local ? t('Whose levels the map draws: everyone\'s, the +PnL traders\' or the −PnL traders\'. Under Local each group is weighed against its own neighbours.')
@@ -2538,13 +2546,16 @@ export class Toolbar {
   #showLiqKey(theme: string): void {
     const st = this.store.state, drawn = this.liqScaleOf(), shading = drawn?.shading ?? st.liqMap.shading, lut = contrastLut(st.liqMap.contrast), off = liqMapOff(st.liqMap.contrast);
     const ends = off ? { lo: t('Off'), hi: '' } : drawn ? liqKeyEnds(shading, drawn) : { lo: '', hi: '' }, cut = drawn && !off ? liqDrawnFrom(shading, drawn, lut) : null;
-    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, ends.loS ?? '', ends.hiS ?? '', cut === null ? '' : `${cut.long}|${cut.short}`, drawn?.caption ?? '', drawn?.takesAlone ? 1 : 0, drawn?.hot ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0, drawn?.sides ?? '', drawn?.pooled ?? '', drawn?.moment ? 1 : 0, drawn?.each ? 1 : 0].join('|');
+    const key = ['liq', themeKey(theme), shading, st.liqMap.contrast, ends.lo, ends.hi, ends.loS ?? '', ends.hiS ?? '', cut === null ? '' : `${cut.long}|${cut.short}`, drawn?.caption ?? '', drawn?.takesAlone ? 1 : 0, drawn?.hot ? 1 : 0, drawn?.chosen ?? '', drawn?.held ? 1 : 0, drawn?.sides ?? '', drawn?.pooled ?? '', drawn?.moment ? 1 : 0, drawn?.each ? 1 : 0, drawn?.compare ? 1 : 0].join('|');
     if (this.#heat.legend.dataset.key === key) return;
     this.#heat.legend.dataset.key = key;
-    const p = paletteOf(theme), c = sideColours(p), hotOf = (css: string): string | null => drawn?.hot ? `rgb(${hotColour(rgbOfCss(css), p.dark).join(',')})` : null;
+    const p = paletteOf(theme), c = sideColours(p), hotOf = (css: string): string | null => drawn?.hot ? `rgb(${hotColour(rgbOfCss(css), p.dark, drawn.compare).join(',')})` : null;
     // One ramp where one side is shown: the sellers' (the longs') or the buyers' (the shorts').
     const sides = drawn?.sides ?? 'both';
-    this.#heat.legend.style.background = sides === 'both' ? `${rampBackground(c.long, shading, lut, hotOf(c.long))} top / 100% 50% no-repeat, ${rampBackground(c.short, shading, lut, hotOf(c.short))} bottom / 100% 50% no-repeat`
+    const strip = (css: string): string => rampBackground(css, shading, lut, hotOf(css)), who = whoColours(p.dark);
+    // Comparing: three, in the buttons' order, the mixed between the two groups.
+    this.#heat.legend.style.background = drawn?.compare ? `${strip(who.plus)} top / 100% 33.4% no-repeat, ${strip(who.mixed)} center / 100% 33.4% no-repeat, ${strip(who.minus)} bottom / 100% 33.4% no-repeat`
+      : sides === 'both' ? `${rampBackground(c.long, shading, lut, hotOf(c.long))} top / 100% 50% no-repeat, ${rampBackground(c.short, shading, lut, hotOf(c.short))} bottom / 100% 50% no-repeat`
       : rampBackground(sides === 'longs' ? c.long : c.short, shading, lut, hotOf(sides === 'longs' ? c.long : c.short));
     // Each side: each end names both sides' amounts, each underlined in its side's colour (the upper strip's first).
     const pair = (a: string, b: string): HTMLElement[] => [a, b].map((text, k) => { const mark = el('b', { class: 'side-amt', textContent: text }); mark.style.borderBottomColor = k ? c.short : c.long; return mark; });
@@ -2705,10 +2716,13 @@ export class Toolbar {
       { min: LIQ_OPACITY.min, max: LIQ_OPACITY.max, step: 5, value: m.opacity, format: v => `${v} %` }, v => set({ opacity: v }));
     // Show.
     const kinds = selectRow(t('Kinds'), shown.heldNote ?? kindHint(curveOf(view)), MAP_KINDS.map(k => [k, kindName(k)] as [string, string]), curveOf(view), v => { this.#pressLiqShow({ kind: v as LiqCurve }); rebuild(); });
-    const traders = selectRow(t('Traders'), tradersHint(view.group, local), LIQ_GROUPS.map(g => [g, groupName(g)] as [string, string]), view.group, v => { this.#pressLiqShow({ group: v as LiqGroup }); rebuild(); });
+    const traders = selectRow(t('Traders'), compareLocked() && !m.same && m.compare ? t('Comparing the two groups is part of Plus.') : tradersHint(tradersOf(shown), local),
+      MAP_TRADERS.map(g => [g, g === 'compare' && compareLocked() ? `${tradersName(g)} (Plus)` : tradersName(g)] as [string, string]), tradersOf(shown), v => { this.#pressLiqShow({ group: v as MapTraders }); rebuild(); });
+    // A select's change never opens Plus: without it the choice is there to be read, not to be taken.
+    if (compareLocked()) traders.querySelector<HTMLOptionElement>('option[value="compare"]')!.disabled = true;
     const show = section('show', t('Show'), () => `${liqMapCaption(this.#liqShown())} · ${sidesName(this.store.state.liqMap.sides)}`,
       switchRow(t('Same as the levels column'), m.same ? t('Kinds and traders follow the levels column.') : t('The map\'s own kinds and traders; on, the levels column\'s again.'),
-        m.same, on => set(on ? { same: true } : { same: false, kind: curveOf(view), group: view.group })),
+        m.same, on => set(on ? { same: true, compare: false } : { same: false, kind: curveOf(view), group: view.group, compare: false })),
       kinds, traders,
       selectRow(t('Sides'), sidesHint(m.sides), LIQ_SIDES.map(v => [v, sidesName(v)] as [string, string]), m.sides, v => { set({ sides: v as LiqSides }); rebuild(); }));
     // Fine-tuning: the scaling a look sets, one rule at a time. Local compares each level with its neighbours and has neither comparison nor
@@ -3632,7 +3646,8 @@ function liqDrawnFrom(shading: LaneShading, d: LiqScaleDrawn, lut: Uint8Array): 
 /** The Liquidations key's words: what is drawn, which strip is whose, what the shades stand for, and from where the map draws anything. */
 function liqKeyTip(shading: LaneShading, d: LiqScaleDrawn, cut: { long: number | null; short: number | null } | null): string {
   const what = d.caption;
-  const strips = d.sides === 'longs' ? (d.takesAlone ? t('The longs\' take profits alone, above the price (they sell).') : t('The longs\' levels alone, below the price (they sell).'))
+  const strips = d.compare ? t('Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.')
+    : d.sides === 'longs' ? (d.takesAlone ? t('The longs\' take profits alone, above the price (they sell).') : t('The longs\' levels alone, below the price (they sell).'))
     : d.sides === 'shorts' ? (d.takesAlone ? t('The shorts\' take profits alone, below the price (they buy).') : t('The shorts\' levels alone, above the price (they buy).'))
     : d.takesAlone ? t('Upper strip: the longs\' take profits, above the price (they sell). Lower: the shorts\', below it (they buy).')
     : t('Upper strip: the longs\' levels, below the price (they sell). Lower: the shorts\', above it (they buy).');
@@ -3681,6 +3696,6 @@ function sidesHint(sides: LiqSides): string {
 function kindHint(kind: LiqCurve): string {
   return kind === 'stops' ? t('Where stop orders would trigger.') : kind === 'both' ? t('Liquidations and stops added up.') : kind === 'takes' ? t('Take profits alone: they close positions the other way.') : t('Where positions would be liquidated.');
 }
-function tradersHint(group: LiqGroup, local: boolean): string {
-  return group === 'all' ? t('Every trader\'s levels.') : local ? t('One group\'s levels; under Local each group is weighed against its own neighbours.') : t('One group\'s levels, on the scale +PnL and −PnL share.');
+function tradersHint(group: MapTraders, local: boolean): string {
+  return group === 'compare' ? t('Coloured by the group that holds at least twice as much, or mixed.') : group === 'all' ? t('Every trader\'s levels.') : local ? t('One group\'s levels; under Local each group is weighed against its own neighbours.') : t('One group\'s levels, on the scale +PnL and −PnL share.');
 }

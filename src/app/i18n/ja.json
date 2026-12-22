@@ -5017,5 +5017,15 @@
  "Colour split": "色分離",
  "How far colours split along the border. 0% stays one colour.": "枠に沿って色がどれだけ分かれるか。0%は単色のままです。",
  "Back to this glass's own values": "このガラスの初期値に戻す",
- "Return the four sliders to this glass's own values.": "4つのスライダーをこのガラスの初期値に戻します。"
+ "Return the four sliders to this glass's own values.": "4つのスライダーをこのガラスの初期値に戻します。",
+ "+PnL vs −PnL": "+PnL 対 −PnL",
+ "Mixed": "混在",
+ "Compare": "比較",
+ "Part of Plus.": "Plus の機能です。",
+ "Comparing the two groups is part of Plus.": "2 つのグループの比較は Plus の機能です。",
+ "Coloured by the group that holds at least twice as much, or mixed.": "2 倍以上を持つグループの色で表示。どちらでもなければ混在です。",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "色は、そのレベルをどちらが多く持つかを示します。もう一方の 2 倍以上ならそのグループの色、それ以外は混在です。濃さは両グループを合わせた大きさです。",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL 対 −PnL：各レベルを、もう一方の 2 倍以上を持つグループの色で、それ以外は混在の色で表示します。濃さは両グループを合わせた大きさです。",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "上の帯：+PnL トレーダーが 2 倍以上を保有。中央：混在。下：−PnL トレーダーが 2 倍以上を保有。濃さは両グループの合計です。",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "清算マップでは、「比較」が各レベルを、より多く持つグループの色で塗り分けます：+PnL トレーダー、−PnL トレーダー、または混在。"
 }

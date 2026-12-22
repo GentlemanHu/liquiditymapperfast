@@ -4,7 +4,7 @@
  * beside its line as on the map; a style's is twice as close.
  */
 import type { Palette } from './theme.ts';
-import { contrastLut, hotColour, hotShare, litAlpha, litShort, sideColours, withGlow, type LevelStyle } from './liq-heat.ts';
+import { contrastLut, hotColour, hotShare, litAlpha, litInk, sideColours, withGlow, type LevelStyle } from './liq-heat.ts';
 import type { LiqLookScale } from './liq-map.ts';
 import { SAMPLE, SAMPLE_WHOLE, sampleMark, samplePicture, type SampleCut } from './liq-sample.ts';
 
@@ -33,7 +33,7 @@ export function drawLookPicture(canvas: HTMLCanvasElement, scale: LiqLookScale, 
   for (let c = 0; c < cols; c++) for (let j = 0; j < tall; j++) {
     const code = lit[c * tall + j]!;
     if (!code) continue;
-    const a = litAlpha(code), s = litShort(code), f = style === 'plain' ? 0 : hotShare(a / 255), o = (j * cols + c) * 4;
+    const a = litAlpha(code), s = litInk(code), f = style === 'plain' ? 0 : hotShare(a / 255), o = (j * cols + c) * 4;
     for (let k = 0; k < 3; k++) px[o + k] = rgb[s]![k]! + (hot[s]![k]! - rgb[s]![k]!) * f;
     px[o + 3] = a;
   }

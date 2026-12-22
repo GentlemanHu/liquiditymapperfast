@@ -11,6 +11,7 @@ import { BALANCED_RATIO, ratioWords } from './mirror.ts';
 import { amount } from './units.ts';
 import { clockYear } from './format.ts';
 import type { InfoLine } from './infobox.ts';
+import type { LiqRow } from './liq-rows.ts';
 import { LIQ_GROUPS, traderSplit, type LiqGroup } from './liq-url.ts';
 import { curveOf, effectiveSplit, FREE_VIEW, groupName, isFreeChoice, kindName, lockedChoice, takesBeside, type LiqChoice, type LiqCurve, type LiqView } from './liq-view.ts';
 import { splitChoiceName } from './liq-words.ts';
@@ -36,6 +37,11 @@ export interface LiqMapSettings {
   same: boolean;
   /** The map's own kind and traders, drawn while `same` is off. */
   kind: LiqCurve; group: LiqGroup;
+  /**
+   * +PnL vs −PnL, drawn while `same` is off (Plus, `compareLocked`; Karl, 2026-12-22): everyone's levels as strong as ever, each in the colour of
+   * the group that holds more of it (liq-heat.ts `whoHolds`). `group` waits under it, and is what is drawn where comparing is locked.
+   */
+  compare: boolean;
   /** Which sides are drawn, whatever `same` says (the column has no such choice). */
   sides: LiqSides;
   /** How strongly the map shows under the candles, 25 to 100 %; the key is not changed by it (the advisers: it is not part of the scale). */
@@ -83,7 +89,7 @@ export type LiqSideScale = 'shared' | 'each';
 export const LIQ_ACROSS: readonly LiqAcross[] = ['view', 'moment'];
 export const LIQ_SIDE_SCALES: readonly LiqSideScale[] = ['shared', 'each'];
 export const LIQ_OPACITY = { min: 25, max: 100 } as const;
-export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: LIQ_OPACITY.max, across: 'view', sideScale: 'shared', style: 'crisp' };
+export const LIQ_MAP_DEFAULTS: LiqMapSettings = { shading: 'balanced', contrast: LIQ_CONTRAST.neutral, hold: false, same: true, kind: 'liq', group: 'all', compare: false, sides: 'both', opacity: LIQ_OPACITY.max, across: 'view', sideScale: 'shared', style: 'crisp' };
 
 /** A saved or linked value, every field checked; anything else gets its default. */
 export function readLiqMap(saved: unknown): LiqMapSettings {
@@ -94,7 +100,7 @@ export function readLiqMap(saved: unknown): LiqMapSettings {
   return {
     shading, contrast: Math.max(LIQ_CONTRAST.min, Math.min(LIQ_CONTRAST.max, c)), hold: s.hold === true, same: s.same !== false,
     kind: MAP_KINDS.includes(s.kind as LiqCurve) ? s.kind as LiqCurve : d.kind, group: LIQ_GROUPS.includes(s.group as LiqGroup) ? s.group as LiqGroup : d.group,
-    sides: LIQ_SIDES.includes(s.sides as LiqSides) ? s.sides as LiqSides : d.sides, opacity: Math.max(LIQ_OPACITY.min, Math.min(LIQ_OPACITY.max, o)),
+    compare: s.compare === true, sides: LIQ_SIDES.includes(s.sides as LiqSides) ? s.sides as LiqSides : d.sides, opacity: Math.max(LIQ_OPACITY.min, Math.min(LIQ_OPACITY.max, o)),
     across: LIQ_ACROSS.includes(s.across as LiqAcross) ? s.across as LiqAcross : d.across,
     sideScale: LIQ_SIDE_SCALES.includes(s.sideScale as LiqSideScale) ? s.sideScale as LiqSideScale : d.sideScale,
     style: LEVEL_STYLES.includes(s.style as LevelStyle) ? s.style as LevelStyle : d.style,
@@ -123,6 +129,8 @@ export interface LiqMapShown {
   view: LiqView;
   /** The other PnL group, read for the scale +PnL and −PnL share; null under Everyone. */
   partner: LiqView | null;
+  /** +PnL vs −PnL: `view` is everyone's, coloured by who holds more. */
+  compare: boolean;
   /** What the column shows that the map does not draw, said after the map's name ("column shows +PnL | −PnL"); none when they agree. */
   asides: string[];
   /** Without Plus, the chosen kinds or traders the history keeps for Plus (the map then draws everyone's liquidations); else null. */
@@ -144,26 +152,46 @@ export function liqMapShown(m: LiqMapSettings, s: LiqChoice, plus: boolean, lock
     if (traderSplit(split) || split === 'kinds') asides.push(t('column shows {split}', { split: splitChoiceName(split) }));
     if (takesBeside(col)) asides.push(t('column also shows take profits'));
   } else wanted = kindView(m.kind, m.group);
+  if (!m.same && m.compare && plus && !locked) return { view: { ...wanted, group: 'all' }, partner: null, compare: true, asides, heldNote: null };
   if (!plus) {
     const groups = wanted.group !== 'all', kinds = wanted.stops || wanted.takes;
     const heldNote = isFreeChoice(wanted) ? null : kinds && groups ? t('Other kinds and trader groups in the history are part of Plus.') : groups ? t('Trader groups in the history are part of Plus.')
       : wanted.stops && wanted.takes ? t('Stops and take profits in the history are part of Plus.') : wanted.stops ? t('Stops in the history are part of Plus.') : t('Take profits in the history are part of Plus.');
-    return { view: FREE_VIEW, partner: null, asides: [], heldNote };
+    return { view: FREE_VIEW, partner: null, compare: false, asides: [], heldNote };
   }
   const other: LiqGroup | null = wanted.group === 'profitable' ? 'losing' : wanted.group === 'losing' ? 'profitable' : null;
-  return { view: wanted, partner: other ? { ...wanted, group: other } : null, asides, heldNote: null };
+  return { view: wanted, partner: other ? { ...wanted, group: other } : null, compare: false, asides, heldNote: null };
 }
 
 /**
  * What choosing a kind or traders in the map's own controls changes: the map's own choice, which ends Same as the levels column (a deliberate
  * change), keeping what it draws of the other; null when it is what is drawn already; 'plus' without Plus for a paid one (nothing changes and
- * matching stays: the press only opens the Plus panel).
+ * matching stays: the press only opens the Plus panel). 'compare' is +PnL vs −PnL, 'plus' too where comparing is `locked`.
  */
-export function pressMapShow(drawn: LiqView, change: { kind?: LiqCurve; group?: LiqGroup }, plus: boolean): Partial<LiqMapSettings> | 'plus' | null {
-  const kind = change.kind ?? curveOf(drawn), group = change.group ?? drawn.group;
-  if (!plus && (kind !== 'liq' || group !== 'all')) return 'plus';
-  if (kind === curveOf(drawn) && group === drawn.group) return null;
-  return { same: false, kind, group };
+export type MapTraders = LiqGroup | 'compare';
+export const MAP_TRADERS: readonly MapTraders[] = [...LIQ_GROUPS, 'compare'];
+export function pressMapShow(shown: Pick<LiqMapShown, 'view' | 'compare'>, change: { kind?: LiqCurve; group?: MapTraders }, plus: boolean, locked = false): Partial<LiqMapSettings> | 'plus' | null {
+  const { view } = shown, was = tradersOf(shown), kind = change.kind ?? curveOf(view), who = change.group ?? was;
+  if ((!plus && (kind !== 'liq' || who !== 'all')) || (who === 'compare' && locked)) return 'plus';
+  if (kind === curveOf(view) && who === was) return null;
+  return who === 'compare' ? { same: false, kind, compare: true } : { same: false, kind, group: who, compare: false };
+}
+/** Whose levels the map draws, as its Traders control names them. */
+export const tradersOf = (shown: Pick<LiqMapShown, 'view' | 'compare'>): MapTraders => shown.compare ? 'compare' : shown.view.group;
+export const tradersName = (who: MapTraders): string => who === 'compare' ? t('+PnL vs −PnL') : groupName(who);
+
+/**
+ * The snapshots both everyone's rows and the +PnL traders' hold (`createdAt`, with the same mark, both at true prices or neither), the second
+ * placed where the first are: what comparing reads, so a snapshot only one list has never reads as the other group holding it all.
+ */
+export function pairRows(all: readonly LiqRow[], plus: readonly LiqRow[]): { all: LiqRow[]; plus: LiqRow[] } {
+  const theirs = new Map(plus.map(r => [r.createdAt, r])), out: { all: LiqRow[]; plus: LiqRow[] } = { all: [], plus: [] };
+  for (const row of all) {
+    const p = theirs.get(row.createdAt);
+    if (!p || p.mark !== row.mark || !p.cells !== !row.cells) continue;
+    out.all.push(row); out.plus.push(p.asOf === row.asOf && p.fetchedAt === row.fetchedAt ? p : { ...p, asOf: row.asOf, fetchedAt: row.fetchedAt });
+  }
+  return out;
 }
 
 /** Which of the grid's arrays the sides keep (`HeatGrid.long` holds the levels below the price): null for both. */
@@ -187,6 +215,8 @@ export interface LiqScaleDrawn extends HeatScaleUsed {
   sides: LiqSides;
   /** The PnL group whose levels the scale was pooled with (the other of +PnL and −PnL), or null. */
   pooled: LiqGroup | null;
+  /** +PnL vs −PnL: the shades are everyone's amounts, the colours who holds more (liq-heat.ts `whoColours`). */
+  compare: boolean;
   /** The map's name with what the column shows that it does not (`liqMapCaption`). */
   caption: string;
   /** Drawn each moment against its own largest (no amounts), and the sides each on their own scale (`short` then holds the shorts'). */
@@ -196,9 +226,9 @@ export interface LiqScaleDrawn extends HeatScaleUsed {
 }
 
 /** What the map draws, named the way the levels control names it ("Liquidations · Everyone"). */
-export const liqMapName = (view: LiqView): string => t('{kind} · {who}', { kind: kindName(curveOf(view)), who: groupName(view.group) });
+export const liqMapName = (shown: Pick<LiqMapShown, 'view' | 'compare'>): string => t('{kind} · {who}', { kind: kindName(curveOf(shown.view)), who: tradersName(tradersOf(shown)) });
 /** The map's name and, in brackets, what the column shows that it does not: the pointer's first line, the key's tip, the panel. */
-export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'asides'>): string => shown.asides.length ? `${liqMapName(shown.view)} (${shown.asides.join('; ')})` : liqMapName(shown.view);
+export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'compare' | 'asides'>): string => shown.asides.length ? `${liqMapName(shown)} (${shown.asides.join('; ')})` : liqMapName(shown);
 
 /** A Liquidations grid with only the sides shown (`keptSide` before normalization, `keepSides` as guard). */
 export function sidesGrid(input: HeatInput, sides: LiqSides, takesAlone: boolean): HeatGrid {
@@ -212,6 +242,8 @@ export interface LiqHeatPicture {
   grid: HeatGrid; input: HeatInput; takesAlone: boolean; sides: LiqSides;
   /** The other PnL group on the shared scale; its grid is made only when first read while the picture is held (`liqMapReading`). */
   pool: { grid: HeatGrid | null; input: HeatInput; group: LiqGroup } | null;
+  /** +PnL vs −PnL: the +PnL traders' grid of the same snapshots, in amounts; the −PnL traders' is everyone's less it. */
+  plus?: HeatGrid | null;
   /** Where nothing could be recorded across the view (depth-gaps.ts `liqMapGaps`): a Range box says them. */
   gaps?: readonly LiqGap[];
 }
@@ -234,16 +266,17 @@ export function liqMapReading(heat: LiqHeatPicture, drawn: LiqScaleDrawn | null,
   const pool = heat.pool && drawn && !locked ? heat.pool : null;
   if (pool && !pool.grid) pool.grid = sidesGrid(pool.input, heat.sides, heat.takesAlone);
   const both = pool?.grid ? heatReading(pool.grid, pool.input.edges, at, price, coins) : null;
-  const pair = pool && both && both.side === r.side && both.row.asOf === r.row.asOf ? { them: groupName(pool.group), us: groupName(drawn!.view.group), bucket: both.bucket } : null;
+  // Comparing: the +PnL traders' part of it, and the rest of it, the −PnL traders'.
+  const plus = heat.plus ? heatReading(heat.plus, heat.input.edges, at, price, coins) : null, ours = plus && plus.side === r.side ? Math.min(plus.bucket, r.bucket) : null;
+  const pair = ours !== null ? { us: groupName('profitable'), mine: ours, them: groupName('losing'), bucket: r.bucket - ours }
+    : pool && both && both.side === r.side && both.row.asOf === r.row.asOf ? { them: groupName(pool.group), us: groupName(drawn!.view.group), mine: r.bucket, bucket: both.bucket } : null;
   const lines: InfoLine[] = [...(drawn ? [{ text: drawn.caption, color: 'muted' as const }] : []),
     { text: t('Snapshot {time}', { time: clockYear(r.row.asOf) }), color: 'muted' },
-    { label: pair ? `${mine} · ${pair.us}` : mine, text: amount(r.bucket), color: sells ? 'sell' : 'buy', bold: true }];
+    { label: pair ? `${mine} · ${pair.us}` : mine, text: amount(pair ? pair.mine : r.bucket), color: sells ? 'sell' : 'buy', bold: true }];
   if (pair) {
-    lines.push({ label: `${mine} · ${pair.them}`, text: amount(pair.bucket), color: sells ? 'sell' : 'buy' });
-    if (r.bucket > 0 && pair.bucket > 0) {
-      const [a, b] = r.bucket >= pair.bucket ? [{ n: pair.us, v: r.bucket }, { n: pair.them, v: pair.bucket }] : [{ n: pair.them, v: pair.bucket }, { n: pair.us, v: r.bucket }];
-      lines.push({ text: a.v / b.v < BALANCED_RATIO ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: a.n, ratio: ratioWords(a.v, b.v), other: b.n }), color: 'muted' });
-    }
+    lines.push({ label: `${mine} · ${pair.them}`, text: amount(pair.bucket), color: sells ? 'sell' : 'buy', ...(heat.plus ? { bold: true } : {}) });
+    const said = groupLead(pair.us, pair.mine, pair.them, pair.bucket);
+    if (said) lines.push({ text: said, color: 'muted' });
   }
   lines.push({ label: t('From the mark'), text: amount(r.toMark) });
   const [lead, lag] = r.toMark >= r.other ? [{ name: mine, usd: r.toMark }, { name: theirs, usd: r.other }] : [{ name: theirs, usd: r.other }, { name: mine, usd: r.toMark }];
@@ -251,11 +284,20 @@ export function liqMapReading(heat: LiqHeatPicture, drawn: LiqScaleDrawn | null,
   return { mark: r.row.mark, lines };
 }
 
+/** Which of two groups holds more, in words (Karl: the leading side is named, its ratio at least 1); null where neither or only one holds any. */
+export function groupLead(us: string, mine: number, them: string, theirs: number): string | null {
+  if (!(mine > 0 && theirs > 0)) return null;
+  const [a, b] = mine >= theirs ? [{ n: us, v: mine }, { n: them, v: theirs }] : [{ n: them, v: theirs }, { n: us, v: mine }];
+  return a.v / b.v < BALANCED_RATIO ? t('About even') : t('{leader}: {ratio} as much as {other}', { leader: a.n, ratio: ratioWords(a.v, b.v), other: b.n });
+}
+
 /** What a Range box holds on the Liquidations layer: each side's levels inside it, on average over its snapshots, and what could not be read. */
 export interface LiqBoxSum {
   /** The longs' levels whose bucket middles lie in the box, on average over the snapshots standing in its time (dollars, or coins). */
   long: number;
   short: number;
+  /** +PnL vs −PnL: how much of both sides together is the +PnL traders'; the rest is the −PnL traders'. */
+  plus?: number;
   /** The snapshots standing inside its time, the Plus gate and the clock applied. */
   snapshots: number;
   /** The view's recording gaps that reach into its time. */
@@ -287,20 +329,25 @@ export function liqBoxSum(heat: LiqHeatPicture, t0: number, t1: number, p0: numb
   const rows = heat.grid.rows, spans = heat.grid.spans ?? stretches(rows, heat.input.capMs, heat.input.now, heat.input.nextAsOf ?? null);
   const longArr: 'long' | 'short' = ofLongs('long', heat.takesAlone) ? 'long' : 'short', shortArr: 'long' | 'short' = longArr === 'long' ? 'short' : 'long';
   const wantLong = sides !== 'shorts', wantShort = sides !== 'longs';
-  let long = 0, short = 0, snapshots = 0;
+  let long = 0, short = 0, plus = 0, snapshots = 0;
+  const inBox = (row: LiqRow, of: 'long' | 'short'): number => {
+    let v = 0;
+    for (const x of bucketsOf(row, heat.input.edges, of, coins)) {
+      const span = x.hi - x.lo, ov = Math.min(x.hi, hi) - Math.max(x.lo, lo);
+      if (span > 0 && ov > 0) v += x.amt * (ov / span);
+    }
+    return v;
+  };
   for (let k = 0; k < rows.length; k++) {
     const s = spans[k]!, from = Math.max(s.from, closedBefore, a), to = Math.min(s.to, heat.input.now, b);
     if (!(to > from)) continue;
     const row = rows[k]!;
     snapshots++;
-    if (wantLong) for (const x of bucketsOf(row, heat.input.edges, longArr, coins)) {
-      const span = x.hi - x.lo, ov = Math.min(x.hi, hi) - Math.max(x.lo, lo);
-      if (span > 0 && ov > 0) long += x.amt * (ov / span);
-    }
-    if (wantShort) for (const x of bucketsOf(row, heat.input.edges, shortArr, coins)) {
-      const span = x.hi - x.lo, ov = Math.min(x.hi, hi) - Math.max(x.lo, lo);
-      if (span > 0 && ov > 0) short += x.amt * (ov / span);
-    }
+    if (wantLong) long += inBox(row, longArr);
+    if (wantShort) short += inBox(row, shortArr);
+    // The pair's rows are the same snapshots, one for one (`pairRows`).
+    const theirs = heat.plus?.rows[k];
+    if (theirs) plus += (wantLong ? inBox(theirs, longArr) : 0) + (wantShort ? inBox(theirs, shortArr) : 0);
   }
-  return { long: snapshots ? long / snapshots : 0, short: snapshots ? short / snapshots : 0, snapshots, gaps, closed, coins, kind, caption, sides };
+  return { long: snapshots ? long / snapshots : 0, short: snapshots ? short / snapshots : 0, ...(heat.plus && snapshots ? { plus: plus / snapshots } : {}), snapshots, gaps, closed, coins, kind, caption, sides };
 }

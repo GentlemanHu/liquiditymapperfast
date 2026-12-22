@@ -5298,5 +5298,15 @@
  "Colour split": "Farbtrennung",
  "How far colours split along the border. 0% stays one colour.": "Wie weit sich Farben am Rand trennen. 0% bleibt eine Farbe.",
  "Back to this glass's own values": "Zurück zu den Werten dieses Glases",
- "Return the four sliders to this glass's own values.": "Setzt die vier Regler auf die eigenen Werte dieses Glases zurück."
+ "Return the four sliders to this glass's own values.": "Setzt die vier Regler auf die eigenen Werte dieses Glases zurück.",
+ "+PnL vs −PnL": "+PnL gegen −PnL",
+ "Mixed": "Gemischt",
+ "Compare": "Vergleich",
+ "Part of Plus.": "Teil von Plus.",
+ "Comparing the two groups is part of Plus.": "Der Vergleich der beiden Gruppen gehört zu Plus.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "Gefärbt nach der Gruppe, die mindestens doppelt so viel hält, oder gemischt.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "Die Farbe zeigt, wer mehr von einem Niveau hält: mindestens doppelt so viel wie die andere Gruppe, oder gemischt. Die Stärke zeigt die Größe, beide Gruppen zusammen.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL gegen −PnL: jedes Niveau in der Farbe der Gruppe, die mehr davon hält, mindestens doppelt so viel wie die andere, oder gemischt. Die Stärke zeigt die Größe, beide Gruppen zusammen.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Oberer Streifen: +PnL-Trader halten mindestens doppelt so viel. Mitte: gemischt. Unterer: −PnL-Trader halten mindestens doppelt so viel. Die Schattierung ist beide Gruppen zusammen.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "Auf der Karte der Liquidationen färbt Vergleich jedes Niveau nach der Gruppe, die mehr davon hält: die +PnL-Trader, die −PnL-Trader oder gemischt."
 }

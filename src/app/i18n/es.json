@@ -5413,5 +5413,15 @@
  "Colour split": "Separación de color",
  "How far colours split along the border. 0% stays one colour.": "Cuánto se separan los colores en el borde. 0% deja un solo color.",
  "Back to this glass's own values": "Volver a los valores de este cristal",
- "Return the four sliders to this glass's own values.": "Devuelve los cuatro controles a los valores propios de este cristal."
+ "Return the four sliders to this glass's own values.": "Devuelve los cuatro controles a los valores propios de este cristal.",
+ "+PnL vs −PnL": "+PnL vs. −PnL",
+ "Mixed": "Mixto",
+ "Compare": "Comparar",
+ "Part of Plus.": "Parte de Plus.",
+ "Comparing the two groups is part of Plus.": "Comparar los dos grupos es parte de Plus.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "Coloreado según el grupo que tiene al menos el doble, o mixto.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "El color indica quién tiene más de un nivel: al menos el doble que el otro grupo, o mixto. La intensidad indica el tamaño, ambos grupos juntos.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL vs. −PnL: cada nivel en el color del grupo que tiene más, al menos el doble que el otro, o mixto. La intensidad indica el tamaño, ambos grupos juntos.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Franja superior: los traders +PnL tienen al menos el doble. Centro: mixto. Inferior: los traders −PnL tienen al menos el doble. El tono es de ambos grupos juntos.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "En el mapa de Liquidaciones, Comparar colorea cada nivel según el grupo que tiene más: los traders +PnL, los traders −PnL, o mixto."
 }

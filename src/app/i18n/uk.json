@@ -5523,5 +5523,15 @@
  "Colour split": "Розщеплення кольору",
  "How far colours split along the border. 0% stays one colour.": "Наскільки кольори розходяться по рамці. 0% лишає один колір.",
  "Back to this glass's own values": "Повернути значення цього скла",
- "Return the four sliders to this glass's own values.": "Повернути чотири повзунки до значень цього скла."
+ "Return the four sliders to this glass's own values.": "Повернути чотири повзунки до значень цього скла.",
+ "+PnL vs −PnL": "+PnL проти −PnL",
+ "Mixed": "Змішано",
+ "Compare": "Порівняти",
+ "Part of Plus.": "Входить у Plus.",
+ "Comparing the two groups is part of Plus.": "Порівняння двох груп входить у Plus.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "Колір групи, у якої щонайменше вдвічі більше, або змішано.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "Колір показує, у кого більше на рівні: щонайменше вдвічі більше, ніж в іншої групи, або змішано. Насиченість показує розмір, обидві групи разом.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL проти −PnL: кожен рівень у кольорі групи, у якої його більше, щонайменше вдвічі, або змішано. Насиченість показує розмір, обидві групи разом.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Верхня смуга: у трейдерів +PnL щонайменше вдвічі більше. Середня: змішано. Нижня: у трейдерів −PnL щонайменше вдвічі більше. Відтінок — обидві групи разом.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "На карті «Ліквідації» кнопка «Порівняти» забарвлює кожен рівень за групою, у якої його більше: трейдери +PnL, трейдери −PnL або змішано."
 }

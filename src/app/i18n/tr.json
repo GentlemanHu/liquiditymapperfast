@@ -5289,5 +5289,15 @@
  "Colour split": "Renk ayrımı",
  "How far colours split along the border. 0% stays one colour.": "Renklerin kenarda ne kadar ayrıştığı. %0 tek renk kalır.",
  "Back to this glass's own values": "Bu camın kendi değerlerine dön",
- "Return the four sliders to this glass's own values.": "Dört kaydırıcıyı bu camın kendi değerlerine döndürür."
+ "Return the four sliders to this glass's own values.": "Dört kaydırıcıyı bu camın kendi değerlerine döndürür.",
+ "+PnL vs −PnL": "+PnL ve −PnL",
+ "Mixed": "Karışık",
+ "Compare": "Karşılaştır",
+ "Part of Plus.": "Plus'a dahil.",
+ "Comparing the two groups is part of Plus.": "İki grubu karşılaştırmak Plus'a dahil.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "En az iki katını tutan grubun renginde, yoksa karışık.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "Renk, bir seviyenin çoğunu kimin tuttuğunu söyler: diğer grubun en az iki katı ya da karışık. Yoğunluk büyüklüğü söyler, iki grup birlikte.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL ve −PnL: her seviye, onu daha çok, diğerinin en az iki katı tutan grubun renginde ya da karışık. Yoğunluk büyüklüğü söyler, iki grup birlikte.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Üst şerit: +PnL trader'ları en az iki katını tutuyor. Orta: karışık. Alt: −PnL trader'ları en az iki katını tutuyor. Ton, iki grubun toplamı.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "Tasfiyeler haritasında Karşılaştır, her seviyeyi onu daha çok tutan grubun rengine boyar: +PnL trader'ları, −PnL trader'ları ya da karışık."
 }

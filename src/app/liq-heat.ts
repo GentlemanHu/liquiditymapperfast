@@ -560,10 +560,10 @@ export interface GlowInput {
   /** The grid's runs of like columns (`HeatGrid.runs`): only the first of each is made, the rest left empty. */
   runs?: Int32Array;
 }
-/** A pixel of `withGlow`: its opacity (0 to 255) times two, and 1 more on the short side; 0 where there is nothing. */
-export const litAlpha = (code: number): number => code >> 1, litShort = (code: number): number => code & 1;
+/** A pixel of `withGlow`: its opacity (0 to 255) times four, and which colour it takes (0 the longs', 1 the shorts'; comparing, `whoHolds` less one); 0 where there is nothing. */
+export const litAlpha = (code: number): number => code >> 2, litInk = (code: number): number => code & 3;
 /**
- * Each pixel's opacity and side with the glow (`cells * up` a column) as one number (`litAlpha`, `litShort`: one array to compare and write, of
+ * Each pixel's opacity and side with the glow (`cells * up` a column) as one number (`litAlpha`, `litInk`: one array to compare and write, of
  * which a redraw has a million), from the grid's strengths through the Contrast curve (`lut`).
  */
 export function withGlow(alpha: Float32Array, side: Uint8Array, lut: Uint8Array, g: GlowInput): Uint16Array {
@@ -580,19 +580,19 @@ export function withGlow(alpha: Float32Array, side: Uint8Array, lut: Uint8Array,
   const bandOf = Int8Array.from(strength, a => bands.findIndex(x => a >= x.from)), halos = Array.from(strength, (a, k) => {
     const b = bandOf[k]!;
     if (b < 0 || !(fade > 0)) return null;
-    const h = Uint16Array.from(kernels[b]!, v => Math.round(v * a * 255) << 1), end = h.indexOf(0);
+    const h = Uint16Array.from(kernels[b]!, v => Math.round(v * a * 255) << 2), end = h.indexOf(0);
     return end < 0 ? h : h.subarray(0, end);
   });
-  const whole = Uint16Array.from(strength, a => Math.round(a * 255) << 1), toned = Uint16Array.from(strength, (a, k) => Math.round((bandOf[k]! >= 0 ? a : a * ground) * 255) << 1);
+  const whole = Uint16Array.from(strength, a => Math.round(a * 255) << 2), toned = Uint16Array.from(strength, (a, k) => Math.round((bandOf[k]! >= 0 ? a : a * ground) * 255) << 2);
   for (let c = 0; c < cols; c++) {
     if (g.runs && !g.runs[c]) continue;
     const at = c * cells, to = c * tall, mark = g.markAt[c]!;
     for (let j = 0; j < cells; j++) {
       const raw = alpha[at + j]!;
       if (!(raw > 0)) continue;
-      const k = raw >= 1 ? 255 : (raw * 255 + 0.5) | 0, s = side[at + j] === 1 ? 0 : 1, halo = mark === -1 ? null : halos[k]!, top = to + j * up;
+      const k = raw >= 1 ? 255 : (raw * 255 + 0.5) | 0, s = (side[at + j]! || 2) - 1, halo = mark === -1 ? null : halos[k]!, top = to + j * up;
       const own = (mark === -1 ? whole : toned)[k]!;
-      // `own` and the halo are even: greater than what is there means a greater opacity, whichever side holds the pixel.
+      // `own` and the halo have no colour in them: greater than what is there means a greater opacity, whichever side holds the pixel.
       if (own) for (let r = top; r < top + up; r++) if (own > out[r]!) out[r] = own | s;
       if (!halo) continue;
       // Never over the mark: a level's halo stays on the level's own side of the price.
@@ -604,16 +604,42 @@ export function withGlow(alpha: Float32Array, side: Uint8Array, lut: Uint8Array,
   return out;
 }
 
+/** Comparing +PnL and −PnL, a group leads a level where it holds at least this many times what the other does. */
+export const LEADS = 2;
+/**
+ * Who holds each cell, for the map that compares the two (Karl, 2026-12-22): 1 where the +PnL traders hold at least `LEADS` times what the −PnL
+ * traders do, 2 the other way round, 3 where neither does, 0 where there is nothing. The −PnL traders are everyone less the +PnL traders, so
+ * `all` (everyone's grid) and `plus` (theirs, of the same snapshots) say both. `side` is which of the two sides each cell shows.
+ */
+export function whoHolds(all: HeatGrid, plus: HeatGrid, side: Uint8Array): Uint8Array {
+  const who = new Uint8Array(side.length), lead = LEADS / (LEADS + 1);
+  eachRun(all, at => {
+    for (let i = at; i < at + all.cells; i++) {
+      if (!side[i]) continue;
+      const of = side[i] === 1 ? 'long' : 'short', whole = all[of][i]!, share = whole > 0 ? plus[of][i]! / whole : 0;
+      // A hair under two thirds is two thirds: the files round to whole dollars.
+      who[i] = share >= lead - 1e-4 ? 1 : share <= 1 - lead + 1e-4 ? 2 : 3;
+    }
+  });
+  fillRuns(all, who);
+  return who;
+}
+/** The three's colours (`whoHolds`): apart from every theme's buying and selling colours, and from each other for the colour-blind. */
+export const whoColours = (dark: boolean): { plus: string; minus: string; mixed: string } => dark ? { plus: '#f2d13c', minus: '#c07bff', mixed: '#c6cbd3' } : { plus: '#b08400', minus: '#8a2bd2', mixed: '#5d6370' };
+
 /** From this opacity on a line moves towards its side's hot colour, there at `HOT_FULL`. */
 export const HOT_FROM = 0.62, HOT_FULL = 0.88;
 /** How far towards its hot colour a line of this opacity (0 to 1) is, 0 to 1. */
 export const hotShare = (a: number): number => Math.max(0, Math.min(1, (a - HOT_FROM) / (HOT_FULL - HOT_FROM)));
-/** A side's colour for its largest levels: the same hue, far lighter on a dark ground and far deeper on a light one (in OKLab). */
-export function hotColour(rgb: readonly [number, number, number], dark: boolean): [number, number, number] {
+/**
+ * A side's colour for its largest levels: the same hue, far lighter on a dark ground and far deeper on a light one (in OKLab). `keep`: only half
+ * as far and as colourful as before, for the map that compares two groups, where the hue is what is read (a side is known by where it stands).
+ */
+export function hotColour(rgb: readonly [number, number, number], dark: boolean, keep = false): [number, number, number] {
   const lin = rgb.map(v => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
   const l = Math.cbrt(0.4122214708 * lin[0] + 0.5363325363 * lin[1] + 0.0514459929 * lin[2]), m = Math.cbrt(0.2119034982 * lin[0] + 0.6806995451 * lin[1] + 0.1073969566 * lin[2]), s = Math.cbrt(0.0883024619 * lin[0] + 0.2817188376 * lin[1] + 0.6299787005 * lin[2]);
   const L0 = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, a0 = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, b0 = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  const L = dark ? L0 + (0.95 - L0) * 0.8 : L0 * 0.55, f = dark ? 0.6 : 0.75, a = a0 * f, b = b0 * f;
+  const L = dark ? L0 + (0.95 - L0) * (keep ? 0.35 : 0.8) : L0 * (keep ? 0.78 : 0.55), f = keep ? 0.95 : dark ? 0.6 : 0.75, a = a0 * f, b = b0 * f;
   const l3 = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m3 = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s3 = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
   const byte = (x: number): number => { const v = Math.max(0, Math.min(1, x)); return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)); };
   return [byte(4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3), byte(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3), byte(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3)];

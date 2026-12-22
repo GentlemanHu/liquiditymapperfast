@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { joinCells, priceRowsOf, readPriceDay, withPriceRows, PriceDays, type PriceRow } from '../src/app/price-days.ts';
 import { plusUrls } from '../src/app/liq-url.ts';
-import { GLOWS, LEVEL_STYLES, contrastLut, heatGrid, heatReading, heatStrengths, hotColour, withGlow, litAlpha, litShort, type HeatInput, type LevelStyle } from '../src/app/liq-heat.ts';
+import { GLOWS, LEVEL_STYLES, contrastLut, heatGrid, heatReading, heatStrengths, hotColour, withGlow, litAlpha, litInk, type HeatInput, type LevelStyle } from '../src/app/liq-heat.ts';
 import type { LiqRow, PriceCells } from '../src/app/liq-rows.ts';
 import type { LiqView } from '../src/app/liq-view.ts';
 
@@ -73,7 +73,7 @@ test('where a thin cell falls between two rows changes nothing; a thick one fill
 
 const lut = contrastLut(0);
 /** What `withGlow` made as opacities (0 to 1) and sides (1 long, 2 short). */
-const shown = (lit: Uint16Array): { alpha: Float32Array; side: Uint8Array } => ({ alpha: Float32Array.from(lit, c => litAlpha(c) / 255), side: Uint8Array.from(lit, c => c ? 1 + litShort(c) : 0) });
+const shown = (lit: Uint16Array): { alpha: Float32Array; side: Uint8Array } => ({ alpha: Float32Array.from(lit, c => litAlpha(c) / 255), side: Uint8Array.from(lit, c => c ? 1 + litInk(c) : 0) });
 const column = (o: Record<number, [number, number]>, cellsN = 100, mark = 50, cellPx = 0.5, style: LevelStyle = 'soft', up = 1): { alpha: Float32Array; side: Uint8Array } => {
   const alpha = new Float32Array(cellsN), side = new Uint8Array(cellsN);
   for (const [j, [a, s]] of Object.entries(o)) { alpha[Number(j)] = a; side[Number(j)] = s; }

@@ -5413,5 +5413,15 @@
  "Colour split": "Séparation des couleurs",
  "How far colours split along the border. 0% stays one colour.": "Écart des couleurs le long du bord. 0 % garde une seule couleur.",
  "Back to this glass's own values": "Revenir aux valeurs de ce verre",
- "Return the four sliders to this glass's own values.": "Rétablit les quatre curseurs aux valeurs propres de ce verre."
+ "Return the four sliders to this glass's own values.": "Rétablit les quatre curseurs aux valeurs propres de ce verre.",
+ "+PnL vs −PnL": "+PnL contre −PnL",
+ "Mixed": "Mixte",
+ "Compare": "Comparer",
+ "Part of Plus.": "Fait partie de Plus.",
+ "Comparing the two groups is part of Plus.": "Comparer les deux groupes fait partie de Plus.",
+ "Coloured by the group that holds at least twice as much, or mixed.": "Coloré selon le groupe qui détient au moins deux fois plus, ou mixte.",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "La couleur indique qui détient le plus d’un niveau : au moins deux fois plus que l’autre groupe, ou mixte. L’intensité indique la taille, les deux groupes réunis.",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL contre −PnL : chaque niveau dans la couleur du groupe qui en détient le plus, au moins deux fois plus que l’autre, ou mixte. L’intensité indique la taille, les deux groupes réunis.",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "Bande du haut : les traders +PnL détiennent au moins deux fois plus. Milieu : mixte. Bas : les traders −PnL détiennent au moins deux fois plus. La nuance réunit les deux groupes.",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "Sur la carte des Liquidations, Comparer colore chaque niveau selon le groupe qui en détient le plus : les traders +PnL, les traders −PnL, ou mixte."
 }

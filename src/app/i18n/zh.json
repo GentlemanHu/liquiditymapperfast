@@ -5017,5 +5017,15 @@
  "Colour split": "色彩分离",
  "How far colours split along the border. 0% stays one colour.": "颜色沿边框分离的幅度。0%保持单色。",
  "Back to this glass's own values": "恢复此玻璃默认值",
- "Return the four sliders to this glass's own values.": "将四个滑块恢复为此玻璃的默认值。"
+ "Return the four sliders to this glass's own values.": "将四个滑块恢复为此玻璃的默认值。",
+ "+PnL vs −PnL": "+PnL 对比 −PnL",
+ "Mixed": "混合",
+ "Compare": "对比",
+ "Part of Plus.": "属于 Plus。",
+ "Comparing the two groups is part of Plus.": "对比两组属于 Plus。",
+ "Coloured by the group that holds at least twice as much, or mixed.": "按持有至少两倍的一组着色，否则为混合。",
+ "The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.": "颜色表示谁在该价位持有更多：至少是另一组的两倍，否则为混合。深浅表示大小，两组合计。",
+ "+PnL vs −PnL: every level in the colour of the group that holds more of it, at least twice as much as the other, or mixed. How strong it is says how large, both groups together.": "+PnL 对比 −PnL：每个价位以持有更多（至少是另一组两倍）的一组着色，否则为混合。深浅表示大小，两组合计。",
+ "Upper strip: +PnL traders hold at least twice as much. Middle: mixed. Lower: −PnL traders hold at least twice as much. The shade is both groups together.": "上方色带：+PnL 交易者持有至少两倍。中间：混合。下方：−PnL 交易者持有至少两倍。深浅为两组合计。",
+ "On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.": "在强平热力图上，“对比”按持有更多的一组为每个价位着色：+PnL 交易者、−PnL 交易者或混合。"
 }

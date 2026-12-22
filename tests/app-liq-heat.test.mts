@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LIQ_CONTRAST, REF_PCT, FADE_FROM, contrastBend, contrastLut, liqMapOff, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, type HeatInput } from '../src/app/liq-heat.ts';
+import { LIQ_CONTRAST, REF_PCT, FADE_FROM, contrastBend, contrastLut, liqMapOff, drawnFrom, heatGrid, heatReading, heatStrengths, medianAndTop, ofLongs, rampBackground, sideColours, stepAmounts, whoHolds, type HeatInput } from '../src/app/liq-heat.ts';
 import { SAMPLE, SAMPLE_PLACES, sampleCell, samplePicture } from '../src/app/liq-sample.ts';
 import { LAYOUT_KEYS } from '../src/app/store.ts';
 import { liqMapGaps, type LiqGapSource } from '../src/app/panes/depth-gaps.ts';
-import { type LiqLookId, LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqMapCaption, liqMapReading, liqMapShown, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
+import { type LiqLookId, LIQ_LOOKS, LIQ_MAP_DEFAULTS, readLiqLooks, LIQ_SAVED_MAX, keepSides, lookOf, lookScaleOf, withLook, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, pairRows, pressMapShow, readLiqMap, sidesGrid, type LiqHeatPicture, type LiqLookScale, type LiqScaleDrawn } from '../src/app/liq-map.ts';
 import { FREE_VIEW, type LiqChoice } from '../src/app/liq-view.ts';
 import { LANE_FLOOR } from '../src/app/liq-math.ts';
 import { cumulate } from '../src/app/liq-rows.ts';
@@ -214,7 +214,7 @@ test('Contrast bends the layer: the middle draws as it is, right brings small le
 test('the map\'s own settings: shading, Contrast and what it shows, every saved value checked', () => {
   const d = LIQ_MAP_DEFAULTS;
   assert.deepEqual(readLiqMap(undefined), d);
-  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', sides: 'both', opacity: 100, across: 'view', sideScale: 'shared', style: 'crisp' });
+  assert.deepEqual(d, { shading: 'balanced', contrast: 0, hold: false, same: true, kind: 'liq', group: 'all', compare: false, sides: 'both', opacity: 100, across: 'view', sideScale: 'shared', style: 'crisp' });
   // A setting saved before the map showed anything of its own reads as the column's, both sides.
   assert.deepEqual(readLiqMap({ shading: 'local', contrast: -60.4, hold: true }), { ...d, shading: 'local', contrast: -60, hold: true });
   assert.deepEqual(readLiqMap({ shading: 'nope', contrast: 400, hold: 'yes' }), { ...d, contrast: 100 });
@@ -379,13 +379,57 @@ test('Same as the levels column: the column\'s kinds and traders, and what the m
 });
 
 test('a kind or traders chosen on the map ends the matching; the one drawn, or a paid one without Plus, changes nothing', () => {
-  const drawn = { liq: true, stops: false, takes: false, group: 'profitable' as const };
-  assert.deepEqual(pressMapShow(drawn, { group: 'losing' }, true), { same: false, kind: 'liq', group: 'losing' });
-  assert.deepEqual(pressMapShow(drawn, { kind: 'both' }, true), { same: false, kind: 'both', group: 'profitable' });
+  const drawn = { view: { liq: true, stops: false, takes: false, group: 'profitable' as const }, compare: false }, free = { view: FREE_VIEW, compare: false };
+  assert.deepEqual(pressMapShow(drawn, { group: 'losing' }, true), { same: false, kind: 'liq', group: 'losing', compare: false });
+  assert.deepEqual(pressMapShow(drawn, { kind: 'both' }, true), { same: false, kind: 'both', group: 'profitable', compare: false });
   assert.equal(pressMapShow(drawn, { group: 'profitable' }, true), null);
-  assert.equal(pressMapShow(FREE_VIEW, { group: 'losing' }, false), 'plus');
-  assert.equal(pressMapShow(FREE_VIEW, { kind: 'takes' }, false), 'plus');
-  assert.equal(pressMapShow(FREE_VIEW, { kind: 'liq' }, false), null);
+  assert.equal(pressMapShow(free, { group: 'losing' }, false), 'plus');
+  assert.equal(pressMapShow(free, { kind: 'takes' }, false), 'plus');
+  assert.equal(pressMapShow(free, { kind: 'liq' }, false), null);
+});
+
+test('+PnL vs −PnL: everyone\'s levels with no partner, Plus only; a kind chosen keeps it, a group ends it, and where it is locked the saved group is drawn', () => {
+  const m = { ...LIQ_MAP_DEFAULTS, same: false, group: 'losing' as const, compare: true }, s = liqMapShown(m, column(), true, false);
+  assert.equal(s.compare, true); assert.deepEqual(s.view, FREE_VIEW); assert.equal(s.partner, null);
+  assert.equal(liqMapCaption(s), 'Liquidations · +PnL vs −PnL');
+  assert.equal(liqMapShown({ ...m, same: true }, column(), true, false).compare, false, 'the column\'s traders while it is matched');
+  const shut = liqMapShown(m, column(), true, true);
+  assert.equal(shut.compare, false); assert.equal(shut.view.group, 'losing');
+  assert.equal(liqMapShown(m, column(), false, false).compare, false);
+  const free = { view: FREE_VIEW, compare: false };
+  assert.deepEqual(pressMapShow(free, { group: 'compare' }, true), { same: false, kind: 'liq', compare: true });
+  assert.equal(pressMapShow(free, { group: 'compare' }, true, true), 'plus', 'locked: the press opens Plus and changes nothing');
+  assert.equal(pressMapShow(s, { group: 'compare' }, true), null);
+  assert.deepEqual(pressMapShow(s, { kind: 'stops' }, true), { same: false, kind: 'stops', compare: true });
+  assert.deepEqual(pressMapShow(s, { group: 'all' }, true), { same: false, kind: 'liq', group: 'all', compare: false });
+  // Read back from a save: only a true is one.
+  assert.equal(readLiqMap({ compare: true }).compare, true); assert.equal(readLiqMap({ compare: 'yes' }).compare, false); assert.equal(readLiqMap({}).compare, false);
+});
+
+test('comparing reads the snapshots both groups have, and colours a level by who holds at least twice as much', () => {
+  // Everyone's bucket 0 below the price and above it, and the +PnL traders' part of it, over four hours.
+  const all = [row(0, { 0: [9e6, 3e6] }), row(H, { 0: [9e6, 3e6] }), row(2 * H, { 0: [9e6, 3e6] })];
+  const some = [row(0, { 0: [6e6, 1e6] }), row(2 * H, { 0: [4e6, 0] })];
+  const pair = pairRows(all, some);
+  assert.deepEqual(pair.all.map(r => r.asOf), [0, 2 * H], 'the snapshot only one list has is no −PnL map');
+  assert.equal(pairRows(all, [{ ...some[0]!, mark: some[0]!.mark + 1 }]).all.length, 0);
+  assert.equal(pairRows(all, [{ ...some[0]!, cells: { step: 10, long: { k: new Int32Array(0), usd: new Float32Array(0) }, short: { k: new Int32Array(0), usd: new Float32Array(0) } } }]).all.length, 0, 'never a level at its price beside a bucket');
+  assert.equal(pairRows([{ ...all[0]!, asOf: 5 }], some).plus[0]!.asOf, 5, 'placed where everyone\'s row is');
+  const inp = input(pair.all, { t1: 4 * H, cols: 4 }), g = heatGrid(inp), plus = heatGrid({ ...inp, rows: pair.plus }), lit = heatStrengths(g, 'balanced', inp), who = whoHolds(g, plus, lit.side);
+  const at = (c: number, side: 1 | 2): number => { for (let j = 0; j < g.cells; j++) if (lit.side[c * g.cells + j] === side && lit.alpha[c * g.cells + j]! > 0) return who[c * g.cells + j]!; return -1; };
+  assert.deepEqual([at(0, 1), at(0, 2)], [1, 2], 'two thirds is twice as much; one third leaves twice as much to the others');
+  assert.deepEqual([at(2, 1), at(2, 2)], [3, 2], '4 of 9 is mixed; none of it is all the others\'');
+  who.forEach((w, i) => assert.equal(w > 0, lit.side[i]! > 0));
+  // The pointer names both amounts, and which is more.
+  const heat = { grid: g, input: inp, takesAlone: false, sides: 'both' as const, pool: null, plus };
+  const drawn = { view: FREE_VIEW, caption: 'x' } as LiqScaleDrawn, mark = all[0]!.mark, read = liqMapReading(heat, drawn, H / 2, mark * 0.9999, false)!;
+  const said = read.lines.map(l => `${l.label ?? ''} ${l.text}`.trim());
+  assert.ok(said.includes('Longs · +PnL $6M') || said.some(l => /^Longs · \+PnL .*6/.test(l)), said.join('; '));
+  assert.ok(said.some(l => /^Longs · −PnL .*3/.test(l)) && said.some(l => /^\+PnL: 2.*× as much as −PnL$/.test(l)), said.join('; '));
+  // A Range box: the two groups' parts of the same sum.
+  const sum = liqBoxSum(heat, 0, H, inp.p0, inp.p1, null);
+  assert.ok(Math.abs(sum.plus! / (sum.long + sum.short) - 7 / 12) < 1e-6);
+  assert.equal(liqBoxSum({ ...heat, plus: null }, 0, H, inp.p0, inp.p1, null).plus, undefined);
 });
 
 test('Sides keeps one side: the longs\' levels below the price, their take profits above it', () => {
