@@ -592,6 +592,7 @@ export const SECTIONS: readonly Section[] = [
         '**Not every coin has recorded history.** The recorder keeps Bitcoin\'s books and what was traded on twenty more coins. The others start empty and record in your browser while the page is open (see “Where the map\'s history comes from”).',
         '**Liquidation levels** are Bitcoin only.',
         "**Stock indexes.** SP500 (the S&P 500) and XYZ100 (100 large US companies, close to the Nasdaq-100) are contracts trade[XYZ] runs on Hyperliquid. The page shows Hyperliquid's trades, open interest, funding and order book for them, and adds nothing from other exchanges. They trade around the clock: while US futures are closed, their price follows Hyperliquid's own order book.",
+        "**Stock indexes, the order book.** Near the price the book of SP500 and XYZ100 has rows ten times finer than further out: $1 and $10, then $10 and $100. Hyperliquid sends 20 rows a side at one size, so the page reads two sizes and joins them, and every order counts once.",
         'A market that does not list the coin shows as such in the **Venues** picker and cannot be ticked.',
       ] },
     ],
@@ -683,6 +684,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: 'It works with your own copy (see “Run locally”): its recorder has a door for AI apps, an MCP server, on your computer. This website runs inside a browser tab, which the apps on your computer cannot reach, so here the panel leads to **Run locally**, whose setup prompt ends by offering to connect your AI.' },
       { t: 'p', text: 'On your copy, the panel shows the door\'s address and a prompt. Press **Copy for AI** and paste it into an AI app on the same computer that can add MCP servers: it checks that the recorder runs, adds the door for your user and tells you when to start a new session, since most apps load a new server only then. **By hand** has the line for each app.' },
       { t: 'list', items: [
+        "**XYZ100 and SP500 too.** Your AI can ask the same questions about these two stock-index contracts. Your computer does not record them: the answers are read from this site's recording of about the last two days, and the price and the order book from Hyperliquid at that moment. Hyperliquid publishes no liquidations, so there are none. No membership is needed.",
         '**It changes nothing.** Nothing an app asks changes the recorder, the page or your settings, and the door answers only programs on this computer.',
         '**Keep the recorder running**: the app reads it while its window is open. An app in WSL, a container or a virtual machine does not reach a recorder that runs outside it.',
         '**No door?** A recorder started before its last update has none: stop it with [[Ctrl]] + [[C]] in its window and start it again with `npm run live`.',
