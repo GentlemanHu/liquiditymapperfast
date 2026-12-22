@@ -5330,5 +5330,22 @@
  "This server does not record trader groups.": "Bu sunucu trader gruplarını kaydetmiyor.",
  "The trader groups could not be read. They are asked for again shortly.": "Trader grupları okunamadı. Kısa süre sonra yeniden istenecek.",
  "No trader groups recorded for this window.": "Bu pencere için kaydedilmiş trader grubu yok.",
- "Some of this window is not read yet: the figures (≈) leave it out.": "Bu pencerenin bir kısmı henüz okunmadı: rakamlar (≈) onu içermez."
+ "Some of this window is not read yet: the figures (≈) leave it out.": "Bu pencerenin bir kısmı henüz okunmadı: rakamlar (≈) onu içermez.",
+ "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "İlk menüdeki +PnL | −PnL, Hyperliquid BTC'nin piyasa emirlerini iki sütuna yerleştirir: solda tüm zamanlarda kârda olan trader'lar, sağda zararda olanlar. Her emir görünümünde sütunlar ayrı hareket eder, her biri kendi emirlerinin hızında; bu yüzden aniden hızlanan sütun hemen görünür. Emirler, gerçekleştikten birkaç saniye sonra gelir. Zaman bloklarında iki grup aynı satırda durur. Plus'ın parçasıdır.",
+ "Show blocks of 1 minute": "1 dakikalık blokları göster",
+ "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "Trader grubuna göre tek tek emirler yalnızca canlıdır. Tekrar oynatmada bir dakika veya daha uzun bloklar seçin.",
+ "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "Sunucu henüz trader grubuna göre tek tek emir göndermiyor. Bir dakika veya daha uzun bloklar mevcut.",
+ "last hour": "son bir saat",
+ "{n} a minute": "dakikada {n}",
+ "Traders whose all-time profit on Hyperliquid is above zero.": "Hyperliquid'deki tüm zamanlar kârı sıfırın üstünde olan trader'lar.",
+ "Traders whose all-time profit on Hyperliquid is below zero.": "Hyperliquid'deki tüm zamanlar kârı sıfırın altında olan trader'lar.",
+ "Bought and sold at market in the last hour.": "Son bir saatte piyasadan alınan ve satılan.",
+ "Bought and sold at market in the last minute.": "Son bir dakikada piyasadan alınan ve satılan.",
+ "Unlabelled: ▲ {b} ▼ {s}": "Etiketsiz: ▲ {b} ▼ {s}",
+ "Every order size counted": "Her boyuttaki emir sayılır",
+ "Market orders whose trader is in no group: the wallet is not among those HyperTracker follows, or not yet. Blocks of whole minutes count orders of every size.": "Trader'ı hiçbir grupta olmayan piyasa emirleri: cüzdan HyperTracker'ın izledikleri arasında değil ya da henüz değil. Tam dakikalık bloklar her boyuttaki emri sayar.",
+ "Orders may be missing": "Emirler eksik olabilir",
+ "The orders after {time} did not all reach this page.": "{time} sonrasındaki emirlerin tümü bu sayfaya ulaşmadı.",
+ "Some of this block was not recorded: its figures (≈) leave it out.": "Bu bloğun bir kısmı kaydedilmedi: rakamları (≈) onu içermez.",
+ "+PnL | −PnL: the market orders of Hyperliquid BTC in two columns, by whether their trader is ahead or behind over all time. Part of Plus.": "+PnL | −PnL: Hyperliquid BTC'nin piyasa emirleri, trader'ları tüm zamanlarda kârda mı zararda mı olduğuna göre iki sütunda. Plus'ın parçasıdır."
 }

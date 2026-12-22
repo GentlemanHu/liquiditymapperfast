@@ -5058,5 +5058,22 @@
  "This server does not record trader groups.": "이 서버는 트레이더 그룹을 기록하지 않습니다.",
  "The trader groups could not be read. They are asked for again shortly.": "트레이더 그룹을 읽지 못했습니다. 곧 다시 요청합니다.",
  "No trader groups recorded for this window.": "이 구간에 기록된 트레이더 그룹이 없습니다.",
- "Some of this window is not read yet: the figures (≈) leave it out.": "이 구간의 일부를 아직 읽지 못했습니다. 수치(≈)에는 빠져 있습니다."
+ "Some of this window is not read yet: the figures (≈) leave it out.": "이 구간의 일부를 아직 읽지 못했습니다. 수치(≈)에는 빠져 있습니다.",
+ "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "첫 번째 메뉴의 +PnL | −PnL은 Hyperliquid BTC의 시장가 주문을 두 열로 보여줍니다. 왼쪽은 누적으로 수익인 트레이더, 오른쪽은 손실인 트레이더입니다. 주문마다에서는 각 열이 자기 주문의 속도로 따로 움직여, 갑자기 빨라지는 열이 바로 보입니다. 주문은 체결되고 몇 초 뒤에 나타납니다. 시간 블록에서는 두 그룹이 한 행에 놓입니다. Plus 기능입니다.",
+ "Show blocks of 1 minute": "1분 블록 보기",
+ "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "트레이더 그룹별 개별 주문은 실시간에서만 볼 수 있습니다. 리플레이에서는 1분 이상의 블록을 선택하세요.",
+ "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "서버가 아직 트레이더 그룹별 개별 주문을 보내지 않습니다. 1분 이상의 블록은 볼 수 있습니다.",
+ "last hour": "최근 1시간",
+ "{n} a minute": "분당 {n}건",
+ "Traders whose all-time profit on Hyperliquid is above zero.": "Hyperliquid 누적 손익이 0보다 큰 트레이더입니다.",
+ "Traders whose all-time profit on Hyperliquid is below zero.": "Hyperliquid 누적 손익이 0보다 작은 트레이더입니다.",
+ "Bought and sold at market in the last hour.": "최근 1시간 동안 시장가로 사고판 금액입니다.",
+ "Bought and sold at market in the last minute.": "최근 1분 동안 시장가로 사고판 금액입니다.",
+ "Unlabelled: ▲ {b} ▼ {s}": "라벨 없음: ▲ {b} ▼ {s}",
+ "Every order size counted": "모든 크기의 주문 집계",
+ "Market orders whose trader is in no group: the wallet is not among those HyperTracker follows, or not yet. Blocks of whole minutes count orders of every size.": "트레이더가 어느 그룹에도 없는 시장가 주문입니다. HyperTracker가 추적하는 지갑이 아니거나 아직 추적되지 않습니다. 분 단위 블록은 모든 크기의 주문을 셉니다.",
+ "Orders may be missing": "주문이 빠졌을 수 있습니다",
+ "The orders after {time} did not all reach this page.": "{time} 이후의 주문 일부가 이 페이지에 도착하지 않았습니다.",
+ "Some of this block was not recorded: its figures (≈) leave it out.": "이 블록의 일부는 기록되지 않았습니다. 수치(≈)에는 빠져 있습니다.",
+ "+PnL | −PnL: the market orders of Hyperliquid BTC in two columns, by whether their trader is ahead or behind over all time. Part of Plus.": "+PnL | −PnL: Hyperliquid BTC의 시장가 주문을 트레이더가 누적으로 수익인지 손실인지에 따라 두 열로 보여줍니다. Plus 기능입니다."
 }

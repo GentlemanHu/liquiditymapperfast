@@ -39,7 +39,9 @@ import { ScreenWake } from './wake.ts';
 import { HeatPane, TIME_H, gutter, gutterAt, leftGutter } from './panes/heat-pane.ts';
 import { positionSpot } from './panes/go-to.ts';
 import { LadderPane } from './panes/ladder-pane.ts';
-import { CvdPane, type TraderFeed } from './panes/cvd-pane.ts';
+import { CvdPane } from './panes/cvd-pane.ts';
+import type { PairFeed } from './panes/trades-traders.ts';
+import { TraderTape } from './trader-tape.ts';
 import { TNS_LOOKBACK_MS } from './tns/model.ts';
 import type { FlowLike } from './trades/blocks.ts';
 import { BarStatsPane, barStatsHeldKey, DepthPane, LtPane, OiPane, oiHeldKey } from './panes/lower-panes.ts';
@@ -324,11 +326,13 @@ async function main(): Promise<void> {
   const groupFlows = positions ? new GroupFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl) : null;
   // Shared live-flows reader for Market orders by group in the positions pane (Plus, BTC only, asked only when that view is shown).
   const liveFlows = positions ? new LiveFlows(linkedWebFetch, now => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; }, liqLevelsUrl, pass => { plus().refused(pass); }) : null;
-  let traderFeed: TraderFeed | null = null;
+  let traderFeed: PairFeed | null = null;
   // The flow column's By trader view (cvd/traders.ts) reads the same files over a window of its own (its span, not the map's), so with a reader of its own.
   if (positions) {
     const flows = new LiveFlows(linkedWebFetch, plusPass, liqLevelsUrl, pass => { plus().refused(pass); });
-    traderFeed = { flows, allowed: () => plusPass(Date.now()) !== null, seePlus: from => { togglePlus(from); } };
+    // The Tape's two columns by PnL (panes/trades-traders.ts): the same minutes, and every order as it comes (trader-tape.ts).
+    const tape = new TraderTape(linkedWebFetch, plusPass, liqLevelsUrl, pass => { plus().refused(pass); });
+    traderFeed = { flows, tape, allowed: () => plusPass(Date.now()) !== null, seePlus: from => { togglePlus(from); } };
   }
   // Favourite traders (positions/trader/favourites.ts): shared source with the card, 60 s refresh timer only while active.
   const traderSource = positions?.lives ? new TraderSource(positions.lives.reads, positions.lives) : null;
@@ -452,7 +456,7 @@ async function main(): Promise<void> {
   const scriptRows = (s: typeof store.state): boolean => s.show.script && script.hasRows;
   const ladder = new LadderPane(side, store, kernels, hub);
   const cvd = column = new CvdPane(flowCol, store, hub, heat.view);
-  if (traderFeed) { const feed: TraderFeed = traderFeed; cvd.setTraders(feed); plus().subscribe(() => { feed.flows.accessChanged(); cvd.invalidate(); }); }
+  if (traderFeed) { const feed: PairFeed = traderFeed; cvd.setTraders(feed); plus().subscribe(() => { feed.flows.accessChanged(); feed.tape.accessChanged(); cvd.invalidate(); cvd.trades.pair.invalidate(); }); }
   cvd.onPick = () => { heat.invalidateHover(); };
   // The phone's Candle view: a tab of its own that fills the area (panes/candle-pane.ts); it counts the markets the map's footprint counts.
   const candle = new CandlePane(main, store, hub, kernels, s => heat.footprintMarkets(s));

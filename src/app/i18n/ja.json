@@ -5058,5 +5058,22 @@
  "This server does not record trader groups.": "このサーバーはトレーダーグループを記録していません。",
  "The trader groups could not be read. They are asked for again shortly.": "トレーダーグループを読み込めませんでした。まもなく再度要求します。",
  "No trader groups recorded for this window.": "この範囲に記録されたトレーダーグループはありません。",
- "Some of this window is not read yet: the figures (≈) leave it out.": "この範囲の一部はまだ読み込まれていません。数値（≈）には含まれません。"
+ "Some of this window is not read yet: the figures (≈) leave it out.": "この範囲の一部はまだ読み込まれていません。数値（≈）には含まれません。",
+ "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "最初のメニューの「+PnL | −PnL」は、Hyperliquid BTC の成行注文を2列に並べます。左は通算で利益が出ているトレーダー、右は損失のトレーダーです。「注文ごと」では各列が自分の注文のペースで別々に動くので、急に走り出した列がすぐわかります。注文は約定の数秒後に届きます。時間のブロックでは両グループが1行に並びます。Plus の機能です。",
+ "Show blocks of 1 minute": "1 分のブロックを表示",
+ "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "トレーダーグループ別の個々の注文はライブのみです。リプレイでは1分以上のブロックを選んでください。",
+ "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "サーバーはまだトレーダーグループ別の個々の注文を送っていません。1分以上のブロックは利用できます。",
+ "last hour": "直近1時間",
+ "{n} a minute": "毎分 {n} 件",
+ "Traders whose all-time profit on Hyperliquid is above zero.": "Hyperliquid での通算損益がゼロより上のトレーダーです。",
+ "Traders whose all-time profit on Hyperliquid is below zero.": "Hyperliquid での通算損益がゼロより下のトレーダーです。",
+ "Bought and sold at market in the last hour.": "直近1時間に成行で買った額と売った額です。",
+ "Bought and sold at market in the last minute.": "直近1分間に成行で買った額と売った額です。",
+ "Unlabelled: ▲ {b} ▼ {s}": "ラベルなし：▲ {b} ▼ {s}",
+ "Every order size counted": "すべてのサイズの注文を集計",
+ "Market orders whose trader is in no group: the wallet is not among those HyperTracker follows, or not yet. Blocks of whole minutes count orders of every size.": "トレーダーがどのグループにも入っていない成行注文です。HyperTracker が追跡しているウォレットではないか、まだ追跡されていません。分単位のブロックはすべてのサイズの注文を数えます。",
+ "Orders may be missing": "注文が欠けている可能性があります",
+ "The orders after {time} did not all reach this page.": "{time} より後の注文の一部がこのページに届いていません。",
+ "Some of this block was not recorded: its figures (≈) leave it out.": "このブロックの一部は記録されていません。数値（≈）には含まれません。",
+ "+PnL | −PnL: the market orders of Hyperliquid BTC in two columns, by whether their trader is ahead or behind over all time. Part of Plus.": "+PnL | −PnL：Hyperliquid BTC の成行注文を、トレーダーが通算で利益か損失かによって2列に並べます。Plus の機能です。"
 }

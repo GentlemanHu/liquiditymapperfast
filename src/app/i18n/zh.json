@@ -5058,5 +5058,22 @@
  "This server does not record trader groups.": "此服务器不记录交易者分组。",
  "The trader groups could not be read. They are asked for again shortly.": "无法读取交易者分组，稍后会再次请求。",
  "No trader groups recorded for this window.": "此窗口没有已记录的交易者分组。",
- "Some of this window is not read yet: the figures (≈) leave it out.": "此窗口有一部分尚未读取：数字（≈）不包含该部分。"
+ "Some of this window is not read yet: the figures (≈) leave it out.": "此窗口有一部分尚未读取：数字（≈）不包含该部分。",
+ "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "第一个菜单中的 +PnL | −PnL 将 Hyperliquid BTC 的市价单分成两列：左边是历史总计盈利的交易者，右边是亏损的。在“逐笔订单”中，两列各自按自己订单的节奏移动，因此突然加速的一列一眼就能看出；订单在成交几秒后到达。在时间区块中，两组并排在同一行。属于 Plus。",
+ "Show blocks of 1 minute": "显示 1 分钟区块",
+ "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "按交易者分组的单笔订单仅限实时。回放时请选择一分钟或更长的区块。",
+ "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "服务器尚未发送按交易者分组的单笔订单。一分钟或更长的区块可用。",
+ "last hour": "最近 1 小时",
+ "{n} a minute": "每分钟 {n} 笔",
+ "Traders whose all-time profit on Hyperliquid is above zero.": "在 Hyperliquid 上历史总盈亏大于零的交易者。",
+ "Traders whose all-time profit on Hyperliquid is below zero.": "在 Hyperliquid 上历史总盈亏小于零的交易者。",
+ "Bought and sold at market in the last hour.": "最近 1 小时按市价买入和卖出的金额。",
+ "Bought and sold at market in the last minute.": "最近 1 分钟按市价买入和卖出的金额。",
+ "Unlabelled: ▲ {b} ▼ {s}": "无标签：▲ {b} ▼ {s}",
+ "Every order size counted": "统计所有大小的订单",
+ "Market orders whose trader is in no group: the wallet is not among those HyperTracker follows, or not yet. Blocks of whole minutes count orders of every size.": "交易者不属于任何分组的市价单：该钱包不在 HyperTracker 跟踪之列，或尚未列入。整分钟区块统计所有大小的订单。",
+ "Orders may be missing": "可能缺少订单",
+ "The orders after {time} did not all reach this page.": "{time} 之后的订单没有全部到达本页面。",
+ "Some of this block was not recorded: its figures (≈) leave it out.": "该区块有一部分未录制：其数字（≈）不包含这部分。",
+ "+PnL | −PnL: the market orders of Hyperliquid BTC in two columns, by whether their trader is ahead or behind over all time. Part of Plus.": "+PnL | −PnL：将 Hyperliquid BTC 的市价单按交易者历史总计盈利或亏损分成两列。属于 Plus。"
 }

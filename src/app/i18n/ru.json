@@ -5559,5 +5559,22 @@
  "This server does not record trader groups.": "Этот сервер не записывает группы трейдеров.",
  "The trader groups could not be read. They are asked for again shortly.": "Не удалось прочитать группы трейдеров. Скоро они будут запрошены снова.",
  "No trader groups recorded for this window.": "Для этого окна группы трейдеров не записаны.",
- "Some of this window is not read yet: the figures (≈) leave it out.": "Часть этого окна ещё не прочитана: в цифры (≈) она не входит."
+ "Some of this window is not read yet: the figures (≈) leave it out.": "Часть этого окна ещё не прочитана: в цифры (≈) она не входит.",
+ "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "+PnL | −PnL в первом меню ставит рыночные ордера Hyperliquid BTC в две колонки: слева трейдеры, которые за всё время в прибыли, справа — в убытке. В режиме «Каждый ордер» колонки движутся отдельно, каждая в темпе своих ордеров, поэтому внезапно ускорившаяся видна сразу; ордера приходят через несколько секунд после сделки. В блоках времени обе группы стоят в одной строке. Часть Plus.",
+ "Show blocks of 1 minute": "Показать блоки по 1 минуте",
+ "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "Отдельные ордера по группам трейдеров доступны только в реальном времени. В повторе выберите блоки от минуты.",
+ "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "Сервер пока не передаёт отдельные ордера по группам трейдеров. Блоки от минуты доступны.",
+ "last hour": "последний час",
+ "{n} a minute": "{n} в минуту",
+ "Traders whose all-time profit on Hyperliquid is above zero.": "Трейдеры, чья прибыль за всё время на Hyperliquid выше нуля.",
+ "Traders whose all-time profit on Hyperliquid is below zero.": "Трейдеры, чья прибыль за всё время на Hyperliquid ниже нуля.",
+ "Bought and sold at market in the last hour.": "Куплено и продано по рынку за последний час.",
+ "Bought and sold at market in the last minute.": "Куплено и продано по рынку за последнюю минуту.",
+ "Unlabelled: ▲ {b} ▼ {s}": "Без метки: ▲ {b} ▼ {s}",
+ "Every order size counted": "Учтены ордера любого размера",
+ "Market orders whose trader is in no group: the wallet is not among those HyperTracker follows, or not yet. Blocks of whole minutes count orders of every size.": "Рыночные ордера, чей трейдер не входит ни в одну группу: кошелька нет среди тех, что отслеживает HyperTracker, или пока нет. Блоки из целых минут учитывают ордера любого размера.",
+ "Orders may be missing": "Возможно, не хватает ордеров",
+ "The orders after {time} did not all reach this page.": "Не все ордера после {time} дошли до этой страницы.",
+ "Some of this block was not recorded: its figures (≈) leave it out.": "Часть этого блока не записана: его цифры (≈) её не учитывают.",
+ "+PnL | −PnL: the market orders of Hyperliquid BTC in two columns, by whether their trader is ahead or behind over all time. Part of Plus.": "+PnL | −PnL: рыночные ордера Hyperliquid BTC в двух колонках — в прибыли или в убытке их трейдер за всё время. Часть Plus."
 }

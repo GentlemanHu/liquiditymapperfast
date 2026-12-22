@@ -254,6 +254,7 @@ export const SECTIONS: readonly Section[] = [
         'The rows share one scale, so a dollar is as tall in each and a small group looks small; the dotted line is zero. The top row has a scale of its own.',
         'A trader is counted in the group of the last check before the trade. All-time profit includes open positions, so a price move alone can move a trader to another group. Unlabelled is the traders whose group is not known.',
         'Only orders at market are counted, not resting orders that were filled: a falling line does not prove that a group\'s position shrank. One large wallet can be most of a group\'s flow. The recording begins on 8 December 2026 and moves a minute at a time.',
+        '**The Tape in two columns.** In the **Tape** tab choose **+PnL | −PnL** in the first menu: the market orders of traders who are ahead over all time at the left, of those who are behind at the right. In **Each order** each column moves at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. Blocks of a minute or longer reach back days. Orders of traders whose group is not known are added up at the foot.',
       ] },
     ],
   },

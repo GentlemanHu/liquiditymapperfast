@@ -677,6 +677,28 @@ html[data-layout="desktop"] .side-head > strong.cvd-views { max-width: none; ove
 .trades-canvas { position: absolute; left: 0; top: 0; display: block; cursor: pointer; }
 .trades.replaying .trades-canvas { cursor: default; }
 .trades-resume { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 3px 12px; font-size: 11px; z-index: 2; white-space: nowrap; }
+/* The Tape's two columns by PnL (panes/trades-traders.ts): a head over each, the rows, a line at the foot for the takers in no group. */
+.trades-pair { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.trades-pair[hidden] { display: none; }
+.tp-heads { flex: 0 0 auto; display: flex; border-bottom: 1px solid var(--line); }
+.tp-head { flex: 1 1 0; min-width: 0; padding: 4px 6px 0; }
+.tp-head + .tp-head, .tp-body > .trades-strip + .trades-strip { border-left: 1px solid var(--line); }
+.tp-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 6px; font: 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.tp-name { font: 650 12.5px/17px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.tp-pace { color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.tp-up, .tp-down { white-space: nowrap; }
+.tp-up { color: var(--candle-up); }
+.tp-down { color: var(--candle-down); }
+/* What was bought against what was sold, as shares of a line. */
+.tp-lean { display: block; height: 3px; margin: 3px -6px 0; background: linear-gradient(to right, var(--candle-up) var(--up, 50%), var(--candle-down) var(--up, 50%)); }
+.tp-lean[hidden] { display: none; }
+.tp-body { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+.tp-body > .trades-strip { flex: 1 1 0; }
+.tp-over { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
+.tp-foot { flex: 0 0 auto; padding: 3px 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 15px; }
+.tp-foot[hidden], .tp-note[hidden], .tp-note > [hidden] { display: none; }
+.tp-note { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 14px; background: var(--panel); color: var(--muted); font-size: 12px; text-align: center; }
+.tp-say { margin: 0; max-width: 34em; overflow-wrap: anywhere; }
 .trades-inspector { flex: 1 1 auto; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px 12px; border-left: 1px solid var(--line); font-size: 12px; line-height: 1.45; }
 .trades-inspector[hidden] { display: none; }
 .trades-inspector .ti-title { font-weight: 600; font-size: 12.5px; }

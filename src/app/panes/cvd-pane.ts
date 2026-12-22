@@ -55,6 +55,7 @@ import { flowEndChange, type FlowEnd } from '../cvd/flash.ts';
 import { FitGrid } from '../ui/fit-grid.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { TradesView } from './trades-view.ts';
+import type { PairFeed } from './trades-traders.ts';
 import { linesView, type FlowView } from '../tns/model.ts';
 import { buildTraderModel, traderHover, traderRanges, traderRowLabel, traderStep, traderTopLabel, type TraderModel } from '../cvd/traders.ts';
 import type { TraderSplit } from '../cvd/settings.ts';
@@ -351,8 +352,8 @@ export class CvdPane {
   /** The view the column shows: the saved one, or a phone's tab's (`phoneView`). */
   #view(): FlowView { const view = this.phoneView() ?? this.store.state.flowView; return view === 'traders' && !this.#traders ? 'flow' : view; }
   /** The By trader view is there from now on, with its tab (never without the tiers: nothing of it is asked for or shown then). */
-  setTraders(feed: TraderFeed): void {
-    this.#traders = feed; this.#viewTabs.get('traders')!.hidden = false;
+  setTraders(feed: PairFeed): void {
+    this.#traders = feed; this.#viewTabs.get('traders')!.hidden = false; this.trades.setTraders(feed);
     feed.flows.subscribe(() => { if (this.#view() === 'traders') this.invalidate(); });
     this.viewChanged(); this.#fitName();
   }

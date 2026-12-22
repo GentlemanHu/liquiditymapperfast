@@ -5454,5 +5454,22 @@
  "This server does not record trader groups.": "Ce serveur n'enregistre pas les groupes de traders.",
  "The trader groups could not be read. They are asked for again shortly.": "Les groupes de traders n'ont pas pu être lus. Ils seront redemandés sous peu.",
  "No trader groups recorded for this window.": "Aucun groupe de traders enregistré pour cette fenêtre.",
- "Some of this window is not read yet: the figures (≈) leave it out.": "Une partie de cette fenêtre n'est pas encore lue : les chiffres (≈) l'excluent."
+ "Some of this window is not read yet: the figures (≈) leave it out.": "Une partie de cette fenêtre n'est pas encore lue : les chiffres (≈) l'excluent.",
+ "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "+PnL | −PnL, dans le premier menu, place les ordres au marché de Hyperliquid BTC en deux colonnes : à gauche les traders gagnants depuis leurs débuts, à droite les perdants. Dans Chaque ordre, les colonnes bougent séparément, chacune au rythme de ses propres ordres : celle qui s’emballe se voit aussitôt ; les ordres arrivent quelques secondes après leur exécution. En blocs de temps, les deux groupes tiennent sur une ligne. Fait partie de Plus.",
+ "Show blocks of 1 minute": "Afficher des blocs d’1 minute",
+ "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "Les ordres un par un selon le groupe de traders n’existent qu’en direct. Dans une relecture, choisissez des blocs d’une minute ou plus.",
+ "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "Le serveur n’envoie pas encore les ordres un par un selon le groupe de traders. Les blocs d’une minute ou plus sont disponibles.",
+ "last hour": "dernière heure",
+ "{n} a minute": "{n} par minute",
+ "Traders whose all-time profit on Hyperliquid is above zero.": "Traders dont le gain total sur Hyperliquid est supérieur à zéro.",
+ "Traders whose all-time profit on Hyperliquid is below zero.": "Traders dont le gain total sur Hyperliquid est inférieur à zéro.",
+ "Bought and sold at market in the last hour.": "Acheté et vendu au marché pendant la dernière heure.",
+ "Bought and sold at market in the last minute.": "Acheté et vendu au marché pendant la dernière minute.",
+ "Unlabelled: ▲ {b} ▼ {s}": "Sans étiquette : ▲ {b} ▼ {s}",
+ "Every order size counted": "Ordres de toute taille comptés",
+ "Market orders whose trader is in no group: the wallet is not among those HyperTracker follows, or not yet. Blocks of whole minutes count orders of every size.": "Ordres au marché dont le trader n’est dans aucun groupe : le portefeuille n’est pas parmi ceux que HyperTracker suit, ou pas encore. Les blocs de minutes entières comptent les ordres de toute taille.",
+ "Orders may be missing": "Des ordres peuvent manquer",
+ "The orders after {time} did not all reach this page.": "Les ordres après {time} ne sont pas tous arrivés sur cette page.",
+ "Some of this block was not recorded: its figures (≈) leave it out.": "Une partie de ce bloc n’a pas été enregistrée : ses chiffres (≈) l’omettent.",
+ "+PnL | −PnL: the market orders of Hyperliquid BTC in two columns, by whether their trader is ahead or behind over all time. Part of Plus.": "+PnL | −PnL : les ordres au marché de Hyperliquid BTC en deux colonnes, selon que leur trader est gagnant ou perdant depuis ses débuts. Fait partie de Plus."
 }
