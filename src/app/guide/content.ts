@@ -12,7 +12,7 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
-export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'skiron';
 
 export type Block =
   | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }

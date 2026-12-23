@@ -95,7 +95,7 @@ export class SkironBlock {
     const share = (side: SkironSide): { text: string; font: string; ink: string }[] => [{ text: `${sides![side]} %`, font: nameFont(narrow ? 10 : 12), ink: side === 'buy' ? p.bid : p.ask },
       ...(roomy ? wrapText(measureIn(bodyFont(10)), side === 'buy' ? t('forced buying') : t('forced selling'), room, 2).map(text => ({ text, font: bodyFont(10), ink: p.muted })) : [])];
     if (sides) {
-      for (const line of share('buy')) { head.push({ ...line, y }); y += line === head[head.length - 1] ? HEAD_PITCH : HEAD_PITCH; }
+      for (const line of share('buy')) { head.push({ ...line, y }); y += HEAD_PITCH; }
       const under = share('sell'); under.forEach((line, i) => { foot.push({ ...line, y: ph - 4 - (under.length - i) * HEAD_PITCH }); });
     }
     const said = !map ? wrapText(measureIn(bodyFont(10)), t('Loading…'), room, 2) : age !== 'late' ? [] : narrow ? [t('late'), clock(map.t)] : wrapText(measureIn(bodyFont(10)), t('late · map from {time}', { time: clock(map.t) }), room, 3);
@@ -135,9 +135,9 @@ export class SkironBlock {
     ctx.restore();
   }
 
-  /** What the pointer is over there: a bar as drawn, or what lies above or below the map. Null outside the block. */
-  at(x: number, y: number): { map: SkironMap; bar: SkironBar; y0: number; y1: number } | { map: SkironMap; past: 'above' | 'below' } | null {
-    const d = this.#drawn; if (!d || x < d.x0 || x > d.x1 || !d.bars.length) return null;
+  /** What stands at that height of it: a bar as drawn, or what lies above or below the map. Null while it shows none. */
+  at(y: number): { map: SkironMap; bar: SkironBar; y0: number; y1: number } | { map: SkironMap; past: 'above' | 'below' } | null {
+    const d = this.#drawn; if (!d || !d.bars.length) return null;
     // A bar ends 1 px short of its neighbour: that pixel is its own.
     const hit = d.bars.find(b => y >= b.y0 && y <= b.y1);
     if (hit) return { map: d.map, bar: hit.of, y0: hit.y0, y1: hit.y1 };

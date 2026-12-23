@@ -54,6 +54,11 @@ export function skironTop(bars: Iterable<SkironBar>): number {
   return (NICE.find(v => v >= most * 100 - 1e-9) ?? 100) / 100;
 }
 
+/** The full shade lets a candle of the same colour still stand out from it; the curve keeps the small shares visible. */
+const FULL = 0.5, CURVE = 0.7;
+/** How dark a share is where the full shade stands for `top`. */
+export const tintOf = (share: number, top: number): number => share > 0 && top > 0 ? FULL * Math.min(1, share / top) ** CURVE : 0;
+
 /** A forced order as the page has it: its side as positions closed (`long`: sold by force), the price it was made at and its coins. */
 export interface SkironOrder { readonly t: number; readonly side: 'long' | 'short'; readonly price: number; readonly coins: number }
 /** What landed in a stretch of prices and in all, coins, by side. */

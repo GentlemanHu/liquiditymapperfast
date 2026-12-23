@@ -51,9 +51,9 @@ export function periodDate(t: number, period: PeriodKind, zone: string): string 
  * Draw the lines in the palette's level colour over a halo, each across the period it belongs to, an untouched one running on dotted, with its
  * name and price at its right end where there is room (the more important first; one that would cover another is left out). A level of an
  * earlier period still running on (its period ended before `now`) says which period it is, and gives way to the current ones. Returns the
- * tags wanted on the price axis: one for each line that reaches the right edge.
+ * tags wanted on the price axis: one for each line that reaches the right edge. `end`: where the names stop, left of what stands at that edge.
  */
-export function paintKeyLevels(ctx: CanvasRenderingContext2D, lines: readonly KeyLine[], v: View, pw: number, ph: number, p: Palette, s: KeyLevelSettings, now: number, zone: string, board: LabelBoard = new LabelBoard()): KeyTag[] {
+export function paintKeyLevels(ctx: CanvasRenderingContext2D, lines: readonly KeyLine[], v: View, pw: number, ph: number, p: Palette, s: KeyLevelSettings, now: number, zone: string, board: LabelBoard = new LabelBoard(), end = pw): KeyTag[] {
   const tags: KeyTag[] = [], labels: { text: string; x: number; y: number; rank: number; alpha: number }[] = [];
   if (!lines.length) return tags;
   const halo = p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.75)';
@@ -75,7 +75,7 @@ export function paintKeyLevels(ctx: CanvasRenderingContext2D, lines: readonly Ke
     if (right > x1) stroke(Math.max(-4, x1), right, y, RUN_ON, width);
     const older = l.reached !== undefined && l.to <= now, code = codeOf(l), rank = rankOf(l) + (older ? OLDER_RANK : 0);
     const text = older ? `${code} ${fmtPrice(l.price)} · ${periodDate(l.of, l.period, zone)}` : `${code} ${fmtPrice(l.price)}`;
-    if (s.labels && right - Math.max(0, x0) > 60) labels.push({ text, x: Math.min(pw - 2, right - 2), y, rank, alpha: ctx.globalAlpha });
+    if (s.labels && right - Math.max(0, x0) > 60) labels.push({ text, x: Math.min(end - 2, right - 2), y, rank, alpha: ctx.globalAlpha });
     if (s.tags && right >= pw - 1) tags.push({ key: `${code}|${l.window}`, y, rank, text: code, older });
   }
   ctx.setLineDash([]);

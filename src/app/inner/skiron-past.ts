@@ -3,7 +3,7 @@ import { rgb, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import { SKIRON_HOLDS, SKIRON_SINCE, type SkironDay, type SkironMap } from './files.ts';
 import type { FeedState } from './feed.ts';
-import { skironBarAt, skironBars, skironJoin, skironTop, type SkironBar } from './skiron-map.ts';
+import { skironBarAt, skironBars, skironJoin, skironTop, tintOf, type SkironBar } from './skiron-map.ts';
 
 /**
  * The hourly maps of the past behind the candles (the Heatmap control's third choice): each hour a column of the map that was written down when it
@@ -18,10 +18,6 @@ export const HOUR_LEAST_PX = 2;
 const HOUR_PARTED_PX = 6;
 /** A picture's rows, and the pictures kept beyond those in view. */
 const ROWS = 512, SPARE = 120;
-/** The full shade lets a candle of the same colour still stand out from it; the curve keeps the small shares visible. */
-const FULL = 0.5, CURVE = 0.7;
-/** How dark a share is where the full shade stands for `top`. */
-export const tintOf = (share: number, top: number): number => share > 0 && top > 0 ? FULL * Math.min(1, share / top) ** CURVE : 0;
 /** The price a picture's row holds: a power of two, at most a pixel's worth. */
 export const rowPrice = (perPx: number): number => 2 ** Math.floor(Math.log2(perPx));
 

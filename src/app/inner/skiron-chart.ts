@@ -3,6 +3,8 @@ import type { LabelBoard } from '../labels.ts';
 import type { Layer } from '../store.ts';
 import type { Bounds } from '../view.ts';
 
+/** Its name, in every language. */
+export const SKIRON = 'Skiron';
 /** A reading of Skiron's under the pointer: its card, and the bar or the step it is of, framed on the pointer's layer. */
 export interface SkironRead { readonly lines: InfoLine[]; light(ctx: CanvasRenderingContext2D): void }
 /**

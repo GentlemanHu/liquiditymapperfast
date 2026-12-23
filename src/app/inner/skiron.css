@@ -1,0 +1,3 @@
+/* Skiron (inner/skiron.ts), on a member's page alone: the "?" after its line in the map's legend. */
+.pane.heat > .skiron-why { position: absolute; z-index: 3; margin: 0; }
+.pane.heat > .skiron-why[hidden] { display: none; }

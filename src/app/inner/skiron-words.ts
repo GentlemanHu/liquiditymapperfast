@@ -4,12 +4,12 @@ import type { InfoLine } from '../infobox.ts';
 import { SKIRON_HOLDS, skironEdge, type SkironMap } from './files.ts';
 import { coinsText, shareText, skironAge, skironPast, skironSides, wholePercents, type SkironBar, type SkironSide } from './skiron-map.ts';
 import type { HourLanded } from './skiron-landed.ts';
+import { SKIRON } from './skiron-chart.ts';
 
 /**
  * What Skiron says in words: its line in the live legend, and the cards of a bar of the next hour's block and of a past hour's step. Every sentence
  * keeps to what a map is: where forced trades would land if any come, never that they will. Pure, tests/inner-skiron-words.test.mts.
  */
-export const SKIRON = 'Skiron';
 /** A stretch of prices of a map, whose shares it has: a bar, or what lies past one end (`p0` or `p1` open there). */
 export interface SkironSpot { readonly p0: number; readonly p1: number; readonly buy: number; readonly sell: number }
 export const barSpot = (b: SkironBar): SkironSpot => ({ p0: b.p0, p1: b.p1, buy: b.buy, sell: b.sell });
@@ -24,14 +24,15 @@ const sideName = (side: SkironSide): string => side === 'buy' ? t('Forced buying
 /** How the block's map stands: on its way, none there, not to be read, or there. `then`: a replay's, the one written down for the moment's hour. */
 export interface SkironNow { readonly state: 'loading' | 'none' | 'lost' | 'ready'; readonly map: SkironMap | null; readonly now: number; readonly then: boolean }
 
-/** The line in the legend, the fullest first: the one that fits is drawn. The side with more of the map is named, with its share. */
-export function legendWords(s: SkironNow): string[] {
-  if (!s.map) return [`${SKIRON} · ${s.state === 'loading' ? t('Loading…') : s.then ? t('no map was written down for this hour') : s.state === 'lost' ? t('cannot be reached right now') : t('no map right now')}`];
-  const all = wholePercents(skironSides(s.map)), lead: SkironSide = all.buy >= all.sell ? 'buy' : 'sell', share = `${all[lead]} %`;
-  const come = lead === 'buy' ? t('if liquidations come: {share} forced buying', { share }) : t('if liquidations come: {share} forced selling', { share });
+/** The line in the legend, the fullest first: the one that fits is drawn. The side with more of the map is named, with its share, which stands in that side's colour. */
+export interface LegendWords { readonly texts: readonly string[]; readonly share: string; readonly side: SkironSide | null }
+export function legendWords(s: SkironNow): LegendWords {
+  if (!s.map) return { texts: [`${SKIRON} · ${s.state === 'loading' ? t('Loading…') : s.then ? t('no map was written down for this hour') : s.state === 'lost' ? t('cannot be reached right now') : t('no map right now')}`], share: '', side: null };
+  const all = wholePercents(skironSides(s.map)), side: SkironSide = all.buy >= all.sell ? 'buy' : 'sell', share = `${all[side]} %`;
+  const come = side === 'buy' ? t('if liquidations come: {share} forced buying', { share }) : t('if liquidations come: {share} forced selling', { share });
   const late = !s.then && skironAge(s.map, s.now) === 'late' ? t('late · map from {time}', { time: clock(s.map.t) }) : null;
   const when = late ?? (s.then ? t('{span}, as written down then', { span: spanText(s.map) }) : spanText(s.map));
-  return [`${SKIRON} · ${when} · ${come}`, `${SKIRON} · ${late ?? come}`, `${SKIRON} · ${share} ${lead === 'buy' ? t('forced buying') : t('forced selling')}`];
+  return { texts: [`${SKIRON} · ${when} · ${come}`, `${SKIRON} · ${late ?? come}`, `${SKIRON} · ${share} ${side === 'buy' ? t('forced buying') : t('forced selling')}`], share, side };
 }
 
 /** The card of a bar of the block. */
