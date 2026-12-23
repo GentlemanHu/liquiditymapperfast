@@ -10,11 +10,12 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
  * `book`: each of the page's two views has a guide of its own in the one window (`sectionsOf`); a section without one is the Live view's.
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
+ * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
 export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
 
 export type Block =
-  | { t: 'p'; text: string; show?: SceneId }
+  | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
   | { t: 'list'; items: string[]; show?: Readonly<Record<number, SceneId>> }
   | { t: 'note'; kind?: 'tip' | 'warn'; text: string }
   | { t: 'fig'; id: FigureId; caption: string }
@@ -561,7 +562,14 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'macro', title: 'Macro: the whole history', part: 'The Macro view', book: 'macro',
+    id: 'macro-tour', title: 'The tour and the course', part: 'The Macro view', book: 'macro',
+    blocks: [
+      { t: 'p', go: 'tour', text: '**The tour** takes two minutes, on your own chart. A hand goes through the whole life of the coin, and every dial answers it. Then it is your turn: point at a day you remember, and say of a day like today whether that was the low. Nothing it draws is kept: when it ends, everything is as you had it.' },
+      { t: 'p', go: 'course', text: '**The course** goes deeper, and there you do the work. Each of its seven chapters takes one sentence that many people believe about Bitcoin, such as “When half of all coins are at a loss, the low is in.” You test it on the chart, and what you answer decides what you are asked next. A chapter takes about five minutes. Leave whenever you like: it goes on where you were. The **Course** key opens it as well: it is in the toolbar\'s last box, on a phone behind the three dots.' },
+    ],
+  },
+  {
+    id: 'macro', title: 'Macro: the whole history', book: 'macro',
     blocks: [
       { t: 'p', text: '**The round knob** in the toolbar\'s first box, **View** (or [[W]]), turns the page from *Live* to *Macro* and back. It points at one of them at a time, and so does the page: the last hours of order book, trades and liquidations shrink into the whole price history of the coin. The Live view goes on recording behind it, so it is back at once, with nothing missed. The coin, the colours and your drawings are the same in both.' },
       { t: 'fig', id: 'macro-anatomy', caption: 'The page at a glance, with a made-up coin. Point at a part to see what it is, and at a day of the chart to see the rest turn to it.' },
@@ -573,7 +581,6 @@ export const SECTIONS: readonly Section[] = [
         '**What did the coins cost their holders?** Behind the candles lies every Bitcoin, at the price it last moved at.',
         '**Where is this cycle, beside the others?** Fold lays the four-year stretches over one another, and reads all of them at the same age.',
       ] },
-      { t: 'p', text: 'The **Tour** key in the toolbar\'s last box tells most of this in two minutes, on your own chart. Nothing it draws is kept: when it ends, everything is as you had it.' },
       { t: 'note', kind: 'warn', text: 'Bitcoin has had four or five great highs in its whole life. That is very few cases to learn a rule from, however good it looks on the chart.' },
     ],
   },

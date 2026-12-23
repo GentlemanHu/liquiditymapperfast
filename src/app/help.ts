@@ -471,7 +471,7 @@ export const takeTour = (): void => { if (tourStarter) tourStarter(); else showT
  * The Macro view's own tour as its guide plays it: all of it, or the part that shows one thing, with a key that leads `back` to where it was asked
  * for. The view is opened for it when the other one shows. `can`: whether that part has something to show (on this coin, for this visitor).
  */
-export interface MacroTours { play(part?: SceneId, back?: () => void): void; can(part: SceneId): boolean }
+export interface MacroTours { play(part?: SceneId, back?: () => void): void; can(part: SceneId): boolean; /** Its course, from where it was left. */ course(): void }
 let macroTours: MacroTours | null = null;
 export const setMacroTours = (to: MacroTours): void => { macroTours = to; };
 export const macroTour = (): MacroTours | null => macroTours;

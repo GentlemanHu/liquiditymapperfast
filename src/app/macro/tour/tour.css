@@ -75,7 +75,7 @@ html[data-bar="compact"] .mc-tour-take { min-height: 40px; }
   .mc-tour-figure { grid-area: 2 / 2 / 3 / 3; justify-self: center; margin: 0 54px 0 150px; pointer-events: none; } .mc-tour-rows { width: 100%; min-width: 132px; gap: 5px; font-size: 11px; line-height: 12px; } .mc-tour-row { gap: 2px 10px; } .mc-tour-row > i { height: 3px; }
   /* At its end the closer looks take the place of the keys, in one row that slides. */
   .mc-tour-more { position: absolute; left: 0; right: 0; bottom: 8px; flex-wrap: nowrap; margin: 0; padding: 0 12px; overflow-x: auto; scrollbar-width: none; } .mc-tour-more > button { flex: none; height: 40px; min-height: 40px; }
-  .mc-tour-more > .mc-tour-begin { order: -1; padding: 0 18px; }
+  .mc-tour-more > .mc-tour-begin { order: -2; padding: 0 18px; } .mc-tour-more > .mc-tour-course { order: -1; }
   .mc-tour.on.last :is(.mc-tour-keys, .mc-tour-figure) { visibility: hidden; }
   /* Beside the way back there is room for the figure's rows, not for the lamps as well while there is a next scene. */
   .mc-tour.part .mc-tour-figure { margin-left: 142px; } .mc-tour.part:has(.mc-tour-next:not([hidden])) .mc-tour-figure { visibility: hidden; }
@@ -89,7 +89,7 @@ html[data-bar="compact"] .mc-tour-take { min-height: 40px; }
   .mc-tour-words { grid-area: 1 / 1; align-items: center; min-height: 0; } .mc-tour .tour-title { margin: 0; font-size: 14px; } .mc-tour .tour-body { font-size: 13px; line-height: 1.35; }
   .mc-tour-figure { display: none; } .mc-tour-keys { grid-area: 1 / 2; justify-self: end; } .mc-tour .mc-tour-end { margin-left: 8px; } .mc-tour.on.last .mc-tour-keys { visibility: hidden; }
   .mc-tour-say:has(.mc-tour-more) > :is(.tour-title, .tour-body) { max-width: 292px; }
-  .mc-tour-more { position: absolute; left: 318px; right: 0; top: calc(50% - 19px); bottom: auto; flex-wrap: nowrap; margin: 0; padding: 0 12px 0 0; overflow-x: auto; scrollbar-width: none; } .mc-tour-more > button { flex: none; height: 40px; min-height: 40px; } .mc-tour-more > .mc-tour-begin { order: -1; padding: 0 18px; }
+  .mc-tour-more { position: absolute; left: 318px; right: 0; top: calc(50% - 19px); bottom: auto; flex-wrap: nowrap; margin: 0; padding: 0 12px 0 0; overflow-x: auto; scrollbar-width: none; } .mc-tour-more > button { flex: none; height: 40px; min-height: 40px; } .mc-tour-more > .mc-tour-begin { order: -2; padding: 0 18px; } .mc-tour-more > .mc-tour-course { order: -1; }
 }
 /* Keys a finger finds, on a screen of any size. */
 html[data-bar="compact"] .mc-tour .mc-tour-key { width: 44px; height: 40px; min-height: 40px; } html[data-bar="compact"] .mc-tour :is(.mc-tour-guide, .mc-tour-next.worded) { width: auto; } html[data-bar="compact"] .mc-tour-more > button { height: 40px; min-height: 40px; }

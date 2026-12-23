@@ -24,7 +24,7 @@ const packs = import.meta.glob<Record<string, string>>('./i18n/*.json', { import
  *
  * Each of the page's two views has a guide of its own in it, with its own contents and its own tour; it opens at that of the view that shows, and
  * the pair of keys over the contents turns to the other. The search looks in both. In the Macro view's, "Show me" beside a passage has the tour
- * play what it says on the page itself, and a key there leads back to the same passage.
+ * play what it says on the page itself, and a key there leads back to the same passage. Its first section is the tour and the course, with their keys.
  */
 let open: { dialog: HTMLDialogElement; to(id: string, at?: string): void; close(): void } | null = null;
 let opening = false;
@@ -54,9 +54,9 @@ async function loadWords(): Promise<void> {
 }
 
 /** Every block, list item and key row carries where it stands (`data-b`, `search.ts`'s `blockPath`), so a search result can take the reader to it. */
-function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: number) => string, show: (part: SceneId | undefined, path: string) => Node[]): HTMLElement {
+function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: number) => string, show: (part: SceneId | undefined, path: string) => Node[], way: (to: 'tour' | 'course' | undefined) => Node[]): HTMLElement {
   switch (block.t) {
-    case 'p': { const p = el('p'); p.dataset.b = at(); p.append(inline(tg(block.text)), ...show(block.show, at())); return p; }
+    case 'p': { const p = el('p'); p.dataset.b = at(); p.append(inline(tg(block.text)), ...show(block.show, at()), ...way(block.go)); return p; }
     case 'list': { const ul = el('ul'); block.items.forEach((item, i) => { const li = el('li'); li.dataset.b = at(i); li.append(inline(tg(item)), ...show(block.show?.[i], at(i))); ul.append(li); }); return ul; }
     case 'note': { const n = el('aside', { class: block.kind === 'warn' ? 'note warn' : 'note' }); n.dataset.b = at(); n.append(el('b', { textContent: block.kind === 'warn' ? t('Keep in mind') : t('Tip') }), inline(tg(block.text))); return n; }
     case 'fig': { const f = createFigure(block.id, tg(block.caption)); figures.push(f); f.root.dataset.b = at(); return f.root; }
@@ -68,11 +68,12 @@ function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: n
   }
 }
 
-function renderSection(section: Section, index: number, figures: { dispose(): void }[], show: (section: string, part: SceneId, path: string) => void): HTMLElement {
+function renderSection(section: Section, index: number, figures: { dispose(): void }[], show: (section: string, part: SceneId, path: string) => void, go: (to: 'tour' | 'course') => void): HTMLElement {
   const root = el('section', { class: 'guide-section', id: `guide-${section.id}` }), tours = macroTour();
   const key = (part: SceneId | undefined, path: string): Node[] => !part || !tours?.can(part) ? [] : [document.createTextNode(' '), el('button', { type: 'button', class: 'guide-show', textContent: t('Show me'), tip: t('Played on the page itself. A key there brings you back to this line.'), onclick: () => show(section.id, part, path) })];
+  const way = (to: 'tour' | 'course' | undefined): Node[] => !to || !tours ? [] : [el('button', { type: 'button', class: to === 'tour' ? 'guide-tour' : 'guide-go', textContent: to === 'tour' ? t('Take the tour') : t('Take the course'), onclick: () => go(to) })];
   root.append(el('h2', {}, el('span', { class: 'num' }), tg(section.title)));
-  section.blocks.forEach((block, b) => root.append(renderBlock(block, figures, item => blockPath(index, b, item), key)));
+  section.blocks.forEach((block, b) => root.append(renderBlock(block, figures, item => blockPath(index, b, item), key, way)));
   return root;
 }
 
@@ -96,7 +97,7 @@ export async function openGuide(section?: string, at?: string): Promise<void> {
   const shows: Book = document.documentElement.dataset.view === 'macro' ? 'macro' : 'live'; let book: Book = section ? bookOf(section, shows) : shows;
   const dialog = el('dialog', { class: 'guide', ariaLabel: t('Guide') });
   const closeButton = el('button', { type: 'button', class: 'guide-x', tip: t('Close the guide (Esc)'), ariaLabel: t('Close the guide') });
-  const tourButton = el('button', { type: 'button', class: 'guide-tour', textContent: t('Take the tour'), onclick: () => { close(); const macro = macroTour(); if (book === 'macro' && macro) macro.play(); else takeTour(); } });
+  const tourButton = el('button', { type: 'button', class: 'guide-tour', textContent: t('Take the tour'), onclick: () => { close(); takeTour(); } });
   const sub = el('span', { class: 'sub' }), head = el('header', { class: 'guide-head' }, el('div', {}, el('h1', { textContent: t('Guide') }), sub), tourButton, closeButton);
   const which = (id: Book, word: string, tip: string): HTMLButtonElement => { const b = el('button', { type: 'button', textContent: word, tip, onclick: () => { turnTo(id); scroller.scrollTop = tops[id]; spy(); } }); b.dataset.book = id; return b; };
   const bookKeys = el('div', { class: 'seg plain guide-books', role: 'group', ariaLabel: t('The guide to which view') }, which('live', t('Live'), t('The guide to the Live view')), which('macro', t('Macro'), t('The guide to the Macro view')));
@@ -105,7 +106,7 @@ export async function openGuide(section?: string, at?: string): Promise<void> {
   const scroller = el('div', { class: 'guide-scroll', tabIndex: -1 }), article = el('article', { class: 'guide-article' });
   const links = new Map<string, HTMLAnchorElement>(), roots = new Map<string, HTMLElement>(), tops: Record<Book, number> = { live: 0, macro: 0 };
   // What a passage says, played on the page: the guide makes way for it, and comes back to the passage when it is asked to.
-  SECTIONS.forEach((section, i) => { const root = renderSection(section, i, figures, (id, part, path) => { close(); macroTour()?.play(part, () => showGuide(id, path)); }); roots.set(section.id, root); article.append(root); });
+  SECTIONS.forEach((section, i) => { const root = renderSection(section, i, figures, (id, part, path) => { close(); macroTour()?.play(part, () => showGuide(id, path)); }, to => { close(); if (to === 'tour') macroTour()?.play(); else macroTour()?.course(); }); roots.set(section.id, root); article.append(root); });
   /** The other view's guide in place of this one: its sections, its contents, its tour and how long it takes to read. */
   function turnTo(next: Book): void {
     if (dialog.dataset.book) tops[book] = scroller.scrollTop; book = next; dialog.dataset.book = next; links.clear(); toc.replaceChildren(); select.replaceChildren(); let group: HTMLOptGroupElement | null = null;
@@ -119,7 +120,8 @@ export async function openGuide(section?: string, at?: string): Promise<void> {
     });
     const n = readingMinutes(books[next]);
     sub.textContent = next === 'macro' ? t('About {n} minutes to read. “Show me” plays it on the page.', { n }) : isCoarse() ? t('About {n} minutes to read. Pictures move: tap to look closer, pause or scrub them.', { n }) : t('About {n} minutes to read. Pictures move: hover, pause or scrub them.', { n });
-    tourButton.dataset.tip = next === 'macro' ? t('A two-minute tour of the Macro view, on its own chart. The Guide goes deeper.') : t('A one-minute tour of the page: what the map shows and where everything is. The Guide goes deeper.');
+    // The Macro view's tour is the first thing in its guide, with a key of its own there.
+    tourButton.hidden = next === 'macro'; tourButton.dataset.tip = t('A one-minute tour of the page: what the map shows and where everything is. The Guide goes deeper.');
   }
   article.append(el('footer', { class: 'guide-end' }, el('p', { textContent: isCoarse() ? t('That is the whole page. Everything else is a long press away: every button explains itself, and the ? beside a pane says what it is.') : t('That is the whole page. Everything else is a hover away: every button explains itself, and the ? beside a pane says what it is.') }),
     el('button', { type: 'button', textContent: t('Back to the top'), onclick: () => scroller.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }) })));

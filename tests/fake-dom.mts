@@ -56,6 +56,7 @@ export class FakeElement {
   get form(): FakeElement | null { let n = this.parent; while (n && n.tagName !== 'FORM') n = n.parent; return n; }
   get childElementCount(): number { return this.children.filter(c => c instanceof FakeElement).length; }
   get parentElement(): FakeElement | null { return this.parent; }
+  get firstElementChild(): FakeElement | null { return this.children.find((c): c is FakeElement => c instanceof FakeElement) ?? null; }
   setAttribute(name: string, value: string): void { this.attrs.set(name, String(value)); if (name === 'class') this.className = String(value); if (name === 'id') this.id = String(value); }
   getAttribute(name: string): string | null { if (name === 'class') return this.className || null; if (name === 'id') return this.id || null; return this.attrs.get(name) ?? null; }
   removeAttribute(name: string): void { this.attrs.delete(name); }

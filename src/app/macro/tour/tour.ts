@@ -55,7 +55,7 @@ export class MacroTour {
     const f = this.#f = factsOf(page.coin, page.allDays), only = this.how.only, v = page.chart.view, from = this.how.from; this.#window = from ? from.window : { t0: v.t0, t1: v.t1 }; if (!from) this.#story.day = famousOf(page, f);
     const all = [...STORY, ...Object.values(LOOKS)], one = only ? all.filter(s => s.id === only || (only === 'before' && (s.id === 'after' || s.id === 'now'))) : null; this.#scenes = (one ?? STORY).filter(s => s.can?.(page, f) !== false);
     if (!this.#scenes.length) { this.end('left'); return; }
-    const open = { open: (id: SceneId) => this.#open(id), guide: () => this.#home(), end: () => this.end('done') };
+    const open = { open: (id: SceneId) => this.#open(id), guide: () => this.#home(), course: () => this.#course(), end: () => this.end('done') };
     this.strip.fill([...new Set([...this.#scenes, ...(one ? [] : Object.values(LOOKS).filter(s => s.can?.(page, f) !== false))])].flatMap(s => s.captions(f, page, open)), this.#scenes.filter(s => s.id !== 'more').length);
     this.strip.root.classList.add('on'); this.#listen(); this.#stopMode = onLayoutMode(() => this.end('left', true)); this.#last = performance.now(); this.#frame = requestAnimationFrame(now => this.#tick(now));
     const at = from ? this.#scenes.findIndex(s => s.id === from.scene) : 0; if (at >= 0) this.#go(at); else { this.#i = this.#scenes.length - 1; this.#open(from!.scene); }
@@ -80,6 +80,7 @@ export class MacroTour {
     if (!this.how.only) { if (asked) this.end('done'); } else if (asked) this.#home(); else { this.#shown = this.#asks = true; this.#idle = 0; this.#keys(); }
   }
   #home(): void { this.end('done'); this.how.guide(); }
+  #course(): void { this.end('done'); void this.page.course.take(); }
   #back(): void { this.#took = true; this.#held = this.#borrowed = false; if (this.#look) this.#go(this.#scenes.length - 1); else this.#go(this.#i - 1); }
   /** Held and let go by the key in the strip. At a question it was asked by itself, going on is the visitor's yes. */
   #toggle(): void { if (this.#shown) { this.#held = false; this.#go(0); return; } if (this.#asks) { this.#next(true); return; } this.#took = true; this.#held = !this.#held; if (!this.#held) { this.#borrowed = false; this.#idle = 0; } this.#keys(); }
@@ -98,7 +99,7 @@ export class MacroTour {
       read: () => this.#still ? new Promise<void>((done, left) => { this.#turn = done; film.ask(0, new Promise<null>(() => { /* until the scene is left */ })).catch(left); this.#asks = true; this.#keys(); }) : film.over(Math.max(0, this.#said.ms - (film.at - this.#said.at))),
       lead: tell => new Promise<number | null>((done, left) => { page.chart.letGo(); this.#lead = { tell, done, day: null, from: null }; this.#idle = 0; film.ask(0, new Promise<null>(() => { /* until the scene is left */ })).catch(left); }),
       take: day => { const lead = this.#lead; if (!lead) return; this.#lead = null; this.#took = true; this.#held = this.#borrowed = false; lead.done(day); },
-      open: id => this.#open(id), guide: () => this.#home(), end: () => this.end('done'),
+      open: id => this.#open(id), guide: () => this.#home(), course: () => this.#course(), end: () => this.end('done'),
     };
     try {
       await scene.play(take);

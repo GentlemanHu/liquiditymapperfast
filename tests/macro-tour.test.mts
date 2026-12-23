@@ -53,7 +53,7 @@ const pageOf = (coin: string, days: Days, wide: number, n: { high: number; low: 
 
 test('every caption is short enough to be read while something moves, on every coin, and none tells anyone what to do', () => {
   (globalThis as { document?: unknown }).document ??= { createElement: () => ({ append() {}, dataset: {}, classList: { add() {} }, setAttribute() {}, style: {} }) };
-  const none = { open: () => {}, guide: () => {}, end: () => {} }; let told = 0;
+  const none = { open: () => {}, guide: () => {}, course: () => {}, end: () => {} }; let told = 0;
   for (const coin of MACRO_COINS) for (const wide of [390, 1600]) for (const n of [{ high: 0, low: 0, of: 57 }, { high: 13, low: 0, of: 40 }]) {
     const d = held(coin), f = factsOf(coin, d), page = pageOf(coin, d, wide, n);
     for (const s of [...STORY, ...Object.values(LOOKS)]) if (s.can?.(page, f) !== false) for (const c of s.captions(f, page, none)) {

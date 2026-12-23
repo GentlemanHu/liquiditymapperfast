@@ -272,7 +272,7 @@ async function main(): Promise<void> {
   // The page's second view, Macro (macro/switch.ts): the whole price history over the live view, which stays awake behind it but draws nothing.
   const views = new ViewSwitch({
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
-    covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, barsMoved: () => { glass.moved(); }, guide: section => showGuide(section ?? 'macro'), tours: new URLSearchParams(location.search).get('tour') !== '0',
+    covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, barsMoved: () => { glass.moved(); }, guide: section => showGuide(section ?? 'macro-tour'), tours: new URLSearchParams(location.search).get('tour') !== '0',
     // The Compass, for a pass of Plus's level alone, from the service that serves the levels; on this computer a file beside the page stands in where that has none.
     members: plusTiers() ? { pass: now => plusPass(now), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: () => loopbackPage(location.hostname) ? 'macro/compass.json' : null, listen: told => { plus().subscribe(told); }, seePlus: at => { togglePlus(at, COMPASS_SECTION); } } : null,
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
@@ -281,7 +281,8 @@ async function main(): Promise<void> {
   toolbar.hostView(views.deck(), views.knob());
   // Each view has a tour of its own, played on that view: the guide's keys go over to it first when the other one shows.
   setTourStarter(() => { if (inMacro()) void views.go('live').then(() => { if (!inMacro()) toolbar.startTour(); }); else toolbar.startTour(); });
-  setMacroTours({ play: (part, back) => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.tour.take(part, back); }); }, can: part => views.page?.tour.can(part) ?? (part === 'coins' ? currentCoin().coin === 'BTC' : part !== 'compass') });
+  setMacroTours({ play: (part, back) => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.tour.take(part, back); }); }, can: part => views.page?.tour.can(part) ?? (part === 'coins' ? currentCoin().coin === 'BTC' : part !== 'compass'),
+    course: () => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.course.take(); }); } });
   if (asksForMacro(location.search)) document.documentElement.dataset.view = 'macro';
   if (isLoopbackOrigin()) views.warm();
   // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from. Connect AI

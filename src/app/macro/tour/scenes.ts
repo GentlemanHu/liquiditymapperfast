@@ -33,11 +33,11 @@ export interface Take {
   /** A key on the chart takes a day for them. */
   take(day: number): void;
   /** Play another scene of the tour, or one of the closer looks. */
-  open(id: SceneId): void; guide(): void; end(): void;
+  open(id: SceneId): void; guide(): void; course(): void; end(): void;
 }
 export interface Scene {
   readonly id: SceneId;
-  captions(f: Facts, page: MacroPage, open: Pick<Take, 'open' | 'guide' | 'end'>): Caption[];
+  captions(f: Facts, page: MacroPage, open: Pick<Take, 'open' | 'guide' | 'course' | 'end'>): Caption[];
   /** About how long it plays by itself (ms). */
   readonly ms: number;
   can?(page: MacroPage, f: Facts): boolean;
@@ -260,7 +260,7 @@ const more: Scene = {
   captions: (_f, page, q) => {
     const key = (word: string, run: () => void, cls = ''): HTMLButtonElement => el('button', { type: 'button', class: cls, textContent: word, onclick: run }), look = (id: SceneId, word: string): HTMLButtonElement[] => LOOKS[id]?.can?.(page, _f) === false ? [] : [key(word, () => q.open(id))];
     return [{ id: 'more', title: t('The page is yours'), body: t('Look at one thing more closely, or go on by yourself. The round knob at the top turns back to Live.'),
-      keys: [...(asks(_f.like) ? [key(t('Guess another day'), () => q.open('before'))] : []), ...look('dial', t('Draw one indicator')), ...look('fold', t('Compare the cycles')), ...look('ruler', t('Draw with the magnet')), ...look('compass', t('Compass')), ...look('data', t('My data')), key(t('Guide'), () => q.guide()), key(t('Done'), () => q.end(), 'mc-tour-begin')] }];
+      keys: [...(asks(_f.like) ? [key(t('Guess another day'), () => q.open('before'))] : []), ...look('dial', t('Draw one indicator')), ...look('fold', t('Compare the cycles')), ...look('ruler', t('Draw with the magnet')), ...look('compass', t('Compass')), ...look('data', t('My data')), key(t('Guide'), () => q.guide()), key(t('Take the course'), () => q.course(), 'mc-tour-course'), key(t('Done'), () => q.end(), 'mc-tour-begin')] }];
   },
   play: async k => { k.say('more'); await k.film.over(400); },
 };

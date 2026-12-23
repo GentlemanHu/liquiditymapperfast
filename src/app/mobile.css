@@ -480,6 +480,7 @@ html[data-bar="compact"] .guide-section h2 { font-size: calc(14px + var(--read) 
 html[data-bar="compact"] .guide-section code { font-size: .9em; overflow-wrap: anywhere; }
 html[data-bar="compact"] .guide-books > button { height: 36px; min-height: 36px; font-size: 14px; }
 html[data-bar="compact"] .guide-show { height: 32px; min-height: 32px; margin: 2px 0 2px 2px; padding: 0 12px 0 10px; font-size: calc(var(--read) * .85); vertical-align: middle; }
+html[data-bar="compact"] .guide-section p > :is(.guide-tour, .guide-go) { height: 44px; min-height: 44px; padding: 0 18px; font-size: calc(var(--read) * .95); }
 html[data-bar="compact"] .guide-section kbd { font-size: .85em; }
 html[data-bar="compact"] .guide-section .note b { font-size: .8em; }
 html[data-bar="compact"] .fig :is(figcaption, .fig-hover) { font-size: calc(var(--read) * .9); }

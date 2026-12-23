@@ -5,6 +5,7 @@ import { register, type LoadHook } from 'node:module';
 import { SECTIONS, bookOf, readingMinutes, sectionsOf, type Block } from '../src/app/guide/content.ts';
 import { setMacroTours, setTourStarter } from '../src/app/help.ts';
 import { LOOKS, STORY, type SceneId } from '../src/app/macro/tour/scenes.ts';
+import { CHAPTERS } from '../src/app/macro/course/play.ts';
 import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, macroParts, partText, partTitle } from '../src/app/guide/macro-map.ts';
 import { plusTiers } from '../src/app/plus/config.ts';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
@@ -46,7 +47,7 @@ const shows = SECTIONS.flatMap(s => s.blocks.flatMap((b: Block) => b.t === 'p' &
 
 test('each view has a guide of its own, and only what is true of both stands in both', () => {
   const live = sectionsOf('live', true).map(s => s.id), macro = sectionsOf('macro', true).map(s => s.id);
-  assert.deepEqual(macro, ['macro', 'macro-try', 'macro-chart', 'macro-cost', 'macro-dials', 'macro-compass', 'macro-tools', 'my-data']); assert.deepEqual(live.filter(id => macro.includes(id)), ['my-data']); assert.equal(live[0], 'start');
+  assert.deepEqual(macro, ['macro-tour', 'macro', 'macro-try', 'macro-chart', 'macro-cost', 'macro-dials', 'macro-compass', 'macro-tools', 'my-data']); assert.deepEqual(live.filter(id => macro.includes(id)), ['my-data']); assert.equal(live[0], 'start');
   assert.equal(live.length + macro.length - 1, SECTIONS.length, 'none is lost'); for (const b of ['live', 'macro'] as const) assert.ok(sectionsOf(b, true)[0]!.part, 'its contents begin with a heading');
   assert.equal(bookOf('macro-dials'), 'macro'); assert.equal(bookOf('my-data', 'macro'), 'macro'); assert.equal(bookOf('my-data'), 'live'); assert.equal(bookOf('heatmap', 'macro'), 'live');
   const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 15, `${minutes} minutes`);
@@ -59,30 +60,37 @@ test('every "Show me" stands at a line, names a part of the tour, and whatever t
 });
 
 test('it opens at the guide to the view that shows, turns to the other, and finds things in both', async () => {
-  setMacroTours({ play: () => {}, can: () => true });
+  setMacroTours({ play: () => {}, can: () => true, course: () => {} });
   await withGuide('macro', async ({ open, dialog }) => {
-    await open(); const d = dialog(); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(said(d).length, sectionsOf('macro', tiers).length); assert.match(said(d)[0]!, /^1Macro/);
+    await open(); const d = dialog(); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(said(d).length, sectionsOf('macro', tiers).length); assert.match(said(d)[0]!, /^1The tour/);
     assert.deepEqual(d.querySelectorAll('.guide-books button').map(b => [b.textContent, b.getAttribute('aria-pressed')]), [['Live', 'false'], ['Macro', 'true']]);
     d.querySelectorAll('.guide-books button')[0]!.click(); assert.deepEqual(shown(d), sectionsOf('live', tiers).map(s => s.id)); assert.match(said(d)[0]!, /^1Start here/); assert.match(d.querySelector('.sub')!.textContent, /Pictures move/);
     // A chapter of both has its number in the guide it is read in.
     const num = (): string => d.querySelector('#guide-my-data')!.querySelector('.num')!.textContent; assert.equal(Number(num()), sectionsOf('live', tiers).findIndex(s => s.id === 'my-data') + 1);
     const find = d.querySelector('.guide-q')!; find.value = 'thermocap'; find.dispatchEvent(new FakeEvent('input')); const hit = d.querySelector('.guide-hit')!; assert.match(hit.textContent, /In the Macro view/, 'one of the other view says so');
-    hit.click(); assert.equal(d.dataset.book, 'macro'); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(num(), '8');
+    hit.click(); assert.equal(d.dataset.book, 'macro'); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(num(), '9');
   });
   await withGuide('live', async ({ open, dialog }) => { await open(); assert.equal(dialog().dataset.book, 'live'); await open('macro-cost'); assert.equal(dialog().dataset.book, 'macro', 'asked for a chapter of the other, it turns to it'); });
 });
 
+test('what the guide says of the course is what the course is', () => {
+  const told = SECTIONS.find(s => s.id === 'macro-tour')!.blocks.flatMap(b => b.t === 'p' && b.go === 'course' ? [b.text] : []); assert.equal(told.length, 1);
+  assert.match(told[0]!, new RegExp(`its ${['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][CHAPTERS.length]} chapters`)); assert.ok(CHAPTERS.some(c => told[0]!.includes(`“${c.belief()}”`)), 'the sentence it names is one of theirs');
+});
+
 test('"Show me" makes way for the tour, and the key there leads back to the same line', async () => {
   const played: { part: SceneId | undefined; back: (() => void) | undefined }[] = []; let live = 0; setTourStarter(() => { live++; });
-  setMacroTours({ play: (part, back) => { played.push({ part, back }); }, can: part => part !== 'compass' });
+  let courses = 0; setMacroTours({ play: (part, back) => { played.push({ part, back }); }, can: part => part !== 'compass', course: () => { courses++; } });
   await withGuide('macro', async ({ page, open, dialog }) => {
     await open(); const keys = (): FakeElement[] => dialog().querySelectorAll('.guide-show'); assert.equal(keys().length, shows.filter(s => s.part !== 'compass').length, 'none that would show nothing here');
     const key = keys().find(k => /magnet/i.test(k.parent!.textContent))!, line = key.parent!.dataset.b; key.click();
     assert.equal(page.body.querySelector('dialog.guide'), null, 'the guide is out of the way'); assert.equal(played[0]?.part, 'ruler');
     await open('macro-tools', line); const lit = dialog().querySelectorAll('.flash'); assert.deepEqual(lit.map(e => e.dataset.b), [line]);
-    // The tour's own key: that of the view whose guide is open.
-    dialog().querySelector('.guide-tour')!.click(); assert.equal(played.length, 2); assert.equal(played[1]!.part, undefined); assert.equal(live, 0);
-    await open('start'); dialog().querySelector('.guide-tour')!.click(); assert.equal(live, 1); assert.equal(played.length, 2);
+    // The tour's own key: that of the view whose guide is open. The live view's stands at the top; this one's is the first thing in its guide, beside the course's.
+    const head = (): FakeElement => dialog().querySelector('.guide-head .guide-tour')!, first = (): FakeElement[] => dialog().querySelector('#guide-macro-tour')!.querySelectorAll('button');
+    assert.equal(head().hidden, true); assert.deepEqual(first().map(b => b.textContent), ['Take the tour', 'Take the course']); first()[0]!.click(); assert.equal(played.length, 2); assert.equal(played[1]!.part, undefined); assert.equal(live, 0); assert.equal(page.body.querySelector('dialog.guide'), null);
+    await open(); first()[1]!.click(); assert.equal(courses, 1); assert.equal(played.length, 2); assert.equal(page.body.querySelector('dialog.guide'), null, 'the guide is out of the way of the course too');
+    await open('start'); assert.equal(head().hidden, false); head().click(); assert.equal(live, 1); assert.equal(played.length, 2);
   });
 });
 
