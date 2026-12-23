@@ -11,6 +11,7 @@ import { distToSegment, type Projection } from '../draw/geometry.ts';
 import { macMenuClick, macPointer, travelled } from '../heatmap/cell-menu.ts';
 import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
 import { LOSS, MacroView, PROFIT, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress, type Scale, type ZoomPress } from './scale.ts';
+import { pulledTo } from './pull.ts';
 import type { CostMap, Holders } from './data.ts';
 import { HALVINGS } from './fold.ts';
 import { knownDay } from './math.ts';
@@ -26,13 +27,17 @@ import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroP
  */
 export interface ChartLine {
   readonly id: string; readonly name: string; readonly color: string; readonly width: number; readonly dashed: boolean;
-  /** Dollars by day (already at its multiple), NaN where it has none. */
-  readonly data: Float64Array; readonly by: number;
+  /** Dollars by day (already at its multiple), NaN where it has none; that multiple, and the one it has by itself. */
+  readonly data: Float64Array; readonly by: number; readonly home: number;
+  /** What a line that was pulled away leaves in its own place (pull.ts): dotted, and with no tag on the axis. Its id is that line's and GHOST. */
+  readonly ghost?: boolean;
   /** The day it was published (its place in the days): before it the line is hindsight and is drawn fainter. */
   readonly since: number;
   /** Bands over the line, between each of these multiples of it and the next, numbered from the lowest. */
   readonly bands?: readonly number[];
 }
+/** What is added to a line's id for what it left in its own place. */
+export const GHOST = '~';
 export interface ChartStrip {
   readonly id: string; readonly name: string; readonly color: string; readonly data: Float64Array; readonly log: boolean;
   /** Where each day's reading stood among all before it (math.ts `standing`). */
@@ -158,8 +163,9 @@ export class MacroChart {
   onClick: (x: number, y: number, region: Region) => void = () => {};
   /** A band of prices pulled out on the ladder. */
   onBand: (lo: number, hi: number, done: boolean) => void = () => {};
-  /** A line pulled to another multiple by its tag. */
+  /** A line pulled to another multiple, by its tag or in the plot; and one that was, sent back to its own place. */
   onPull: (id: string, by: number, done: boolean) => void = () => {};
+  onHome: (id: string) => void = () => {};
   onMenu: (e: MouseEvent, region: Region) => void = () => {};
   /** A strip pulled taller or lower by its top edge (its share of the chart), or that edge pressed (null). */
   onTall: (id: string, share: number | null, done: boolean) => void = () => {};
@@ -184,6 +190,7 @@ export class MacroChart {
   #tags: KeyTag[] = [];
   #move: { id: number; until: (now: number) => boolean } | null = null;
   #moving = 0;
+  #glides = new Map<string, { k: number; left: number; clock: (now: number) => number }>();
 
   constructor(private host: ChartHost) {
     this.root.append(this.base, this.over);
@@ -251,8 +258,9 @@ export class MacroChart {
   #tick(now: number): void {
     this.#frame = 0;
     if (this.#move && !this.#move.until(now)) this.#move = null;
+    for (const [id, g] of this.#glides) { const s = g.clock(now); g.left = (1 - s) ** 3; if (s >= 1) this.#glides.delete(id); }
     this.#paint(); this.#paintOver();
-    if (this.#move) this.invalidate(); this.#settle(now);
+    if (this.#move || this.#glides.size) this.invalidate(); this.#settle(now);
   }
 
   // ---- the window ------------------------------------------------------------------------------------------------------------------
@@ -386,7 +394,9 @@ export class MacroChart {
     this.#guest?.behind(ctx, this.#guestRoom(p));
     this.#paintArcs(ctx, p, pw, ph); if (this.stay.length) { const last = this.days.c[this.days.n - 1]!; for (const loss of [true, false]) this.#paintDiscs(ctx, this.stay.filter(q => this.days.c[q.day]! > last === loss), loss, p, pw, ph, 1); }
     this.#paintCandles(ctx, bars, p, pw, ph);
-    for (const l of this.lines) this.#paintLine(ctx, l, pw, ph, v, 0, p);
+    for (const l of this.lines) if (l.ghost && this.flat === 0) this.#paintLine(ctx, l, pw, ph, v, 0, p);
+    for (const l of this.lines) if (!l.ghost) this.#paintLine(ctx, l, pw, ph, v, 0, p);
+    this.#paintMultiples(ctx, p, pw, ph);
     this.#paintBubbles(ctx, p, pw, ph);
     this.#paintTurns(ctx, p, pw, ph);
     const drawn = this.flat === 0 ? this.host.paintDrawings(ctx, { ...this.projection, taken: this.#named }) : [];
@@ -463,10 +473,26 @@ export class MacroChart {
 
   /** A line over the price: whole and solid from the day it was published, fainter before it. */
   #paintLine(ctx: CanvasRenderingContext2D, l: ChartLine, pw: number, ph: number, v: MacroView, top: number, p: Palette): void {
-    const at = (i: number): number => v.yOf(l.data[i]! * this.factor(i), ph) + top;
-    this.#stroke(ctx, l.data, l.since, at, pw, l.color, l.width, l.dashed, p);
+    const k = this.#glideOf(l.id), at = (i: number): number => v.yOf(l.data[i]! * this.factor(i) * k, ph) + top;
+    this.#stroke(ctx, l.data, l.since, at, pw, l.color, l.width, l.ghost ? [0.1, 5] : l.dashed ? [6, 5] : [], p, !l.ghost);
   }
-  #stroke(ctx: CanvasRenderingContext2D, data: Float64Array, since: number, at: (i: number) => number, pw: number, color: string, width: number, dashed: boolean, p: Palette): void {
+  /** A line sent to another multiple goes there rather than jumping: `k` is where it comes from, as a part of where it now belongs. */
+  glide(id: string, k: number): void { if (reducedMotion() || document.hidden || !(k > 0) || k === 1) return; this.#glides.set(id, { k, left: 1, clock: journey(320) }); this.invalidate(); }
+  #glideOf(id: string): number { const g = this.#glides.get(id); return g ? g.k ** g.left : 1; }
+  /** Beside the end of a line drawn at a multiple of itself, that multiple; over the line where its end is past the plot's. A phone has no room for it: its legend says it. */
+  #paintMultiples(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    if (this.flat !== 0 || this.#w < NARROW) return; const v = this.view, { from, n } = this.days, said: { text: string; color: string; x: number; y: number }[] = []; ctx.save(); ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
+    for (const l of this.lines) {
+      if (l.by === 1 || l.ghost) continue; const i = knownDay(l.data, clamp(Math.floor((v.tOf(pw, pw) - from) / DAY), 0, n - 1)), at = l.data[i]!; if (!(at > 0)) continue;
+      const text = multipleText(l.by), w = ctx.measureText(text).width, end = v.xOf(from + (i + 0.5) * DAY, pw) + 7, x = Math.min(end, pw - w - 5), y = v.yOf(at * this.#glideOf(l.id), ph) - (x < end ? 11 : 0); if (y >= 8 && y <= ph - 8 && x >= 4) said.push({ text, color: l.color, x, y });
+    }
+    let last = -Infinity;
+    for (const { text, color, x, y: own } of said.sort((a, b) => a.y - b.y)) {
+      const y = Math.max(own, last + 13); last = y; ctx.strokeStyle = p.bg; ctx.lineWidth = 4; ctx.globalAlpha = 0.85; ctx.strokeText(text, x, y); ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.fillText(text, x, y);
+    }
+    ctx.restore();
+  }
+  #stroke(ctx: CanvasRenderingContext2D, data: Float64Array, since: number, at: (i: number) => number, pw: number, color: string, width: number, dash: readonly number[], p: Palette, mark = true): void {
     const v = this.view, { from, n } = this.days, perDay = pw * DAY / (v.t1 - v.t0), step = Math.max(1, Math.floor(0.8 / perDay));
     const a = clamp(Math.floor((v.t0 - from) / DAY) - step, 0, n), b = clamp(Math.ceil((v.t1 - from) / DAY) + step, 0, n);
     const run = (i0: number, i1: number, alpha: number): void => {
@@ -477,13 +503,13 @@ export class MacroChart {
       put(i1 - 1);
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.setLineDash([]); ctx.globalAlpha = 0.75 * alpha; ctx.strokeStyle = p.bg; ctx.lineWidth = width + 2.4; ctx.stroke(path);
-      ctx.setLineDash(dashed ? [6, 5] : []); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(path);
+      ctx.setLineDash([...dash]); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(path);
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     };
     // From the first day in view, on a multiple of the step, so a line does not shimmer as it is dragged.
     const i0 = a - a % step, turn = clamp(since, i0, b);
     run(i0, Math.min(b, turn + 1), 0.42); run(turn, b, 1);
-    if (since > a && since < b && Number.isFinite(data[since]!)) {
+    if (mark && since > a && since < b && Number.isFinite(data[since]!)) {
       const x = v.xOf(from + (since + 0.5) * DAY, pw), y = at(since);
       ctx.fillStyle = p.bg; ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
     }
@@ -650,7 +676,7 @@ export class MacroChart {
     const v = this.view, ph = this.plotH, x = this.#w - this.axisW, last = this.days.n - 1, close = this.days.c[last]! * this.factor(last), up = this.days.c[last]! >= this.days.o[last]!;
     ctx.fillStyle = p.panel; ctx.fillRect(x, 0, this.axisW, this.#h); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, x + 0.5, 0, x + 0.5, this.#h);
     const yClose = v.yOf(close, ph), here = yClose > -9 && yClose < ph + 9, wishes: KeyTag[] = [...drawn];
-    this.lines.forEach((l, i) => { const y = this.lineY(l); if (y !== null) wishes.push({ key: `line|${l.id}`, y, rank: i, text: this.#axisText(this.#lineNow(l)), older: false, color: l.color }); });
+    this.lines.forEach((l, i) => { const y = l.ghost ? null : this.lineY(l); if (y !== null) wishes.push({ key: `line|${l.id}`, y, rank: i, text: this.#axisText(this.#lineNow(l)), older: false, color: l.color }); });
     this.#tags = placeKeyTags(wishes, here ? [{ y0: yClose - 9, y1: yClose + 9 }] : [], ph);
     ctx.font = FONT; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = p.muted;
     for (const q of ticks) { const y = v.yOf(q, ph); if (y < 8 || y > ph - 8 || (here && Math.abs(y - yClose) < 15) || this.#tags.some(k => Math.abs(k.y - y) < TAG_H / 2 + 6)) continue; ctx.fillText(this.#axisText(q), x + 6, y); }
@@ -667,7 +693,7 @@ export class MacroChart {
   #axisText(q: number): string { return this.flat === 1 ? multipleText(q / this.unit) : axisPrice(q); }
   #lineNow(l: ChartLine): number { for (let i = l.data.length - 1; i >= 0; i--) if (Number.isFinite(l.data[i]!)) return l.data[i]! * this.factor(i); return NaN; }
   /** Where a line stands on the axis now, where that is in view. */
-  lineY(l: ChartLine): number | null { const y = this.view.yOf(this.#lineNow(l), this.plotH); return y >= 6 && y <= this.plotH - 6 ? y : null; }
+  lineY(l: ChartLine): number | null { const y = this.view.yOf(this.#lineNow(l) * this.#glideOf(l.id), this.plotH); return y >= 6 && y <= this.plotH - 6 ? y : null; }
   /** The line whose tag is under a point of the axis. */
   tagAt(y: number): ChartLine | null { const k = this.#tags.find(q => q.key.startsWith('line|') && Math.abs(q.y - y) <= TAG_H / 2 + 1); return k ? this.lines.find(l => `line|${l.id}` === k.key) ?? null : null; }
 
@@ -692,7 +718,7 @@ export class MacroChart {
     if (y) {
       for (const q of s.marks) { const yy = Math.round(y(q)) + 0.5; if (yy < top + 8 || yy > top + h - 2) continue; ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.7; ctx.setLineDash([3, 3]); line(ctx, 0, yy, plot, yy); ctx.setLineDash([]); ctx.globalAlpha = 1; }
       this.#paintRecord(ctx, s, top, h, p, plot);
-      this.#stroke(ctx, s.data, s.since, i => y(s.data[i]!), plot, s.color, 1.5, false, p);
+      this.#stroke(ctx, s.data, s.since, i => y(s.data[i]!), plot, s.color, 1.5, [], p);
     }
     ctx.restore();
     if (s.art) { ctx.save(); s.art.paint(ctx, this.#stripRoom(i, p)); ctx.restore(); return; }
@@ -816,7 +842,7 @@ export class MacroChart {
       }
       const edge = this.tools?.cursor() ? -1 : this.edgeAt(q.x, q.y, q.touch);
       if (edge >= 0) { const top = this.stripTop(edge); this.#edge = edge; hand = { mode: 'edge', region: q.region, x: q.x, y: q.y, moved: false, from: 0, edge: { id: this.strips[edge]!.id, off: q.y - top, end: top + this.stripTall(edge), share: 0 } }; this.#showCursor(); this.invalidateOver(); return; }
-      const pull = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() ? this.lineUnder(q.x, q.y) : null;
+      const under = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() ? this.lineUnder(q.x, q.y) : null, pull = under?.ghost ? null : under;
       const mode: Hand['mode'] = !this.tools?.cursor() && this.#guest?.grab(q.x, q.y, q.touch) ? 'guest' : q.region === 'axis' ? (pull ? 'pull' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
       hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}) }; speed = { v: 0, at: performance.now() };
       // A finger held still with a tool in hand aims; one that moves on moves the chart, one that lifts places the point where it was.
@@ -855,7 +881,7 @@ export class MacroChart {
         } else if (hand.mode === 'price') this.#zoomPrices(Math.exp(dy * 0.006), ph / 2);
         else if (hand.mode === 'time') v.zoomTime(this.#allowed(Math.exp(-dx * 0.005)), pw, pw);
         else if (hand.mode === 'band') { const p = v.pOf(clamp(q.y, 0, ph), ph); this.onBand(Math.min(hand.from, p), Math.max(hand.from, p), false); return; }
-        else if (hand.mode === 'pull') { const p = v.pOf(clamp(q.y, 0, ph), ph); this.onPull(hand.line!.id, hand.by! * p / hand.from, false); return; }
+        else if (hand.mode === 'pull') { this.onPull(hand.line!.id, pulledTo(v, q.y, ph, { from: hand.from, by: hand.by!, home: hand.line!.home }), false); return; }
         this.#hold(); this.#changedView(); return;
       }
       if (this.flat === 0 && q.region === 'plot') this.tools?.move(q.x, q.y, q.alt, q.touch); else this.tools?.leave();
@@ -875,11 +901,11 @@ export class MacroChart {
       if (h.mode === 'edge') { if (h.moved) this.onTall(h.edge!.id, h.edge!.share, true); else if (!taken) this.onTall(h.edge!.id, null, true); this.#edge = -1; if (q.touch) this.pointer = null; }
       else if (h.mode === 'guest') { this.guest?.drop(); if (!taken && !h.moved) this.guest?.click(q.x, q.y, q.touch); if (q.touch) this.pointer = null; }
       else if (h.mode === 'aim') { if (!taken && aim && this.tools?.click(aim.x, aim.y, false, true)) drew = performance.now(); this.tools?.leave(); this.pointer = null; }
+      else if (h.mode === 'pull' && h.moved) this.onPull(h.line!.id, pulledTo(v, q.y, this.plotH, { from: h.from, by: h.by!, home: h.line!.home }), true);
       else if (taken) { if (h.mode === 'tool') this.tools?.cancel(); }
       else if (h.mode === 'read') kept = { x: q.x, y: q.y };
       else if (h.mode === 'tool' && h.moved) this.tools?.up();
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
-      else if (h.mode === 'pull' && h.moved) this.onPull(h.line!.id, h.by! * p / h.from, true);
       else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) { this.onClick(q.x, q.y, q.region); if (q.touch && h.mode === 'pan' && !(before && Math.hypot(before.x - q.x, before.y - q.y) < 28)) kept = { x: q.x, y: q.y }; } }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
       this.invalidate();
@@ -894,14 +920,17 @@ export class MacroChart {
       else v.zoomTime(this.#allowed(Math.exp(dy * 0.0016)), clamp(x, 0, this.plotW), this.plotW);
       this.#hold(); this.#changedView();
     }, { passive: false });
-    over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (this.edgeAt(x, y) >= 0 && !this.tools?.cursor()) return; if (region === 'axis') { this.auto = true; this.#changedView(); } else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
+    over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (this.edgeAt(x, y) >= 0 && !this.tools?.cursor()) return;
+      // A line that was pulled goes back, by itself, by its tag, or by what it left in its place.
+      const mine = region === 'axis' ? this.tagAt(y) : region === 'plot' && !this.tools?.cursor() ? this.lineUnder(x, y) : null; if (mine && (mine.ghost || mine.by !== mine.home)) { this.onHome(mine.id); return; }
+      if (region === 'axis') { this.auto = true; this.#changedView(); } else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
     over.addEventListener('contextmenu', e => { if (this.#aim || right) { e.preventDefault(); return; } const { x, y } = this.#at(e); this.onMenu(e, this.regionAt(x, y)); });
   }
   /** The colour of a rising or a falling candle's body, as the chart draws it. */
   bodyInk(up: boolean): string { return this.host.candles().ink(up).body; }
   #showCursor(): void {
     const q = this.pointer; if (!q) return;
-    const own = this.tools?.cursor() ? '' : this.#guest?.cursor(q.x, q.y) ?? '', c = this.#edge >= 0 ? 'row-resize' : own ? own : q.region === 'axis' ? (this.tagAt(q.y) ? 'grab' : 'ns-resize') : q.region === 'foot' ? 'ew-resize' : q.region === 'ladder' ? 'row-resize' : (q.region === 'plot' && (this.tools?.cursor() || (this.#line ? 'grab' : ''))) || 'default';
+    const own = this.tools?.cursor() ? '' : this.#guest?.cursor(q.x, q.y) ?? '', c = this.#edge >= 0 ? 'row-resize' : own ? own : q.region === 'axis' ? (this.tagAt(q.y) ? 'grab' : 'ns-resize') : q.region === 'foot' ? 'ew-resize' : q.region === 'ladder' ? 'row-resize' : (q.region === 'plot' && (this.tools?.cursor() || (this.#line ? (this.#line.endsWith(GHOST) ? 'pointer' : 'grab') : ''))) || 'default';
     if (this.over.style.cursor !== c) this.over.style.cursor = c;
   }
   /** Let go while moving: the chart runs on and comes to rest. */

@@ -142,6 +142,14 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-key { display: inline-block; width: 12px; height: 0; border-top: 3px solid var(--key); }
 .mc-key.dashed { border-top-style: dashed; }
 .mc-by { min-height: 0; height: 17px; padding: 0 4px; font-size: 11px; font-weight: 600; }
+/* A line off its own place: its multiple stands out, with the way back beside it. */
+.mc-place { display: inline-flex; gap: 2px; }
+.mc-line.moved .mc-by { color: var(--bg); background: var(--text); border-color: var(--text); }
+.mc-home { position: relative; min-height: 0; width: 20px; height: 17px; padding: 0; }
+.mc-reset { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 20px; margin-top: 2px; padding: 0 7px 0 5px; font-size: 11px; font-weight: 600; }
+.mc-reset[hidden], .mc-home[hidden] { display: none; }
+:is(.mc-home, .mc-reset)::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-back) center / contain no-repeat; mask: var(--mark-back) center / contain no-repeat; --mark-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.2 3.4A4.6 4.6 0 1 1 1.4 6.6M2 .9v2.7h2.7'/%3E%3C/svg%3E"); }
+.mc-home::before { position: absolute; inset: 0; margin: auto; }
 .mc-value { font-weight: 600; }
 .mc-line > .mc-tools { position: static; }
 .mc-measure[aria-pressed="true"] { opacity: 1 !important; color: var(--bg); background: var(--text); border-color: var(--text); }
@@ -150,6 +158,8 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 html[data-bar="compact"] .mc-legend { left: 6px; top: 6px; max-width: calc(100% - 156px); font-size: 11px; }
 html[data-bar="compact"] .mc-legend .mc-name { min-height: 0; height: 24px; padding: 0 6px; background: none; border-color: transparent; font: inherit; color: var(--text); }
 html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
+html[data-bar="compact"] .mc-legend .mc-home { width: 30px; height: 24px; }
+html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 /* A phone held sideways: the lines' names beside one another, not under one another. */
 @media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }

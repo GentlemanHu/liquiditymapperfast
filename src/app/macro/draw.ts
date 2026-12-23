@@ -19,7 +19,7 @@ import { placeFor } from '../draw/kit/auto.ts';
 import { FAMILIES, familyName, type Family } from '../draw/kit/tool.ts';
 import { DAY, barAt, dayAt } from './candles.ts';
 import type { ChartTools } from './chart.ts';
-import { dayWords, macroPrice } from './dates.ts';
+import { dayWords, macroPrice, multipleText } from './dates.ts';
 import { DrawCard } from './draw-card.ts';
 import { ToolFly } from './draw-fly.ts';
 import { magnetPanel } from './draw-magnet.ts';
@@ -100,7 +100,7 @@ export class MacroDraw {
       level: draw.tool === 'level' || (draw.dragging && draw.get(draw.selected)?.kind === 'level'), from: this.#from(pr),
       marks: (q, room) => {
         const out: { name: string; own: boolean; strokes: { a: Pt; b: Pt }[]; points: readonly Anchor[] }[] = [], a = Math.max(0, dayAt(days, pr.t(q.x - room))), b = Math.min(days.n - 1, dayAt(days, pr.t(q.x + room)) + 1), step = Math.max(1, Math.floor((b - a) / 40));
-        for (const l of chart.lines) { const strokes: { a: Pt; b: Pt }[] = []; let was: Pt | null = null; for (let i = a; i <= b; i += step) { const v = l.data[i]!, at = Number.isFinite(v) && v > 0 ? { x: pr.x(days.from + (i + 0.5) * DAY), y: pr.y(v) } : null; if (was && at) strokes.push({ a: was, b: at }); was = at; } if (strokes.length) out.push({ name: l.name, own: false, strokes, points: [] }); }
+        for (const l of chart.lines) { const strokes: { a: Pt; b: Pt }[] = []; let was: Pt | null = null; for (let i = a; i <= b; i += step) { const v = l.data[i]!, at = Number.isFinite(v) && v > 0 ? { x: pr.x(days.from + (i + 0.5) * DAY), y: pr.y(v) } : null; if (was && at) strokes.push({ a: was, b: at }); was = at; } if (strokes.length) out.push({ name: l.by === 1 ? l.name : `${l.name} ${multipleText(l.by)}`, own: false, strokes, points: [] }); }
         for (const d of draw.shown()) if (d.id !== held) out.push({ name: entryFor(d)?.name() ?? '', own: true, strokes: strokesOf(d, pr), points: d.points });
         return out;
       },
@@ -175,7 +175,7 @@ export class MacroDraw {
     }
     this.#magnet.append(glyph('magnet'), el('span', { class: 'draw-magnet-mode' })); this.#magnet.onclick = () => { const s = this.page.settings.state, m = s.draw.magnet; this.page.settings.set({ draw: { ...s.draw, magnet: MAGNET_MODES[(MAGNET_MODES.indexOf(m) + 1) % MAGNET_MODES.length]! } }); };
     this.#magnet.oncontextmenu = e => { e.preventDefault(); this.magnetMenu(this.#magnet); };
-    this.#undo.onclick = () => this.draw.undo(); this.#redo.onclick = () => this.draw.redo(); this.#list.append(glyph('list'), el('span', { class: 'draw-count' })); this.#list.onclick = () => this.openList(this.#list); this.#away.classList.add('mc-railoff'); this.#away.onclick = () => this.toggle(false);
+    this.#undo.onclick = () => { if (!this.page.unmove()) this.draw.undo(); }; this.#redo.onclick = () => this.draw.redo(); this.#list.append(glyph('list'), el('span', { class: 'draw-count' })); this.#list.onclick = () => this.openList(this.#list); this.#away.classList.add('mc-railoff'); this.#away.onclick = () => this.toggle(false);
     this.rail.append(el('span', { class: 'draw-sep' }), this.#magnet, this.#undo, this.#redo, this.#list, this.#away);
     this.#done.onclick = () => this.draw.finish(); this.#back.onclick = () => this.draw.unplace(); this.#cancel.onclick = () => { this.draw.disarm(); };
     this.#say.append(this.#sayGlyph, this.#sayText, this.#done, this.#back, this.#cancel);
@@ -192,7 +192,7 @@ export class MacroDraw {
     }
     (this.#magnet.lastChild as HTMLElement).textContent = magnetWord(s.draw.magnet); this.#magnet.classList.toggle('on', s.draw.magnet !== 'off'); this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.draw.magnet) }));
     this.#magnet.dataset.tip = t('Magnet: {mode}. A point you place goes to the turn, candle, line or price beside it, and says what it is. Hold Alt to place it freely. A right click opens what it catches.', { mode: magnetWord(s.draw.magnet) });
-    this.#undo.disabled = !draw.canUndo || draw.readOnly; this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
+    this.#undo.disabled = !page.canUnmove(draw.list()) && (!draw.canUndo || draw.readOnly); this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
     const step = draw.hint(touch), words = draw.message?.text ?? (step && touch && !draw.pen ? `${step.replace(/\.$/, '')} · ${t('hold to aim')}` : step), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
     if (hand && this.#sayGlyph.dataset.tool !== hand.id) { this.#sayGlyph.dataset.tool = hand.id; this.#sayGlyph.replaceChildren(pictureOf(hand.glyph)); } setHidden(this.#sayGlyph, !hand);
     setHidden(this.#done, !(draw.tool && draw.most > draw.least && placed >= draw.least && !draw.pen)); setHidden(this.#back, !placed || draw.pen); setHidden(this.#cancel, !draw.tool);
@@ -217,8 +217,11 @@ export class MacroDraw {
   // ---- keys and menus --------------------------------------------------------------------------------------------------------------
 
   key(e: KeyboardEvent, busy: boolean): boolean {
-    if (this.draw.key(e, busy)) return true; if (busy || e.defaultPrevented || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return false;
-    const at = e.target as HTMLElement | null; if (at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return false; const own = QUICK[e.code] ? entryOf(QUICK[e.code]!) : null; if (!own) return false; this.take(own); return true;
+    const at = e.target as HTMLElement | null, free = !busy && !e.defaultPrevented && !(at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName)));
+    // Undo takes back what was done last: a line or a strip moved since the last drawing goes back before it.
+    if (free && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' && !this.draw.draft && this.page.unmove()) return true;
+    if (this.draw.key(e, busy)) return true; if (!free || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat) return false;
+    const own = QUICK[e.code] ? entryOf(QUICK[e.code]!) : null; if (!own) return false; this.take(own); return true;
   }
   /** A tool is being picked: the card of the drawing before it gives way. */
   picking(on: boolean): void { this.#card.aside = on; this.root.classList.toggle('picking', on); this.#card.sync(); }
@@ -229,12 +232,12 @@ export class MacroDraw {
   /** What can be done at a place: with the drawing under it, or with the place itself. */
   #menu(e: MouseEvent): void {
     const { draw, page } = this, { chart } = page, box = chart.over.getBoundingClientRect(), q = { x: e.clientX - box.left, y: e.clientY - box.top }; if (draw.tool) { draw.cancel(); return; } if (chart.flat !== 0) return;
-    draw.move(q, false, false); const d = draw.hover ? draw.get(draw.hover.id) : null, pr = chart.projection, at = pr.t(q.x), p = pr.p(q.y), day = Math.max(0, Math.min(page.allDays.n - 1, dayAt(page.allDays, at))), spot = el('span', { class: 'mc-spot' }); spot.style.left = `${q.x}px`; spot.style.top = `${q.y}px`; this.root.append(spot);
+    draw.move(q, false, false); const d = draw.hover ? draw.get(draw.hover.id) : null, line = d ? null : page.movedLine(q.x, q.y), pr = chart.projection, at = pr.t(q.x), p = pr.p(q.y), day = Math.max(0, Math.min(page.allDays.n - 1, dayAt(page.allDays, at))), spot = el('span', { class: 'mc-spot' }); spot.style.left = `${q.x}px`; spot.style.top = `${q.y}px`; this.root.append(spot);
     const items: MenuItem[] = d ? [{ id: 'open', label: t('Its card') }, { id: 'copy', label: t('A copy beside it') }, { id: 'text', label: t('Copy as text') }, { id: 'lock', label: d.locked ? t('Unlock') : t('Lock') }, { id: 'hide', label: t('Hide') }, { id: 'off', label: t('Delete'), disabled: d.locked }]
-      : [{ id: 'level', label: t('A level at {price}', { price: macroPrice(p) }) }, { id: 'day', label: t('A line on {day}', { day: dayWords(at) }) }, { id: 'back', label: t('Go back to {day}', { day: dayWords(page.allDays.from + day * DAY) }), disabled: day < 60 || day >= page.allDays.n - 1 }, { id: 'all', label: t('The whole history') }];
+      : [...(line ? [{ id: 'home', label: t('{name}: put it back in its own place', { name: line.name }) }] : []), { id: 'level', label: t('A level at {price}', { price: macroPrice(p) }) }, { id: 'day', label: t('A line on {day}', { day: dayWords(at) }) }, { id: 'back', label: t('Go back to {day}', { day: dayWords(page.allDays.from + day * DAY) }), disabled: day < 60 || day >= page.allDays.n - 1 }, { id: 'all', label: t('The whole history') }, { id: 'reset', label: t('Reset the chart'), tip: t('Every line and strip in its own place, the prices following the candles, the whole history in view. Your drawings stay.') }];
     openMenu(spot, items, '', { onPreview: () => {}, onSelect: id => {
       if (d) { if (id === 'open') { draw.selected = d.id; this.sync(); chart.invalidate(); } else if (id === 'copy') draw.duplicate(d.id); else if (id === 'text') this.#card.copyText(d); else if (id === 'lock') draw.update(d.id, { locked: !d.locked }); else if (id === 'hide') draw.update(d.id, { hidden: true }); else draw.remove(d.id); }
-      else if (id === 'level') draw.place('level', {}, [{ t: at, p }]); else if (id === 'day') draw.place('vline', {}, [{ t: at, p }]); else if (id === 'back') page.goBackTo(day); else page.span('all');
+      else if (id === 'level') draw.place('level', {}, [{ t: at, p }]); else if (id === 'day') draw.place('vline', {}, [{ t: at, p }]); else if (id === 'back') page.goBackTo(day); else if (id === 'home') page.sendHome(line!.id); else if (id === 'reset') page.reset(); else page.span('all');
     } }, 'left', { title: d ? entryFor(d)?.name() ?? '' : dayWords(at), onClose: () => spot.remove() });
   }
 
