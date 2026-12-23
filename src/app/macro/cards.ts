@@ -10,6 +10,7 @@ import { casesOf, type Case } from './record.ts';
 import { changeText, dayWords, macroPrice, shareText } from './dates.ts';
 import type { MacroPage, Ready } from './page.ts';
 import { GREAT, paintTags, tagsOf, tagsSaid } from './tags.ts';
+import { pixelRatio } from '../pixel-ratio.ts';
 
 /**
  * What an indicator is, said in three depths: a card under the pointer on its instrument, a pop-up with its whole past and record, and the
@@ -128,7 +129,7 @@ function publishedLong(i: Indicator): string {
 
 /** A reading over all its days: solid from the day it was published, with the lines its author drew and the day pointed at. */
 export function paintSpark(canvas: HTMLCanvasElement, r: Ready, days: Days, day: number, page: MacroPage, big: boolean): void {
-  const box = canvas.getBoundingClientRect(), ratio = Math.max(1, window.devicePixelRatio || 1), w = box.width, h = box.height; if (w < 10) return;
+  const box = canvas.getBoundingClientRect(), ratio = pixelRatio(), w = box.width, h = box.height; if (w < 10) return;
   canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
   const g = canvas.getContext('2d')!, p = page.palette, d = r.made.read, n = Math.min(days.n, d.length), log = !!r.i.log || r.i.over; g.scale(ratio, ratio); g.clearRect(0, 0, w, h);
   let first = 0; while (first < n && !Number.isFinite(d[first]!)) first++; if (first >= n - 2) return;

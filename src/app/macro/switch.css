@@ -10,3 +10,5 @@ html[data-view="macro"] #app > main.mc-shrinking { visibility: visible; position
 /* A phone's key, at the end of the timeframes: the whole history is the longest of them. */
 html[data-bar="compact"] .tb-time > button.mc-view-key { width: auto; padding: 0 9px; font-size: 12px; font-weight: 600; }
 html[data-bar="compact"] .tb-time > button.mc-view-key::before { content: none; }
+/* The foot's price is the live view's coin; the history has its own on its axis, and may show another coin. */
+html[data-view="macro"] .statusbar > .status-mark { display: none; }

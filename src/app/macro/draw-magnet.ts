@@ -7,6 +7,7 @@ import type { Projection } from '../draw/geometry.ts';
 import { DAY } from './candles.ts';
 import type { MacroDraw } from './draw.ts';
 import { catchOn, pullAt, standing, type Catches, type MacroTarget, type Scene } from './magnet.ts';
+import { pixelRatio } from '../pixel-ratio.ts';
 
 /**
  * The magnet's panel. Its picture is the magnet itself at work on this coin's last years: a pointer travels along the chart and is caught by what
@@ -31,7 +32,7 @@ export function magnetPanel(d: MacroDraw, at: HTMLElement): Panel {
 
 /** One frame: the last two and a half years by week, the turns as wide as they pull, and the pointer at `u` of its way along the highs and lows. */
 function paintArt(canvas: HTMLCanvasElement, d: MacroDraw, u: number, held: MacroTarget | null): MacroTarget | null {
-  const { page } = d, days = page.days, p = page.palette, s = page.settings.state, r = Math.max(1, window.devicePixelRatio || 1), { w, h } = ROOM; if (canvas.width !== Math.round(w * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
+  const { page } = d, days = page.days, p = page.palette, s = page.settings.state, r = pixelRatio(), { w, h } = ROOM; if (canvas.width !== Math.round(w * r)) { canvas.width = Math.round(w * r); canvas.height = Math.round(h * r); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
   const ctx = canvas.getContext('2d')!; ctx.setTransform(r, 0, 0, r, 0, 0); ctx.fillStyle = p.bg; ctx.fillRect(0, 0, w, h); if (days.n < 60) return null;
   const n = Math.min(days.n, 900), a = days.n - n; let lo = Infinity, hi = 0; for (let i = a; i < days.n; i++) { lo = Math.min(lo, days.l[i]!); hi = Math.max(hi, days.h[i]!); } const top = Math.log(hi) + 0.12, foot = Math.log(lo) - 0.12, t0 = days.from + a * DAY, t1 = days.from + days.n * DAY;
   const pr: Projection = { w, h, x: q => (q - t0) / (t1 - t0) * w, t: x => t0 + x / w * (t1 - t0), y: q => (top - Math.log(q)) / (top - foot) * h, p: y => Math.exp(top - y / h * (top - foot)) };

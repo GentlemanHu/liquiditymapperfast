@@ -1389,8 +1389,9 @@ export class UiGlass {
     // The bars are laid out under a ladder that fills the screen, out of sight.
     const full = ladderFull(), compact = compactBar();
     for (const [selector, kind, medium] of SURFACES) if (!full || kind === 'panel') for (const node of document.querySelectorAll<HTMLElement>(selector)) {
+      if (node.closest('.look-studio')) continue;
       // A bar of the view that is away keeps its place, out of sight (macro/switch.ts).
-      if (node.closest('.look-studio, #app > [inert]')) continue;
+      if (node.closest('#app > [inert]')) continue;
       let sheet = false;
       if (kind === 'panel') {
         if (trappedBelowCanvas(node)) continue;

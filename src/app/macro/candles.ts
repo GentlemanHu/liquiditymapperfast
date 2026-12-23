@@ -43,8 +43,10 @@ export function endOf(start: number, grain: Grain): number {
 export const dayAt = (days: Pick<Days, 'from'>, t: number): number => Math.floor((t - days.from) / DAY);
 
 /** The days up to and with the one holding `t`: what was known at that day's end. The columns are shared, not copied. */
-export function daysUntil(days: Days, t: number): Days {
-  const n = Math.max(0, Math.min(days.n, dayAt(days, t) + 1));
+export const daysUntil = (days: Days, t: number): Days => firstDays(days, dayAt(days, t) + 1);
+/** The first so many of the days. */
+export function firstDays(days: Days, count: number): Days {
+  const n = Math.max(0, Math.min(days.n, count));
   if (n === days.n) return days;
   const cut = (a: Float64Array): Float64Array => a.subarray(0, n);
   return { from: days.from, n, o: cut(days.o), h: cut(days.h), l: cut(days.l), c: cut(days.c), v: cut(days.v) };

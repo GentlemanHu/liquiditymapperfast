@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, barAt, barsOf, dayAt, daysUntil, endOf, startOf, withNewer, type Days } from '../src/app/macro/candles.ts';
+import { DAY, barAt, barsOf, dayAt, daysUntil, endOf, firstDays, startOf, withNewer, type Days } from '../src/app/macro/candles.ts';
 
 const from = Date.UTC(2024, 0, 30); // a Tuesday
 const make = (closes: number[]): Days => ({
@@ -37,6 +37,7 @@ test('a past day is known by the days up to it', () => {
   assert.equal(daysUntil(days, from + 2 * DAY + 5).n, 3);
   assert.equal(daysUntil(days, from - 1).n, 0);
   assert.equal(daysUntil(days, from + 99 * DAY), days);
+  assert.deepEqual([firstDays(days, 2).n, firstDays(days, 0).n, firstDays(days, -4).n], [2, 0, 0]); assert.equal(firstDays(days, days.n), days);
   assert.equal(dayAt(days, from - 1), -1);
 });
 

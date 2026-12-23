@@ -80,6 +80,7 @@ export const multipleText = (k: number): string => !Number.isFinite(k) ? '–' :
 /** A share as a signed percentage without needless digits: +1,240 %, −77 %, +3.4 %. */
 export function changeText(share: number): string {
   if (!Number.isFinite(share)) return '–';
+  if (Math.abs(share) < 0.0005) return '0 %';
   // A fall never reads as the whole of it: down 99.93 % is not down 100 %.
   const a = share < 0 && share > -1 && share < -0.995 ? 100 - Math.max(0.05, (1 + share) * 100) : Math.abs(share) * 100; if (a >= 99.5 && a < 100) return `−${numbers(1).format(Math.min(99.9, a))} %`; return `${share >= 0 ? '+' : '−'}${numbers(a >= 100 ? 0 : a >= 10 ? 0 : 1).format(a)} %`;
 }

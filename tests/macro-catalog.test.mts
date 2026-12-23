@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, sinceDay, type Input } from '../src/app/macro/catalog.ts';
 import { MACRO_DEFAULTS } from '../src/app/macro/state.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
-import { daysUntil, type Days } from '../src/app/macro/candles.ts';
+import { firstDays, type Days } from '../src/app/macro/candles.ts';
 
-const file = (path: string): unknown => JSON.parse(readFileSync(new URL(`../src/app/public/macro/${path}`, import.meta.url), 'utf8'));
+const file = (path: string): unknown => JSON.parse(readFileSync(`src/app/public/macro/${path}`, 'utf8'));
 const btc = readPrices(file('prices/BTC.json'))!.days, eth = readPrices(file('prices/ETH.json'))!.days;
 const raw = new Map<string, ReturnType<typeof readChain>>();
 const input = (days: Days): Input => ({ days, chain(id) { if (!raw.has(id)) raw.set(id, readChain(file(`chain/${id}.json`))); return onDays(raw.get(id)!, days); } });
@@ -26,13 +26,12 @@ test('every indicator has a name, a question, a recipe and a group of its own ki
 });
 
 test('what an indicator says of a day never changes with what came after', () => {
-  const whole = input(btc), cut = btc.n - 700, short = input(daysUntil(btc, cut)), at = [1500, 2600, 4000, cut];
+  const whole = input(btc), cut = btc.n - 700, short = input(firstDays(btc, cut + 1)), at = [1500, 2600, 4000, cut - 1, cut]; assert.equal(short.days.n, cut + 1);
   for (const i of INDICATORS) {
     const a = i.make(whole), b = i.make(short);
     assert.equal(a.read.length, btc.n, i.id); assert.equal(b.read.length, short.days.n, i.id);
     for (const d of at) {
       const near = (x: number, y: number, what: string): void => { if (Number.isNaN(x) || Number.isNaN(y)) assert.equal(Number.isNaN(x), Number.isNaN(y), `${what} on ${d}`); else assert.ok(Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x)), `${what} on ${d}: ${x} and ${y}`); };
-      if (d >= short.days.n) continue;
       near(a.read[d]!, b.read[d]!, i.id); a.lines.forEach((l, k) => near(l.data[d]!, b.lines[k]!.data[d]!, `${i.id} ${l.key}`));
     }
     assert.ok(Number.isFinite(a.read[btc.n - 2]!) || Number.isFinite(a.read[btc.n - 1]!), `${i.id} has a reading now`);

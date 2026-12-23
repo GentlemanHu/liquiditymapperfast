@@ -8,6 +8,7 @@ import type { Grain } from './candles.ts';
 import type { FoldBy } from './fold.ts';
 import { viewDeck } from './switch.ts';
 import { MACRO_COINS, type MacroCoin, type MacroSettings } from './state.ts';
+import { pixelRatio } from '../pixel-ratio.ts';
 
 /**
  * The Macro view's top bar: the same framed decks, lamps and keys as the live view's, but its indicators are instruments. Each is a button whose
@@ -85,7 +86,7 @@ class LampPanel {
     this.#h = compactBar() ? 32 : 48; this.#w = Math.max(...this.#rows.map(r => width(r))); this.#canvas.style.width = `${this.#w}px`; this.#canvas.style.height = `${this.#h}px`; this.paint();
   }
   paint(): void {
-    const ratio = Math.max(1, window.devicePixelRatio || 1) * 1.0, c = this.#canvas, w = Math.round(this.#w * ratio), h = Math.round(this.#h * ratio); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+    const ratio = pixelRatio(), c = this.#canvas, w = Math.round(this.#w * ratio), h = Math.round(this.#h * ratio); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
     const g = c.getContext('2d')!, p = this.host.palette(), rows = this.#rows, tall = rows.length === 1 ? 24 : Math.floor((this.#h - 6) / 2), part = Math.floor((tall - 2) / 3), gap = rows.length === 1 ? 0 : this.#h - 2 * tall;
     g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, this.#w, this.#h);
     rows.forEach((row, k) => {

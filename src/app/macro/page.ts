@@ -7,7 +7,7 @@ import { closePanel, openPanel, rangeRow, segmented, switchRow, type Panel } fro
 import { toast } from '../toast.ts';
 import type { Store } from '../store.ts';
 import type { BatchInk, CandleKind } from '../candle-paint.ts';
-import { DAY, dayAt, daysUntil, emptyDays, type Days } from './candles.ts';
+import { DAY, dayAt, emptyDays, firstDays, type Days } from './candles.ts';
 import { MacroChart, type Bubble, type ChartLine, type ChartStrip, type Region } from './chart.ts';
 import { MacroBar, type Reading, type SpanChoice } from './bar.ts';
 import { Legend, StripTools, type LegendLine } from './legend.ts';
@@ -67,7 +67,7 @@ export class MacroPage {
     this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
     this.#legend = new Legend(chart, {
       coin: () => this.#coin, title: () => this.#coin, about: (at, id) => this.#cards.open(id, at), remove: id => this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }),
-      measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, sources: short => this.#sources(short),
+      measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, light: id => { chart.lit = id ? chart.lines.filter(l => this.#lineOwner.get(l.id) === id).map(l => l.id) : []; chart.invalidateOver(); }, sources: short => this.#sources(short),
       asOf: () => this.#asOf === null ? null : dayWords(this.#days.from + this.#asOf * DAY),
     });
     this.#stripTools = new StripTools(chart, { about: (at, id) => this.#cards.open(id, at), remove: id => this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }) });
@@ -164,7 +164,7 @@ export class MacroPage {
   /** Cut everything at a day of the past, or show all of it again (null). */
   setAsOf(day: number | null): void { const to = day === null || day >= this.#days.n - 1 ? null : Math.max(60, day); if (to === this.#asOf) return; this.#asOf = to; this.#pointed = -1; this.#cutAt(to); }
   #cutAt(day: number | null): void {
-    this.#cut = day === null ? this.#days : daysUntil(this.#days, day);
+    this.#cut = day === null ? this.#days : firstDays(this.#days, day + 1);
     this.#sizes = turnSizes(this.#cut); this.#finer.clear(); this.#turns = turnsOf(this.#cut, 0.16, this.#sizes); this.#makeBubbles(); this.refresh();
   }
 
@@ -250,14 +250,14 @@ export class MacroPage {
     for (const id of s.on) {
       const r = this.#make(id); if (!r) continue;
       const by = this.by(id), color = this.colorOf(r.i);
-      if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, since: Math.max(0, r.since) }); });
+      if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, since: Math.max(0, r.since), ...(k === 0 && r.made.bands ? { bands: r.made.bands } : {}) }); });
       else strips.push({ id, name: r.i.name(), color, data: r.made.read.subarray(0, n), log: !!r.i.log, place: r.place.subarray(0, n), marks: r.i.marks ?? [], since: Math.max(0, r.since), say: v => r.i.say(v) });
     }
     chart.days = this.#cut; chart.view.scale = s.scale; chart.grain = s.grain; chart.lines = lines; chart.strips = strips;
     chart.cost = btc ? this.#cost : null; chart.holders = btc ? s.holders : 'off'; chart.tint = s.tint; chart.ladder = btc && s.ladder && s.holders !== 'off'; chart.halvings = s.halvings && btc;
     chart.turns = s.turns ? [...this.#range(), ...this.#turns.filter(q => q.size >= 0.35)] : []; chart.bubbles = this.#asOf === null ? this.#bubbles : this.#bubbles.filter(b => b.day < n);
     const m = s.measure ? this.#ready.get(s.measure) : null; if (m && chart.measure) chart.measure = { name: m.i.name(), ref: times(m.made.lines[0]!.data, this.by(s.measure)).subarray(0, n) };
-    chart.stay = btc && s.stay ? this.#here.everyDay() : [];
+    chart.hush('bands', lines.some(l => l.bands)); chart.stay = btc && s.stay ? this.#here.everyDay() : [];
     this.#fold.refresh(); this.#survived.refresh(); this.#here.refresh(); this.drawing.refresh();
     this.#place(); this.#say(); this.bar.sync(); chart.invalidate();
   }
@@ -331,7 +331,7 @@ export class MacroPage {
     const k = restOf(Math.max(0.01, Math.min(10_000, by)), done ? 0.02 : 0.012); this.settings.set({ by: { ...this.settings.state.by, [id]: k } });
     if (!done) return;
     const r = this.#ready.get(id)!, n = this.#cut.n, count = daysAbove(r.made.lines[0]!.data.subarray(0, n), this.#cut.c, k);
-    toast(t('{name} {k}: the price closed above it on {n} of {of} days.', { name: r.i.name(), k: multipleText(k), n: count.above.toLocaleString('en-US'), of: count.of.toLocaleString('en-US') }), { ms: 5000 });
+    toast(t('{name} {k}: the price closed above it on {n} of {of} days.', { name: r.i.name(), k: multipleText(k), n: count.above.toLocaleString('en-US'), of: count.of.toLocaleString('en-US') }), { ms: 6000, ...(k === 1 ? {} : { action: { label: t('Back to ×1'), run: () => this.settings.set({ by: Object.fromEntries(Object.entries(this.settings.state.by).filter(([q]) => q !== id)) }) } }) });
   }
   #multipleMenu(at: HTMLElement, id: string): void {
     const r = this.#ready.get(id); if (!r) return;
@@ -358,11 +358,16 @@ export class MacroPage {
   setOn(id: string, on: boolean): void { const s = this.settings.state; this.settings.set({ on: on ? [...s.on.filter(x => x !== id), id].slice(-MOST_ON) : s.on.filter(x => x !== id) }); }
   setPin(id: string, on: boolean): void { const s = this.settings.state; if (on && s.pins.length >= MOST_PINS) { toast(tn(MOST_PINS, 'The bar holds {n} instrument.', 'The bar holds {n} instruments. Take one off first.')); return; } this.settings.set({ pins: on ? [...s.pins, id] : s.pins.filter(x => x !== id) }); }
 
+  /** The indicator whose line is under a point of the plot. */
+  pointerLine(x: number, y: number): string | null { const l = this.chart.pointer?.touch ? null : this.chart.lineUnder(x, y); return l ? this.#lineOwner.get(l.id) ?? null : null; }
   /** A press on the chart: a circle of old coins shows where they had lain; elsewhere it lets go of what was shown. */
   async #click(x: number, y: number, region: Region): Promise<void> {
     if (region !== 'plot') return;
     const hit = this.chart.bubblesIn().find(b => Math.hypot(b.x - x, b.y - y) <= Math.max(8, b.r)), chart = this.chart;
-    if (!hit) { if (chart.arcs) { chart.arcs = null; chart.invalidate(); } this.#survived.press(x, y); return; }
+    if (!hit) {
+      const on = this.pointerLine(x, y); if (on) { this.#cards.open(on, this.#legend.at(on) ?? this.root); return; }
+      if (chart.arcs) { chart.arcs = null; chart.invalidate(); } this.#survived.press(x, y); return;
+    }
     if (chart.arcs?.day === hit.day) { chart.arcs = null; chart.invalidate(); return; }
     const at = this.#days.from + hit.day * DAY, got = await originsOf(isoDay(at)); if (!got) { toast(t('Where those coins came from could not be loaded.')); return; }
     // By the month they had last moved in, the largest forty: thousands of days would be a grey fan.

@@ -54,3 +54,9 @@ test('what is left adds up to all the coins at every date, and only ever shrinks
   // 9 February to 6 March 2021 between $46,000 and $50,000: 895 thousand coins at the month's end, 35 thousand today.
   assert.equal(t.dateAt(Date.UTC(2021, 2, 1)), t.dateAt(Date.UTC(2021, 2, 30))); assert.equal(t.left(100, 0) > 0, true); assert.equal(t.left(t.days - 1, 10), 0);
 });
+
+test('a newer column is laid beside the last: it is the newest from the moment it was taken, and the ones before stay', async () => {
+  const cost = (await readCost(await bytes('cost.bin')))!, last = cost.cols - 1, tip = cost.time(last) + 3 * DAY, column = new Float64Array(cost.rows); column[100] = 5000; const more = cost.with(column, null, 47_000, tip);
+  assert.equal(more.cols, cost.cols + 1); assert.equal(more.columnAt(tip), cost.cols); assert.equal(more.columnAt(tip - 1), last, 'the day before it was taken the last week’s still stands'); assert.equal(more.columnAt(cost.time(3)), 3); assert.equal(more.close[cost.cols], 47_000);
+  assert.ok(Math.abs(more.coins(cost.cols, 100) / 5000 - 1) < 0.01, 'kept in the file’s own steps'); assert.equal(more.coins(cost.cols, 101), 0); assert.equal(more.coins(3, 40), cost.coins(3, 40)); assert.equal(more.coins(cost.cols, 200, 'old'), cost.coins(last, 200, 'old'), 'without a newer answer the old coins are last week’s');
+});

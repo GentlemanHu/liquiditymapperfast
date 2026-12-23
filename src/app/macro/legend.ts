@@ -14,6 +14,8 @@ export interface LegendHost {
   /** The indicator a curve belongs to, its name and how many of its days the price closed above it. */
   about(at: HTMLElement, id: string): void; remove(id: string): void; measure(id: string): void; multiple(at: HTMLElement, id: string): void;
   measuring(): string;
+  /** The row the pointer is on: its lines light up on the chart; null when it leaves. */
+  light(id: string | null): void;
   /** Where the prices and the on-chain figures are from, in a line; `short`: their names alone. */
   sources(short: boolean): string;
   /** The day the chart is cut at, in words; null: today. */
@@ -27,6 +29,8 @@ export class Legend {
   #rows = el('div', { class: 'mc-lines' });
   #note = el('div', { class: 'mc-note' });
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
+  /** The row of an indicator, for what opens beside it. */
+  at(id: string): HTMLElement | null { return this.#values.get(id)?.row ?? null; }
   constructor(private chart: MacroChart, private host: LegendHost) { this.root.append(this.#candle, this.#rows, this.#note); }
 
   /** The figures of the candle and the curves on the day pointed at. */
@@ -69,6 +73,7 @@ export class Legend {
       // On a phone the name opens the card, which holds the rest.
       const name = slim ? el('button', { type: 'button', class: 'mc-name', textContent: x.short, ariaLabel: `${t('What this shows')}: ${x.name}` }) : el('span', { class: 'mc-name', textContent: x.name }); if (slim) name.onclick = () => this.host.about(name, x.id);
       const row = el('div', { class: 'mc-line' }, key, name, by, value, ...(slim ? [] : [el('span', { class: 'script-row-tool mc-tools' }, help, measure, off)]));
+      row.onpointerenter = e => { if (e.pointerType !== 'touch') this.host.light(x.id); }; row.onpointerleave = () => this.host.light(null);
       this.#values.set(x.id, { value, by, row, measure }); return row;
     }));
     setHidden(this.#rows, !lines.length);

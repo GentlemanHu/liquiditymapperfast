@@ -2,6 +2,7 @@ import { t, tn } from '../i18n.ts';
 import type { Palette } from '../theme.ts';
 import { DAY, type Days } from './candles.ts';
 import type { Turn } from './turns.ts';
+import { pixelRatio } from '../pixel-ratio.ts';
 
 /**
  * What an indicator read on the days of the great highs and lows: the turns with a move to three times the price, or to a third of it, on both
@@ -31,7 +32,7 @@ export function tagsSaid(tags: readonly Tag[], now: number, say: (v: number) => 
 
 /** The picture: the readings along a line, highs above it and lows under it, each with its year; hollow where the rule was not yet published. */
 export function paintTags(canvas: HTMLCanvasElement, tags: readonly Tag[], days: Days, now: number, since: number, log: boolean, p: Palette, say: (v: number) => string): void {
-  const box = canvas.getBoundingClientRect(), ratio = Math.max(1, window.devicePixelRatio || 1), w = box.width, h = box.height; if (w < 10) return; canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+  const box = canvas.getBoundingClientRect(), ratio = pixelRatio(), w = box.width, h = box.height; if (w < 10) return; canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
   const g = canvas.getContext('2d')!; g.scale(ratio, ratio); g.clearRect(0, 0, w, h); const all = [...tags.map(q => q.v), ...(Number.isFinite(now) ? [now] : [])].filter(v => !log || v > 0); if (!all.length) return;
   const f = (v: number): number => log ? Math.log(v) : v, lo = Math.min(...all.map(f)), hi = Math.max(...all.map(f)), room = 26, x = (v: number): number => hi > lo ? room + (f(v) - lo) / (hi - lo) * (w - 2 * room) : w / 2, mid = Math.round(h / 2) + 0.5;
   g.font = '10px ui-sans-serif, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(4, mid); g.lineTo(w - 4, mid); g.stroke();
