@@ -2550,6 +2550,7 @@ export class HeatPane {
     // Background layer: paint the Liquidations raster before PnL position circles, grid, watermark, and candles so it never covers overlays.
     this.#liqLockAt = null; this.#liqWhoOn = false;
     if (state.layer === 'liquidation') this.#paintLiqHeat(ctx, state, pw, ph); else this.#clearLiqHeat();
+    this.#blockAt = this.#blockPlace(state);
     if (state.layer === 'skiron') this.skiron?.paintPast(ctx, { view: v, pw, ph, dpr: this.#dpr });
     this.#placeLiqLock(pw, ph);
     this.#placeLiqWho(ph);
@@ -2570,7 +2571,7 @@ export class HeatPane {
     this.#paintTapeStart(ctx, state, pw, ph, p);
     this.#paintProfileAnchor(ctx, pw, ph, this.#tradedPalette(state));
     this.#paintLayers(ctx, state, pw, ph);
-    this.#laneEdge = null; this.#blockAt = this.#blockPlace(state);
+    this.#laneEdge = null;
     if (state.liqLevels.on) this.#paintLiquidationLevels(ctx, state, pw, ph); else this.#placeLiqPhone(null);
     if (this.#blockAt) this.#laneEdge = Math.min(this.#laneEdge ?? Infinity, this.#blockAt.x0);
     // The corner tools' row follows the lanes (`#fitCorner`, at the next frame's start): where this frame's lanes want it elsewhere, one more frame.
@@ -3757,7 +3758,11 @@ export class HeatPane {
       if (!(m.t > v.t0 && m.t < v.t1)) continue;
       const x = Math.round(v.xOf(m.t, pw)) + 0.5;
       ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.5; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ph); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = p.muted; ctx.globalAlpha = 0.85; ctx.fillText(m.label, x + 5, ph - 6 - (x < this.#layerKeyEnd ? this.#footLift : 0));
+      // Beside the block of the next hour the words have no room right of a line near "now": they stand left of it, over the volume bars.
+      const w = this.#blockAt ? ctx.measureText(m.label).width : 0, left = this.#blockAt !== null && x + 5 + w > this.#plotEnd(pw), foot = left && this.volumeTop !== null ? this.volumeTop - 3 : ph - 6 - (x < this.#layerKeyEnd ? this.#footLift : 0);
+      ctx.textAlign = left ? 'right' : 'left';
+      if (left) { ctx.fillStyle = p.bg; ctx.globalAlpha = 0.8; ctx.fillRect(x - 8 - w, foot - 12, w + 6, 14); }
+      ctx.fillStyle = p.muted; ctx.globalAlpha = 0.85; ctx.fillText(m.label, left ? x - 5 : x + 5, foot);
     }
     ctx.restore();
   }

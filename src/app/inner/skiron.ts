@@ -12,10 +12,10 @@ import type { Bounds } from '../view.ts';
 import { SKIRON_HOLDS, type SkironMap } from './files.ts';
 import type { InnerEnv } from './live.ts';
 import { BLOCK_GAP, BLOCK_GAP_PHONE, BLOCK_W, BLOCK_W_PHONE, SkironBlock } from './skiron-block.ts';
-import { SKIRON, type SkironOnChart, type SkironRead } from './skiron-chart.ts';
+import { SKIRON, type SkironKey, type SkironOnChart, type SkironRead } from './skiron-chart.ts';
 import { SkironLandings } from './skiron-landed.ts';
-import { skironLegend } from './skiron-legend.ts';
-import { skironAge } from './skiron-map.ts';
+import { sidesRamp, skironLegend } from './skiron-legend.ts';
+import { shareText, skironAge } from './skiron-map.ts';
 import { SkironPast, mapDays } from './skiron-past.ts';
 import { createSkironToggle, type SkironToggle } from './skiron-toggle.ts';
 import { barSpot, blockCard, gapCard, legendWords, pastCard, pastSpot, type SkironNow } from './skiron-words.ts';
@@ -111,6 +111,11 @@ class Skiron implements SkironOnChart {
       const x0 = Math.max(0, x(hour)), x1 = Math.min(pw, x(Math.min(hour + HOUR, now))), y0 = Math.max(0, y(step.p1)), y1 = Math.min(ph, y(step.p0));
       ctx.save(); ctx.strokeStyle = paletteOf(this.env.store.state.theme).text; ctx.globalAlpha = 0.8; ctx.lineWidth = 1; ctx.strokeRect(Math.round(x0) + 0.5, Math.round(y0) + 0.5, Math.max(1, Math.round(x1 - x0) - 1), Math.max(1, Math.round(y1 - y0) - 1)); ctx.restore();
     } };
+  }
+
+  key(theme: string): SkironKey {
+    const { state, top } = this.#past.said, most = state === 'drawn' ? `≥ ${shareText(top)}` : '';
+    return { ramp: sidesRamp(paletteOf(theme)), most, tip: `${t('Left: forced selling. Right: forced buying. The darker a step, the larger its share of the hour\'s map.')}${most ? ` ${t('The darkest shade stands for {share} and more.', { share: shareText(top) })}` : ''}` };
   }
 
   #legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {

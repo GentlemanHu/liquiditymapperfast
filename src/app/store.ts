@@ -740,9 +740,11 @@ export class Store {
     this.#skiron = on;
     if ((this.#layerOnBtc ?? this.state.layer) === 'skiron') this.set({ layer: 'skiron' });
   }
+  /** Whether they can be chosen here, beside the liquidation heat map. */
+  get skironOffered(): boolean { return this.#skiron && this.liqMap; }
   /** The heat map this page draws where `layer` is chosen; the choice is kept where that is another. */
   #layerDrawn(layer: Layer): Layer {
-    const here = this.liqMap && (layer !== 'skiron' || this.#skiron);
+    const here = layer === 'skiron' ? this.skironOffered : this.liqMap;
     this.#layerOnBtc = here ? null : layer;
     return here ? layer : 'liquidity';
   }

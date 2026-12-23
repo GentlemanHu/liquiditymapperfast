@@ -48,15 +48,20 @@ export function skironBars(m: SkironMap, n = 1): SkironBar[] {
 export const skironBarAt = (bars: readonly SkironBar[], price: number): SkironBar | null => bars.find(b => price >= b.p0 && price < b.p1) ?? null;
 
 const NICE = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100];
-/** The share the full shade stands for, over all of `bars`: their largest share of one side, rounded up to a figure that can be said and that a new hour rarely moves. */
-export function skironTop(bars: Iterable<SkironBar>): number {
-  let most = 0; for (const b of bars) most = Math.max(most, b.buy, b.sell);
-  return (NICE.find(v => v >= most * 100 - 1e-9) ?? 100) / 100;
+/**
+ * The share from which on the full shade stands, over the maps given: one that the largest share of nine maps in ten stays under, rounded up to a figure
+ * that can be said and that a new hour rarely moves. By the largest of all, one map with all of it in a step or two would pale every other.
+ */
+export function skironTop(maps: Iterable<readonly SkironBar[]>): number {
+  const most: number[] = []; for (const bars of maps) most.push(bars.reduce((m, b) => Math.max(m, b.buy, b.sell), 0));
+  most.sort((a, b) => a - b);
+  const at = most[Math.max(0, Math.ceil(most.length * 0.9) - 1)] ?? 0;
+  return (NICE.find(v => v >= at * 100 - 1e-9) ?? 100) / 100;
 }
 
 /** The full shade lets a candle of the same colour still stand out from it; the curve keeps the small shares visible. */
-const FULL = 0.5, CURVE = 0.7;
-/** How dark a share is where the full shade stands for `top`. */
+const FULL = 0.6, CURVE = 0.85;
+/** How dark a share is where the full shade stands for `top` and more. */
 export const tintOf = (share: number, top: number): number => share > 0 && top > 0 ? FULL * Math.min(1, share / top) ** CURVE : 0;
 
 /** A forced order as the page has it: its side as positions closed (`long`: sold by force), the price it was made at and its coins. */

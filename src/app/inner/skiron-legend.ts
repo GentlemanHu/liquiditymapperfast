@@ -1,3 +1,4 @@
+import { rgbaHex } from '../colour.ts';
 import { t } from '../i18n.ts';
 import type { LegendBlock } from '../positions/legend.ts';
 import { fitText } from '../text-fit.ts';
@@ -15,6 +16,12 @@ const FONT = '11px ui-sans-serif, system-ui, sans-serif', ROW_H = 14, TOP = 7;
 export const WHY_W = 20;
 /** One side's ramp on the scale's line, px. */
 const RAMP_W = 44, RAMP_H = 8;
+
+/** The two sides' shades against each other as a background of the page, forced selling at the left as on the legend's scale. */
+export function sidesRamp(p: Palette): string {
+  const steps = 6, stops = Array.from({ length: 2 * steps + 1 }, (_, i) => { const far = (i - steps) / steps; return rgbaHex(far < 0 ? p.ask : p.bid, tintOf(Math.abs(far), 1)); });
+  return `linear-gradient(to right, ${stops.join(', ')}), ${p.bg}`;
+}
 
 export interface SkironLegend {
   readonly room: number; readonly palette: Palette; readonly words: LegendWords;
@@ -36,7 +43,7 @@ export function skironLegend(ctx: CanvasRenderingContext2D, o: SkironLegend): Le
   const cut = share ? line.lastIndexOf(share) : -1, before = cut > 0 ? wide(line.slice(0, cut)) : 0, after = cut > 0 ? wide(line.slice(0, cut + share.length)) : 0;
   let scale: { w: number; draw: (c: CanvasRenderingContext2D, x: number, mid: number) => void } | null = null;
   if (said?.state === 'drawn') {
-    const most = shareText(said.top), sell = t('forced selling'), buy = t('forced buying'), full = `${sell} ${most}`, tail = `${most} ${buy}`, note = t('of an hour\'s map');
+    const most = `≥ ${shareText(said.top)}`, sell = t('forced selling'), buy = t('forced buying'), full = `${sell} ${most}`, tail = `${most} ${buy}`, note = t('of an hour\'s map');
     // With the sides' names and what the shares are of where there is room, else the two ends' shares alone.
     const [left, right] = wide(full) + wide(tail) + 2 * RAMP_W + 14 <= max ? [full, tail] : [most, most], ends = wide(left) + wide(right) + 2 * RAMP_W + 14, noted = ends + 8 + wide(note) <= max;
     scale = { w: ends + (noted ? 8 + wide(note) : 0), draw: (c, x, mid) => {

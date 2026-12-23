@@ -14,8 +14,8 @@ const HOUR = SKIRON_HOLDS, DAY = 24 * HOUR;
 export const SKIRON_FIRST = Date.parse(`${SKIRON_SINCE}T00:00:00Z`);
 /** The narrowest hour that is drawn, px. */
 export const HOUR_LEAST_PX = 2;
-/** From this width on a gap parts one hour from the next. */
-const HOUR_PARTED_PX = 6;
+/** From this width on a gap parts one hour from the next; narrower, the gaps would be all one sees. */
+const HOUR_PARTED_PX = 12;
 /** A picture's rows, and the pictures kept beyond those in view. */
 const ROWS = 512, SPARE = 120;
 /** The price a picture's row holds: a power of two, at most a pixel's worth. */
@@ -105,7 +105,7 @@ export class SkironPast {
     const was = this.#scale; this.#join = join;
     if (was && was.join === join && was.days.length === held.length && was.days.every((d, i) => d === held[i])) return;
     const bars = this.bars.bind(this);
-    this.#scale = { days: held, join, top: skironTop(function* () { for (const d of held) for (const m of d?.maps ?? []) yield* bars(m, join); }()) };
+    this.#scale = { days: held, join, top: skironTop(function* () { for (const d of held) for (const m of d?.maps ?? []) yield bars(m, join); }()) };
   }
 
   /** A day's columns over `ROWS` rows of prices from `low` up, one pixel an hour. */
@@ -113,7 +113,7 @@ export class SkironPast {
     const kept = this.#tiles.get(key);
     if (kept && kept.day === day && kept.style === style) { this.#tiles.delete(key); this.#tiles.set(key, kept); return kept.canvas; }
     const canvas = kept?.canvas ?? document.createElement('canvas'); if (!kept) { canvas.width = 24; canvas.height = ROWS; }
-    const ctx = canvas.getContext('2d')!, image = this.#image ??= ctx.createImageData(24, ROWS), data = image.data, high = low + row * ROWS, inks = { buy: rgb(p.bid), sell: rgb(p.ask) }, { join, top } = this.#scale!;
+    const ctx = canvas.getContext('2d')!, image = this.#image ??= ctx.createImageData(24, ROWS), data = image.data, high = low + row * ROWS, ink255 = (css: string): number[] => rgb(css).map(c => Math.round(c * 255)), inks = { buy: ink255(p.bid), sell: ink255(p.ask) }, { join, top } = this.#scale!;
     data.fill(0);
     for (const m of day.maps) {
       const col = Math.floor((m.t - start) / HOUR);
@@ -121,7 +121,7 @@ export class SkironPast {
         if (b.p1 <= low || b.p0 >= high) continue;
         const side = b.buy >= b.sell ? 'buy' : 'sell', alpha = Math.round(tintOf(b[side], top) * 255), ink = inks[side]; if (!alpha) continue;
         // The rows whose middle lies in the bar, so two bars that meet share none.
-        for (let r = Math.max(0, Math.ceil((high - b.p1) / row - 0.5)), end = Math.min(ROWS, Math.ceil((high - b.p0) / row - 0.5)); r < end; r++) { const at = (r * 24 + col) * 4; data[at] = ink[0]; data[at + 1] = ink[1]; data[at + 2] = ink[2]; data[at + 3] = alpha; }
+        for (let r = Math.max(0, Math.ceil((high - b.p1) / row - 0.5)), end = Math.min(ROWS, Math.ceil((high - b.p0) / row - 0.5)); r < end; r++) { const at = (r * 24 + col) * 4; data[at] = ink[0]!; data[at + 1] = ink[1]!; data[at + 2] = ink[2]!; data[at + 3] = alpha; }
       }
     }
     ctx.putImageData(image, 0, 0); this.#tiles.delete(key); this.#tiles.set(key, { canvas, day, style });

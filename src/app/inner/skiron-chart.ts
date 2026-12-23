@@ -7,6 +7,8 @@ import type { Bounds } from '../view.ts';
 export const SKIRON = 'Skiron';
 /** A reading of Skiron's under the pointer: its card, and the bar or the step it is of, framed on the pointer's layer. */
 export interface SkironRead { readonly lines: InfoLine[]; light(ctx: CanvasRenderingContext2D): void }
+/** The key of the hourly maps for the Heatmap deck: both sides' shades against each other, the share the darkest stands for ('' until a map is drawn), and what that says in words. */
+export interface SkironKey { readonly ramp: string; readonly most: string; readonly tip: string }
 /**
  * What the live chart asks of Skiron (panes/heat-pane.ts `skiron`), set by skiron.ts and null for everyone whose membership does not open it: nothing
  * of it runs, or is fetched, on their page.
@@ -25,4 +27,6 @@ export interface SkironOnChart {
   ahead(price: number, y: number): SkironRead | null;
   /** What the map of a past hour says at a price; null where none is read. */
   past(at: number, price: number, o: { view: Bounds; pw: number; ph: number }): SkironRead | null;
+  /** The key of what `paintPast` drew last, in a theme's colours. */
+  key(theme: string): SkironKey;
 }
