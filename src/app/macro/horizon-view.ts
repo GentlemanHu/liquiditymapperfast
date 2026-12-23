@@ -17,8 +17,8 @@ export const HORIZON = 'horizon';
 
 /** What is pointed at right of today: so many days after the close it is made from, the place on the plot, and the range the price there lies in. */
 export interface Pointed { readonly n: number; readonly x: number; readonly band: Band | null }
-/** What the legend says of it: after its name, unless the words name it themselves; `lit`: the range pointed at. */
-export interface Said { readonly named: boolean; readonly words: readonly { readonly text: string; readonly lit?: boolean }[] }
+/** What the legend says of it: after its name, unless the words name it themselves; `day`: the close it is from; `lit`: the range pointed at. */
+export interface Said { readonly named: boolean; readonly words: readonly { readonly text: string; readonly day?: boolean; readonly lit?: boolean }[] }
 
 /** How far a day's range is to be trusted, in words; nothing where there is nothing to say. */
 export const trustWords = (trust: Trust): string => trust === 'limited' ? t('Limited trust today') : trust === 'thin' ? t('Little to go on today: inner range only') : trust === 'none' ? t('No Horizon today: too little to go on') : '';
@@ -29,12 +29,17 @@ export function stateWords(state: HorizonState): string {
     default: return t('It could not be loaded. It is asked for again in a minute.');
   }
 }
-/** The legend's words for a range that is drawn: the close it is from and how it stands, or its prices on the day pointed at. `now`: the day it is read on. */
-export function saidOf(f: HorizonFile, at: Pointed | null, late: boolean, now: number): Said {
+/**
+ * The legend's words for a range that is drawn: the close it is from and how it stands, or its prices on the day pointed at. `now`: the day it is read on; `slim`: a
+ * phone's row, with room for the range under the finger alone. The prices of the others stand at the line through the fan.
+ */
+export function saidOf(f: HorizonFile, at: Pointed | null, late: boolean, now: number, slim = false): Said {
   const day = nearDay(madeOn(f), now), p = at && pricesOn(f, at.n), say = (k: Line): string => macroPrice(three(p![k]!)), trust = trustWords(f.trust); if (f.trust === 'none') return { named: false, words: [{ text: trust }] };
-  if (at && p) return { named: true, words: [{ text: tn(at.n, '{n} day after the close of {day}', '{n} days after the close of {day}', { day }) }, { text: t('inner range {low} to {high}, middle {mid}', { low: say('p25'), high: say('p75'), mid: say('p50') }), lit: at.band === 'narrow' },
-    ...(p.p10 ? [{ text: t('outer range {low} to {high}', { low: say('p10'), high: say('p90') }), lit: at.band === 'wide' }] : [])] };
-  return { named: true, words: [{ text: t('from the close of {day}', { day }) }, ...[late ? t('late') : '', trust].filter(Boolean).map(text => ({ text }))] };
+  if (at && p) {
+    const inner = { low: say('p25'), high: say('p75') }, both = [{ text: slim ? t('inner range {low} to {high}', inner) : t('inner range {low} to {high}, middle {mid}', { ...inner, mid: say('p50') }), lit: at.band === 'narrow' }, ...(p.p10 ? [{ text: t('outer range {low} to {high}', { low: say('p10'), high: say('p90') }), lit: at.band === 'wide' }] : [])];
+    return { named: true, words: [{ text: tn(at.n, '{n} day after the close of {day}', '{n} days after the close of {day}', { day }) }, ...(slim ? [both.find(w => w.lit) ?? both.at(-1)!] : both)] };
+  }
+  return { named: true, words: [{ text: t('from the close of {day}', { day }), day: true }, ...[late ? t('late') : '', trust].filter(Boolean).map(text => ({ text }))] };
 }
 /** A figure of the record on the picture, whole and where there is little room: never without what it aims at. */
 const inWords = (n: number, aim: number): { whole: [string, string]; short: [string, string] } => { const aims = t('aims at {n}', { n: Math.round(aim) }); return { whole: [t('{n} of 100 ended inside', { n: Math.round(n) }), aims], short: [t('{n} of 100', { n: Math.round(n) }), aims] }; };
@@ -47,8 +52,8 @@ const inWords = (n: number, aim: number): { whole: [string, string]; short: [str
  */
 export class HorizonView {
   readonly source: HorizonSource | null;
-  readonly #listeners = new Set<() => void>(); #at: Pointed | null = null; #said = ''; #late = false; #coming = false; #tags: readonly Box[] = [];
-  readonly #name = el('span', { class: 'mc-name' }); readonly #words = el('span', { class: 'mc-hz-words' }); readonly #see = el('button', { type: 'button', class: 'mc-by' });
+  readonly #listeners = new Set<() => void>(); #at: Pointed | null = null; #said = ''; #late = false; #coming = false; #high = 0; #tags: readonly Box[] = [];
+  readonly #name = el('span', { class: 'mc-hz-name' }); readonly #words = el('span', { class: 'mc-hz-words' }); readonly #see = el('button', { type: 'button', class: 'mc-by' });
   /** Told when something of it changes: the key in the bar, and the card while it is open. */
   tell(f: () => void): () => void { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
   constructor(private page: MacroPage, private members: Members | null) {
@@ -79,8 +84,10 @@ export class HorizonView {
 
   // ---- the year ahead --------------------------------------------------------------------------------------------------------------
 
+  /** Whether there is a range to see, or one on its way. */
+  get due(): boolean { return this.file ? this.file.trust !== 'none' : this.state === 'loading' || this.state === 'waiting'; }
   /** The days the chart keeps after today for it, from when it is asked for: nothing moves when it comes. */
-  get least(): number { return this.on && this.page.asOf === null && (this.file ? this.file.trust !== 'none' : this.state === 'loading' || this.state === 'waiting') ? YEAR : 0; }
+  get least(): number { return this.on && this.page.asOf === null && this.due ? YEAR : 0; }
   /** The lowest and highest price of the range between two moments, for the chart's own scale. */
   reach(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null { const f = this.drawn; return f && reachOf(f, daysAfter(f, t0) - 0.5, daysAfter(f, t1) - 0.5); }
   /** The stretch of time with today at its left third and the whole year after it. */
@@ -96,17 +103,23 @@ export class HorizonView {
 
   // ---- in the legend ---------------------------------------------------------------------------------------------------------------
 
+  /** Whether a day to come is pointed at; and how much taller its row is for it (px). The chart leaves no more room for that, or it would move under the pointer. */
+  get pointed(): boolean { return this.#at !== null; }
+  get grown(): number { const h = this.page.horizonLine.offsetHeight; if (!this.#at) this.#high = h; return this.#high ? Math.max(0, h - this.#high) : 0; }
   /** What its row says now; null where it has none. */
   get said(): Said | null {
     if (!this.on || !this.page.days.n) return null; const { file } = this, only = (text: string, named = false): Said => ({ named, words: [{ text }] });
     if (this.page.asOf !== null) return only(t('Horizon is made for today only')); if (this.page.chart.flat !== 0) return only(t('Horizon is drawn in dollars only')); if (!file) return only(stateWords(this.state), true);
-    return saidOf(file, this.#at, this.late, this.page.days.from + this.page.days.n * DAY);
+    return saidOf(file, this.#at, this.late, this.page.days.from + this.page.days.n * DAY, compactBar());
   }
+  /** What a picture of the chart says of it, where it is drawn: its name and what its row says with no pointer on it. */
+  get caption(): string { const f = this.drawn; return f ? [t('Horizon'), ...saidOf(f, null, this.late, this.page.days.from + this.page.days.n * DAY).words.map(w => w.text)].join(' · ') : ''; }
   /** Write its row in the legend, where something of it changed. */
   say(): void {
     const { said } = this, row = this.page.horizonLine, slim = compactBar(), see = said !== null && this.drawn !== null && !this.#at && !this.#seen, key = said ? `${slim}|${see}|${said.named}|${said.words.map(w => `${w.lit ? '*' : ''}${w.text}`).join('|')}` : ''; if (key === this.#said) return; this.#said = key;
     setHidden(row, !said); if (!said) return; if (!row.childElementCount || row.classList.contains('slim') !== slim) this.#build(row, slim);
-    setHidden(this.#name, !said.named); setHidden(this.#see, !see); this.#words.replaceChildren(...said.words.map(w => el(w.lit ? 'b' : 'span', { textContent: w.text })));
+    // A phone's row is one line: beside the way to the year ahead there is no room for the day it is from, which stands there once that year is in view.
+    const words = said.words.filter(w => !(slim && see && w.day)); setHidden(this.#name, !said.named); setHidden(this.#see, !see); setHidden(this.#words, !words.length); this.#words.replaceChildren(...words.map(w => el(w.lit ? 'b' : 'span', { textContent: w.text })));
   }
   #build(row: HTMLElement, slim: boolean): void {
     const about = (at: HTMLElement): void => this.page.about(HORIZON, at), help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${t('Horizon')}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${t('Horizon')}`, tip: t('Remove') });

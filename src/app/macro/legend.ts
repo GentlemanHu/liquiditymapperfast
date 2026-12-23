@@ -31,7 +31,7 @@ export class Legend {
   #candle = el('div', { class: 'mc-candle' });
   #rows = el('div', { class: 'mc-lines' });
   /** Horizon's row, under the curves' (horizon-view.ts writes it). */
-  readonly horizon = el('div', { class: 'mc-line mc-hz', hidden: true });
+  readonly horizon = el('div', { class: 'mc-hz', hidden: true });
   /** Room under the lines for a word of the page's own that holds for this chart too (Argus's warning, inner/argus). */
   readonly guest = el('div', { class: 'mc-guest' });
   #note = el('div', { class: 'mc-note' });

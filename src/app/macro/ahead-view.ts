@@ -119,6 +119,8 @@ export class AheadView implements ChartGuest {
       const at = this.#doorsOn(by, this.#daysTo(to.at)), led = at.low !== null && round(at.low) === to.price ? 'low' : at.high !== null && round(at.high) === to.price ? 'high' : null, inks = heatInks(r.p), words = { low: at.low === null ? '' : t('among its lowest 5 % under {price}', { price: macroPrice(round(at.low)) }), high: at.high === null ? '' : t('among its highest 5 % over {price}', { price: macroPrice(round(at.high)) }) };
       paintDoors(ctx, r, this.#doorsOf(by), inks, { doors: at, led, ...words }); under = led === 'low'; said = [indicator(by)!.name(), led ? `${words[led]} · ${day}` : said[1]];
     }
+    // Beside Horizon's fan the highest prices in sight lie just under the legend, whose row then says the most: there it is said under the place.
+    if (this.horizon?.drawn && r.view.yOf(to.price, r.h) < this.page.chart.legendBottom + 44) under = true;
     return paintWay(ctx, r, by === COMPASS ? compass!.way : this.#wayBy(by, to, rows!.way), said, this.#kept !== null, touch, under);
   }
   /** The way to a place in the colours of all signals or of one: how high the price would stand by it on each day. */
