@@ -8,7 +8,7 @@ import type { MacroCoin } from './state.ts';
  * (bitview.space, free and open). Neither is waited for: the file is drawn as soon as it is there and grows by its newest days when they come.
  */
 const FILES = 'macro/';
-const KLINES = 'https://data-api.binance.vision/api/v3/klines', BITVIEW = 'https://bitview.space/api';
+export const KLINES = 'https://data-api.binance.vision/api/v3/klines', BITVIEW = 'https://bitview.space/api';
 /** How long an answer from outside is waited for (ms), and one of the page's own files: those can stand in line behind the live view's requests on a page served from one's own computer. */
 const PATIENCE_MS = 12_000, OWN_MS = 60_000;
 

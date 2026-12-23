@@ -1,4 +1,5 @@
 import { DAY, type Days } from './candles.ts';
+import { isoDay } from './dates.ts';
 
 /**
  * The files behind the Macro view, checked as they are read: a file that is not of its form is not drawn at all (null), never drawn wrong.
@@ -171,4 +172,63 @@ export async function readLeft(file: ArrayBuffer): Promise<LeftTable | null> {
   }
   if (k !== cells.length || cells.some(c => c >= amount.length)) return null;
   return new LeftTable(from, n, at, Float64Array.from(h.supply), amount, cells, starts, firstAt);
+}
+
+/**
+ * The other way: how scripts/macro-files.mts writes these files, beside the readers so that both say one form. Each writer gives back, to the byte, a file
+ * its reader read. The page needs none of it, and the build leaves it out.
+ */
+/** What a chain file keeps of a number: five digits. */
+export const chainNumber = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? Number(v.toPrecision(5)) : NaN;
+
+export function writeChain(s: ChainSeries): string {
+  return JSON.stringify({ version: 1, id: s.id, from: isoDay(s.from), data: Array.from(s.data, v => Number.isFinite(v) ? chainNumber(v) : null) });
+}
+export function writePrices(f: PriceFile): string {
+  const { days, decimals } = f, whole = (v: number): number => Math.round(v * 10 ** decimals), o: number[] = [], h: number[] = [], l: number[] = [], c: number[] = [], v: number[] = [];
+  for (let i = 0, prev = 0; i < days.n; i++) {
+    const open = whole(days.o[i]!), high = whole(days.h[i]!), low = whole(days.l[i]!), close = whole(days.c[i]!);
+    o.push(open - prev); h.push(high - Math.max(open, close)); l.push(Math.min(open, close) - low); c.push(close - open); v.push(Number(days.v[i]!.toPrecision(3))); prev = close;
+  }
+  const cut = [...f.cut].map(([i, x]) => [isoDay(days.from + i * DAY), x.side, x.p]);
+  return JSON.stringify({ version: 1, coin: f.coin, from: isoDay(days.from), decimals, sources: f.parts.map(p => [p.name, isoDay(p.from)]), ...(cut.length ? { cut } : {}), o, h, l, c, v });
+}
+
+/** `unpack` the other way round. `deflate` is the writer's own, as the browser has none that is as thorough. */
+export type Deflate = (raw: Uint8Array) => Uint8Array;
+export function pack(head: Record<string, unknown>, cells: ArrayLike<number>, deflate: Deflate): Uint8Array {
+  const n = cells.length, raw = new Uint8Array(n * 2), text = new TextEncoder().encode(JSON.stringify(head));
+  for (let i = 0; i < n; i++) { raw[i] = cells[i]! & 255; raw[n + i] = cells[i]! >> 8 & 255; }
+  const small = deflate(raw), out = new Uint8Array(4 + text.length + small.length);
+  new DataView(out.buffer).setUint32(0, text.length, true); out.set(text, 4); out.set(small, 4 + text.length);
+  return out;
+}
+/** The amounts both packed files are written in, from half a coin to sixteen million, and the nearest step to an amount: 0 under half a coin. */
+const AMOUNTS: Amounts = { from: 0.5, steps: 4094, span: Math.log(16e6 / 0.5) };
+export const stepOf = (coins: number): number => coins < AMOUNTS.from ? 0 : 1 + Math.round(AMOUNTS.steps * Math.log(coins / AMOUNTS.from) / AMOUNTS.span);
+
+/** One Sunday of cost.bin: every row's coins as steps, for either set of holders, the coins that never had a price, and the day's close. */
+export interface CostWeek { readonly all: Uint16Array; readonly old: Uint16Array; readonly free: Readonly<Record<Holders, number>>; readonly close: number }
+/** The map's rows: a hundred to a tenfold, `low` the middle of the first (Bitview names a step by its lower edge, 10^-1.40 there). */
+export const COST_ROWS = { rows: 670, low: -1.395, per: 100 } as const;
+export function weeksOf(map: CostMap): CostWeek[] {
+  const column = (i: number, who: Holders): Uint16Array => Uint16Array.from({ length: map.rows }, (_, r) => map.code(i, r, who));
+  return Array.from({ length: map.cols }, (_, i) => ({ all: column(i, 'all'), old: column(i, 'old'), free: { all: map.freeAt(i), old: map.freeAt(i, 'old') }, close: map.close[i]! }));
+}
+export function writeCost(from: number, weeks: readonly CostWeek[], deflate: Deflate): Uint8Array {
+  const { rows, low, per } = COST_ROWS, sets: Holders[] = ['all', 'old'], cells = new Int32Array(weeks.length * rows * 2); let k = 0;
+  for (const who of sets) weeks.forEach((w, i) => { for (let r = 0; r < rows; r++) cells[k++] = w[who][r]! - (i ? weeks[i - 1]![who][r]! : 0); });
+  const free = { all: weeks.map(w => w.free.all), old: weeks.map(w => w.free.old) };
+  return pack({ version: 1, from: isoDay(from), days: 7, cols: weeks.length, rows, low, per, amount: AMOUNTS, sets, free, close: weeks.map(w => w.close) }, cells, deflate);
+}
+
+/** One date of left.bin: the day at whose end it was taken, the coins there were, and what was left of every day until then, as steps. */
+export interface LeftDate { readonly day: number; readonly supply: number; readonly left: Uint16Array }
+export function datesOf(t: LeftTable): LeftDate[] {
+  return Array.from(t.at, (at, m) => ({ day: t.from + at * DAY, supply: t.supply[m]!, left: Uint16Array.from({ length: at + 1 }, (_, d) => stepOf(t.left(d, m))) }));
+}
+export function writeLeft(from: number, dates: readonly LeftDate[], deflate: Deflate): Uint8Array {
+  const days = dates[dates.length - 1]!.left.length, cells: number[] = [];
+  for (let d = 0; d < days; d++) { let prev = 0; for (const x of dates) if (d < x.left.length) { cells.push(x.left[d]! - prev); prev = x.left[d]!; } }
+  return pack({ version: 1, from: isoDay(from), days, at: dates.map(x => isoDay(x.day)), supply: dates.map(x => Math.round(x.supply)), amount: AMOUNTS }, cells, deflate);
 }
