@@ -30,10 +30,10 @@ export class Panel {
   readonly #go = el('button', { type: 'button', class: 'tour-next mc-course-go' });
   readonly #foot = el('div', { class: 'mc-course-foot' }, this.#less, this.#none, this.#go);
   readonly #page = el('div', { class: 'mc-course-page' }, this.#text, this.#foot);
-  #asked: Asked | null = null; #draft: Draft | null = null; #press: (() => void) | null = null; /** A question is being put: what its control starts with is nobody's choice yet. */ #untouched = false;
+  #asked: Asked | null = null; #draft: Draft | null = null; #onward: (() => void) | null = null; /** A question is being put: what its control starts with is nobody's choice yet. */ #untouched = false;
 
   constructor(private host: PanelHost) {
-    this.#back.onclick = () => host.back(); this.#where.onclick = () => host.list(); this.#leave.onclick = () => host.leave(); this.#go.onclick = () => this.#press?.();
+    this.#back.onclick = () => host.back(); this.#where.onclick = () => host.list(); this.#leave.onclick = () => host.leave(); this.#go.onclick = () => this.#onward?.();
     this.root.append(this.#live, this.#segs, el('header', { class: 'mc-course-head' }, this.#back, this.#where, this.#leave), this.#page);
     // Only where there is more to read than fits do the keys lie over the words, on a ground of their own.
     const size = new ResizeObserver(() => this.#fits()); size.observe(this.#page); size.observe(this.#text); this.#page.addEventListener('scroll', () => this.#fits(), { passive: true });
@@ -53,7 +53,7 @@ export class Panel {
     this.#key(keys.go ?? null); this.#page.scrollTop = 0; this.#live.textContent = say;
   }
   /** Once somebody has set something to take, the keys are always in sight. Until then they come after the answers and never lie over them. */
-  #key(go: [string, () => void] | null, ready = true): void { setHidden(this.#go, !go); this.#foot.classList.toggle('free', !go || !ready || this.#untouched); if (!go) { this.#press = null; return; } if (this.#go.textContent !== go[0]) this.#go.textContent = go[0]; this.#press = go[1]; this.#go.disabled = !ready; }
+  #key(go: [string, () => void] | null, ready = true): void { setHidden(this.#go, !go); this.#foot.classList.toggle('free', !go || !ready || this.#untouched); if (!go) { this.#onward = null; return; } if (this.#go.textContent !== go[0]) this.#go.textContent = go[0]; this.#onward = go[1]; this.#go.disabled = !ready; }
 
   wait(): void { this.#turn('wait', '', false, para('mc-course-said', t('One moment while the chart history loads.')), {}); }
   failed(again: () => void): void { this.#turn('wait', '', false, para('mc-course-said', t('Part of the chart history didn’t load, and the course needs all of it.')), { go: [t('Try again'), again] }); this.#go.focus({ preventScroll: true }); }
@@ -117,7 +117,7 @@ export class Panel {
   }
 
   /** Enter takes what is chosen, wherever the keyboard stands but on another key. */
-  enter(): boolean { const at = document.activeElement; if (at instanceof HTMLButtonElement || at instanceof HTMLAnchorElement || this.#go.hidden || this.#go.disabled) return false; this.#press?.(); return true; }
+  enter(): boolean { const at = document.activeElement; if (at instanceof HTMLButtonElement || at instanceof HTMLAnchorElement || this.#go.hidden || this.#go.disabled) return false; this.#onward?.(); return true; }
   remove(): void { this.#asked?.end(); this.#asked = null; this.root.remove(); }
 }
 /** How sure somebody was, in the order they were asked. */
