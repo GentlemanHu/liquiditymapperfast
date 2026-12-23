@@ -17,8 +17,8 @@ import type { MacroPage, Ready } from './page.ts';
 export interface Members extends CompassAccess {
   /** Told when a pass comes or goes. */
   listen(told: () => void): void;
-  /** Open the sheet that says what Plus adds: from a press alone (tests/plus-tiers.test.mts). */
-  seePlus(at: HTMLElement): void;
+  /** Open the sheet that says what Plus adds, at the Compass or at the section named: from a press alone (tests/plus-tiers.test.mts). */
+  seePlus(at: HTMLElement, section?: string): void;
 }
 /** The id its strip, its line over the price and its settings go by, beside the indicators' own. */
 export const COMPASS = 'compass';
