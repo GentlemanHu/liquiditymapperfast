@@ -361,7 +361,7 @@ function healMiniVisual(on: boolean, busy: boolean): SVGSVGElement {
 
 /** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
 const havingList = (close: () => void, open: PlusDoors | null): HTMLElement => {
-  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), t('Self-healing local history')].map(name => el('li', { textContent: name })));
+  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), t('Horizon, in the Macro view'), t('Self-healing local history')].map(name => el('li', { textContent: name })));
   const door = (id: string, name: string, go: () => void): HTMLElement => {
     const b = el('button', { type: 'button', class: 'pp-door', onclick: () => { close(); go(); } }, el('span', { textContent: name }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     b.dataset.focus = id;
