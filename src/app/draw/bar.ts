@@ -11,6 +11,7 @@ import type { DrawController } from './controller.ts';
 import type { DrawSettings } from './settings.ts';
 import { alertEnded, canAlert } from './alerts.ts';
 import { colorOf } from './paint.ts';
+import { kit } from './kit/hook.ts';
 import type { Palette } from '../theme.ts';
 
 /**
@@ -35,6 +36,7 @@ const GLYPHS = {
   fib: '<path d="M4 6h16M4 10.5h16M4 15h16M4 19h16"/><path d="M5 19L19 6" stroke-dasharray="2 2"/>',
   channel: '<path d="M3 15L16 5M8 20L21 10"/>',
   position: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12.5h16"/><path d="M9 9.5l3-3 3 3"/>',
+  kit: '<path d="M4 20 20 4M4 20l16-6M4 20 13 4"/>',
   flip: '<path d="M7 20V4M4 7l3-3 3 3"/><path d="M17 4v16M14 17l3 3 3-3"/>',
   magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4"/><path d="M6 8h3M15 8h3"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
@@ -71,7 +73,7 @@ const iconButton = (name: GlyphName, label: string, tip: string, cls = 'draw-ico
 
 /** The tools in the order the rail offers them: levels and zones first, the map's own question (Karl, 2026-10-28). */
 const TOOL_ORDER: readonly DrawKind[] = ['level', 'zone', 'trend', 'vline', 'note', 'fib', 'channel', 'position'];
-export const toolName = (k: DrawKind): string => ({ level: t('Level'), trend: t('Trend line'), zone: t('Zone'), vline: t('Vertical line'), note: t('Note'), fib: t('Fib retracement'), channel: t('Parallel channel'), position: t('Long / short position') })[k];
+export const toolName = (k: DrawKind): string => ({ level: t('Level'), trend: t('Trend line'), zone: t('Zone'), vline: t('Vertical line'), note: t('Note'), fib: t('Fib retracement'), kit: t('Macro drawing'), channel: t('Parallel channel'), position: t('Long / short position') })[k];
 const toolTip = (k: DrawKind): string => ({
   level: t('Level: a line across the map at one price. Its tag on the price axis says the price; selected, it says how far the price is and what rests there in the book now.'),
   trend: t('Trend line: a line between two points, or run on past either end.'),
@@ -80,6 +82,7 @@ const toolTip = (k: DrawKind): string => ({
   note: t('Note: a few words pinned to a point, to remember why.'),
   fib: t('Fib retracement: the levels between two swings, at 23.6, 38.2, 50, 61.8 and 78.6 percent of the move.'),
   channel: t('Parallel channel: a line between two points and its parallel through a third.'),
+  kit: t('Made with a tool of the Macro view.'),
   position: t('Long / short position: an entry, a stop and a target over a stretch of time, with how far each is and the risk/reward. A stop below the entry makes it a long, above it a short.'),
 })[k];
 const magnetWord = (m: MagnetMode): string => ({ off: t('Off'), weak: t('Weak'), strong: t('Strong') })[m];
@@ -89,13 +92,14 @@ const colorName = (c: DrawColor): string => ({ ink: t('Ink'), blue: t('Blue'), a
 
 /** A short name for a drawing in the list: its kind and its price, time or text. */
 export function describe(d: Drawing): string {
-  if (d.text) return `${toolName(d.kind)}: ${d.text.length > 40 ? `${d.text.slice(0, 39)}…` : d.text}`;
+  const name = d.kind === 'kit' ? kit.book?.name(d) ?? toolName(d.kind) : toolName(d.kind);
+  if (d.text) return `${name}: ${d.text.length > 40 ? `${d.text.slice(0, 39)}…` : d.text}`;
   const [a, b] = d.points;
   switch (d.kind) {
     case 'level': return `${toolName(d.kind)} ${fmtPrice(a!.p)}`;
     case 'zone': return `${toolName(d.kind)} ${fmtPrice(Math.min(a!.p, b!.p))} – ${fmtPrice(Math.max(a!.p, b!.p))}`;
     case 'position': { const f = positionFigures(d); return f.side === 'long' ? t('Long {entry} to {target}', { entry: fmtPrice(f.entry), target: fmtPrice(f.target) }) : t('Short {entry} to {target}', { entry: fmtPrice(f.entry), target: fmtPrice(f.target) }); }
-    default: return `${toolName(d.kind)} ${clock(a!.t, true)}`;
+    default: return `${name} ${clock(a!.t, true)}`;
   }
 }
 
@@ -136,6 +140,7 @@ export function readout(d: Drawing, mark: number, resting: { bid: number; ask: n
     }
     case 'vline': return clock(a!.t, true);
     case 'note': return '';
+    case 'kit': return kit.book?.name(d) ?? '';
     case 'position': {
       // The prices, how far the target and the stop are (in percent and in price), the risk/reward and how long it runs.
       const f = positionFigures(d), away = (x: number, pctOf: number): string => `${pct(pctOf).slice(1)}, ${fmtPrice(x)}`;

@@ -43,23 +43,26 @@ function random(seed: number): () => number { let s = seed >>> 0; return () => {
 /**
  * The evidence for a move of `size` (a growth): this coin's finished pullbacks after moves at least half that size, how many ended at a level, and
  * how many do on the same days shuffled in blocks of `block`. The levels at 0 and 1 are left out: every pullback starts at one and stops at the other.
+ * A step at a time, one shuffled history each, so a page can fit it between its frames.
  */
-export function evidenceFor(h: ArrayLike<number>, l: ArrayLike<number>, c: ArrayLike<number>, up: boolean, size: number, ruler: Ruler, ratios: readonly number[], shuffles = 120, block = 20): Evidence {
+export function* evidenceSteps(h: ArrayLike<number>, l: ArrayLike<number>, c: ArrayLike<number>, up: boolean, size: number, ruler: Ruler, ratios: readonly number[], shuffles = 120, block = 20): Generator<void, Evidence, void> {
   const turn = Math.max(0.05, size * 0.15), least = size * 0.5, levels = ratios.filter(q => q > 0 && q < 1);
   const count = (hh: ArrayLike<number>, ll: ArrayLike<number>): number[] => pullbacksOf(hh, ll, up, turn, ruler).filter(p => !p.open && p.size >= least && p.back < 1).map(p => p.back);
   const backs = count(h, l), at = backs.filter(b => nearLevel(b, levels)).length, n = c.length, shares: number[] = [];
   if (backs.length >= 3) {
-    const rnd = random(20261222), hh = new Float64Array(n), ll = new Float64Array(n);
+    // Each day as its growth from the close before: how far its high, its low and its own close were from there.
+    const rnd = random(20261222), hh = new Float64Array(n), ll = new Float64Array(n), high = new Float64Array(n), low = new Float64Array(n), close = new Float64Array(n);
+    for (let j = 1; j < n; j++) { const before = c[j - 1]!; high[j] = h[j]! / before; low[j] = l[j]! / before; close[j] = c[j]! / before; }
     for (let s = 0; s < shuffles; s++) {
-      let p = Math.log(c[0]!), i = 1, j = 0, left = 0; hh[0] = h[0]!; ll[0] = l[0]!;
-      for (; i < n; i++) {
-        if (left-- <= 0) { j = 1 + Math.floor(rnd() * (n - 1)); left = block - 1; } else if (++j >= n) j = 1;
-        const before = Math.log(c[j - 1]!), q = p; p += Math.log(c[j]!) - before; hh[i] = Math.exp(q + Math.log(h[j]!) - before); ll[i] = Math.exp(q + Math.log(l[j]!) - before);
-      }
+      let p = c[0]!, j = 0, left = 0; hh[0] = h[0]!; ll[0] = l[0]!;
+      for (let i = 1; i < n; i++) { if (left-- <= 0) { j = 1 + Math.floor(rnd() * (n - 1)); left = block - 1; } else if (++j >= n) j = 1; hh[i] = p * high[j]!; ll[i] = p * low[j]!; p *= close[j]!; }
       const found = count(hh, ll); if (found.length) shares.push(found.filter(b => nearLevel(b, levels)).length / found.length);
+      yield;
     }
   }
   shares.sort((x, y) => x - y);
   const of = (q: number): number => shares.length ? shares[Math.min(shares.length - 1, Math.floor(q * shares.length))]! * backs.length : NaN;
   return { n: backs.length, at, chance: shares.length ? shares.reduce((x, y) => x + y, 0) / shares.length * backs.length : NaN, low: of(0.05), high: of(0.95), backs };
 }
+/** The same, all at once. */
+export function evidenceFor(...a: Parameters<typeof evidenceSteps>): Evidence { const g = evidenceSteps(...a); let r = g.next(); while (!r.done) r = g.next(); return r.value; }
