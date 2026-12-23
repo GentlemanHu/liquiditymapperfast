@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Bitview, costOf, newerChain, readOrigins, readProfile } from '../src/app/macro/load.ts';
+import { Bitview, costOf, newerChain, newerDays, readOrigins, readProfile } from '../src/app/macro/load.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 import { INDICATORS, WOKE_SERIES } from '../src/app/macro/catalog.ts';
 import { CostMap, type ChainSeries } from '../src/app/macro/data.ts';
@@ -75,4 +75,16 @@ test('today\'s column of the cost map: two questions a day, kept like the others
   const page = s.page(), got = (await costOf('2026-12-24', m, page))!; assert.deepEqual([got.close, got.free.all, got.free.old, got.all[630], got.old![630]], [80_000, 5, 3, 7, 4]); assert.deepEqual(s.asked.map(u => u.pathname + u.search), ['/api/urpd/all/2026-12-24?agg=log100', '/api/urpd/lth/2026-12-24?agg=log100']);
   await costOf('2026-12-24', m, s.page()); assert.equal(s.asked.length, 2);
   s.clock.now += 30 * 60_000; down = true; const part = (await costOf('2026-12-24', m, page))!; assert.equal(part.old, null); assert.equal(part.free.old, null); assert.equal(s.asked.length, 4); down = false; assert.equal((await costOf('2026-12-24', m, page))!.old![630], 4); assert.equal(s.asked.length, 5);
+});
+test('the column of the files\' last day is not asked for while the day under way is on its way, and is where no newer day comes', async () => {
+  const m = new CostMap(GENESIS, 7 * DAY, 0, 670, -1.395, 100, new Float64Array(0), { all: new Uint16Array(0), old: new Uint16Array(0) }, new Float64Array(0)), real = globalThis.fetch;
+  const held = { from: TIP - 3 * DAY, n: 3, o: new Float64Array(3).fill(1), h: new Float64Array(3).fill(1), l: new Float64Array(3).fill(1), c: new Float64Array(3).fill(1), v: new Float64Array(3) }, answer = { close: 80_000, buckets: { price: [10], supply: [1] } };
+  const kline = (t: number): unknown[] => [t, '1', '2', '1', '2', '5', t + DAY - 1, '9']; let binance = true;
+  globalThis.fetch = async () => { await new Promise(done => setTimeout(done, 20)); if (!binance) throw new Error('down'); return new Response(JSON.stringify([kline(TIP - DAY), kline(TIP)])); };
+  try {
+    // As the view does it: the files' days first, then the exchange's, and a column for the last day known each time.
+    const s = service(() => answer), page = s.page(), first = costOf('2026-12-23', m, page), days = await newerDays('BTC', held); assert.equal(days.n, 4); assert.ok(await costOf('2026-12-24', m, page));
+    assert.equal(await first, null); assert.deepEqual(s.asked.map(u => u.pathname), ['/api/urpd/all/2026-12-24', '/api/urpd/lth/2026-12-24']);
+    binance = false; const alone = service(() => answer), late = costOf('2026-12-23', m, alone.page()); assert.equal((await newerDays('BTC', held)).n, 3); assert.equal((await late)?.close, 80_000); assert.deepEqual(alone.asked.map(u => u.pathname), ['/api/urpd/all/2026-12-23', '/api/urpd/lth/2026-12-23']);
+  } finally { globalThis.fetch = real; }
 });

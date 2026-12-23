@@ -35,8 +35,11 @@ export const loadChain = once<string, ChainSeries>(async id => readChain(await (
 export const loadCost = once<'cost', CostMap>(async () => readCost(await (await get(`${FILES}cost.bin`)).arrayBuffer()));
 export const loadLeft = once<'left', LeftTable>(async () => readLeft(await (await get(`${FILES}left.bin`)).arrayBuffer()));
 
+/** The newest days as last asked for: until they are in, the last day the view knows of is its file's. */
+let newest: Promise<Days> | null = null;
 /** The days since a coin's file was made, from the exchange, with the one under way. The same days where it cannot be reached. */
-export async function newerDays(coin: MacroCoin, days: Days): Promise<Days> {
+export const newerDays = (coin: MacroCoin, days: Days): Promise<Days> => newest = daysSince(coin, days);
+async function daysSince(coin: MacroCoin, days: Days): Promise<Days> {
   if (!days.n) return days;
   try {
     const since = days.from + (days.n - 1) * DAY, rows: number[][] = [];
@@ -107,6 +110,8 @@ export async function newerChain(series: readonly ChainSeries[], from = bitview)
 
 /** One day of the holder map as Bitview has it now, by the map's own rows (coins that last moved in each price step): all of them, and those still for five months. */
 export async function costOf(day: string, map: CostMap, from = bitview): Promise<{ all: Float64Array; old: Float64Array | null; close: number; free: { all: number; old: number | null } } | null> {
+  // The last day of the files is not asked for while the exchange is about to name the one under way (asked for in the same breath as this, so looked at after it).
+  if (day !== isoDay(from.now())) { await null; const days = await newest; if (days?.n && isoDay(days.from + (days.n - 1) * DAY) !== day) return null; }
   const column = (cohort: string): Promise<{ rows: Float64Array; close: number; free: number } | null> => from.answer(`urpd/${cohort}/${day}?agg=log100`, raw => readProfile(raw, map));
   try {
     const [all, old] = await Promise.all([column('all'), column('lth').catch(() => null)]);
