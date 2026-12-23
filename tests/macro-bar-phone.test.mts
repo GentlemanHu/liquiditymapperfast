@@ -19,9 +19,10 @@ function device(w: number, h: number, finger: boolean, run: () => void): void {
   try { run(); } finally { delete proto.getContext; for (const [name, v] of had) if (v === undefined) delete g[name]; else g[name] = v; done(); }
 }
 function bar(first: MacroCoin): { root: FakeElement; bar: MacroBar; asked: MacroCoin[]; show: (coin: MacroCoin) => void } {
-  const store = new MacroStore(), asked: MacroCoin[] = [], still = (): void => { /* not asked for here */ }; let coin = first;
-  const host = { state: () => store.state, set: still, palette: () => PALETTES.daylight, coin: () => coin, setCoin: (c: MacroCoin) => { asked.push(c); }, knob: () => document.createElement('span'), span: still, spanNow: () => 'all', reading: () => null, look: () => GAUGE_LOOK, dayWords: () => '', hover: still, sayAll: still, open: still,
-    catalogue: still, toggleReplay: still, replaying: () => false, valueFold: () => false, foldMenu: still, costMenu: still, marksMenu: still, magnetMenu: still, toggleDraw: still, drawing: () => false, myData: still, guide: still, tour: still, picture: still, appearance: still, compass: () => null, turnCompass: still, compassCard: still, all: () => null, turnAll: still } satisfies BarHost;
+  const store = new MacroStore(), asked: MacroCoin[] = []; let coin = first;
+  const answers: Partial<BarHost> = { state: () => store.state, palette: () => PALETTES.daylight, coin: () => coin, setCoin: c => { asked.push(c); }, knob: () => document.createElement('span'), spanNow: () => 'all', reading: () => null, look: () => GAUGE_LOOK, dayWords: () => '', replaying: () => false, valueFold: () => false, drawing: () => false, compass: () => null, all: () => null };
+  // Whatever else the bar may ask of its page does nothing here.
+  const host = new Proxy(answers, { get: (o, k) => o[k as keyof BarHost] ?? (() => undefined) }) as BarHost;
   const made = new MacroBar(host); return { root: made.root as unknown as FakeElement, bar: made, asked, show: c => { coin = c; made.sync(); } };
 }
 
