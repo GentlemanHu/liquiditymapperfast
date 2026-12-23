@@ -22,7 +22,16 @@ const ROWS = 512, SPARE = 120;
 export const rowPrice = (perPx: number): number => 2 ** Math.floor(Math.log2(perPx));
 
 export interface PastDays { get(day: string): SkironDay | null; state(day: string): FeedState; want(days: readonly string[]): void }
-export interface PastFrame { readonly view: Readonly<Bounds>; readonly pw: number; readonly ph: number; readonly dpr: number; readonly now: number; readonly palette: Palette }
+export interface PastFrame {
+  readonly view: Readonly<Bounds>; readonly pw: number; readonly ph: number; readonly dpr: number; readonly now: number; readonly palette: Palette;
+  /** What is drawn across the map within `half` px of its middle, each from its top to its foot: words that stand there keep clear of it. */
+  readonly across: (half: number) => readonly (readonly [number, number])[];
+}
+/** The height nearest a map's middle where words `tall` px high meet nothing of `taken`; the middle itself where there is none. */
+export function freeHeight(ph: number, taken: readonly (readonly [number, number])[], tall = 20): number {
+  for (let far = 0; far < ph * 0.4; far += 4) for (const y of [ph / 2 - far, ph / 2 + far]) if (taken.every(([top, foot]) => y + tall / 2 < top || y - tall / 2 > foot)) return y;
+  return ph / 2;
+}
 /** The UTC days of [from, to) that can hold maps, oldest first. */
 export function mapDays(from: number, to: number, now: number): string[] {
   const days: string[] = [];
@@ -61,7 +70,8 @@ export class SkironPast {
     const { view: v, pw, ph, now, palette: p } = f, hourPx = HOUR / (v.t1 - v.t0) * pw, x = (at: number): number => (at - v.t0) / (v.t1 - v.t0) * pw, y = (price: number): number => (1 - (price - v.p0) / (v.p1 - v.p0)) * ph;
     if (hourPx < HOUR_LEAST_PX) {
       this.#said = { top: 0, state: 'narrow' };
-      ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'center'; ctx.fillText(t('Zoom in to see the hourly maps'), pw / 2, ph / 2); ctx.restore();
+      const words = t('Zoom in to see the hourly maps');
+      ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'center'; ctx.fillText(words, pw / 2, freeHeight(ph, f.across(ctx.measureText(words).width / 2 + 8))); ctx.restore();
       return;
     }
     const names = mapDays(v.t0, v.t1, now); this.days.want(names);

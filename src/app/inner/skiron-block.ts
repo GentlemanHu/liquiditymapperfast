@@ -15,7 +15,7 @@ import { shareText, skironAge, skironBars, skironJoin, skironSides, wholePercent
  */
 /** Its width, and the gap before its hairline; a phone's, whose map is a third as wide, is half that. */
 export const BLOCK_W = 72, BLOCK_W_PHONE = 36, BLOCK_GAP = 6, BLOCK_GAP_PHONE = 4;
-/** A bar holds words from this height on. */
+/** Bars hold words where a step is this high; one of them can come out 2 px lower, a pixel for the gap and one for the rounding. */
 const WORDS_H = 12;
 
 export interface BlockBar { readonly y0: number; readonly y1: number; readonly buy: number; readonly sell: number; readonly of: SkironBar }
@@ -34,13 +34,14 @@ export function layBars(bars: readonly SkironBar[], o: { x0: number; x1: number;
   if (!(most > 0)) return { bars: seen.map(b => ({ ...b, buy: 0, sell: 0 })), labels: [] };
   const longest = (side: SkironSide): { y0: number; y1: number; of: SkironBar } | null => free.reduce<(typeof free)[number] | null>((a, b) => b.of[side] > (a?.of[side] ?? 0) ? b : a, null);
   const buy = longest('buy'), sell = longest('sell'), named = (['buy', 'sell'] as const).flatMap(side => { const bar = side === 'buy' ? buy : sell; return bar ? [{ side, bar, text: shareText(bar.of[side]) }] : []; }).sort((a, b) => b.bar.of[b.side] - a.bar.of[a.side]);
-  const thin = named.some(n => n.bar.y1 - n.bar.y0 < WORDS_H), beside = thin ? Math.max(0, ...named.map(n => o.measure(n.text))) + 4 : 0, wide = o.x1 - o.x0 - 3;
+  // By the step at the price and for a share of any width, so that the scale stays as it is when the next minute's map comes.
+  const near = bars[bars.length >> 1]!, thin = o.yOf(near.p0) - o.yOf(near.p1) < WORDS_H, beside = thin ? o.measure('0.0 %') + 4 : 0, wide = o.x1 - o.x0 - 3;
   // On a phone's block the room for words beside would leave no bar to read: there a thin map has none.
   const full = wide - beside >= wide * 0.45 ? wide - beside : wide, px = (share: number): number => share / most * full;
   const drawn = seen.map(b => ({ y0: b.y0, y1: b.y1, buy: px(b.of.buy), sell: px(b.of.sell), of: b.of })), labels: BlockLabel[] = [];
   for (const n of named) {
     const at = drawn.find(b => b.of === n.bar.of)!, w = o.measure(n.text), y = Math.max(o.y0 + 6, Math.min(o.y1 - 6, (at.y0 + at.y1) / 2)), length = at[n.side], end = n.side === 'buy' ? o.x1 : o.x1 - at.buy;
-    const holds = at.y1 - at.y0 >= WORDS_H && y - 6 >= at.y0 - 1 && y + 6 <= at.y1 + 1;
+    const holds = !thin && at.y1 - at.y0 >= WORDS_H - 2 && y - 5 >= at.y0 && y + 5 <= at.y1;
     let label: BlockLabel | null = null;
     if (holds && length >= w + 6) label = { text: n.text, side: n.side, right: end - 3, y, w, on: true };
     else {

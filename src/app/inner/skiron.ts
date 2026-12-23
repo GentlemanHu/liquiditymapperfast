@@ -93,7 +93,14 @@ class Skiron implements SkironOnChart {
       yOf: price => (1 - (price - view.p0) / (view.p1 - view.p0)) * ph, palette: paletteOf(this.env.store.state.theme), board });
   }
   paintPast(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; dpr: number }): void {
-    if (this.env.feeds.open) this.#past.paint(ctx, { ...o, now: pageNow(), palette: paletteOf(this.env.store.state.theme) });
+    if (this.env.feeds.open) this.#past.paint(ctx, { ...o, now: pageNow(), palette: paletteOf(this.env.store.state.theme), across: half => this.#across(o, half) });
+  }
+  /** The watermark, the price line, the candles and the volume strip across the middle of the map. */
+  #across({ view: v, pw, ph }: { view: Bounds; pw: number; ph: number }, half: number): [number, number][] {
+    const { heat, store } = this.env, state = store.state, y = (price: number): number => (1 - (price - v.p0) / (v.p1 - v.p0)) * ph, at = (x: number): number => v.t0 + x / pw * (v.t1 - v.t0), from = at(pw / 2 - half), to = at(pw / 2 + half);
+    let low = Infinity, high = -Infinity, last = -Infinity;
+    for (const c of heat.candlesDrawn(state)) { if (c[0] >= from && last <= to) { low = Math.min(low, c[3]); high = Math.max(high, c[2]); } last = c[0]; }
+    return [[ph / 2 - 44, ph / 2 + 36], [y(state.mark.price), y(state.mark.price)], [y(high), y(low)], [heat.volumeTop ?? ph, ph]];
   }
 
   ahead(_price: number, y: number): SkironRead | null {

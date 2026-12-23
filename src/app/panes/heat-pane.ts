@@ -680,6 +680,8 @@ export class HeatPane {
   skiron: SkironOnChart | null = null;
   /** Where the block stands in this frame, px (its right end can lie past the plot's), and the gap before it; null while it does not. */
   #blockAt: { x0: number; x1: number; gap: number } | null = null;
+  /** What it takes of the plot's right end, px, in view or gone out of it with "now": the words over the map end before it either way. 0 without it. */
+  #blockTakes = 0;
   /**
    * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
    * of their own above the map (left out of a screenshot), and the pointer goes to them first.
@@ -1344,9 +1346,10 @@ export class HeatPane {
 
   /** The heat map key as the page stands: the half of the layer drawn is lit, whoever chose it. */
   #syncLayerKey(state: AppState): void {
-    // Skiron's half comes and goes with the membership that opens it.
+    // Skiron's half comes and goes with the membership that opens it. Beside it the other two go by their tabs' short names, so that the time row keeps its labels.
     const third = this.#layerKey.children[LAYER_NAMES.length];
     if (!third !== !this.skiron) {
+      LAYER_NAMES.forEach(([, name], i) => { const half = this.#layerKey.children[i]!; half.textContent = third ? name : i ? t('Liq') : t('Book'); half.setAttribute('aria-label', name); });
       if (third) third.remove();
       else { const half = el('button', { type: 'button', class: 'map-heat-phone', textContent: SKIRON, onclick: () => this.store.set({ layer: 'skiron' }) }); half.dataset.layer = 'skiron'; this.#layerKey.append(half); }
       delete this.#layerKey.dataset.layer;
@@ -1656,11 +1659,19 @@ export class HeatPane {
     return this.skiron && this.plotW > 0 ? Math.max(share, this.#blockRoom(this.store.state, span) / this.plotW) : share;
   }
 
-  /** The room the block of the next hour asks right of "now", px: its own and its gap, and before it the candle under way or the lanes of levels. 0 while it does not show. */
+  /** The block of the next hour as this map has it: the narrow one on a phone and on a map as narrow; none on a map with no room to read it, or not laid out yet. */
+  #blockSize(state: AppState): { w: number; gap: number } | null { const pw = this.plotW; return pw < 140 ? null : this.skiron?.block(state.layer, COMPACT || pw < NARROW_PLOT) ?? null; }
+  /** The room it asks right of "now", px: its own and its gap, and before it the candle under way or the lanes of levels. 0 while it does not show. */
   #blockRoom(state: AppState, span = this.view.t1 - this.view.t0): number {
-    const size = this.skiron?.block(state.layer, COMPACT); if (!size) return 0;
-    const slot = span > 0 ? this.plotW * this.drawnTf(state) / span : 0, lanes = state.liqLevels.on && !replaying() ? this.#lanesAsked(state) * (COMPACT ? 18 : 44) : 0;
-    return Math.min(this.plotW * 0.4, Math.max(slot, lanes) + size.gap + size.w);
+    const size = this.#blockSize(state); if (!size) return 0;
+    // Of a wide candle what is still to come of it; a narrow one's whole width, so that the map does not move with every new candle.
+    const px = span > 0 ? this.plotW / span : 0, slot = this.drawnTf(state) * px, ahead = Math.min(slot, Math.max(24, (this.#candleEnd(state) - pageNow()) * px)), lanes = state.liqLevels.on && !replaying() ? this.#lanesAsked(state) * (COMPACT ? 18 : 44) : 0;
+    return Math.min(this.plotW * 0.4, Math.max(ahead, lanes) + size.gap + size.w);
+  }
+  /** When the candle under way ends. */
+  #candleEnd(state: AppState): number {
+    const now = pageNow(), tf = this.drawnTf(state), last = state.candles[state.candles.length - 1]?.[0] ?? NaN;
+    return (last <= now && now < last + tf ? last : Math.floor(now / tf) * tf) + tf;
   }
   /** The room the block asked for in the last frame, the move of the live edge under way for it, when a hand last left the view, and the look after that. */
   #roomAsked = 0; #roomMove: { from: number; to: number; at: number } | null = null; #settledAt = 0; #roomTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1687,9 +1698,8 @@ export class HeatPane {
   }
   /** Where the block stands: at the plot's right end, or right of the newest candle where that is further on, and so out of view with it. */
   #blockPlace(state: AppState): { x0: number; x1: number; gap: number } | null {
-    const size = this.skiron?.block(state.layer, COMPACT), v = this.view, pw = this.plotW; if (!size || !(v.t1 > v.t0)) return null;
-    const now = pageNow(), tf = this.drawnTf(state), last = state.candles[state.candles.length - 1]?.[0] ?? NaN, start = last <= now && now < last + tf ? last : Math.floor(now / tf) * tf;
-    const x0 = Math.max(Math.round(pw - size.w), Math.ceil(v.xOf(start + tf, pw)) + size.gap);
+    const size = this.#blockSize(state), v = this.view, pw = this.plotW; this.#blockTakes = size ? size.gap + size.w : 0; if (!size || !(v.t1 > v.t0)) return null;
+    const x0 = Math.max(Math.round(pw - size.w), Math.ceil(v.xOf(this.#candleEnd(state), pw)) + size.gap);
     return x0 < pw ? { x0, x1: x0 + size.w, gap: size.gap } : null;
   }
   /** Where what is drawn and named at the plot's right end stops: at its edge, or before the block. */
@@ -3063,7 +3073,7 @@ export class HeatPane {
     // The map's corner tools (Go to, Select, Recenter) lie over the top right of the plot: the text ends before them (with an ellipsis) instead of running under them.
     const corner = this.root.querySelector<HTMLElement>('.map-tools'), beside = corner ? this.#toolsRight(this.plotW) - corner.offsetWidth - 20 : this.plotW - 20;
     // Where even their drawings alone leave the legend too little room beside them (a narrow map), it stands under them instead, as wide as the plot.
-    const stacked = corner !== null && corner.offsetWidth > 0 && beside < LEGEND_MIN_BESIDE_PX, room = stacked ? this.plotW - 20 : Math.max(160, beside);
+    const stacked = corner !== null && corner.offsetWidth > 0 && beside < LEGEND_MIN_BESIDE_PX, free = stacked ? this.plotW - 20 : Math.max(160, beside), room = this.#blockTakes ? Math.min(free, this.plotW - this.#blockTakes - 12) : free;
     const dy = stacked && corner ? Math.max(0, corner.offsetTop + corner.offsetHeight + 4 - (ctx.canvas as HTMLCanvasElement).offsetTop - 6) : 0;
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     const wide = (text: string): number => ctx.measureText(text).width, tailW = tail ? wide(tail) + 10 : 0;
@@ -3814,7 +3824,7 @@ export class HeatPane {
     // room below it (`noteMostLines`), and never down to the volume strip's names (`layNote`).
     const under = this.#legendBox.bottom + 6 + button, measure = (words: string): number => ctx.measureText(words).width;
     const foot = state.show.volume && this.candlesDrawn(state).length ? stripNamesTop(ph, volumeBand(ph)) : ph;
-    const { lines, top } = layNote(measure, note, Math.max(40, pw - 24), { ph, under, foot });
+    const { lines, top } = layNote(measure, note, Math.max(40, pw - this.#blockTakes - 24), { ph, under, foot });
     ctx.restore();
     this.#liqNoteBox = { x0: 8, x1: 8 + Math.max(0, ...lines.map(measure)), top, bottom: top + 13 * lines.length };
     if (stands) {
@@ -4872,7 +4882,7 @@ export class HeatPane {
     ctx.save();
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
     for (const e of tags) {
-      const text = fmtPrice(e.price), w = Math.ceil(ctx.measureText(text).width) + 8, at = extremeTagPlace(xOf(e.t), v.yOf(e.price, ph), w, pw, ph, gap);
+      const text = fmtPrice(e.price), w = Math.ceil(ctx.measureText(text).width) + 8, at = extremeTagPlace(xOf(e.t), v.yOf(e.price, ph), w, this.#plotEnd(pw), ph, gap);
       if (!at) continue;
       const ly = Math.round(at.y) + 0.5;
       ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.moveTo(at.from, ly); ctx.lineTo(at.to, ly); ctx.stroke();
@@ -7422,7 +7432,7 @@ export class HeatPane {
         ctx.lineWidth = 3; ctx.strokeStyle = p.dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.8)'; ctx.fillStyle = p.text;
         for (const icon of [...this.#absorptionIcons].reverse()) {
           const label = amount(inCoins() ? marksCoins(icon.marks) : icon.usd), w = ctx.measureText(label).width;
-          let x0 = icon.x + icon.s / 2 + 3; if (x0 + w > pw - 2) x0 = icon.x - icon.s / 2 - 3 - w;
+          let x0 = icon.x + icon.s / 2 + 3; if (x0 + w > this.#plotEnd(pw) - 2) x0 = icon.x - icon.s / 2 - 3 - w;
           const box = { x0, y0: icon.y - 6, x1: x0 + w, y1: icon.y + 6 };
           if (taken.some(r => r.x0 < box.x1 && box.x0 < r.x1 && r.y0 < box.y1 && box.y0 < r.y1)) continue;
           taken.push(box); ctx.strokeText(label, x0, icon.y); ctx.fillText(label, x0, icon.y);
@@ -7486,7 +7496,7 @@ export class HeatPane {
       for (let i = this.#diamonds.length - 1; i >= 0; i--) {
         const d = this.#diamonds[i]!; if (d.r < 7) continue;
         const label = amount(inCoins() ? liquidationCoins(d.liq) : d.liq.usd), w = ctx.measureText(label).width;
-        let x0 = d.x + d.r + 3; if (x0 + w > pw - 2) x0 = d.x - d.r - 3 - w;
+        let x0 = d.x + d.r + 3; if (x0 + w > this.#plotEnd(pw) - 2) x0 = d.x - d.r - 3 - w;
         const box = { x0, y0: d.y - 6, x1: x0 + w, y1: d.y + 6 };
         if (taken.some(r => r.x0 < box.x1 && box.x0 < r.x1 && r.y0 < box.y1 && box.y0 < r.y1)) continue;
         taken.push(box); ctx.strokeText(label, x0, d.y); ctx.fillText(label, x0, d.y);
