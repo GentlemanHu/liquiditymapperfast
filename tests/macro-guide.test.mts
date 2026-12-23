@@ -48,9 +48,9 @@ const shown = (d: FakeElement): string[] => d.querySelectorAll('.guide-section')
 const shows = SECTIONS.flatMap(s => s.blocks.flatMap((b: Block) => b.t === 'p' && b.show ? [{ section: s.id, part: b.show, line: b.text }] : b.t === 'list' && b.show ? Object.entries(b.show).map(([i, part]) => ({ section: s.id, part, line: b.items[Number(i)] })) : []));
 
 test('each view has a guide of its own, and only what is true of both stands in both', () => {
-  const live = sectionsOf('live', true, true).map(s => s.id), macro = sectionsOf('macro', true, true).map(s => s.id);
+  const live = sectionsOf('live', true).map(s => s.id), macro = sectionsOf('macro', true).map(s => s.id);
   assert.deepEqual(macro, ['macro-tour', 'macro', 'macro-try', 'macro-chart', 'macro-cost', 'macro-dials', 'macro-all', 'macro-compass', 'macro-tools', 'my-data']); assert.deepEqual(live.filter(id => macro.includes(id)), ['my-data']); assert.equal(live[0], 'start');
-  assert.equal(live.length + macro.length - 1, SECTIONS.length, 'none is lost'); for (const b of ['live', 'macro'] as const) assert.ok(sectionsOf(b, true)[0]!.part, 'its contents begin with a heading');
+  assert.equal(live.length + macro.length - 1, SECTIONS.filter(s => !s.members).length, 'none is lost, but what is for some members alone'); for (const b of ['live', 'macro'] as const) assert.ok(sectionsOf(b, true)[0]!.part, 'its contents begin with a heading');
   assert.equal(bookOf('macro-dials'), 'macro'); assert.equal(bookOf('my-data', 'macro'), 'macro'); assert.equal(bookOf('my-data'), 'live'); assert.equal(bookOf('heatmap', 'macro'), 'live');
   // Long enough to say what each part is for, short enough for one sitting; the page itself teaches first (the tour, the course).
   const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 20, `${minutes} minutes`);

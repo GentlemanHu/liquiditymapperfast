@@ -1319,8 +1319,8 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts']) assert.match(fs.readFileSync(f, 'utf8'), /helpButton\('positions'\)/, f);
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
-  assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
-  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['flow-traders', 'positions', 'trader-card', 'market-orders', 'argus']);
+  assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers && !s.members).map(s => s.id), 'without the tiers, the guide it showed before them');
+  assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['flow-traders', 'positions', 'trader-card', 'market-orders']);
   // Market orders, the pane's second view, has its own topic, picture and chapter, and the pane its own "?" for that view.
   assert.equal(HELP.marketOrders.guide, 'market-orders');
   assert.ok(HELP.marketOrders.sections?.find(s => s.id === 'net')?.figure, 'the topic shows the animation of the guide');
@@ -1331,7 +1331,7 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   assert.ok(found(on, 'outline').includes('positions') && !found(off, 'outline').includes('positions'), 'searched only where shown');
   // The guide reads the sections through the one accessor, as the tiers stand.
   const guide = fs.readFileSync('src/app/guide/guide.ts', 'utf8');
-  assert.match(guide, /sectionsShown\(plusTiers\(\), mayDownload\(\)\)/);
+  assert.match(guide, /sectionsShown\(plusTiers\(\)\)/);
   assert.doesNotMatch(guide, /import \{[^}]*\bSECTIONS\b/);
 });
 

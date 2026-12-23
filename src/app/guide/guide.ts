@@ -10,7 +10,6 @@ import { language, t } from '../i18n.ts';
 import { setGuideWords, tg } from './words.ts';
 import { macroTour, showGuide, takeTour } from '../help.ts';
 import type { SceneId } from '../macro/tour/scenes.ts';
-import { mayDownload } from '../data/access.ts';
 import { plusTiers } from '../plus/config.ts';
 import { textSizeKeys } from '../text-size.ts';
 
@@ -93,8 +92,8 @@ export async function openGuide(section?: string, at?: string): Promise<void> {
   // The tour was asked for while the words were being fetched: it has the page, and the guide waits to be asked again.
   if (document.querySelector('dialog.tour')) return;
   const figures: { dispose(): void }[] = [];
-  // The sections this page shows (a section of the tiers only under them, one of the $100 plan's only to its members), and those of each view: the contents, the text, the search and the reading time.
-  const SECTIONS = sectionsShown(plusTiers(), mayDownload()), books: Record<Book, readonly Section[]> = { live: sectionsOf('live', plusTiers(), mayDownload()), macro: sectionsOf('macro', plusTiers(), mayDownload()) };
+  // The sections this page shows (a section of the tiers only under them), and those of each view: the contents, the text, the search and the reading time.
+  const SECTIONS = sectionsShown(plusTiers()), books: Record<Book, readonly Section[]> = { live: sectionsOf('live', plusTiers()), macro: sectionsOf('macro', plusTiers()) };
   const shows: Book = document.documentElement.dataset.view === 'macro' ? 'macro' : 'live'; let book: Book = section ? bookOf(section, shows) : shows;
   const dialog = el('dialog', { class: 'guide', ariaLabel: t('Guide') });
   const closeButton = el('button', { type: 'button', class: 'guide-x', tip: t('Close the guide (Esc)'), ariaLabel: t('Close the guide') });

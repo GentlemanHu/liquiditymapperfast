@@ -1531,6 +1531,14 @@ const scales: Scene = {
   },
 };
 
+/** Argus's made-up hours (inner/argus-figure.ts); their words stand here, where the packs' list is read from. */
+const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCandle }, () => ({
+  calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the next hour is likely to move more. Its clock starts.'),
+  rises: tg('The price may rise.'), rose: tg('It moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
+  stays: tg('Some hours stay calm all the same.'), stayed: tg('It moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
+  moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
+}));
+
 // ---- the gauges of the Macro view ------------------------------------------------------------------------------------------------------
 
 /** A gauge's window at `x`, `y` (macro/meter.ts), `lit` or dark: what `inside` draws on it is cut at its rim. */
@@ -1655,14 +1663,6 @@ const macroAnatomy: Scene = {
   },
   describe(w, h, x, y) { const hit = Object.values(macroParts(w, h)).find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h); return hit ? partText(hit.id) : null; },
 };
-
-/** Argus's made-up hours (inner/argus-figure.ts); their words stand here, where the packs' list is read from. */
-const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCandle }, () => ({
-  calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the next hour is likely to move more. Its clock starts.'),
-  rises: tg('The price may rise.'), rose: tg('It moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
-  stays: tg('Some hours stay calm all the same.'), stayed: tg('It moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
-  moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
-}));
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
   'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };

@@ -1,6 +1,7 @@
 import './argus.css';
 import { isPhone } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
+import type { MacroPage } from '../macro/page.ts';
 import { parsePass, plus } from '../plus/pass.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import { ArgusKey } from './argus-clock.ts';
@@ -22,12 +23,12 @@ export function startArgus(env: InnerEnv): void { new Argus(env); }
 class Argus implements MarksHost, PanelHost {
   readonly notice: ArgusNotice;
   readonly #time = new ServiceClock(); readonly #line = new ArgusLine(); readonly #panels = new ArgusPanels(this); readonly #key = new ArgusKey(at => { this.#panels.toggle(at); }); readonly #guest = el('div', { class: 'ar-line', hidden: true });
-  #raw: ArgusFile | null = null; #file: ArgusFile | null = null; #known: Known | null = null; #drawn: Known['list'] | null = null; #words = ''; #timer: ReturnType<typeof setTimeout> | undefined; #away: ReturnType<typeof setInterval> | undefined;
+  #macro: MacroPage | null = null; #raw: ArgusFile | null = null; #file: ArgusFile | null = null; #known: Known | null = null; #drawn: Known['list'] | null = null; #words = ''; #timer: ReturnType<typeof setTimeout> | undefined; #away: ReturnType<typeof setInterval> | undefined;
 
   constructor(private env: InnerEnv) {
     const { feeds, heat, store } = env, marks = new ArgusMarks(this), again = (): void => { this.refresh(); };
     this.notice = new ArgusNotice(env.alerts, () => feeds.open); this.notice.onChange = again;
-    heat.edgeMarks = marks; heat.legendRows.push((ctx, room) => this.#line.block(ctx, room, marks.palette(store.state.theme), this.#words)); env.macro(page => { page.guestLine.append(this.#guest); });
+    heat.edgeMarks = marks; heat.legendRows.push((ctx, room) => this.#line.block(ctx, room, marks.palette(store.state.theme), this.#words)); env.macro(page => { this.#macro = page; page.guestLine.append(this.#guest); page.tell(() => { this.#sayInMacro(); }); this.#sayInMacro(); });
     feeds.argus.listen(again); env.passed(again); store.subscribe((_, changed) => { if (changed.has('replay') || changed.has('timeZone')) this.refresh(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
     this.refresh(); env.place('argus', this.#key.root); feeds.demand('argus', () => true);
   }
@@ -52,12 +53,15 @@ class Argus implements MarksHost, PanelHost {
   /** Say it anew wherever it is said. The minutes run on by themselves only while a warning does, in a tab that is seen. */
   refresh(): void {
     const says = this.says(), words = says ? legendWords(says) : ''; if (says) this.#key.say(says);
-    if (words !== this.#words) { this.#words = words; this.#guest.textContent = words; setHidden(this.#guest, !words); this.env.heat.invalidateHover(); }
+    if (words !== this.#words) { this.#words = words; this.#guest.textContent = words; this.#sayInMacro(); this.env.heat.invalidateHover(); }
     this.#panels.sync(); if (this.#file) this.notice.look(this.#file.warnings, this.#time.now());
     clearTimeout(this.#timer); if (says && typeof says === 'object' && says.running.length && !document.hidden) this.#timer = setTimeout(() => { this.refresh(); }, nextMinute(says, this.at()) + 20);
     // A tab out of sight asks for nothing (feeds.ts), but for one whose notice is on.
     const away = this.notice.on && says !== null; if (away === (this.#away !== undefined)) return; clearInterval(this.#away); this.#away = away ? setInterval(() => { if (document.hidden && this.env.feeds.open) this.env.feeds.argus.want(); }, 5_000) : undefined;
   }
+
+  /** In the Macro view it is said over Bitcoin's days up to today: another coin's chart, or one cut at a day of the past, has nothing to do with the coming hour. */
+  #sayInMacro(): void { const page = this.#macro; setHidden(this.#guest, !this.#words || !page || page.coin !== 'BTC' || page.asOf !== null); }
 
   // ---- the marks (MarksHost) ----
   /** Asked for with every frame: in a replay that plays, a warning comes, or its hour ends, with no other word of it. */
