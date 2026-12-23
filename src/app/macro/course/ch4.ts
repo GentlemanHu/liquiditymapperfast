@@ -4,20 +4,20 @@ import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from
 
 /** 4 · "Fewer coins at a loss: people are recovering." The count falls when a coin moves, not when a loss is healed; and a coin may move without anybody letting go. */
 const at = (c: Ctx, iso: string): number => c.T.at(iso);
-const see = (c: Ctx, a: string, b: string, cut: string, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: at(c, a), to: at(c, b), cut: at(c, cut), marks, ...more });
+const sceneOf = (c: Ctx, a: string, b: string, cut: string, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: at(c, a), to: at(c, b), cut: at(c, cut), marks, ...more });
 const P = '2014-09-17', Q = '2015-12-11', TOP = '2013-12-04', R = '2024-11-19', S = '2025-11-17', D0 = '2026-12-06', D1 = '2026-12-20', MOST = '2026-12-17';
 const price = (c: Ctx, iso: string): string => usd(c.T.close(at(c, iso)));
 const level = (c: Ctx, iso: string): Mark => ({ k: 'line', price: c.T.close(at(c, iso)), words: price(c, iso) });
 const flag = (c: Ctx, iso: string, count = true): Mark => ({ k: 'flag', day: at(c, iso), words: count ? t('{day}: {n} of 100', { day: short(c.T, at(c, iso)), n: c.T.seen[at(c, iso)]! }) : short(c.T, at(c, iso)) });
 /** The two days with one price, and the days between. */
-const pair = (c: Ctx, marks: readonly Mark[] = [], both = true): Scene => see(c, '2013-09-15', '2015-12-31', Q, [level(c, P), flag(c, P), flag(c, Q, both), ...marks]);
+const pair = (c: Ctx, marks: readonly Mark[] = [], both = true): Scene => sceneOf(c, '2013-09-15', '2015-12-31', Q, [level(c, P), flag(c, P), flag(c, Q, both), ...marks]);
 const sticker = (c: Ctx, i: number, now: number): Mark => ({ k: 'coin', day: i, loss: c.T.close(i) > now, words: `${short(c.T, i)} · ${usd(c.T.close(i))}` });
 const counts = (c: Ctx): { a: number; b: number } => ({ a: c.T.seen[at(c, P)]!, b: c.T.seen[at(c, Q)]! });
 const taken = (c: Ctx, from: string, to: string): number => { let sum = 0; for (let i = at(c, from) + 1; i <= at(c, to); i++) sum += c.T.taken(i); return sum; };
-const mirror = (c: Ctx, marks: readonly Mark[] = [], both = false): Scene => see(c, '2024-09-01', '2025-12-15', S, [level(c, R), flag(c, R), flag(c, S, both), ...marks]);
+const mirror = (c: Ctx, marks: readonly Mark[] = [], both = false): Scene => sceneOf(c, '2024-09-01', '2025-12-15', S, [level(c, R), flag(c, R), flag(c, S, both), ...marks]);
 const above = (c: Ctx): number => Math.round(100 * c.T.over(at(c, R) + 1, at(c, S) - 1, c.T.close(at(c, R))) / (at(c, S) - at(c, R) - 1));
 const losses = (c: Ctx): Mark => ({ k: 'bars', tone: 'loss', words: t('losses taken each day'), at: at(c, MOST), of: Array.from({ length: at(c, D1) - at(c, D0) + 1 }, (_, i) => [at(c, D0) + i, c.T.taken(at(c, D0) + i)] as const) });
-const december = (c: Ctx, marks: readonly Mark[] = []): Scene => see(c, '2026-11-20', '2026-12-21', D1, [{ k: 'flag', day: at(c, D0), words: `${near(c.T, at(c, D0))} · ${price(c, D0)}` }, { k: 'flag', day: at(c, D1), words: `${near(c.T, at(c, D1))} · ${price(c, D1)}` }, ...marks]);
+const december = (c: Ctx, marks: readonly Mark[] = []): Scene => sceneOf(c, '2026-11-20', '2026-12-21', D1, [{ k: 'flag', day: at(c, D0), words: `${near(c.T, at(c, D0))} · ${price(c, D0)}` }, { k: 'flag', day: at(c, D1), words: `${near(c.T, at(c, D1))} · ${price(c, D1)}` }, ...marks]);
 /** 650,000: how many fewer were at a loss, in round tens of thousands. */
 const fewer = (c: Ctx): string => (Math.round((c.T.lost(at(c, D0)) - c.T.lost(at(c, D1))) / 1e4) * 1e4).toLocaleString('en-US');
 /** What is known of those weeks, whichever way somebody comes to it. */

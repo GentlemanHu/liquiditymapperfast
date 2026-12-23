@@ -7,16 +7,16 @@ import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from
 
 /** 6 · "28 signals say low. They can't all be wrong." How many of them look at anything but the price, and when they were made. */
 const at = (c: Ctx, iso: string): number => c.T.at(iso);
-const see = (c: Ctx, a: string, b: string | number, cut: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => { const i = (v: string | number): number => typeof v === 'string' ? c.T.at(v) : v; return { from: i(a), to: i(b), cut: i(cut), marks, ...more }; };
+const sceneOf = (c: Ctx, a: string, b: string | number, cut: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => { const i = (v: string | number): number => typeof v === 'string' ? c.T.at(v) : v; return { from: i(a), to: i(b), cut: i(cut), marks, ...more }; };
 const IDS = LAMPS.map(q => q[0]), ALL = IDS.length, COPIES = LAMPS.filter(q => q[1] !== null).length, REST = ALL - COPIES, NOV = '2026-11-30', LOW = '2018-12-15', HIGH = '2025-10-06';
 const lamps = (lit: readonly string[]): Mark => ({ k: 'lamps', lit, out: IDS.filter(id => !lit.includes(id)) });
 const lampCount = (n: number): string => tn(n, '{n} lamp', '{n} lamps');
 const nov = (c: Ctx): number => c.T.close(at(c, NOV));
 /** The price line pulled to a price, with the lamps that are then still lit. */
-const pulled = (c: Ctx, price: number, from = '2026-08-01'): Scene => see(c, from, c.T.x, c.T.x, [{ k: 'line', price, words: usd(Math.round(price)), tone: 'accent' }, lamps(litAt(price))], { reach: [100_000] });
+const pulled = (c: Ctx, price: number, from = '2026-08-01'): Scene => sceneOf(c, from, c.T.x, c.T.x, [{ k: 'line', price, words: usd(Math.round(price)), tone: 'accent' }, lamps(litAt(price))], { reach: [100_000] });
 /** From here on nothing goes out any more. */
 const last = (): number => Math.ceil(Math.max(...LAMPS.map(q => q[1] ?? 0)) / 1000) * 1000;
-const then2018 = (c: Ctx, sorted: boolean): Scene => see(c, '2017-06-01', '2019-04-15', LOW, [{ k: 'flag', day: at(c, LOW), words: `${short(c.T, at(c, LOW))} · ${usd(c.T.close(at(c, LOW)))}` }, sorted ? { k: 'lamps', lit: LOW_2018.known, half: LOW_2018.undated, out: LOW_2018.later } : { k: 'lamps', lit: [...LOW_2018.known, ...LOW_2018.undated, ...LOW_2018.later] }]);
+const then2018 = (c: Ctx, sorted: boolean): Scene => sceneOf(c, '2017-06-01', '2019-04-15', LOW, [{ k: 'flag', day: at(c, LOW), words: `${short(c.T, at(c, LOW))} · ${usd(c.T.close(at(c, LOW)))}` }, sorted ? { k: 'lamps', lit: LOW_2018.known, half: LOW_2018.undated, out: LOW_2018.later } : { k: 'lamps', lit: [...LOW_2018.known, ...LOW_2018.undated, ...LOW_2018.later] }]);
 const highs = (c: Ctx, all: boolean): Scene => history(c, (Object.keys(HIGHS_LIT) as (keyof typeof HIGHS_LIT)[]).map((d): Mark => ({ k: 'flag', day: at(c, d), words: d !== HIGH || all ? String(HIGHS_LIT[d]) : '?', tone: d === HIGH ? 'accent' : 'plain' })));
 const own = (c: Ctx): readonly { at: number; words: string }[] => c.m.sure1 === undefined ? [] : [{ at: c.m.sure1, words: t('at first') }];
 
@@ -26,7 +26,7 @@ export const CHAPTER6: Chapter = {
     sure: {
       lead: c => t('On {day}, {n} lamps on this page say “low”. Behind each lamp is an indicator that was as low as this on at most 5 of 100 days in its past.', { day: day(c.T, c.T.x), n: ALL }),
       ask: () => t('Seeing those lamps, how sure are you that the low is in?'),
-      control: () => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} of 100 sure', { n }) }), scene: c => see(c, '2017-01-01', c.T.x, c.T.x, [lamps(IDS)]),
+      control: () => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} of 100 sure', { n }) }), scene: c => sceneOf(c, '2017-01-01', c.T.x, c.T.x, [lamps(IDS)]),
       judge(a) {
         if (a.kind !== 'count') return { tag: 'dk', next: 'back', say: t('Then treat those lamps as witnesses and question them first.') };
         const w = { s: a.n, n: ALL }, keep = { sure1: a.n };
@@ -37,7 +37,7 @@ export const CHAPTER6: Chapter = {
     back: {
       lead: c => t('On {day}, {few} lamps were on. Five days later, after a {f} % fall in price, {n} lamps were lit.', { day: near(c.T, at(c, NOV)), few: LOWS_LIT[NOV], n: ALL, f: pct(c.T.now / nov(c) - 1) }),
       ask: c => t('What did those extra lamps see? Put only the price back to {price}, what a bitcoin cost on {day}. No coin moves, and nobody lets go. How many of the {n} stay lit?', { day: near(c.T, at(c, NOV)), price: about(nov(c)), n: ALL }),
-      control: () => ({ do: 'bar', min: 0, max: ALL, says: lampCount }), scene: c => see(c, '2026-08-01', c.T.x, c.T.x, [lamps(IDS), { k: 'line', price: c.T.now, words: usd(c.T.now) }], { reach: [100_000] }),
+      control: () => ({ do: 'bar', min: 0, max: ALL, says: lampCount }), scene: c => sceneOf(c, '2026-08-01', c.T.x, c.T.x, [lamps(IDS), { k: 'line', price: c.T.now, words: usd(c.T.now) }], { reach: [100_000] }),
       judge(a, c) {
         const n = litAt(nov(c)).length, w = { n }, shown = { next: 'pull', truth: n, look: pulled(c, nov(c)) }, tail = t('Half the lamps go out, even though nothing changed except the price.');
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: join(t('It’s {n}.', w), tail) };
@@ -101,16 +101,16 @@ export const CHAPTER6: Chapter = {
     most: {
       lead: () => t('You can say one thing for the lamps. At every low since 2015, the most were lit on the day of the lowest close, or a few days before.'),
       ask: c => t('Try waiting for the most. On {day}, {n} lamps are lit, more than on any day since November 2022. Is that the most?', { day: day(c.T, c.T.x - 1), n: BEFORE.length }),
-      control: () => ({ do: 'keys', keys: [{ key: 'yes', words: t('Yes') }, { key: 'no', words: t('No') }, { key: 'nobody', words: t('Nobody can know') }] }), dk: () => '', scene: c => see(c, '2026-08-01', c.T.x, c.T.x - 1, [{ k: 'flag', day: c.T.x - 1, words: `${near(c.T, c.T.x - 1)} · ${usd(c.T.close(c.T.x - 1))}` }, { k: 'lamps', lit: BEFORE }]),
+      control: () => ({ do: 'keys', keys: [{ key: 'yes', words: t('Yes') }, { key: 'no', words: t('No') }, { key: 'nobody', words: t('Nobody can know') }] }), dk: () => '', scene: c => sceneOf(c, '2026-08-01', c.T.x, c.T.x - 1, [{ k: 'flag', day: c.T.x - 1, words: `${near(c.T, c.T.x - 1)} · ${usd(c.T.close(c.T.x - 1))}` }, { k: 'lamps', lit: BEFORE }]),
       judge(a, c) {
-        const w = { n: ALL, f: pct(c.T.now / c.T.close(c.T.x - 1) - 1) }, look = see(c, '2026-08-01', c.T.x, c.T.x, [{ k: 'flag', day: c.T.x, words: `${near(c.T, c.T.x)} · ${usd(c.T.now)}` }, lamps(IDS)]), next = 'sure2', once = t('You only see which day had the most once the fall is over.');
+        const w = { n: ALL, f: pct(c.T.now / c.T.close(c.T.x - 1) - 1) }, look = sceneOf(c, '2026-08-01', c.T.x, c.T.x, [{ k: 'flag', day: c.T.x, words: `${near(c.T, c.T.x)} · ${usd(c.T.now)}` }, lamps(IDS)]), next = 'sure2', once = t('You only see which day had the most once the fall is over.');
         if (a.kind === 'key' && a.key === 'yes') return { tag: 'yes', next, look, say: join(t('The next day, {n} lamps were lit and the price was {f} % lower. Was {n} the most? Nobody on that day could tell.', w), once) };
         return a.kind === 'key' && a.key === 'no' ? { tag: 'no', next, look, say: join(t('Right, {n} lamps were lit the next day. Was that the most? Nobody on that day could tell.', w), once) } : { tag: 'nobody can know', next, look, say: join(t('Exactly. By the next day, {n} lamps were lit, and nobody could tell on that day either.', w), once) };
       },
     },
     sure2: {
       ask: c => t('Back to {day} once more, with the same {n} lamps lit. How sure are you now that the low is in?', { day: day(c.T, c.T.x), n: ALL }),
-      control: c => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} of 100 sure', { n }), marks: own(c) }), scene: c => see(c, '2017-01-01', c.T.x, c.T.x, [lamps(IDS)]),
+      control: c => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} of 100 sure', { n }), marks: own(c) }), scene: c => sceneOf(c, '2017-01-01', c.T.x, c.T.x, [lamps(IDS)]),
       judge(a, c) {
         const next = 'words'; if (a.kind !== 'count') return { tag: 'dk', next, say: t('After all we checked, that’s a fair answer. The lamps describe a day, not what comes next.') };
         const s = c.m.sure1, w = { s2: a.n, s1: s ?? 0 }, keep = { sure2: a.n };
@@ -128,7 +128,7 @@ export const CHAPTER6: Chapter = {
         { id: 'cant', text: t('can’t'), far: 'yes', say: t('They can be wrong. On {day}, {n} lamps said “low”, yet the price fell another {f} %.', { day: day(c.T, at(c, '2018-11-24')), n: LOWS_LIT['2018-11-24'], f: pct(c.T.toCome(at(c, '2018-11-24'))) }) },
         { id: 'all', text: t('all'), far: 'yes', say: t('Because the lamps look at the same thing, they end up right together or wrong together.') }, { text: t('be wrong.') },
       ] }),
-      scene: c => see(c, '2017-01-01', c.T.x, c.T.x, [lamps(IDS)]), judge: (): Verdict => ({ tag: 'done', next: END, say: '' }),
+      scene: c => sceneOf(c, '2017-01-01', c.T.x, c.T.x, [lamps(IDS)]), judge: (): Verdict => ({ tag: 'done', next: END, say: '' }),
     },
   },
   end: c => c.m.sure1 === undefined || c.m.sure2 === undefined ? t('Those {n} lamps give you two witnesses at best.', { n: ALL }) : t('At first you chose {s1} of 100, and {s2} at the end, with the same {n} lamps.', { s1: c.m.sure1, s2: c.m.sure2, n: ALL }),

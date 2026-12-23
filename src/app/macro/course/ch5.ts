@@ -13,7 +13,7 @@ const OLD = { lo: 46_000, hi: 50_000, from: '2021-02-08', to: '2021-03-06' } as 
 const TWO = [{ lo: 60_000, hi: 65_000 }, { lo: 81_000, hi: 86_000 }] as const;
 /** What was traded on Binance on a day, in dollars. */
 const traded = (c: Ctx, day: number): number => c.T.days.v[day]!;
-const see = (c: Ctx, a: string, b: string | number, cut: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => { const i = (v: string | number): number => typeof v === 'string' ? c.T.at(v) : v; return { from: i(a), to: i(b), cut: i(cut), marks, ...more }; };
+const sceneOf = (c: Ctx, a: string, b: string | number, cut: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => { const i = (v: string | number): number => typeof v === 'string' ? c.T.at(v) : v; return { from: i(a), to: i(b), cut: i(cut), marks, ...more }; };
 const wall = (words = true): Mark => ({ k: 'band', lo: WALL.lo, hi: WALL.hi, tone: 'accent', ...(words ? { words: t('1 million coins') } : {}) });
 const heap = (c: Ctx, iso: string, price: number): number => c.T.between(at(c, iso), price * 0.985, price * 1.015);
 const amount = (n: number): string => n >= 1e6 ? t('{n} million', { n: (n / 1e6).toFixed(1) }) : (Math.round(n / 1e4) * 1e4).toLocaleString('en-US');
@@ -22,13 +22,13 @@ const makers = (c: Ctx): readonly (readonly [number, number])[] => c.T.makers(at
 const inWall = (c: Ctx, i: number): boolean => c.T.days.h[i]! >= WALL.lo && c.T.days.l[i]! <= WALL.hi;
 const made = (c: Ctx, i: number): number => makers(c).find(q => q[0] === i)?.[1] ?? 0;
 const share = (c: Ctx): number => { const all = makers(c), sum = all.reduce((n, q) => n + q[1], 0); return Math.round(10 * made(c, at(c, MADE)) / sum) * 10; };
-const opened = (c: Ctx, marks: readonly Mark[] = []): Scene => see(c, '2024-03-01', DAY0, DAY0, [{ k: 'stickers', day: at(c, DAY0), lo: WALL.lo, hi: WALL.hi }, wall(), ...marks]);
+const opened = (c: Ctx, marks: readonly Mark[] = []): Scene => sceneOf(c, '2024-03-01', DAY0, DAY0, [{ k: 'stickers', day: at(c, DAY0), lo: WALL.lo, hi: WALL.hi }, wall(), ...marks]);
 const tested = (c: Ctx): { came: readonly Wall[]; broke: number; n: number; any: number } => { const w = c.T.walls(), came = w.walls.filter(q => q.came), broke = came.filter(q => q.broke).length; return { came, broke, n: Math.round(100 * broke / came.length), any: Math.round(w.any) }; };
-const hung = (c: Ctx, told: boolean): Scene => see(c, '2012-01-01', c.T.x, c.T.x, tested(c).came.map((w): Mark => ({ k: 'band', from: w.day, to: w.day + 365, lo: w.price * 0.96, hi: w.price * 1.04, tone: !told ? 'plain' : w.broke ? 'loss' : 'profit' })));
+const hung = (c: Ctx, told: boolean): Scene => sceneOf(c, '2012-01-01', c.T.x, c.T.x, tested(c).came.map((w): Mark => ({ k: 'band', from: w.day, to: w.day + 365, lo: w.price * 0.96, hi: w.price * 1.04, tone: !told ? 'plain' : w.broke ? 'loss' : 'profit' })));
 const remain = (c: Ctx): { then: number; share: number } => { let then = 0, now = 0; const m = c.T.month(c.T.x), a = at(c, OLD.from), b = at(c, OLD.to), first = c.T.born(b); for (let i = a; i <= b; i++) { const p = c.T.close(i); if (p < OLD.lo || p > OLD.hi) continue; then += c.T.leftOf(i, first); now += c.T.leftOf(i, m); } return { then, share: Math.round(100 * now / then) }; };
 /** What is counted where the question is how many coins haven’t moved since. */
 const still = { says: (n: number): string => t('{n} of 100 still left', { n }), is: (n: number): string => t('{n} still left', { n }) };
-const melt = (c: Ctx): Scene => see(c, '2020-10-01', c.T.x, c.T.x, [{ k: 'band', lo: OLD.lo, hi: OLD.hi, tone: 'accent' }, { k: 'days', from: at(c, OLD.from), to: at(c, OLD.to), tone: 'accent', words: t('Feb and Mar 2021') }]);
+const melt = (c: Ctx): Scene => sceneOf(c, '2020-10-01', c.T.x, c.T.x, [{ k: 'band', lo: OLD.lo, hi: OLD.hi, tone: 'accent' }, { k: 'days', from: at(c, OLD.from), to: at(c, OLD.to), tone: 'accent', words: t('Feb and Mar 2021') }]);
 /** The day whose coins are followed to the end: the person's own, where the table knows what became of them. */
 function followed(c: Ctx): { day: number; own: boolean; then: number; n: number } {
   const mine = c.m.coin === undefined ? null : c.T.fate(c.m.coin); if (c.m.coin !== undefined && mine && mine.then >= 200) return { day: c.m.coin, own: true, then: mine.then, n: Math.round(100 * mine.share) };
@@ -42,7 +42,7 @@ export const CHAPTER5: Chapter = {
     most: {
       lead: c => join(c.m.coin === undefined && !c.m.worst && c.m.limit === undefined && c.m.moved === undefined && t('Every coin wears a price sticker showing the day it last moved and the price then.'), t('On {day}, a coin costs {price}. Many stickers sit at some prices, and hardly any at others.', { day: day(c.T, at(c, DAY0)), price: usd(c.T.close(at(c, DAY0))) })),
       ask: () => t('Where below the price are the most stickers packed together? Drag the line there.'),
-      control: c => ({ do: 'price', lo: 20_000, hi: c.T.close(at(c, DAY0)) }), scene: c => see(c, '2024-03-01', DAY0, DAY0, [{ k: 'flag', day: at(c, DAY0), words: usd(c.T.close(at(c, DAY0))) }], { reach: [30_000] }),
+      control: c => ({ do: 'price', lo: 20_000, hi: c.T.close(at(c, DAY0)) }), scene: c => sceneOf(c, '2024-03-01', DAY0, DAY0, [{ k: 'flag', day: at(c, DAY0), words: usd(c.T.close(at(c, DAY0))) }], { reach: [30_000] }),
       judge(a, c) {
         const w = { lo: about(WALL.lo), hi: about(WALL.hi) }, next = 'day', look = opened(c), shared = t('A million coins are packed between {lo} and {hi}, just under the price. People call that a wall.', w);
         if (a.kind !== 'price') return { tag: 'dk', next: 'bands', say: t('Let’s try two stretches instead.') };
@@ -53,7 +53,7 @@ export const CHAPTER5: Chapter = {
     bands: {
       ask: c => t('The price closed between {a} and {b} on {n} days, and between {x} and {y} on {m}. Which of the two has more coins?', { a: usd(TWO[0].lo), b: usd(TWO[0].hi), n: inside(c, TWO[0]), x: usd(TWO[1].lo), y: usd(TWO[1].hi), m: inside(c, TWO[1]) }),
       control: () => ({ do: 'keys', keys: TWO.map((q, i) => ({ key: String(i), words: `${usd(q.lo)} – ${usd(q.hi)}` })) }),
-      scene: c => see(c, '2024-03-01', DAY0, DAY0, TWO.map((q): Mark => ({ k: 'band', lo: q.lo, hi: q.hi, tone: 'plain' }))),
+      scene: c => sceneOf(c, '2024-03-01', DAY0, DAY0, TWO.map((q): Mark => ({ k: 'band', lo: q.lo, hi: q.hi, tone: 'plain' }))),
       judge(a, c) {
         const [p, q] = TWO.map(s => c.T.between(at(c, DAY0), s.lo, s.hi)) as [number, number], w = { many: amount(q), few: amount(p), lo: about(WALL.lo), hi: about(WALL.hi) }, next = 'day', look = opened(c), tail = t('A million of those coins sit between {lo} and {hi}, just under the price. People call that a wall.', w);
         if (a.kind !== 'key') return { tag: 'dk', next, look, say: join(t('The upper one has {many} coins against {few}, even on far fewer days.', w), tail) };
@@ -95,10 +95,10 @@ export const CHAPTER5: Chapter = {
     fall: {
       lead: c => t('Still, the wall is there. On {day}, the price comes down to it at {price}.', { day: near(c.T, at(c, TOUCH)), price: usd(c.T.close(at(c, TOUCH))) }),
       ask: () => t('What is the lowest close over the next two weeks? Drag the line there.'),
-      control: () => ({ do: 'price', lo: 40_000, hi: 90_000 }), scene: c => see(c, '2025-11-01', '2026-02-20', TOUCH, [wall()], { reach: [50_000] }),
+      control: () => ({ do: 'price', lo: 40_000, hi: 90_000 }), scene: c => sceneOf(c, '2025-11-01', '2026-02-20', TOUCH, [wall()], { reach: [50_000] }),
       judge(a, c) {
         const i = at(c, TOUCH), low = c.T.lowest(i, i + 14); let out = i + 1; while (c.T.close(out) >= WALL.lo) out++;
-        const w = { low: usd(c.T.close(low)), day: near(c.T, low), n: out - i, through: usd(c.T.close(out)) }, next = 'hold', guess: Mark[] = a.kind === 'price' ? [{ k: 'line', price: a.price, words: usd(a.price), tone: 'plain', dashed: true }] : [], look = see(c, '2025-11-01', '2026-02-20', '2026-02-14', [wall(), { k: 'flag', day: low, words: `${near(c.T, low)} · ${w.low}`, tone: 'accent' }, ...guess]);
+        const w = { low: usd(c.T.close(low)), day: near(c.T, low), n: out - i, through: usd(c.T.close(out)) }, next = 'hold', guess: Mark[] = a.kind === 'price' ? [{ k: 'line', price: a.price, words: usd(a.price), tone: 'plain', dashed: true }] : [], look = sceneOf(c, '2025-11-01', '2026-02-20', '2026-02-14', [wall(), { k: 'flag', day: low, words: `${near(c.T, low)} · ${w.low}`, tone: 'accent' }, ...guess]);
         if (a.kind !== 'price') return { tag: 'dk', next, look, say: t('The price went through the wall {n} days later, and on {day} it closed at {low}.', w) };
         if (a.price >= WALL.lo * 0.995) return { tag: 'it holds', next, look, say: t('You expected the wall to hold. {n} days later the price was through at {through}, and on {day} it closed at {low}.', w) };
         if (a.price > 68_000) return { tag: 'not far enough', next, look, say: t('Through the wall, yes, and down to {low} on {day}.', w) };

@@ -7,7 +7,7 @@ import { END, type Chapter, type Ctx, type Mark, type Measure, type Pick, type S
 export const HISTORY = '2011-01-01';
 export const rings = (c: Ctx, words: (id: Low) => string = id => brief(c.T, lowDay(c.T, id))): Pick[] => LOW_IDS.map(id => ({ id, day: lowDay(c.T, id), words: words(id) }));
 const all = (c: Ctx, marks: readonly Mark[] = [], more: Partial<Scene> = {}): Scene => ({ from: c.T.at(HISTORY), to: c.T.x, cut: c.T.x, marks, ...more });
-const see = (c: Ctx, a: string, b: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: c.T.at(a), to: typeof b === 'string' ? c.T.at(b) : b, cut: c.T.x, marks, ...more });
+const sceneOf = (c: Ctx, a: string, b: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: c.T.at(a), to: typeof b === 'string' ? c.T.at(b) : b, cut: c.T.x, marks, ...more });
 const now = (c: Ctx): Mark => ({ k: 'line', price: c.T.now, words: `${short(c.T, c.T.x)} · ${usd(c.T.now)}` });
 const coin = (c: Ctx, i: number): Mark => ({ k: 'coin', day: i, loss: c.T.close(i) > c.T.now, words: `${short(c.T, i)} · ${usd(c.T.close(i))}` });
 /** What a coin has lost, of a hundred dollars. */
@@ -21,12 +21,12 @@ const said = (c: Ctx, by: Measure, id: Low): string => by === 'number' ? t('{n} 
 /** From the price up to the average sticker of its time, at each of the six. */
 const bars = (c: Ctx, named = true): Mark[] => LOW_IDS.map(id => { const i = lowDay(c.T, id); return { k: 'drop', day: i, from: c.T.sticker(i), to: c.T.close(i), ...(named ? { words: `${pct(c.T.underSticker(i))} %` } : {}), tone: 'loss' }; });
 const A = ['2026-01-28', '2026-01-29'] as const, B = ['2026-01-29', '2026-02-05'] as const;
-const january = (c: Ctx): Scene => see(c, '2026-01-10', '2026-02-10', [{ k: 'days', from: c.T.at(A[1]), to: c.T.at(A[1]), words: 'A', tone: 'accent' }, { k: 'days', from: c.T.at(B[0]) + 1, to: c.T.at(B[1]), words: 'B', tone: 'plain' }], { cut: c.T.at('2026-02-10') });
+const january = (c: Ctx): Scene => sceneOf(c, '2026-01-10', '2026-02-10', [{ k: 'days', from: c.T.at(A[1]), to: c.T.at(A[1]), words: 'A', tone: 'accent' }, { k: 'days', from: c.T.at(B[0]) + 1, to: c.T.at(B[1]), words: 'B', tone: 'plain' }], { cut: c.T.at('2026-02-10') });
 const counts = (c: Ctx): { n0: number; n1: number; n2: number } => ({ n0: c.T.seen[c.T.at(A[0])]!, n1: c.T.seen[c.T.at(A[1])]!, n2: c.T.seen[c.T.at(B[1])]! });
 const PASSED = 88_000;
-const stickers = (c: Ctx): Scene => see(c, '2019-01-01', c.T.x, [now(c)], { reach: [6000, 130_000] });
+const stickers = (c: Ctx): Scene => sceneOf(c, '2019-01-01', c.T.x, [now(c)], { reach: [6000, 130_000] });
 /** The gap between the price and the average sticker, once that is known. */
-const gap = (c: Ctx, more: readonly Mark[] = []): Scene => { const s = c.T.sticker(c.T.x); return see(c, '2021-01-01', c.T.x, [now(c), ...more, { k: 'line', price: s, tone: 'accent', words: t('average sticker {price}', { price: about(s) }) }, { k: 'drop', day: c.T.x, from: s, to: c.T.now, words: `${pct(c.T.underSticker(c.T.x))} %`, tone: 'loss' }]); };
+const gap = (c: Ctx, more: readonly Mark[] = []): Scene => { const s = c.T.sticker(c.T.x); return sceneOf(c, '2021-01-01', c.T.x, [now(c), ...more, { k: 'line', price: s, tone: 'accent', words: t('average sticker {price}', { price: about(s) }) }, { k: 'drop', day: c.T.x, from: s, to: c.T.now, words: `${pct(c.T.underSticker(c.T.x))} %`, tone: 'loss' }]); };
 const under = (c: Ctx): string => pct(c.T.underSticker(c.T.x));
 
 export const CHAPTER2: Chapter = {
@@ -49,7 +49,7 @@ export const CHAPTER2: Chapter = {
     share15: {
       ask: c => t('Back in January 2015, there were {coins} million coins. How many of 100 were at a loss?', { coins: mn(c.T.coins(lowDay(c.T, '2015'))) }),
       control: c => ({ do: 'coins', mark: { at: c.T.seen[c.T.x]!, words: month(c.T, c.T.x) } }),
-      scene: c => see(c, '2013-01-01', lowDay(c.T, '2015'), [{ k: 'flag', day: lowDay(c.T, '2015'), words: short(c.T, lowDay(c.T, '2015')) }], { cut: lowDay(c.T, '2015') }),
+      scene: c => sceneOf(c, '2013-01-01', lowDay(c.T, '2015'), [{ k: 'flag', day: lowDay(c.T, '2015'), words: short(c.T, lowDay(c.T, '2015')) }], { cut: lowDay(c.T, '2015') }),
       judge(a, c) {
         const n = c.T.seen[lowDay(c.T, '2015')]!, m = c.T.seen[c.T.x]!, w = { n, m }, shown = { next: 'two', truth: n, look: this.scene(c) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('It was {n}, and {m} in December 2026. That count can’t tell the two apart, so something else has to decide.', w) };
@@ -64,10 +64,10 @@ export const CHAPTER2: Chapter = {
         return gone > 50 ? t('Your coin has lost ${gone} of every $100. Can you find a day whose coin is at a loss too, but by less than $10 of every $100?', { gone }) : t('Your coin has lost ${gone} of every $100. Can you find a day whose coin has lost more than $50 of every $100?', { gone });
       },
       control: c => ({ do: 'day', from: c.T.at('2021-01-01'), to: c.T.x - 1 }),
-      scene: c => { const p = yours(c), big = p > c.T.now && lost(c, p) <= 50.5; return see(c, '2021-01-01', c.T.x, [now(c), ...(p > c.T.now ? [coin(c, c.m.coin!)] : []), ...(c.tries ? [{ k: 'band', tone: 'accent', lo: big ? c.T.now * 2 : c.T.now, hi: big ? 130_000 : c.T.now / 0.9 } as Mark] : [])]); },
+      scene: c => { const p = yours(c), big = p > c.T.now && lost(c, p) <= 50.5; return sceneOf(c, '2021-01-01', c.T.x, [now(c), ...(p > c.T.now ? [coin(c, c.m.coin!)] : []), ...(c.tries ? [{ k: 'band', tone: 'accent', lo: big ? c.T.now * 2 : c.T.now, hi: big ? 130_000 : c.T.now / 0.9 } as Mark] : [])]); },
       judge(a, c) {
         const p = yours(c), own = p > c.T.now, big = own && Math.round(lost(c, p)) <= 50, next = 'january';
-        const small = c.T.x - 1, high = c.T.at('2025-10-06'), shown = (i: number, j: number): Scene => see(c, '2021-01-01', c.T.x, [now(c), coin(c, i), coin(c, j)]);
+        const small = c.T.x - 1, high = c.T.at('2025-10-06'), shown = (i: number, j: number): Scene => sceneOf(c, '2021-01-01', c.T.x, [now(c), coin(c, i), coin(c, j)]);
         const given = { a: day(c.T, small), pa: usd(c.T.close(small)), x: Math.round(lost(c, c.T.close(small))), b: day(c.T, high), pb: usd(c.T.close(high)), y: Math.round(lost(c, c.T.close(high))) };
         const gone = Math.round(lost(c, p)), alike = t('The count treats both alike, each as one coin at a loss.');
         const dk: Verdict = !own ? { tag: 'dk', next, look: shown(small, high), say: join(t('Take {a} at {pa}, where a coin lost {x} %, and {b} at {pb}, where a coin lost {y} %.', given), alike) }
@@ -104,7 +104,7 @@ export const CHAPTER2: Chapter = {
     },
     average: {
       ask: c => t('We need a measure that sees how far the price fell. Average all 20 million stickers together. Where does that average sit on {day}? Drag the line.', { day: day(c.T, c.T.x) }),
-      control: () => ({ do: 'price', lo: 10_000, hi: 130_000 }), scene: c => see(c, '2021-01-01', c.T.x, [now(c)]),
+      control: () => ({ do: 'price', lo: 10_000, hi: 130_000 }), scene: c => sceneOf(c, '2021-01-01', c.T.x, [now(c)]),
       judge(a, c) {
         const s = c.T.sticker(c.T.x), q = c.T.stickers(), w = { avg: about(s), x: under(c), l: about(q.loss), n: c.T.seen[c.T.x]!, rest: 100 - c.T.seen[c.T.x]! }, next = 'under';
         if (a.kind !== 'price') return { tag: 'dk', next: 'halves', say: t('Let’s split the coins into two heaps.') };
@@ -144,7 +144,7 @@ export const CHAPTER2: Chapter = {
       scene: c => all(c, bars(c)),
       judge(a, c) {
         const i = lowDay(c.T, '2015'), w = { day: day(c.T, i), worth: bn(c.T.worth(i)), lost: bn(c.T.paper(i)), left: usd(c.T.close(i)), gone: usd(1000 - Math.round(c.T.close(i))) }, next = 'again';
-        const look = see(c, '2013-06-01', i, [{ k: 'line', price: 1000, words: t('sticker {price}', { price: '$1,000' }), tone: 'plain' }, { k: 'drop', day: i, from: 1000, to: c.T.close(i), words: t('{lost} lost, {left} left', { lost: w.gone, left: w.left }), tone: 'loss' }], { cut: i, reach: [1000] });
+        const look = sceneOf(c, '2013-06-01', i, [{ k: 'line', price: 1000, words: t('sticker {price}', { price: '$1,000' }), tone: 'plain' }, { k: 'drop', day: i, from: 1000, to: c.T.close(i), words: t('{lost} lost, {left} left', { lost: w.gone, left: w.left }), tone: 'loss' }], { cut: i, reach: [1000] });
         if (a.kind !== 'key') return { tag: 'dk', next, look, say: t('Picture one coin with a $1,000 sticker when the price is {left}. It has lost {gone} and is worth {left}. On {day}, all coins together were worth ${worth} billion, while losses reached ${lost} billion.', w) };
         return a.key === 'yes' ? { tag: 'yes', next, look, say: t('They can, and they did. On {day}, all coins were worth ${worth} billion, while losses reached ${lost} billion. In December 2026, those losses were about half of what all coins were worth.', w) } : { tag: 'no', next, look, say: t('They did on {day}. All coins were worth ${worth} billion, while losses reached ${lost} billion. A coin with a $1,000 sticker had lost {gone} and was worth {left}.', w) };
       },

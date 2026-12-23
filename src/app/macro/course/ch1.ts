@@ -4,7 +4,7 @@ import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from
 
 /** 1 · "The price has crashed. Almost everyone must be at a loss." Who is at a loss, and what decides it: the price of the day a coin last moved. */
 const from = (c: Ctx, iso: string): number => c.T.at(iso);
-const see = (c: Ctx, a: string | number, b: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: typeof a === 'string' ? c.T.at(a) : a, to: typeof b === 'string' ? c.T.at(b) : b, cut: c.T.x, marks, ...more });
+const sceneOf = (c: Ctx, a: string | number, b: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: typeof a === 'string' ? c.T.at(a) : a, to: typeof b === 'string' ? c.T.at(b) : b, cut: c.T.x, marks, ...more });
 const now = (c: Ctx, words = short(c.T, c.T.x)): Mark => ({ k: 'line', price: c.T.now, words: `${words} · ${usd(c.T.now)}` });
 const coin = (c: Ctx, i: number, price = c.T.now): Mark => ({ k: 'coin', day: i, loss: c.T.close(i) > price, words: `${short(c.T, i)} · ${usd(c.T.close(i))}` });
 const mine = (c: Ctx): Mark[] => c.m.coin === undefined ? [] : [coin(c, c.m.coin)];
@@ -21,7 +21,7 @@ const YEARS = Array.from({ length: 16 }, (_, i) => 2011 + i);
 /** The years most of whose coins are at a loss. */
 export const LOST = [2021, 2024, 2025, 2026] as const;
 const yearDays = (c: Ctx, y: number): [number, number] => [from(c, `${y}-01-01`), Math.min(c.T.x, from(c, `${y}-12-31`))];
-const whole = (c: Ctx, marks: readonly Mark[]): Scene => see(c, '2011-01-01', c.T.x, marks);
+const whole = (c: Ctx, marks: readonly Mark[]): Scene => sceneOf(c, '2011-01-01', c.T.x, marks);
 const dots = (c: Ctx): Mark[] => [now(c), { k: 'hundred', day: c.T.x }, { k: 'note', words: t('100 coins on the day each last moved, stacked when many share one day') }];
 
 export const CHAPTER1: Chapter = {
@@ -31,7 +31,7 @@ export const CHAPTER1: Chapter = {
       lead: c => t('Let’s start on {day}, the lowest close of the fall up to then. A bitcoin costs {price}, {fall} % below its high {n} months before.', { day: day(c.T, c.T.x), price: usd(c.T.now), fall: pct(c.T.under(c.T.x)), n: Math.round((c.T.x - from(c, HIGH)) / 30.44) }),
       ask: () => t('Every coin wears a price sticker with the day it last moved and the price on that day. Pick any day, and a coin from then is yours.'),
       control: c => ({ do: 'day', from: from(c, '2016-01-01'), to: c.T.x - 1 }), dk: () => t('Pick one for me'),
-      scene: c => see(c, '2016-01-01', c.T.x, [{ k: 'flag', day: c.T.x, words: usd(c.T.now) }]),
+      scene: c => sceneOf(c, '2016-01-01', c.T.x, [{ k: 'flag', day: c.T.x, words: usd(c.T.now) }]),
       judge(a, c) {
         const at = a.kind === 'day' ? a.day : from(c, '2024-03-14'); return { tag: 'any day', next: 'plain', say: '', keep: { coin: at } };
       },
@@ -40,7 +40,7 @@ export const CHAPTER1: Chapter = {
       lead: c => t('Your coin last moved on {day} at {price} and has stayed still since. That’s its sticker.', { day: day(c.T, c.m.coin!), price: usd(c.T.close(c.m.coin!)) }),
       ask: c => t('Today the price is {price}. Is your coin in profit or at a loss?', { price: usd(c.T.now) }),
       control: () => ({ do: 'keys', keys: [{ key: 'profit', words: t('In profit') }, { key: 'loss', words: t('At a loss') }] }),
-      scene: c => see(c, '2016-01-01', c.T.x, [now(c), ...mine(c)]),
+      scene: c => sceneOf(c, '2016-01-01', c.T.x, [now(c), ...mine(c)]),
       judge(a, c) {
         const p = c.T.close(c.m.coin!), loss = p > c.T.now, price = usd(p), today = usd(c.T.now), next = 'guess', even = Math.round(100 * c.T.now / p) === 100;
         if (a.kind !== 'key') return { tag: 'dk', next, say: loss ? t('Compare the two prices. It moved at {price} and is worth {today} now, so it’s at a loss.', { price, today }) : t('Compare the two prices. It moved at {price} and is worth {today} now, so it’s in profit.', { price, today }) };
@@ -51,7 +51,7 @@ export const CHAPTER1: Chapter = {
     },
     guess: {
       ask: () => t('All 20 million coins wear a sticker like that. How many of 100 coins do you think are at a loss today?'),
-      control: () => ({ do: 'coins' }), scene: c => see(c, '2016-01-01', c.T.x, [now(c), ...mine(c)]),
+      control: () => ({ do: 'coins' }), scene: c => sceneOf(c, '2016-01-01', c.T.x, [now(c), ...mine(c)]),
       judge(a, c) {
         const n = seen(c), fall = c.T.under(c.T.x), own = c.m.coin === undefined ? null : c.T.close(c.m.coin) > c.T.now;
         if (a.kind !== 'count') return { tag: 'dk', next: 'one', say: t('No need to guess. We can count.') };
@@ -69,9 +69,9 @@ export const CHAPTER1: Chapter = {
     old: {
       ask: () => t('Find a day before 2021 that would leave its coin at a loss today.'),
       control: c => ({ do: 'day', from: from(c, '2012-01-01'), to: from(c, '2020-12-31'), none: true }),
-      scene: c => see(c, '2012-01-01', '2020-12-31', [now(c)], { reach: [c.T.now] }),
+      scene: c => sceneOf(c, '2012-01-01', '2020-12-31', [now(c)], { reach: [c.T.now] }),
       judge(a, c) {
-        const top = usd(oldTop(c)), look = (more: Mark[] = []): Scene => see(c, '2012-01-01', '2020-12-31', [now(c), ...more], { reach: [c.T.now] });
+        const top = usd(oldTop(c)), look = (more: Mark[] = []): Scene => sceneOf(c, '2012-01-01', '2020-12-31', [now(c), ...more], { reach: [c.T.now] });
         if (a.kind === 'none') return { tag: 'there is none', next: 'atmost', say: t('There isn’t one. Across all those years, the highest price was {top}.', { top }) };
         if (a.kind !== 'day') return { tag: 'dk', next: 'atmost', say: t('Follow today’s price line. Up to the end of 2020, the price stays below it everywhere.'), look: look() };
         const p = c.T.close(a.day), w = { day: day(c.T, a.day), price: usd(p), much: hundred(p, c.T.now), top };
@@ -82,7 +82,7 @@ export const CHAPTER1: Chapter = {
       lead: c => t('Every coin that hasn’t moved since 2020 is in profit, {n} of 100 coins.', { n: old(c) }),
       ask: c => t('Now {rest} are left. How many of the 100 are at a loss, do you think?', { rest: 100 - old(c) }),
       control: c => ({ do: 'coins', locked: { n: old(c), tone: 'profit' } }),
-      scene: c => see(c, '2011-01-01', c.T.x, [now(c), { k: 'days', from: from(c, '2011-01-01'), to: from(c, '2020-12-31'), tone: 'profit', words: t('{n} of 100 coins', { n: old(c) }) }]),
+      scene: c => sceneOf(c, '2011-01-01', c.T.x, [now(c), { k: 'days', from: from(c, '2011-01-01'), to: from(c, '2020-12-31'), tone: 'profit', words: t('{n} of 100 coins', { n: old(c) }) }]),
       judge(a, c) {
         const n = seen(c), rest = 100 - old(c), g1 = c.m.g1 ?? 100, next = 'years';
         if (a.kind !== 'count') return { tag: 'dk', next, truth: n, look: this.scene(c), say: t('It’s {n}, meaning {not} of the {rest} that could be at a loss are not.', { n, rest, not: rest - n }) };
@@ -96,7 +96,7 @@ export const CHAPTER1: Chapter = {
     one: {
       ask: c => t('A coin last moved yesterday at {price}. Today a coin costs {today}. Is it in profit or at a loss?', { price: usd(c.T.close(c.T.x - 1)), today: usd(c.T.now) }),
       control: () => ({ do: 'keys', keys: [{ key: 'profit', words: t('In profit') }, { key: 'loss', words: t('At a loss') }] }),
-      scene: c => see(c, '2026-11-20', c.T.x, [now(c), coin(c, c.T.x - 1)]),
+      scene: c => sceneOf(c, '2026-11-20', c.T.x, [now(c), coin(c, c.T.x - 1)]),
       judge(a, c) {
         const w = { price: usd(c.T.close(c.T.x - 1)), today: usd(c.T.now) }, next = 'lately';
         if (a.kind !== 'key') return { tag: 'dk', next, say: t('At {price} then and {today} now, it’s at a loss, like every coin from a day with a higher price.', w) };
@@ -106,9 +106,9 @@ export const CHAPTER1: Chapter = {
     lately: {
       ask: () => t('Look back and pick the last day the price closed lower than today.'),
       control: c => ({ do: 'day', from: from(c, '2023-01-01'), to: c.T.x - 1 }),
-      scene: c => see(c, '2023-01-01', c.T.x, [now(c)]),
+      scene: c => sceneOf(c, '2023-01-01', c.T.x, [now(c)]),
       judge(a, c) {
-        const last = c.T.lastUnder(c.T.now), w = { last: day(c.T, last) }, next = 'atleast', look = see(c, '2023-01-01', c.T.x, [now(c), { k: 'days', from: last + 1, to: c.T.x, tone: 'loss' }, coin(c, last)]);
+        const last = c.T.lastUnder(c.T.now), w = { last: day(c.T, last) }, next = 'atleast', look = sceneOf(c, '2023-01-01', c.T.x, [now(c), { k: 'days', from: last + 1, to: c.T.x, tone: 'loss' }, coin(c, last)]);
         if (a.kind !== 'day') return { tag: 'dk', next, look, say: t('That was {last}. Every close after it stayed above today’s price.', w) };
         const d = { day: day(c.T, a.day), price: usd(c.T.close(a.day)), ...w };
         if (Math.abs(a.day - last) <= 3) return { tag: 'right', next, look, say: t('You found it. The last lower close was on {last}.', w) };
@@ -120,7 +120,7 @@ export const CHAPTER1: Chapter = {
       lead: c => t('Every coin that moved since then is at a loss. That’s {n} of 100 coins already.', { n: young(c) }),
       ask: () => t('Guess again. How many are at a loss altogether?'),
       control: c => ({ do: 'coins', locked: { n: young(c), tone: 'loss' } }),
-      scene: c => see(c, '2023-01-01', c.T.x, [now(c), { k: 'days', from: c.T.lastUnder(c.T.now) + 1, to: c.T.x, tone: 'loss', words: t('{n} of 100 coins', { n: young(c) }) }]),
+      scene: c => sceneOf(c, '2023-01-01', c.T.x, [now(c), { k: 'days', from: c.T.lastUnder(c.T.now) + 1, to: c.T.x, tone: 'loss', words: t('{n} of 100 coins', { n: young(c) }) }]),
       judge(a, c) {
         const n = seen(c), y = young(c), w = { n, young: y, few: n - y }, shown = { next: 'years', truth: n, look: this.scene(c) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('It’s {n}, those {young} plus {few} older coins.', w) };
@@ -133,7 +133,7 @@ export const CHAPTER1: Chapter = {
     again: {
       ask: c => t('Try another day. On {day}, the price was {fall} % below its high. How many of 100 coins were at a loss?', { day: day(c.T, from(c, JULY)), fall: pct(c.T.under(from(c, JULY))) }),
       control: c => ({ do: 'coins', mark: { at: seen(c), words: month(c.T, c.T.x) } }),
-      scene: c => see(c, '2020-01-01', JULY, [{ k: 'flag', day: from(c, JULY), words: `${short(c.T, from(c, JULY))} · ${usd(c.T.close(from(c, JULY)))}` }], { cut: from(c, JULY) }),
+      scene: c => sceneOf(c, '2020-01-01', JULY, [{ k: 'flag', day: from(c, JULY), words: `${short(c.T, from(c, JULY))} · ${usd(c.T.close(from(c, JULY)))}` }], { cut: from(c, JULY) }),
       judge(a, c) {
         const n = c.T.seen[from(c, JULY)]!, w = { n }, shown = { next: 'since', truth: n, look: this.scene(c) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('It was {n}. Even though the price had more than halved then too, only about half as many coins were at a loss as in December 2026.', w) };
@@ -145,7 +145,7 @@ export const CHAPTER1: Chapter = {
     since: {
       ask: c => t('A coin is at a loss only if the price was higher on its day. Pick the first day the price rose above that of {day}.', { day: day(c.T, from(c, JULY)) }),
       control: c => ({ do: 'day', from: from(c, '2020-01-01'), to: from(c, JULY) }),
-      scene: c => see(c, '2020-01-01', JULY, [{ k: 'line', price: c.T.close(from(c, JULY)), words: `${short(c.T, from(c, JULY))} · ${usd(c.T.close(from(c, JULY)))}` }], { cut: from(c, JULY) }),
+      scene: c => sceneOf(c, '2020-01-01', JULY, [{ k: 'line', price: c.T.close(from(c, JULY)), words: `${short(c.T, from(c, JULY))} · ${usd(c.T.close(from(c, JULY)))}` }], { cut: from(c, JULY) }),
       judge(a, c) {
         const end = from(c, JULY), first = c.T.firstOver(c.T.close(end), 0), base = this.scene(c), look: Scene = { ...base, marks: [...base.marks!, { k: 'days', from: first, to: end, tone: 'loss', words: t('{n} days', { n: end - first }) }] };
         const w = { first: day(c.T, first), n: Math.round((end - first) / 10) * 10 }, next = 'years';
@@ -175,10 +175,10 @@ export const CHAPTER1: Chapter = {
     mid: {
       ask: () => t('Check 2022 and 2023. On how many of 100 days did the price close above today’s?'),
       control: () => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} of 100 days', { n }) }),
-      scene: c => see(c, '2022-01-01', '2023-12-31', [now(c)]),
+      scene: c => sceneOf(c, '2022-01-01', '2023-12-31', [now(c)]),
       judge(a, c) {
         const [f, z] = [from(c, '2022-01-01'), from(c, '2023-12-31')], n = Math.round(100 * c.T.over(f, z, c.T.now) / (z - f + 1)), next = edge(c);
-        const look = see(c, '2022-01-01', '2023-12-31', [now(c), { k: 'paint', tone: i => i < f || i > z ? null : c.T.close(i) > c.T.now ? 'loss' : 'profit' }]), shown = { next, look, truth: n };
+        const look = sceneOf(c, '2022-01-01', '2023-12-31', [now(c), { k: 'paint', tone: i => i < f || i > z ? null : c.T.close(i) > c.T.now ? 'loss' : 'profit' }]), shown = { next, look, truth: n };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('The price closed above the line on only {n} of 100 days. Coins from all the rest are in profit.', { n }) };
         if (a.n <= n + 6) return { tag: 'about right', ...shown, say: t('Only {n} of 100, so nearly every coin from those two years is in profit.', { n }) };
         return a.n <= 40 ? { tag: 'too many', ...shown, say: t('Even fewer, {n} of 100. Nearly every coin from those two years is in profit.', { n }) } : { tag: 'far too many', ...shown, say: t('Far fewer, {n} of 100. The price mostly stayed between $16,000 and $31,000, leaving those coins in profit.', { n }) };
@@ -187,9 +187,9 @@ export const CHAPTER1: Chapter = {
     oldest: {
       ask: () => t('Find the oldest coin at a loss today and pick its day.'),
       control: c => ({ do: 'day', from: from(c, '2020-07-01'), to: c.T.x - 1 }),
-      scene: c => see(c, '2020-07-01', c.T.x, [now(c)]),
+      scene: c => sceneOf(c, '2020-07-01', c.T.x, [now(c)]),
       judge(a, c) {
-        const first = c.T.firstOver(c.T.now), look = see(c, '2020-07-01', c.T.x, [now(c), { k: 'hundred', day: c.T.x }, coin(c, first)]), next = 'high', w = { first: day(c.T, first) };
+        const first = c.T.firstOver(c.T.now), look = sceneOf(c, '2020-07-01', c.T.x, [now(c), { k: 'hundred', day: c.T.x }, coin(c, first)]), next = 'high', w = { first: day(c.T, first) };
         if (a.kind !== 'day') return { tag: 'dk', next, look, say: t('It moved on {first}, the first day the price stood above today’s. It’s older than any coin from 2022, yet at a loss. A coin’s age doesn’t decide, only the price on its day.', w) };
         const p = c.T.close(a.day), d = { day: day(c.T, a.day), price: usd(p), ...w };
         if (p > c.T.now && a.day <= first + 35) return { tag: 'right', next, look: { ...look, marks: [...look.marks!.slice(0, 2), coin(c, a.day)] }, say: t('A coin from {day}, at {price}, is older than any coin from 2022 or 2023, yet at a loss. What matters isn’t how old it is, but the price on its day.', d) };
@@ -200,9 +200,9 @@ export const CHAPTER1: Chapter = {
     youngest: {
       ask: () => t('Find the youngest coin in profit today and pick its day.'),
       control: c => ({ do: 'day', from: from(c, '2021-01-01'), to: c.T.x - 1 }),
-      scene: c => see(c, '2021-01-01', c.T.x, [now(c)]),
+      scene: c => sceneOf(c, '2021-01-01', c.T.x, [now(c)]),
       judge(a, c) {
-        const last = c.T.lastUnder(c.T.now), look = see(c, '2021-01-01', c.T.x, [now(c), { k: 'hundred', day: c.T.x }, coin(c, last)]), next = 'high', w = { last: day(c.T, last), n: young(c) };
+        const last = c.T.lastUnder(c.T.now), look = sceneOf(c, '2021-01-01', c.T.x, [now(c), { k: 'hundred', day: c.T.x }, coin(c, last)]), next = 'high', w = { last: day(c.T, last), n: young(c) };
         if (a.kind !== 'day') return { tag: 'dk', next, look, say: t('It moved on {last}. Every coin that moved later is at a loss, {n} of 100 coins. Whether a coin is young or old doesn’t decide. The price on its day does.', w) };
         const p = c.T.close(a.day), d = { day: day(c.T, a.day), price: usd(p), ...w };
         if (p < c.T.now && a.day >= last - 65) return { tag: 'right', next, look: { ...look, marks: [...look.marks!.slice(0, 2), coin(c, a.day)] }, say: t('A coin from {day}, at {price}, is younger than any coin from 2021, yet in profit. Every coin that moved after {last} is at a loss, {n} of 100 coins.', { ...d }) };
@@ -213,10 +213,10 @@ export const CHAPTER1: Chapter = {
     high: {
       ask: c => t('Take the opposite day, {day}, a new high at {price}. How many of 100 coins were at a loss?', { day: day(c.T, from(c, HIGH)), price: usd(c.T.close(from(c, HIGH))) }),
       control: () => ({ do: 'coins' }),
-      scene: c => see(c, '2013-01-01', HIGH, [{ k: 'flag', day: from(c, HIGH), words: `${short(c.T, from(c, HIGH))} · ${usd(c.T.close(from(c, HIGH)))}` }], { cut: from(c, HIGH) }),
+      scene: c => sceneOf(c, '2013-01-01', HIGH, [{ k: 'flag', day: from(c, HIGH), words: `${short(c.T, from(c, HIGH))} · ${usd(c.T.close(from(c, HIGH)))}` }], { cut: from(c, HIGH) }),
       judge(a, c) {
         if (a.kind !== 'count') return { tag: 'dk', next: 'none', say: t('Let’s look for a single one.') };
-        const at = from(c, HIGH), look = see(c, '2013-01-01', HIGH, [{ k: 'line', price: c.T.close(at), words: `${short(c.T, at)} · ${usd(c.T.close(at))}` }, { k: 'hundred', day: at }], { cut: at });
+        const at = from(c, HIGH), look = sceneOf(c, '2013-01-01', HIGH, [{ k: 'line', price: c.T.close(at), words: `${short(c.T, at)} · ${usd(c.T.close(at))}` }, { k: 'hundred', day: at }], { cut: at });
         if (a.n <= 2) return { tag: 'right', next: 'words', truth: 0, look, say: t('Not even 1. At a new high, almost every coin is in profit, since the price never closed higher before. It couldn’t be any other way, so it’s no news.') };
         return { tag: 'too many', next: 'none', say: t('For {g} to be at a loss, there must be a day with a higher price.', { g: a.n }) };
       },
@@ -224,7 +224,7 @@ export const CHAPTER1: Chapter = {
     none: {
       ask: c => t('Pick a day before {day} when the price was above {price}.', { day: day(c.T, from(c, HIGH)), price: usd(c.T.close(from(c, HIGH))) }),
       control: c => ({ do: 'day', from: from(c, '2013-01-01'), to: from(c, HIGH), none: true }),
-      scene: c => see(c, '2013-01-01', HIGH, [{ k: 'line', price: c.T.close(from(c, HIGH)), words: `${short(c.T, from(c, HIGH))} · ${usd(c.T.close(from(c, HIGH)))}` }], { cut: from(c, HIGH) }),
+      scene: c => sceneOf(c, '2013-01-01', HIGH, [{ k: 'line', price: c.T.close(from(c, HIGH)), words: `${short(c.T, from(c, HIGH))} · ${usd(c.T.close(from(c, HIGH)))}` }], { cut: from(c, HIGH) }),
       judge(a, c) {
         const at = from(c, HIGH), base = this.scene(c), look: Scene = { ...base, marks: [...base.marks!, { k: 'hundred', day: at }] };
         if (a.kind === 'day' && !c.tries) return a.day === at ? { tag: 'the day itself', next: 'none', say: t('You picked the day itself. Look earlier.') } : { tag: 'a day', next: 'none', say: t('On {day} the price was {price}. That’s lower, so coins from then are in profit.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }) };
