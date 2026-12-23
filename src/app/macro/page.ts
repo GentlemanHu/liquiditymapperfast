@@ -423,8 +423,8 @@ export class MacroPage {
   get moved(): boolean { return !this.chart.auto || this.chart.lines.some(l => !l.ghost && l.by !== l.home) || this.chart.strips.some(s => s.id in this.settings.state.tall); }
   /** The chart as it opens: every line and strip in its own place, the prices following the candles, the whole history in view. What is drawn and what is on stays. */
   reset(): void {
-    const was = this.#places, { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide({ by: {}, tall: {} }); this.span('all');
-    toast(t('Every line is back in its own place, and the whole history is in view. Your drawings are as they were.'), { action: { label: t('Undo'), run: () => { this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
+    const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide(own); this.span('all');
+    toast(t('Every line is back in its own place, and the whole history is in view. Your drawings are as they were.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
   }
   /** Whether Undo would take back a move of a line or a strip, which it does where that came after the last drawing; and doing so. */
   canUnmove(drawn: readonly Drawing[]): boolean { return this.#moves.next(drawn) !== null; }
