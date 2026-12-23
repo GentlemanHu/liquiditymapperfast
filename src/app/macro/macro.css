@@ -185,6 +185,8 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 .mc-toolgrid > .mc-tool[hidden] { display: none; }
 .mc-toolgrid .mc-tool-take { align-items: flex-start; padding: 6px 8px; }
 .macro .mc-drawing > .draw-say.mc-say { top: auto; z-index: 54; }
+/* A phone's list of tools is as wide as the screen: the next step waits until it closes. */
+.macro .mc-drawing.picking > .mc-say.phone { display: none; }
 .mc-say .draw-glyph { width: 15px; height: 15px; display: block; }
 
 /* The card of the drawing selected. */

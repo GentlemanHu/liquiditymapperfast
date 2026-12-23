@@ -11,7 +11,7 @@ import { DAY, dayAt, emptyDays, firstDays, type Days } from './candles.ts';
 import { MacroChart, type Bubble, type ChartLine, type ChartStrip, type Region } from './chart.ts';
 import { MacroBar, type Reading, type SpanChoice } from './bar.ts';
 import { Legend, StripTools, type LegendLine } from './legend.ts';
-import { INDICATORS, WOKE_SERIES, hasFor, indicator, sinceDay, wokeBy, type Indicator, type Input, type Made } from './catalog.ts';
+import { INDICATORS, WOKE_SERIES, hasFor, indicator, inksOf, sinceDay, wokeBy, type Indicator, type Input, type Made, type Pair } from './catalog.ts';
 import { onDays, type ChainSeries, type CostMap, type PriceFile } from './data.ts';
 import { costOf, loadChain, loadCost, loadPrices, newerChain, newerDays, originsOf } from './load.ts';
 import { lastOf, standing, times } from './math.ts';
@@ -108,7 +108,8 @@ export class MacroPage {
   /** The day the needles stand on. */
   get day(): number { return this.#pointed >= 0 ? Math.min(this.#pointed, this.#cut.n - 1) : this.#cut.n - 1; }
   ready(id: string): Ready | null { return this.#ready.get(id) ?? null; }
-  colorOf(i: Indicator): string { return i.color[this.#palette.dark ? 1 : 0]; }
+  #inks = new Map<string, Pair>();
+  colorOf(i: Indicator): string { return (this.#inks.get(i.id) ?? i.color)[this.#palette.dark ? 1 : 0]; }
   /** The multiple a line is drawn at: the one set by hand, the one through today's price where that is how it is shown, or its own. */
   by(id: string): number {
     const set = this.settings.state.by[id]; if (set) return set;
@@ -246,7 +247,7 @@ export class MacroPage {
   refresh(): void {
     const s = this.settings.state, chart = this.chart, n = this.#cut.n, btc = this.#coin === 'BTC', lines: ChartLine[] = [], strips: ChartStrip[] = [];
     for (const id of s.pins) this.#make(id);
-    this.#lineOwner.clear();
+    this.#lineOwner.clear(); this.#inks = inksOf(s.on.flatMap(id => { const i = indicator(id); return i?.over && hasFor(i, this.#coin) ? [i] : []; }), this.#inks);
     for (const id of s.on) {
       const r = this.#make(id); if (!r) continue;
       const by = this.by(id), color = this.colorOf(r.i);

@@ -68,14 +68,14 @@ export class ViewSwitch {
     if (!moves) { await ready; return; }
     // The live view stays on top while the history loads (a moment, the first time), then shrinks into it.
     await Promise.race([ready, new Promise(done => window.setTimeout(done, 2500))]);
-    if (page.chart.days.n && !page.folded) { const whole = page.chart.whole; page.chart.view.t0 = from.t0; page.chart.view.t1 = from.t1; page.chart.go(whole.t0, whole.t1, MS); await this.#move(page, from); }
+    if (page.chart.days.n && !page.folded) { const whole = page.chart.whole, start = over(page, from); page.chart.view.t0 = start.t0; page.chart.view.t1 = start.t1; page.chart.go(whole.t0, whole.t1, MS); await this.#move(page, from); }
     this.#settle();
   }
   async #leave(page: MacroPage, coin?: string, quick = false): Promise<void> {
     if (coin !== undefined && coin !== this.host.coin()) { address(false); this.host.setCoin(coin); return; }
     const from = this.host.window(); page.quiet();
     if (!quick && !still() && from.t1 > from.t0 && from.box.width > 1 && page.chart.days.n && !page.folded) {
-      this.host.main.classList.add('mc-shrinking'); page.chart.go(from.t0, from.t1, MS); await this.#move(page, from);
+      this.host.main.classList.add('mc-shrinking'); const end = over(page, from); page.chart.go(end.t0, end.t1, MS); await this.#move(page, from);
     }
     this.now = 'live'; this.#put(false); this.#settle(); page.hide(); this.host.covered(false); this.#say(); if (!quick) turnOver(this.host.bar);
   }
@@ -91,7 +91,7 @@ export class ViewSwitch {
         const e = Math.min(1, Math.max(0, (1 - s) / 0.75)), y = (1 - e) * from.y + e * (at.top + v.yOf(from.mark, chart.plotH));
         main.style.transform = `translate(${(x - left * s - home.left).toFixed(2)}px, ${(y - up * s - home.top).toFixed(2)}px) scale(${s.toFixed(5)})`;
         main.style.opacity = Math.min(1, Math.max(0, (s - 0.03) / 0.22)).toFixed(3);
-        if (performance.now() - start < MS + 30) requestAnimationFrame(tick); else done();
+        if (chart.moving && performance.now() - start < MS * 5) requestAnimationFrame(tick); else done();
       };
       tick();
     });
@@ -103,6 +103,9 @@ export class ViewSwitch {
     this.host.changed(this.now);
   }
 }
+
+/** The stretch of time the history's chart shows when the live view on it stands exactly where it stands in the window: where the movement begins and ends, so neither end jumps. */
+function over(page: MacroPage, from: LiveWindow): { t0: number; t1: number } { const per = (from.t1 - from.t0) / from.box.width, t0 = from.t0 - (from.box.left - page.chart.root.getBoundingClientRect().left) * per; return { t0, t1: t0 + page.chart.plotW * per }; }
 
 function address(macro: boolean): void {
   const url = new URL(location.href); if (macro) url.searchParams.set(PARAM, 'macro'); else url.searchParams.delete(PARAM);

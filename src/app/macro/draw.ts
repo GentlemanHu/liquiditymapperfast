@@ -189,7 +189,7 @@ export class MacroDraw {
     (this.#magnet.lastChild as HTMLElement).textContent = magnetWord(s.draw.magnet); this.#magnet.classList.toggle('on', s.draw.magnet !== 'off'); this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.draw.magnet) }));
     this.#magnet.dataset.tip = t('Magnet: {mode}. A point you place goes to the turn, candle, line or price beside it, and says what it is. Hold Alt to place it freely. A right click opens what it catches.', { mode: magnetWord(s.draw.magnet) });
     this.#undo.disabled = !draw.canUndo || draw.readOnly; this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
-    const words = draw.message?.text ?? draw.hint(touch), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
+    const step = draw.hint(touch), words = draw.message?.text ?? (step && touch && !draw.pen ? `${step.replace(/\.$/, '')} · ${t('hold to aim')}` : step), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
     if (hand && this.#sayGlyph.dataset.tool !== hand.id) { this.#sayGlyph.dataset.tool = hand.id; this.#sayGlyph.replaceChildren(pictureOf(hand.glyph)); } setHidden(this.#sayGlyph, !hand);
     setHidden(this.#done, !(draw.tool && draw.most > draw.least && placed >= draw.least && !draw.pen)); setHidden(this.#back, !placed || draw.pen); setHidden(this.#cancel, !draw.tool);
     page.chart.hush('draw', draw.tool !== null || draw.selected !== null); this.#fly.sync(); this.#judge(); this.#card.sync(); this.#listOpen?.render((tools, body) => this.#listInto(tools, body)); this.place();
@@ -217,7 +217,7 @@ export class MacroDraw {
     const at = e.target as HTMLElement | null; if (at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return false; const own = QUICK[e.code] ? entryOf(QUICK[e.code]!) : null; if (!own) return false; this.take(own); return true;
   }
   /** A tool is being picked: the card of the drawing before it gives way. */
-  picking(on: boolean): void { this.#card.aside = on; this.#card.sync(); }
+  picking(on: boolean): void { this.#card.aside = on; this.root.classList.toggle('picking', on); this.#card.sync(); }
   catalogue(at: HTMLElement): void { this.#fly.catalogue(at); }
   /** A panel opened from the rail stands beside it, as high as it needs to show all of itself. */
   beside(panel: Panel, at: HTMLElement): void { if (!this.rail.contains(at)) return; const r = this.rail.getBoundingClientRect(), a = at.getBoundingClientRect(); panel.placeNear({ left: r.left, right: r.right, top: a.top, bottom: a.bottom }); }

@@ -51,7 +51,19 @@ export interface Indicator {
 }
 
 const BLUE = ['#257de0', '#4b9df5'], ORANGE = ['#e2611c', '#ee7a3d'], AQUA = ['#00947a', '#16b898'], GOLD = ['#c98200', '#e0a21b'], PINK = ['#d9488b', '#ee6aa6'], GREEN = ['#0b8a20', '#27b53d'], VIOLET = ['#6a4ce2', '#9887ef'], RED = ['#d93a3b', '#eb6263'];
-type Pair = readonly [string, string];
+export type Pair = readonly [string, string];
+/** The hues a line may take, in the order they are given out where its own is taken. */
+const HUES = [GOLD, PINK, AQUA, VIOLET, ORANGE, GREEN, RED, BLUE] as unknown as readonly Pair[];
+/**
+ * The colours of the lines over the price: each its own, but for one whose colour a line drawn before it already has, which takes the first that is
+ * free. A line keeps what it was given (`had`) for as long as it is drawn, whatever comes and goes around it.
+ */
+export function inksOf(on: readonly Pick<Indicator, 'id' | 'color'>[], had: ReadonlyMap<string, Pair> = new Map()): Map<string, Pair> {
+  const out = new Map<string, Pair>(), taken = new Set<string>(), give = (id: string, c: Pair): void => { out.set(id, c); taken.add(c[0]); };
+  for (const i of on) { const c = had.get(i.id); if (c && !taken.has(c[0])) give(i.id, c); }
+  for (const i of on) if (!out.has(i.id)) give(i.id, taken.has(i.color[0]) ? HUES.find(h => !taken.has(h[0])) ?? i.color : i.color);
+  return out;
+}
 const day = (y: number, m: number, d = 1): number => Date.UTC(y, m - 1, d);
 const on = (at: number, by: string, sure: Published['sure'] = 'day'): Published => ({ at, by, sure });
 const undated = (by: string): Published => ({ at: null, by, sure: 'none' });

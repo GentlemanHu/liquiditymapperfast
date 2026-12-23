@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, sinceDay, type Input } from '../src/app/macro/catalog.ts';
+import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, inksOf, sinceDay, type Input } from '../src/app/macro/catalog.ts';
 import { MACRO_DEFAULTS } from '../src/app/macro/state.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
@@ -61,4 +61,11 @@ test('a rule younger than the coin starts its record on the day it was published
   assert.equal(sinceDay(indicator('sma200w')!, btc), 0);
   assert.equal(new Date(btc.from + sinceDay(indicator('mvrv')!, btc) * 86_400_000).toISOString().slice(0, 10), '2018-10-02');
   assert.equal(sinceDay(indicator('thermo')!, btc), -1);
+});
+
+test('no two lines over the price share a colour while there is a free one, and a line keeps what it was given', () => {
+  const of = (...ids: string[]) => ids.map(id => indicator(id)!), first = of('sma200w', 'thermo'); assert.equal(first[0]!.color[0], first[1]!.color[0], 'the two are made in one colour');
+  const a = inksOf(first); assert.deepEqual(a.get('sma200w'), first[0]!.color, 'the first keeps its own'); assert.notEqual(a.get('thermo')![0], a.get('sma200w')![0]);
+  const b = inksOf(of('thermo', 'realized'), a); assert.equal(b.get('thermo')![0], a.get('thermo')![0], 'the other gone, it is not painted anew'); assert.equal(inksOf(of('thermo')).get('thermo')![0], first[1]!.color[0], 'by itself it has its own');
+  const over = INDICATORS.filter(i => i.over).slice(0, 8), all = inksOf(over); assert.equal(new Set([...all.values()].map(c => c[0])).size, 8); assert.equal(inksOf(INDICATORS.filter(i => i.over)).size, INDICATORS.filter(i => i.over).length, 'more lines than colours: some are shared, none is without');
 });
