@@ -4,6 +4,7 @@ import { isCoarse } from '../device.ts';
 import { t } from '../i18n.ts';
 import { anchorDay } from '../format.ts';
 import { laneColorsFor } from '../cvd/colors.ts';
+import { argusScene } from '../inner/argus-figure.ts';
 import type { FigureId } from './content.ts';
 import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
@@ -22,7 +23,7 @@ import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, know
 
 export interface Theme { bg: string; panel: string; text: string; muted: string; line: string; bid: string; ask: string; ui: string; plus: string; dark: boolean; lut: Uint8Array }
 
-interface Scene {
+export interface Scene {
   /** Length of one loop in ms. */
   duration: number;
   /** Where the loop rests when motion is reduced, or when a scene is paused on first show. */
@@ -1655,7 +1656,15 @@ const macroAnatomy: Scene = {
   describe(w, h, x, y) { const hit = Object.values(macroParts(w, h)).find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h); return hit ? partText(hit.id) : null; },
 };
 
-export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
+/** Argus's made-up hours (inner/argus-figure.ts); their words stand here, where the packs' list is read from. */
+const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCandle }, () => ({
+  calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the next hour is likely to move more. Its clock starts.'),
+  rises: tg('The price may rise.'), rose: tg('It moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
+  stays: tg('Some hours stay calm all the same.'), stayed: tg('It moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
+  moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
+}));
+
+export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
   'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------

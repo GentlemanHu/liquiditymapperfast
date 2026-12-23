@@ -4,7 +4,8 @@ import type { EdgeMarks, EdgeRow } from '../panes/heat-pane.ts';
 import type { LegendBlock } from '../positions/legend.ts';
 import { wrapText } from '../text-fit.ts';
 import { paletteOf, type Palette } from '../theme.ts';
-import { joinMarks, JOINED_W, MARK_H, MARK_W, markNear, type Mark } from './argus-state.ts';
+import { paintMark } from './argus-mark.ts';
+import { joinMarks, MARK_H, markNear, type Mark } from './argus-state.ts';
 import { markWords } from './argus-words.ts';
 import { ARGUS_HOLDS, type ArgusWarning } from './files.ts';
 
@@ -32,13 +33,6 @@ export function legendLines(wide: (s: string) => number, words: string, max: num
   const [name = '', first, ...rest] = words.split(' · '), lines = wrapText(wide, first === undefined ? name : `${name} · ${first}`, max);
   for (const part of rest) { const on = `${lines[lines.length - 1]} · ${part}`; if (wide(on) <= max) lines[lines.length - 1] = on; else lines.push(...wrapText(wide, part, max)); }
   return lines;
-}
-
-/** One mark about (x, y): filled, hollow or half filled, with a little of the panel's colour around it, so that it stands clear of what the chart draws at its foot. */
-export function paintMark(ctx: CanvasRenderingContext2D, x: number, y: number, form: Mark['form'], joined: boolean, ink: string, ground: string): void {
-  const w = joined ? JOINED_W : MARK_W, h = MARK_H, pill = (grow: number): void => { ctx.beginPath(); ctx.roundRect(x - w / 2 - grow, y - h / 2 - grow, w + 2 * grow, h + 2 * grow, h / 2 + grow); };
-  pill(1); ctx.fillStyle = ground; ctx.fill(); pill(-0.5); ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke(); if (form === 'hollow') return;
-  ctx.save(); pill(0); ctx.clip(); ctx.fillStyle = ink; ctx.fillRect(x - w / 2, y - h / 2, form === 'full' ? w : w / 2, h); ctx.restore();
 }
 
 /** What the marks stand for, and what is to happen with them (argus.ts). */
