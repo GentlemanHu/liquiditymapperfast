@@ -49,7 +49,7 @@ test('how far it reaches is asked of the days in sight alone', () => {
 });
 test('of a hundred all are inside at first, and as many as were measured on the days they were measured on', () => {
   const r = readHorizon(raw())!.record; assert.equal(insideOn(r, 'wide', 0), 100); near(insideOn(r, 'wide', 10), 98); for (const q of record.rows) { assert.equal(insideOn(r, 'wide', q.days), q.wide); assert.equal(insideOn(r, 'narrow', q.days), q.narrow); } near(insideOn(r, 'wide', 60), 91); assert.equal(insideOn({ ...r, rows: r.rows.slice(0, 1) }, 'wide', 300), 96);
-  const held = (...wide: number[]): string => heldAs({ ...r, rows: wide.map((w, i) => ({ days: 10 * (i + 1), wide: w, narrow: 0 })) } as HorizonRecord); assert.equal(heldAs(r), 'near'); assert.equal(held(95, 85, 88), 'held'); assert.equal(held(84, 60), 'never'); assert.equal(held(95, 70, 91), 'mixed'); assert.equal(held(95, 70, 91, 50), 'mixed'); assert.equal(held(91), 'held');
+  const held = (...wide: number[]): string => { const { as, to } = heldAs({ ...r, rows: wide.map((w, i) => ({ days: 10 * (i + 1), wide: w, narrow: 0 })) } as HorizonRecord); return to ? `${as} ${to}` : as; }; assert.equal(heldAs(r).as, 'near'); assert.equal(held(95, 85, 88), 'held 30'); assert.equal(held(84, 60), 'never'); assert.equal(held(95, 88, 60), 'near 20'); assert.equal(held(95, 70, 91), 'mixed 30'); assert.equal(held(95, 70, 91, 50), 'mixed 30'); assert.equal(held(91), 'held 10');
 });
 
 const LEVELS_URL = 'https://levels.example/v1/btc/liquidations.json', URL_ = 'https://levels.example/v1/plus/btc/horizon.json';

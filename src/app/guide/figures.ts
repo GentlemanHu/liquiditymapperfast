@@ -10,6 +10,7 @@ import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
 import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
 import { zoneName } from '../macro/compass-words.ts';
+import { AIMS, EXAMPLE, dayAt, paintDots, partIn } from '../macro/horizon-dots.ts';
 import { HIGH, LIT, LOW, lampInks, meter, spotOf, turnOf, type Meter } from '../macro/meter.ts';
 import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, coinInk, left, macroParts, partText, partTitle, type Part } from './macro-map.ts';
 import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, knownAt, lineAt, needleAt, signals, zoneAt } from '../plus/demo/compass-line.ts';
@@ -1611,6 +1612,24 @@ const macroCompass: Scene = {
   },
 };
 
+// ---- Horizon of the Macro view: a hundred example prices on their way through a range ----------------------------------------------------
+
+const HORIZON_MS = 14_000, ARRIVED = 0.72;
+/** The same picture as in Horizon's own card (macro/horizon-dots.ts), of a range made up: as many of the hundred stay inside as it aims at. */
+const macroHorizon: Scene = {
+  duration: HORIZON_MS, rest: 0.9, height: 290,
+  draw(g, w, h, u, th) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.save(); g.translate(8, STRIP); paintDots(g, w - 16, h - STRIP - 4, EXAMPLE, dayAt(u / ARRIVED, [30, 90, 182]), () => AIMS, [90, 182, 365], AIMS.wide, th); g.restore();
+    strip(g, w, th, u, HORIZON_MS, [[0, tg('A hundred prices set out from today, each its own way.')], [0.3, tg('A full dot is inside the outer range, a hollow one outside.')], [ARRIVED, tg('After a year: this range aims to hold 80 of the 100.')]]);
+  },
+  describe(w, h, x, y) {
+    switch (partIn(x - 8, y - STRIP, w - 16, h - STRIP - 4, EXAMPLE)) {
+      case 'count': return tg('How many of the hundred are inside on that day. The mark is what the range aims at.'); case 'narrow': return tg('The inner range aims to hold 50 of 100. The dotted line is the middle.');
+      case 'wide': return tg('The outer range aims to hold 80 of 100, the inner one included.'); case 'out': return tg('Outside both ranges.'); default: return null;
+    }
+  },
+};
+
 /** The price scale of the Macro picture: from a little under the first day to a little over the last high. */
 const lifeY = (b: Part, p: number): number => b.y + b.h - 12 - (p + 0.12) / (LIFE_TOP + 0.12) * (b.h - 26);
 const MAP_MS = 24_000;
@@ -1656,7 +1675,7 @@ const macroAnatomy: Scene = {
 };
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'macro-horizon': macroHorizon, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

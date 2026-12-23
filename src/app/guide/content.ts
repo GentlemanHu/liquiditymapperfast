@@ -12,7 +12,7 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
-export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
 
 export type Block =
   | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
@@ -683,6 +683,23 @@ export const SECTIONS: readonly Section[] = [
         '**The balance line** over the candles is the price at which the reading is ×1.',
       ] },
       { t: 'note', kind: 'warn', text: 'The rules of its signals were written in July 2026, with the whole history in view. Marks before that day are hollow, and only what comes after them is a record. So far each great high came at a lower reading than the one before it, so a high need not reach the risk zones at all. The Compass says where a price stands, never where it goes next.' },
+    ],
+  },
+  {
+    id: 'macro-horizon', title: 'Horizon', book: 'macro',
+    blocks: [
+      { t: 'p', text: '**Horizon** is part of **Plus**, and about Bitcoin alone. It shows how far the price could move over the next year: a range that opens to the right of today, made anew after every daily close.' },
+      { t: 'fig', id: 'macro-horizon', caption: 'An example: a hundred prices wander through a range, and 80 of them are inside, as it aims at.' },
+      { t: 'list', items: [
+        '**Two ranges**, one within the other. Of a hundred prices the outer one aims to hold 80, and the inner one 50. The dotted line is the middle: as many end above it as below. It is no target, and nothing in it says which way the price goes.',
+        '**The window** in the bar, beside the Compass, holds the range as it stands today. Press it to draw it on the chart. A right-click on it, or the key beside it, opens all it says in one card. On a phone it is behind [[⋯]] as well.',
+        '**See the year ahead**, in its row at the top left of the chart, puts today at the left third, and the whole year stands in view.',
+        '**Point right of today**, and that row gives the two ranges of the day you point at, while a line through the fan shows where they lie.',
+        '**Its record stands on its edge**: after 30 days, 90 days, half a year and a year, how many of 100 prices ended inside, beside the number the range aims at. Where that is fewer, such ranges were too narrow.',
+        '**Some days there is little to go by.** With *limited trust* the range is paler and its edges are broken. With still less the inner range stands alone, and with too little there is none; the row says so.',
+        '**It is made for today only.** With the chart cut at an earlier day, or measured against one of its lines, it is not drawn. When no new one has come for two days, the last one stays, and its row says *late*.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'It is made from Bitcoin\'s own earlier years: from what followed days like today. The year ahead can be unlike all of them. Read a range together with its record, never as a promise.' },
     ],
   },
   {

@@ -89,7 +89,7 @@ export function insideOn(r: HorizonRecord, of: 'wide' | 'narrow', n: number): nu
 }
 /** So many short of its aim, of a hundred, and a range was too narrow. */
 const SHORT = 5;
-/** How the outer range held: at every distance, at none, near ones alone, or now and then. */
-export function heldAs(r: HorizonRecord): 'held' | 'never' | 'near' | 'mixed' {
-  const good = r.rows.map(q => q.wide >= r.wide - SHORT), n = good.lastIndexOf(true) + 1; return n === good.length && !good.includes(false) ? 'held' : !n ? 'never' : good.slice(0, n).includes(false) ? 'mixed' : 'near';
+/** How the outer range held: at every distance, at none, near ones alone (as far as the day `to`), or now and then. */
+export function heldAs(r: HorizonRecord): { readonly as: 'held' | 'never' | 'near' | 'mixed'; readonly to: number } {
+  const good = r.rows.map(q => q.wide >= r.wide - SHORT), n = good.lastIndexOf(true) + 1; return { as: !n ? 'never' : good.slice(0, n).includes(false) ? 'mixed' : n === good.length ? 'held' : 'near', to: n ? r.rows[n - 1]!.days : 0 };
 }
