@@ -17,6 +17,7 @@ import { HALVINGS } from './fold.ts';
 import { knownDay } from './math.ts';
 import type { Turn } from './turns.ts';
 import type { OnDay } from './here.ts';
+import { paintLevel, restAt, type Level } from './ahead-paint.ts';
 import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
 
 /**
@@ -50,7 +51,7 @@ export interface ChartStrip {
 /** Where a strip stands: its plot from the left edge to `plotW`, the free column beside it (under the coins' column) to `axisX`, and its axis to `w`. */
 export interface StripRoom { readonly top: number; readonly h: number; readonly plotW: number; readonly axisX: number; readonly w: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /** A strip that draws itself, on the chart's grid and panel: how tall it stands, its picture, and what follows the pointer over it. */
-export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
+export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The line across it at the pointer's height, where it has one scale there. */ level?(r: StripRoom, q: Pointer): Level | null; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
 /** The room of a guest on the chart: the plot (`w` by `h`), and where the price axis begins. */
 export interface GuestRoom { readonly w: number; readonly h: number; readonly axisX: number; readonly axisW: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /**
@@ -60,6 +61,8 @@ export interface GuestRoom { readonly w: number; readonly h: number; readonly ax
 export interface ChartGuest {
   /** The days of room it wants after today, and the pixels it stands on beside the price axis. */
   readonly ahead: number; readonly edge: number;
+  /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
+  see?(q: Pointer | null): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   /** The pointer goes down, along and up again: whether the first was on something of its own. */
@@ -242,6 +245,8 @@ export class MacroChart {
     return x >= this.plotW ? 'ladder' : 'plot';
   }
   #stripRoom(i: number, p: Palette): StripRoom { return { top: this.stripTop(i), h: this.stripTall(i), plotW: this.plotW, axisX: this.#w - this.axisW, w: this.#w, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
+  /** Where a strip stands, by its id. */
+  roomOf(id: string): StripRoom | null { const i = this.strips.findIndex(s => s.id === id); return i < 0 ? null : this.#stripRoom(i, this.host.palette()); }
   #guestRoom(p: Palette): GuestRoom { return { w: this.plotW, h: this.plotH, axisX: this.#w - this.axisW, axisW: this.axisW, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
   /** The guest, where there is one and the chart shows dollars (turned to multiples there is no price for it to stand at). */
   get #guest(): ChartGuest | null { return this.flat === 0 && this.days.n ? this.guest : null; }
@@ -796,7 +801,7 @@ export class MacroChart {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
     if (!this.days.n) return;
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
-    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q;
+    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.see?.(free);
     this.strips.forEach((s, i) => {
       if (s.art) { ctx.save(); s.art.follow(ctx, this.#stripRoom(i, p), free); ctx.restore(); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
@@ -817,10 +822,20 @@ export class MacroChart {
     ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.9; line(ctx, x, 0, x, this.#h - FOOT_H);
     if (q.region === 'plot') line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5);
     ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (q.region === 'plot') this.#paintPriceTag(ctx, q.y, p);
+    if (q.region === 'plot') this.#paintPriceTag(ctx, q.y, p); else if (q.region === 'strip' && free) this.#paintLevel(ctx, p, free);
     const text = under ? barWords(under.bars.t[under.i]!, under.bars.grain) : dayWords(v.tOf(q.x, pw)); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(text).width + 12, cx = clamp(x, w / 2, pw - w / 2); ctx.fillStyle = p.text; ctx.fillRect(cx - w / 2, this.#h - FOOT_H + 2, w, FOOT_H - 4); ctx.fillStyle = p.bg; ctx.fillText(text, cx, this.#h - FOOT_H / 2 + 0.5); ctx.textAlign = 'left';
     if (this.#aim) this.#paintLoupe(ctx, p, this.#aim);
+  }
+  /** The line across the pane under the pointer. */
+  #paintLevel(ctx: CanvasRenderingContext2D, p: Palette, q: Pointer): void {
+    const i = this.strips.findIndex(s => s === this.stripAt(q.y)), s = this.strips[i]; if (!s) return; const r = this.#stripRoom(i, p), l = s.art ? s.art.level?.(r, q) ?? null : this.#levelOf(s, r, q); if (l) paintLevel(ctx, p, l, r);
+  }
+  /** That of a strip the chart draws itself: from under its heading to its foot, resting on the day's own reading where the pointer is beside it. */
+  #levelOf(s: ChartStrip, r: StripRoom, q: Pointer): Level | null {
+    const y = this.#stripScale(s, r.top, r.h), range = this.#range(s); if (!y || !range) return null; const head = y(range[1]), foot = y(range[0]); if (q.y < head - 6 || q.y > foot + 5) return null;
+    const known = knownDay(s.data, this.day), at = Math.max(head, Math.min(foot, restAt(q.y, y(s.data[known]!)))), share = (foot - at) / (foot - head), v = s.log ? Math.exp(Math.log(range[0]) + share * Math.log(range[1] / range[0])) : range[0] + share * (range[1] - range[0]);
+    return { y: at, text: s.say(v), middle: (head + foot) / 2, ...traceOf(r, d => s.data[d]!, y) };
   }
   #paintPriceTag(ctx: CanvasRenderingContext2D, y: number, p: Palette): void {
     if (y > this.plotH) return;
@@ -972,6 +987,11 @@ export class MacroChart {
 }
 
 const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+/** A reading by day as its places in a strip: of the days in view and one beyond each side, no more of them than the screen can show. */
+export function traceOf(r: StripRoom, read: (day: number) => number, y: (v: number) => number): { xs: number[]; ys: number[] } {
+  const { view: v, days, plotW: pw } = r, step = Math.max(1, Math.floor(0.8 * (v.t1 - v.t0) / DAY / pw)), a = clamp(Math.floor((v.t0 - days.from) / DAY) - step, 0, days.n), b = clamp(Math.ceil((v.t1 - days.from) / DAY) + step, 0, days.n), xs: number[] = [], ys: number[] = [];
+  for (let d = a - a % step; d < b; d += step) { const q = y(read(d)); if (Number.isFinite(q)) { xs.push(v.xOf(days.from + (d + 0.5) * DAY, pw)); ys.push(q); } } return { xs, ys };
+}
 
 /**
  * The holder map as two pictures, one in the hue of a profit and one in that of a loss: a pixel a week and price step, as strong as the share of

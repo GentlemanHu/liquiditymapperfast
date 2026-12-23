@@ -6,7 +6,7 @@ import {
   CARRY_DAYS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, lastIn, openDay, priceAhead, priceTonight, railsOn, readCompass,
   readingAhead, readingTonight, standingsOn, stayOn, toldDay, wayTo, zoneOf,
 } from '../src/app/macro/compass-file.ts';
-import { dialShares, pegY, placeOf, rulerEnds } from '../src/app/macro/compass-paint.ts';
+import { dialShares, pegY, placeOf, rulerEnds, stripM, stripY } from '../src/app/macro/compass-paint.ts';
 import { CompassSource, compassUrl } from '../src/app/macro/compass-source.ts';
 import { nearDay } from '../src/app/macro/dates.ts';
 import { MACRO_DEFAULTS, readMacroSettings } from '../src/app/macro/state.ts';
@@ -92,6 +92,7 @@ test('one scale for the strip, the ruler and the dial: each zone has its place, 
   const [lo, hi] = rulerEnds(LEVELS), shares = dialShares(LEVELS); assert.ok(lo < LEVELS[0]! && hi > LEVELS[5]!); assert.equal(placeOf(lo / 9, LEVELS), 0); assert.equal(placeOf(hi * 9, LEVELS), 1);
   assert.ok(shares.every((s, i) => s > (shares[i - 1] ?? 0) && s < 1)); const y = (m: number): number => 200 * (1 - placeOf(m, LEVELS)), [value, deep, risk, extreme] = SIGNALS.map(s => pegY(s, LEVELS, y));
   assert.ok(extreme! < risk! && risk! < value! && value! < deep!, 'each mark on the level it was given at');
+  const room = { top: 300, h: 200 }, up = stripY(room, LEVELS), back = stripM(room, LEVELS); for (const m of [lo, 0.3, 1, 4, hi]) near(back(up(m)), m); near(back(up(lo) + 50), lo); near(back(300), hi);
 });
 test('what is kept of it: what it draws, and the fold at its signals', () => {
   assert.deepEqual(readMacroSettings({}).compass, MACRO_DEFAULTS.compass); assert.deepEqual(readMacroSettings({ compass: { on: false, rails: true, line: 'yes', more: 1 } }).compass, { ...MACRO_DEFAULTS.compass, on: false, rails: true });

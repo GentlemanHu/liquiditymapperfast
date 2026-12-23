@@ -2,11 +2,13 @@ import { t } from '../i18n.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import type { Palette } from '../theme.ts';
+import { RUNS_ON, TOO_ROUGH } from './ahead.ts';
+import { restAt, words, type Level } from './ahead-paint.ts';
 import { DAY, type Days } from './candles.ts';
 import { groupName, leansOf } from './catalog.ts';
-import type { Pointer, StripArt, StripRoom } from './chart.ts';
+import { traceOf, type Pointer, type StripArt, type StripRoom } from './chart.ts';
 import { published } from './cards.ts';
-import { dayWords, shareText } from './dates.ts';
+import { dayWords, macroPrice, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
 import { HIGH, LOW } from './meter.ts';
 import type { MacroPage } from './page.ts';
@@ -16,8 +18,9 @@ import { columnDays, fillRow, heatInks, heatLut, inkOf, mapHeight, mapRoom, mapR
 /**
  * The strip of all signals under the price: the reading on top, 0 to 100, with the room between its lowest and its highest family shaded; and under it
  * the heat map (together-map.ts), a row for each of the signals it is made of. The reading's own colours, from its foot to its top, are the key to the
- * rows'. What the pointer rests on, a row or the reading, colours the price over it: what a signal said is then read where the price was. Pulled
- * taller the rows get their names; pulled low they give way to the reading.
+ * rows'. What the pointer rests on, a row or the reading, colours the price over it: what a signal said is then read where the price was. Right of today
+ * they run on by the way to the price supposed there (ahead-view.ts), and by themselves as if the price stood still: hatched, for none of it has happened.
+ * Pulled taller the rows get their names; pulled low they give way to the reading.
  */
 const FONT = '11px ui-sans-serif, system-ui, sans-serif', BOLD = '600 11px ui-sans-serif, system-ui, sans-serif', SMALL = '10px ui-sans-serif, system-ui, sans-serif', SMALL_BOLD = '600 10px ui-sans-serif, system-ui, sans-serif';
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v)), DWELL_MS = 130, BAY = 96;
@@ -25,10 +28,15 @@ const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number,
 const counts = FAMILIES.map(f => votersOf(f).length);
 
 interface Pixels { readonly canvas: HTMLCanvasElement; readonly image: ImageData; readonly px: Uint32Array }
+/** A picture of this size to fill pixel by pixel: the one held where it fits. */
+function pixels(held: Pixels | null, w: number, h: number): Pixels {
+  if (held && held.canvas.width === w && held.canvas.height === h) return held;
+  const canvas = held?.canvas ?? document.createElement('canvas'); canvas.width = w; canvas.height = h; const image = canvas.getContext('2d')!.createImageData(w, h); return { canvas, image, px: new Uint32Array(image.data.buffer) };
+}
 
 export class AllStrip implements StripArt {
-  readonly still: StripArt = { height: (h, narrow) => this.height(h, narrow), paint: (ctx, r) => this.paint(ctx, r), follow: (ctx, r) => this.#say(ctx, r, '') };
-  #rows: { of: number; rows: MapRow[] } | null = null; #picture: Pixels | null = null; #lut: { of: HeatInks; colours: Uint32Array } | null = null;
+  readonly still: StripArt = { height: (h, narrow) => this.height(h, narrow), paint: (ctx, r) => this.paint(ctx, r), follow: (ctx, r) => this.#say(ctx, r, '', false) };
+  #rows: { of: number; rows: MapRow[] } | null = null; #picture: Pixels | null = null; #ahead: Pixels | null = null; #lut: { of: HeatInks; colours: Uint32Array } | null = null;
   /** What the pointer is on, a signal's id or that of the reading; since when it has been here; and what is shown for it. */
   #under = ''; #led = ''; #rested = 0; #wait = 0; #shown = ''; #tapped = ''; #last: { r: StripRoom; room: MapRoom } | null = null; #card: HoverCard | null = null;
   constructor(private page: MacroPage) {}
@@ -41,7 +49,8 @@ export class AllStrip implements StripArt {
   #scale(r: StripRoom, l: Lane): (v: number) => number { const top = r.top + l.y + 4, foot = r.top + l.y + l.h - 5; return v => foot - v * (foot - top); }
 
   paint(ctx: CanvasRenderingContext2D, r: StripRoom): void {
-    const { page } = this, q = page.votes, all = page.ready(TOGETHER); if (!q || !all) return;
+    const { page } = this, q = page.votes, all = page.ready(TOGETHER);
+    if (!q || !all) { ctx.fillStyle = r.p.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t('Loading…'), r.plotW / 2, r.top + r.h / 2); return; }
     const { p, view: v, days, plotW: pw } = r, room = this.#room(ctx, r), { inks, lut } = this.#colours(p), y = this.#scale(r, room.line), top = y(1), foot = y(0), x = (d: number): number => v.xOf(days.from + (d + 0.5) * DAY, pw);
     const hue = ctx.createLinearGradient(0, top, 0, foot); for (let k = 0; k <= 12; k++) hue.addColorStop(k / 12, inkOf(1 - k / 12, inks));
     ctx.save(); ctx.beginPath(); ctx.rect(0, r.top + 1, pw, r.h - 1); ctx.clip();
@@ -67,17 +76,13 @@ export class AllStrip implements StripArt {
   }
   /** The rows, made as a picture a pixel tall for each and as wide as the plot is on this screen, and drawn from it: a thread up to the day its rule was published, its whole height from there on. */
   #paintRows(ctx: CanvasRenderingContext2D, r: StripRoom, room: MapRoom, lut: Uint32Array): void {
-    const { view: v, days, plotW: pw, top } = r, rows = this.#rowsOn(days), k = ctx.getTransform().a || 1, cols = Math.max(1, Math.round(pw * k)), at = columnDays(v.t0, v.t1, days.from, cols), pic = this.#pixels(cols, rows.length);
+    const { view: v, days, plotW: pw, top } = r, rows = this.#rowsOn(days), k = ctx.getTransform().a || 1, cols = Math.max(1, Math.round(pw * k)), at = columnDays(v.t0, v.t1, days.from, cols), pic = this.#picture = pixels(this.#picture, cols, rows.length);
     rows.forEach((row, i) => { const place = this.page.placeOf(row.i.id); if (place) fillRow(pic.px, i * cols, at, place.subarray(0, days.n), leansOf(row.i.id) < 0, lut); else pic.px.fill(0, i * cols, (i + 1) * cols); });
     pic.canvas.getContext('2d')!.putImageData(pic.image, 0, 0); ctx.imageSmoothingEnabled = false; const one = 1 / k;
     rows.forEach((row, i) => {
       const lane = room.rows[i]!, tall = Math.max(one, lane.h - (lane.h >= 4 ? Math.max(one, Math.round(k) / k * 1) : 0)), thin = Math.max(one, Math.round(tall * 0.36 * k) / k), over = Math.round((tall - thin) / 2 * k) / k, born = row.since < 0 ? 0 : clamp(Math.round(v.xOf(days.from + row.since * DAY, pw) * k), 0, cols);
       if (born > 0) ctx.drawImage(pic.canvas, 0, i, born, 1, 0, top + lane.y + over, born / k, thin); if (born < cols) ctx.drawImage(pic.canvas, born, i, cols - born, 1, born / k, top + lane.y, (cols - born) / k, tall);
     });
-  }
-  #pixels(w: number, h: number): Pixels {
-    const held = this.#picture; if (held && held.canvas.width === w && held.canvas.height === h) return held;
-    const canvas = held?.canvas ?? document.createElement('canvas'); canvas.width = w; canvas.height = h; const image = canvas.getContext('2d')!.createImageData(w, h); return this.#picture = { canvas, image, px: new Uint32Array(image.data.buffer) };
   }
   /** The colours from the reading's foot to its top beside its scale, which is their key, with what the two ends mean where there is room. */
   #paintKey(ctx: CanvasRenderingContext2D, r: StripRoom, room: MapRoom, hue: CanvasGradient, top: number, foot: number): void {
@@ -94,19 +99,35 @@ export class AllStrip implements StripArt {
 
   // ---- what follows the pointer ----------------------------------------------------------------------------------------------------
 
-  follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void { this.#see(ctx, r, q); this.#say(ctx, r, this.#led || this.#shown); }
+  follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void { this.#see(ctx, r, q); this.#paintAhead(ctx, r); this.#say(ctx, r, this.#led || this.#shown, true); }
+  /** The room right of today: every row that can be told runs on by the way supposed, and the reading's line with them, dotted, to a ring where it ends. */
+  #paintAhead(ctx: CanvasRenderingContext2D, r: StripRoom): void {
+    const on = this.page.ahead.rows; if (!on) return; const { way, to } = on, { p, view: v, days, plotW: pw, top } = r, room = this.#room(ctx, r), { inks, lut } = this.#colours(p), k = ctx.getTransform().a || 1, last = days.n - 1, at = (d: number): number => v.xOf(days.from + (last + d) * DAY, pw), y = this.#scale(r, room.line);
+    const a = Math.max(0, Math.round(at(1) * k)), b = Math.min(Math.round(pw * k), Math.round(at(way.days + 1) * k)), cols = b - a; if (cols < 2) return; ctx.save(); ctx.beginPath(); ctx.rect(0, top + 1, pw, r.h - 1); ctx.clip();
+    if (room.rows.length) {
+      const rows = this.#rowsOn(days), pic = this.#ahead = pixels(this.#ahead, cols, rows.length), day = Int32Array.from({ length: cols }, (_, c) => clamp(Math.floor((v.tOf((a + c + 0.5) / k, pw) - days.from) / DAY) - last, 1, way.days)), beat = Math.max(3, Math.round(4 * k)), gap = Math.max(1, Math.round(1.4 * k));
+      rows.forEach((row, i) => { for (let c = 0; c < cols; c++) { const q = c % beat < beat - gap ? way.place(row.i.id, day[c]!) : NaN; pic.px[i * cols + c] = q === q ? lut[Math.round(q * 255)]! : 0; } }); pic.canvas.getContext('2d')!.putImageData(pic.image, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = to ? 1 : 0.5; const one = 1 / k;
+      rows.forEach((row, i) => { if (!RUNS_ON.has(row.i.id)) return; const lane = room.rows[i]!, tall = Math.max(one, lane.h - (lane.h >= 4 ? Math.max(one, Math.round(k) / k) : 0)), thin = row.since === Infinity ? Math.max(one, Math.round(tall * 0.36 * k) / k) : tall; ctx.drawImage(pic.canvas, 0, i, cols, 1, a / k, top + lane.y + Math.round((tall - thin) / 2 * k) / k, cols / k, thin); }); ctx.globalAlpha = 1;
+    }
+    const now = this.page.votes, from = now ? knownDay(now.read, last) : -1, was = now?.read[from], end = way.read(way.days), path = new Path2D(), x = (d: number): number => at(d + 0.5); if (was === undefined || !Number.isFinite(was)) { ctx.restore(); return; }
+    path.moveTo(v.xOf(days.from + (from + 0.5) * DAY, pw), y(was)); for (let d = 1, step = Math.max(1, Math.round((v.t1 - v.t0) / DAY / pw * 1.5)); d < way.days; d += step) path.lineTo(x(d), y(way.read(d))); path.lineTo(x(way.days), y(end));
+    const hue = ctx.createLinearGradient(0, y(1), 0, y(0)); for (let c = 0; c <= 12; c++) hue.addColorStop(c / 12, inkOf(1 - c / 12, inks)); ctx.strokeStyle = hue; ctx.lineWidth = to ? 2 : 1.7; ctx.globalAlpha = to ? 1 : 0.8; ctx.setLineDash(to ? [2.5, 3] : [1.5, 3.5]); ctx.stroke(path); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (to) { ctx.fillStyle = p.panel; ctx.strokeStyle = inkOf(end, inks); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x(way.days), y(end), 3.6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+    else { const text = t('if the price stood still'); ctx.font = SMALL; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const wide = ctx.measureText(text).width, right = Math.min(pw - 6, x(way.days)); if (right - wide > at(1) + 8) words(ctx, text, right - wide, Math.min(y(end) + 11, y(0) - 2), p.muted, p.panel); }
+    ctx.restore();
+  }
   /** The hand of the tour on a signal's row, as if the pointer were there, without its card; '' lets go. And where that row is on the chart, or null where the strip is too low for rows. */
   lead(id: string): void { if (id === this.#led) return; this.#led = id; this.page.wear(id); this.page.chart.invalidateOver(); }
   rowAt(id: string): number | null { const l = this.#last, lane = l?.room.rows[this.#rowsOn(l.r.days).findIndex(q => q.i.id === id)]; return l && lane ? l.r.top + lane.y + lane.h / 2 : null; }
   /** The heading, the day's place on the reading, each family's vote beside its rows and each row's number beside the scale; `lit`: what is pointed at. */
-  #say(ctx: CanvasRenderingContext2D, r: StripRoom, lit: string): void {
-    const { page } = this, now = page.allOn(), { p, top, days, plotW: pw } = r, room = this.#room(ctx, r), { inks } = this.#colours(p), rows = this.#rowsOn(days), many = room.rows.length > 0, bay = r.axisX - pw >= BAY, families = many && (bay || !room.named);
+  #say(ctx: CanvasRenderingContext2D, r: StripRoom, lit: string, hand: boolean): void {
+    const { page } = this, there = hand ? page.ahead.supposed : null, on = there ? page.ahead.rows : null, far = on?.way.days ?? 0, real = page.allOn(), now = on ? { day: real?.day ?? 0, read: on.way.read(far), place: NaN, votes: page.ahead.all!.votes } : real, { p, top, days, plotW: pw } = r, room = this.#room(ctx, r), { inks } = this.#colours(p), rows = this.#rowsOn(days), many = room.rows.length > 0, bay = r.axisX - pw >= BAY, families = many && (bay || !room.named);
     ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.font = BOLD; const name = ALL_SIGNALS.name(), said = now ? hundred(now.read) : '–', a = ctx.measureText(name).width, b = ctx.measureText(said).width; ctx.font = FONT;
-    const more = now ? [...(families ? [] : [votesSaid(now.votes)]), ...(Number.isFinite(now.place) && !r.narrow ? [t('higher than {share} of the days before', { share: shareText(now.place) })] : []), ...(many && !r.narrow ? [t('thin: before a signal was published')] : [])].join(' · ') : '', c = more ? ctx.measureText(more).width + 9 : 0;
+    const more = on ? r.narrow ? '' : t('if it goes evenly to {price} by {day}', { price: macroPrice(there!.price), day: dayWords(there!.at) }) : now ? [...(families ? [] : [votesSaid(now.votes)]), ...(Number.isFinite(now.place) && !r.narrow ? [t('higher than {share} of the days before', { share: shareText(now.place) })] : []), ...(many && !r.narrow ? [t('thin: before a signal was published')] : [])].join(' · ') : '', c = more ? ctx.measureText(more).width + 9 : 0;
     ctx.globalAlpha = 0.84; ctx.fillStyle = p.panel; ctx.fillRect(4, top + 5, a + b + c + 24, 14); ctx.globalAlpha = 1; ctx.fillStyle = now ? inkOf(now.read, inks) : p.muted; ctx.fillRect(6, top + 8, 8, 8);
     ctx.font = BOLD; ctx.fillStyle = p.text; ctx.fillText(name, 18, top + 6.5); ctx.fillText(said, 26 + a, top + 6.5); ctx.font = FONT; ctx.fillStyle = p.muted; ctx.fillText(more, 35 + a + b, top + 6.5);
     if (!now) return; const at = days.from, x = r.view.xOf(at + (now.day + 0.5) * DAY, pw), y = this.#scale(r, room.line)(now.read);
-    if (x >= 0 && x <= pw) { ctx.fillStyle = p.bg; ctx.strokeStyle = inkOf(now.read, inks); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+    if (!on && x >= 0 && x <= pw) { ctx.fillStyle = p.bg; ctx.strokeStyle = inkOf(now.read, inks); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
     if (!many) return; ctx.textBaseline = 'middle';
     const row = rows.findIndex(q => q.i.id === lit); if (row >= 0) {
       const l = room.rows[row]!, y0 = top + l.y; ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.globalAlpha = 0.85; line(ctx, 0, Math.round(y0 - 1) + 0.5, pw, Math.round(y0 - 1) + 0.5); line(ctx, 0, Math.round(y0 + l.h - 1) + 0.5, pw, Math.round(y0 + l.h - 1) + 0.5); ctx.globalAlpha = 1;
@@ -120,9 +141,18 @@ export class AllStrip implements StripArt {
     }
     // The day's number of each row where rows are tall enough, and of the one pointed at in any case.
     rows.forEach((q, i) => {
-      if (!room.named && i !== row) return; const place = this.page.placeOf(q.i.id), l = room.rows[i]!; if (!place) return; const v = place[knownDay(place, page.day)] ?? NaN, turned = leansOf(q.i.id) < 0 ? 1 - v : v, end = turned >= HIGH || turned <= LOW;
+      if (!room.named && i !== row) return; const place = this.page.placeOf(q.i.id), l = room.rows[i]!; if (!place) return; const v = place[knownDay(place, page.day)] ?? NaN, turned = on ? on.way.place(q.i.id, far) : leansOf(q.i.id) < 0 ? 1 - v : v, end = turned >= HIGH || turned <= LOW;
       ctx.font = end || i === row ? SMALL_BOLD : SMALL; ctx.fillStyle = end || i === row ? p.text : p.muted; ctx.fillText(hundred(turned), r.axisX + 6, top + l.y + l.h / 2);
     });
+  }
+  /** What a height of the strip asks for of a day to come: the reading at that height, or a signal by its row. */
+  asks(y: number): { readonly id: string; readonly level: number | null } | null {
+    const l = this.#last, id = l ? this.#hit(l.r, l.room, y) : ''; if (!l || !id) return null; const f = this.#scale(l.r, l.room.line), foot = f(0), top = f(1); return { id, level: id === TOGETHER ? clamp((foot - y) / (foot - top), 0, 1) : null };
+  }
+  /** The line at the pointer's height, over the days there are: with the reading it stands for. */
+  level(r: StripRoom, q: Pointer): Level | null {
+    const l = this.#last, all = this.page.votes, now = this.page.allOn(); if (!l || !all || !now || this.#hit(r, l.room, q.y) !== TOGETHER || q.x > r.view.xOf(r.days.from + r.days.n * DAY, r.plotW)) return null; const y = this.#scale(r, l.room.line), foot = y(0), top = y(1); if (q.y < top - 4 || q.y > foot + 5) return null;
+    const at = clamp(restAt(q.y, y(now.read)), top, foot); return { y: at, text: hundred((foot - at) / (foot - top)), middle: y(0.5), ...traceOf(r, d => all.read[d]!, y) };
   }
   /** What is at a height in the strip: a signal's id, or that of the reading over the rows. */
   #hit(r: StripRoom, room: MapRoom, y: number): string {
@@ -134,7 +164,12 @@ export class AllStrip implements StripArt {
     const room = this.#room(ctx, r); this.#last = { r, room }; if (this.#led) return; this.#under = q !== null && q.region === 'strip' && q.x < r.axisX ? this.#hit(r, room, q.y) : '';
     if (!this.#under) { this.#rested = 0; window.clearTimeout(this.#wait); this.#tapped = ''; } else if (!this.#rested) { this.#rested = performance.now(); this.#wait = window.setTimeout(() => this.page.chart.invalidateOver(), DWELL_MS + 12); }
     const shown = this.#under && (this.#shown || q!.touch || performance.now() - this.#rested >= DWELL_MS) ? this.#under : ''; if (shown !== this.#shown) { this.#shown = shown; this.page.wear(shown); }
-    if (shown && shown !== TOGETHER) { const box = this.page.chart.over.getBoundingClientRect(); (this.#card ??= new HoverCard()).show(this.#rowSays(shown, r.days), box.left + q!.x, box.top + r.top + 6); } else this.#card?.hide();
+    const later = q !== null && this.page.ahead.rows !== null && q.x > r.view.xOf(r.days.from + r.days.n * DAY, r.plotW) && q.x < r.plotW;
+    if (shown && shown !== TOGETHER && (!later || !RUNS_ON.has(shown))) { const box = this.page.chart.over.getBoundingClientRect(); (this.#card ??= new HoverCard()).show(later ? this.#endSays(shown) : this.#rowSays(shown, r.days), box.left + q!.x, box.top + r.top + 6); } else this.#card?.hide();
+  }
+  /** Why a row ends today. */
+  #endSays(id: string): InfoLine[] {
+    const r = this.page.held(id); return r ? [{ text: r.i.name(), bold: true }, { text: t('It ends today.'), rule: true }, { text: TOO_ROUGH.has(id) ? t('It can be worked out for a price to come, but on past days it came out too far off to be shown by itself. In the reading of all it still counts.') : t('It follows from what people do with their coins, and no price tells that.'), color: 'muted', wrap: true }] : [];
   }
   #rowSays(id: string, days: Days): InfoLine[] {
     const r = this.page.held(id); if (!r) return []; const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!, turned = leansOf(id) < 0;

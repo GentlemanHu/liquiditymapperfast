@@ -2,6 +2,7 @@ import './tour.css';
 import { isCoarse, onLayoutMode } from '../../device.ts';
 import type { MacroPage } from '../page.ts';
 import type { MacroSettings } from '../state.ts';
+import { TOGETHER } from '../together.ts';
 import { factsOf, type Facts } from './facts.ts';
 import { Film, SceneLeft, readMs } from './film.ts';
 import { LOOKS, STORY, answering, famousOf, type Scene, type SceneId, type Story, type Take } from './scenes.ts';
@@ -26,7 +27,7 @@ export interface TourHow {
 /** Where a tour stands: its scene, what has been chosen so far, and the part of the time that was in view before it. */
 export interface Place { readonly scene: SceneId; readonly story: Story; readonly window: { t0: number; t1: number } | null }
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** What a scene is drawn with, over the visitor's own settings: the whole history in dollars, with what the coins cost behind it. */
+/** What a scene is drawn with, over the visitor's own settings: the whole history in dollars, with what the coins cost behind it. The heat map waits for its own scene. */
 const PLAIN: Partial<MacroSettings> = { fold: '', measure: '', scale: 'log', grain: 'auto', holders: 'all', ladder: true };
 /** A mouse that moved this far (px) wants to point; then how long it may rest before the hand comes back, and how long the end waits for a press (ms). */
 const MOVED = 14, RESTED = 5000, WAITS = 45_000, LEAD_WAITS = 11_000, LEAD_RESTS = 9000;
@@ -88,7 +89,7 @@ export class MacroTour {
   async #play(scene: Scene): Promise<void> {
     this.#film.leave(); this.#lead = null; this.#turn = null; this.#asks = this.#shown = false; this.stage.clear(); this.strip.figure(null); this.strip.word(null); this.#borrowed = this.#moved = false; const film = this.#film = new Film(this.#still), { page } = this;
     page.drawing.show(null); page.foldAt(null); page.lead(''); page.bar.slideTo(null); if (!scene.cut && page.replaying) page.toggleReplay();
-    page.settings.lend(null); page.settings.lend({ ...PLAIN, ...scene.set }); if (page.chart.flat !== 0) page.chart.turnTo(null, 0);
+    page.settings.lend(null); page.settings.lend({ ...PLAIN, on: page.settings.state.on.filter(id => id !== TOGETHER), ...scene.set }); if (page.chart.flat !== 0) page.chart.turnTo(null, 0);
     // A scene that was left at once may have sent the view off to its own window: on its way there it still stands near the whole.
     if (!scene.cut) { const w = page.chart.whole, v = page.chart.view; if (page.chart.moving || Math.abs(v.t0 - w.t0) + Math.abs(v.t1 - w.t1) > (w.t1 - w.t0) * 0.004) page.chart.fit(700); }
     this.#keys();
