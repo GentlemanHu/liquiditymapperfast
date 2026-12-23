@@ -44,6 +44,8 @@ export function dateTicks(t0: number, t1: number, width: number, minPx = 74): Da
 
 /** A day in words: "Nov 10, 2021", as the language writes it. */
 export const dayWords = (t: number): string => written(t, { year: 'numeric', month: 'short', day: 'numeric' });
+/** A day short, as seen from `from`: "Nov 20" within eleven months of it, "Mar 2021" further away. */
+export const nearDay = (t: number, from: number): string => written(t, Math.abs(from - t) < 335 * DAY ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short' });
 /** The candle that starts at `t` in words: its day, the week from its Monday, or its month. */
 export function barWords(t: number, grain: Grain): string {
   if (grain === 'month') return written(t, { year: 'numeric', month: 'long' });

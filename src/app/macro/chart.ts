@@ -38,6 +38,26 @@ export interface ChartStrip {
   readonly place: Float64Array;
   /** Values worth a line across it. */
   readonly marks: readonly number[]; readonly since: number; readonly say: (v: number) => string;
+  /** What draws it instead of the chart, where it is no plain line on a scale of its own. */
+  readonly art?: StripArt;
+}
+/** Where a strip stands: its plot from the left edge to `plotW`, the free column beside it (under the coins' column) to `axisX`, and its axis to `w`. */
+export interface StripRoom { readonly top: number; readonly h: number; readonly plotW: number; readonly axisX: number; readonly w: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
+/** A strip that draws itself, on the chart's grid and panel: how tall it stands, its picture, and what follows the pointer over it. */
+export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void }
+/** The room of a guest on the chart: the plot (`w` by `h`), and where the price axis begins. */
+export interface GuestRoom { readonly w: number; readonly h: number; readonly axisX: number; readonly axisW: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
+/**
+ * What else has a place on the chart and draws there itself: behind the candles and, with the pointer, over it all. It has the empty room right of
+ * today to itself, where nothing of the chart's own answers the pointer, unless a drawing tool is in hand (it hears of no pointer then).
+ */
+export interface ChartGuest {
+  /** The days of room it wants after today, and the pixels it stands on beside the price axis. */
+  readonly ahead: number; readonly edge: number;
+  behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
+  over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
+  /** The pointer goes down, along and up again: whether the first was on something of its own. */
+  grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean): boolean; cursor(x: number, y: number): string;
 }
 /** A day coins that had lain for years moved: how many, and the years they had lain at the least. */
 export interface Bubble { readonly day: number; readonly coins: number }
@@ -101,6 +121,7 @@ export class MacroChart {
   turns: readonly Turn[] = [];
   bubbles: readonly Bubble[] = [];
   arcs: Arcs | null = null;
+  guest: ChartGuest | null = null;
   band: { lo: number; hi: number; visits: readonly Span[] } | null = null;
   grain: Grain | 'auto' = 'auto';
   measure: Measure | null = null;
@@ -154,19 +175,32 @@ export class MacroChart {
 
   get width(): number { return this.#w; }
   get height(): number { return this.#h; }
-  /** The room for the strips: a share of the height that grows with how many there are, never more than half. */
-  get stripH(): number { const n = this.strips.length; return n ? Math.round(clamp(this.#h * Math.min(0.5, 0.14 * n) / n, 34, 92)) : 0; }
+  /** Where each strip begins under the plot, and after the last where they all end. A strip that draws itself says how tall it stands; the others share what their number allows. Together never more than half of the chart, but for a strip's least. */
+  #tops: { strips: readonly ChartStrip[]; h: number; w: number; at: number[] } = { strips: [], h: 0, w: 0, at: [0] };
+  get #stripsAt(): number[] {
+    const { strips } = this, m = this.#tops; if (m.strips === strips && m.h === this.#h && m.w === this.#w) return m.at;
+    const own = strips.map(s => s.art?.height(this.#h, this.#w < NARROW) ?? 0), others = own.filter(k => !k).length, taken = own.reduce((a, b) => a + b, 0), at = [0];
+    const each = others ? Math.round(clamp(Math.min(this.#h * Math.min(0.5, 0.14 * others), this.#h * 0.5 - taken) / others, 34, 92)) : 0;
+    for (const k of own) at.push(at[at.length - 1]! + (k || each)); this.#tops = { strips, h: this.#h, w: this.#w, at }; return at;
+  }
+  /** Where a strip begins on the chart (px from its top), and how tall it is. */
+  stripTop(i: number): number { return this.plotH + (this.#stripsAt[i] ?? 0); }
+  stripTall(i: number): number { const at = this.#stripsAt; return (at[i + 1] ?? 0) - (at[i] ?? 0); }
   /** The price axis is as wide as its longest price needs, and no wider on a phone. */
   get axisW(): number { return this.#w < NARROW ? 52 : AXIS_W; }
   get ladderW(): number { return this.ladder && this.cost && this.flat === 0 ? Math.min(LADDER_W, Math.round(this.#w * (this.#w < NARROW ? 0.17 : 0.2))) : 0; }
   get plotW(): number { return Math.max(10, this.#w - this.axisW - this.ladderW); }
-  get plotH(): number { return Math.max(10, this.#h - FOOT_H - this.stripH * this.strips.length); }
+  get plotH(): number { const at = this.#stripsAt; return Math.max(10, this.#h - FOOT_H - at[at.length - 1]!); }
   regionAt(x: number, y: number): Region {
     if (y >= this.#h - FOOT_H) return 'foot';
     if (x >= this.#w - this.axisW) return 'axis';
     if (y >= this.plotH) return 'strip';
     return x >= this.plotW ? 'ladder' : 'plot';
   }
+  #stripRoom(i: number, p: Palette): StripRoom { return { top: this.stripTop(i), h: this.stripTall(i), plotW: this.plotW, axisX: this.#w - this.axisW, w: this.#w, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
+  #guestRoom(p: Palette): GuestRoom { return { w: this.plotW, h: this.plotH, axisX: this.#w - this.axisW, axisW: this.axisW, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
+  /** The guest, where there is one and the chart shows dollars (turned to multiples there is no price for it to stand at). */
+  get #guest(): ChartGuest | null { return this.flat === 0 && this.days.n ? this.guest : null; }
   get projection(): Projection {
     const v = this.view, w = this.plotW, h = this.plotH;
     return { x: q => v.xOf(q, w), y: p => v.yOf(p, h), t: x => v.tOf(x, w), p: y => v.pOf(y, h), w, h };
@@ -198,8 +232,10 @@ export class MacroChart {
   /** From the first day held to a little past the last. */
   get whole(): { t0: number; t1: number } {
     const { from, n } = this.days; if (!n) return { t0: 0, t1: DAY };
-    const span = n * DAY; return { t0: from - span * 0.012, t1: from + span * 1.05 };
+    const span = n * DAY; return { t0: from - span * 0.012, t1: from + span + this.after(span, 0.05) };
   }
+  /** The room left after today where `span` is on the screen: a share of it, and more of it for a guest who has something to say there. */
+  after(span: number, share = 0.06): number { return Math.max(span * share, Math.min(this.guest?.ahead ?? 0, span / DAY * 0.14) * DAY); }
   /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
   go(t0: number, t1: number, ms = 420): void { if (!(t1 > t0)) return;
     this.auto = true;
@@ -222,7 +258,7 @@ export class MacroChart {
   get moving(): boolean { return this.#move !== null; }
   fit(ms = 420): void { const w = this.whole; this.go(w.t0, w.t1, ms); }
   /** The last `years` up to now. */
-  last(years: number, ms = 420): void { const end = this.days.from + this.days.n * DAY, span = years * 365.25 * DAY; this.go(end - span, end + span * 0.06, ms); }
+  last(years: number, ms = 420): void { const end = this.days.from + this.days.n * DAY, span = years * 365.25 * DAY; this.go(end - span, end + this.after(span), ms); }
   zoom(factor: number, x = this.plotW / 2): void { this.#stop(); this.view.zoomTime(this.#allowed(factor), x, this.plotW); this.#hold(); this.#changedView(); }
   /** Turn the chart from dollars to multiples of a line and back. */
   turnTo(measure: Measure | null, ms = 700): void {
@@ -310,6 +346,7 @@ export class MacroChart {
     paintWatermark(ctx, p, pw, ph, this.host.title());
     if (this.halvings) this.#paintHalvings(ctx, p, pw, ph);
     for (const l of this.lines) if (l.bands) this.#paintBands(ctx, l, l.bands, p, pw, ph);
+    this.#guest?.behind(ctx, this.#guestRoom(p));
     this.#paintArcs(ctx, p, pw, ph); if (this.stay.length) { const last = this.days.c[this.days.n - 1]!; for (const loss of [true, false]) this.#paintDiscs(ctx, this.stay.filter(q => this.days.c[q.day]! > last === loss), loss, p, pw, ph, 1); }
     this.#paintCandles(ctx, bars, p, pw, ph);
     for (const l of this.lines) this.#paintLine(ctx, l, pw, ph, v, 0, p);
@@ -318,7 +355,7 @@ export class MacroChart {
     const drawn = this.flat === 0 ? this.host.paintDrawings(ctx, { ...this.projection, taken: this.#named }) : [];
     ctx.restore();
     this.#paintAxis(ctx, p, prices, drawn);
-    this.strips.forEach((s, i) => this.#paintStrip(ctx, s, ph + i * this.stripH, this.stripH, p, ticks));
+    this.strips.forEach((s, i) => this.#paintStrip(ctx, s, i, p, ticks));
     // The dates at the foot, along the whole plot.
     ctx.fillStyle = p.panel; ctx.fillRect(0, h - FOOT_H, w, FOOT_H); ctx.strokeStyle = p.line; line(ctx, 0, h - FOOT_H + 0.5, w, h - FOOT_H + 0.5);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; let right = -Infinity;
@@ -547,7 +584,7 @@ export class MacroChart {
     }
     for (const b of bins) most = Math.max(most, b.n);
     ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, w, ph); ctx.clip();
-    const full = w - 10;
+    const keep = this.#guest?.edge ?? 0, full = w - 10 - keep, end = x0 + w - keep;
     for (let i = 0; i < bins.length; i++) {
       const b = bins[i]!, next = bins[i + 1], y1 = b.y1 + 0.5, y0 = next ? Math.max(next.y1 + 0.5, y1 - 9) : y1 - least, tall = Math.max(1, y1 - y0 - (y1 - y0 > 2.5 ? 0.8 : 0)), color = b.p > close ? LOSS : PROFIT, wide = full * b.n / most;
       ctx.globalAlpha = p.dark ? 0.55 : 0.42; ctx.fillStyle = color; ctx.fillRect(x0 + 1, y0, wide, tall);
@@ -559,8 +596,8 @@ export class MacroChart {
     // What it adds up to, over the bars: the share at a loss at the top, in profit at the foot, each on its own side of the price.
     const all = above + below; ctx.font = BOLD; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     const say = (text: string, sub: string, yy: number, color: string): void => {
-      const wide = Math.max(ctx.measureText(text).width, ctx.measureText(sub).width) + 8; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(x0 + w - wide - 3, yy - 9, wide, 31); ctx.globalAlpha = 1;
-      ctx.fillStyle = color; ctx.font = BOLD; ctx.fillText(text, x0 + w - 7, yy); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(sub, x0 + w - 7, yy + 14); ctx.font = BOLD;
+      const wide = Math.max(ctx.measureText(text).width, ctx.measureText(sub).width) + 8; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(end - wide - 3, yy - 9, wide, 31); ctx.globalAlpha = 1;
+      ctx.fillStyle = color; ctx.font = BOLD; ctx.fillText(text, end - 7, yy); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(sub, end - 7, yy + 14); ctx.font = BOLD;
     };
     const inkOf = (c: string): string => p.dark ? (c === LOSS ? '#c084fc' : '#2dd4bf') : (c === LOSS ? '#7e22ce' : '#0f766e');
     // A phone's column is narrower than the sentence: the share, and under it which side it is.
@@ -610,8 +647,8 @@ export class MacroChart {
     const f = s.log ? Math.log : (x: number): number => x, lo = f(r[0]), hi = f(r[1]), y0 = top + 15, y1 = top + h - 6;
     return q => y1 - (f(q) - lo) / (hi - lo) * (y1 - y0);
   }
-  #paintStrip(ctx: CanvasRenderingContext2D, s: ChartStrip, top: number, h: number, p: Palette, ticks: readonly { t: number; strong: boolean }[]): void {
-    const pw = this.plotW + this.ladderW, plot = this.plotW, v = this.view, y = this.#stripScale(s, top, h);
+  #paintStrip(ctx: CanvasRenderingContext2D, s: ChartStrip, i: number, p: Palette, ticks: readonly { t: number; strong: boolean }[]): void {
+    const top = this.stripTop(i), h = this.stripTall(i), plot = this.plotW, v = this.view, y = s.art ? null : this.#stripScale(s, top, h);
     ctx.save(); ctx.fillStyle = p.panel; ctx.fillRect(0, top, this.#w, h); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, 0, top + 0.5, this.#w, top + 0.5); line(ctx, this.#w - this.axisW + 0.5, top, this.#w - this.axisW + 0.5, top + h);
     ctx.beginPath(); ctx.rect(0, top + 1, plot, h - 1); ctx.clip();
     ctx.globalAlpha = 0.5; for (const k of ticks) { if (!k.strong) continue; const x = Math.round(v.xOf(k.t, plot)) + 0.5; line(ctx, x, top, x, top + h); } ctx.globalAlpha = 1;
@@ -621,9 +658,9 @@ export class MacroChart {
       this.#stroke(ctx, s.data, s.since, i => y(s.data[i]!), plot, s.color, 1.5, false, p);
     }
     ctx.restore();
+    if (s.art) { ctx.save(); s.art.paint(ctx, this.#stripRoom(i, p)); ctx.restore(); return; }
     ctx.font = SMALL; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = p.muted; const r = this.#range(s);
     if (r && y) for (const q of [r[1], r[0]]) ctx.fillText(s.say(q), this.#w - this.axisW + 6, clamp(y(q), top + 9, top + h - 8), this.axisW - 8);
-    void pw;
   }
   /**
    * The days the reading was among the highest or the lowest twentieth of all there had been until then: marked along the strip's top or foot.
@@ -643,7 +680,7 @@ export class MacroChart {
     }
   }
   /** The strip under a point, and the one whose name was pressed. */
-  stripAt(y: number): ChartStrip | null { const i = Math.floor((y - this.plotH) / Math.max(1, this.stripH)); return y >= this.plotH ? this.strips[i] ?? null : null; }
+  stripAt(y: number): ChartStrip | null { const at = this.#stripsAt, q = y - this.plotH; return q < 0 ? null : this.strips.find((_, i) => q < at[i + 1]!) ?? null; }
 
   // ---- what follows the pointer ----------------------------------------------------------------------------------------------------
 
@@ -653,9 +690,10 @@ export class MacroChart {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
     if (!this.days.n) return;
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
-    this.#paintLadder(ctx, p);
+    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q;
     this.strips.forEach((s, i) => {
-      const top = ph + i * this.stripH, y = this.#stripScale(s, top, this.stripH), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
+      if (s.art) { ctx.save(); s.art.follow(ctx, this.#stripRoom(i, p), free); ctx.restore(); return; }
+      const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
       ctx.font = BOLD; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; const name = s.name, wide = ctx.measureText(name).width, said = Number.isFinite(value) ? s.say(value) : '–', stands = Number.isFinite(place) ? t('higher than {share} of the days before', { share: shareText(place) }) : '';
       ctx.globalAlpha = 0.8; ctx.fillStyle = p.panel; ctx.fillRect(4, top + 6, wide + ctx.measureText(said).width + (stands ? ctx.measureText(stands).width + 10 : 0) + 18, 13); ctx.globalAlpha = 1;
       ctx.fillStyle = s.color; ctx.fillRect(6, top + 9, 7, 7); ctx.fillStyle = p.text; ctx.fillText(name, 17, top + 7); ctx.fillText(said, 25 + wide, top + 7); ctx.font = FONT; ctx.fillStyle = p.muted; ctx.fillText(stands, 33 + wide + ctx.measureText(said).width, top + 7);
@@ -663,9 +701,11 @@ export class MacroChart {
     });
     if (this.glow && this.flat === 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.clip(); this.#paintDiscs(ctx, this.glow.on, this.glow.loss, p, pw, this.plotH, 1.2, true); ctx.restore(); }
     this.#paintLit(ctx, p, pw, ph, day);
+    const guest = this.#guest; if (guest) { ctx.save(); guest.over(ctx, this.#guestRoom(p)); ctx.restore(); }
     if (this.flat === 0) this.host.paintEditing(ctx, this.projection);
     if (!q || q.region === 'axis') { if (q) this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'ladder') { ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5); ctx.setLineDash([]); this.#paintPriceTag(ctx, q.y, p); return; }
+    if (q.region === 'strip' && q.x >= pw) return;
     const under = this.barUnder(q.x), x = Math.round(under?.x ?? q.x) + 0.5;
     ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.9; line(ctx, x, 0, x, this.#h - FOOT_H);
     if (q.region === 'plot') line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5);
@@ -704,7 +744,7 @@ export class MacroChart {
 
   #listen(): void {
     const over = this.over, held = new Map<number, { x: number; y: number }>();
-    type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'aim' | 'none'; region: Region; x: number; y: number; moved: boolean; from: number; line?: ChartLine; by?: number };
+    type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'aim' | 'guest' | 'none'; region: Region; x: number; y: number; moved: boolean; from: number; line?: ChartLine; by?: number };
     let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 }, drew = -Infinity, aiming = 0;
     const v = this.view, unaim = (): void => { window.clearTimeout(aiming); aiming = 0; this.#aim = null; };
     over.addEventListener('pointerdown', e => {
@@ -716,7 +756,7 @@ export class MacroChart {
         hand = null; unaim(); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
       }
       const pull = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() ? this.lineUnder(q.x, q.y) : null;
-      const mode: Hand['mode'] = q.region === 'axis' ? (pull ? 'pull' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
+      const mode: Hand['mode'] = !this.tools?.cursor() && this.#guest?.grab(q.x, q.y, q.touch) ? 'guest' : q.region === 'axis' ? (pull ? 'pull' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
       hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}) }; speed = { v: 0, at: performance.now() };
       // A finger held still with a tool in hand aims; one that moves on moves the chart, one that lifts places the point where it was.
       if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'aim'; h.moved = true; this.#aimAt(h.x, h.y); } }, 240); }
@@ -736,6 +776,7 @@ export class MacroChart {
         if (!hand.moved && hand.mode === 'pan' && hand.line && Math.abs(q.y - hand.y) > 1.5 * Math.abs(q.x - hand.x)) hand.mode = 'pull';
         hand.moved = true; this.#tellPrice(false); this.#line = hand.mode === 'pull' ? hand.line!.id : null; const dx = q.x - was.x, dy = q.y - was.y;
         if (hand.mode === 'tool') { this.tools!.move(q.x, q.y, q.alt, q.touch); this.invalidate(); return; }
+        if (hand.mode === 'guest') { this.guest?.pull(q.x, q.y); this.invalidate(); return; }
         if (hand.mode === 'pan') {
           v.pan(dx, 0, pw, ph); if (!this.auto) v.pan(0, dy, pw, ph);
           // A hand that means up or down takes the prices off the candles' lead.
@@ -755,12 +796,13 @@ export class MacroChart {
       const h = hand, aim = this.#aim; unaim(); held.delete(e.pointerId); if (held.size < 2) pinch = null; if (held.size) return;
       hand = null; if (!h) { if (e.pointerType === 'touch') this.pointer = null; this.invalidateOver(); return; }
       this.#point(e); const q = this.pointer!, p = v.pOf(clamp(q.y, 0, this.plotH), this.plotH);
-      if (h.mode === 'aim') { if (!taken && aim && this.tools?.click(aim.x, aim.y, false, true)) drew = performance.now(); this.tools?.leave(); this.pointer = null; }
+      if (h.mode === 'guest') { this.guest?.drop(); if (!taken && !h.moved) this.guest?.click(q.x, q.y, q.touch); if (q.touch) this.pointer = null; }
+      else if (h.mode === 'aim') { if (!taken && aim && this.tools?.click(aim.x, aim.y, false, true)) drew = performance.now(); this.tools?.leave(); this.pointer = null; }
       else if (taken) { if (h.mode === 'tool') this.tools?.cancel(); }
       else if (h.mode === 'tool' && h.moved) this.tools?.up();
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
       else if (h.mode === 'pull' && h.moved) this.onPull(h.line!.id, h.by! * p / h.from, true);
-      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else this.onClick(q.x, q.y, q.region); }
+      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) this.onClick(q.x, q.y, q.region); }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
       this.invalidate();
     };
@@ -781,7 +823,7 @@ export class MacroChart {
   bodyInk(up: boolean): string { return this.host.candles().ink(up).body; }
   #showCursor(): void {
     const q = this.pointer; if (!q) return;
-    const c = q.region === 'axis' ? (this.tagAt(q.y) ? 'grab' : 'ns-resize') : q.region === 'foot' ? 'ew-resize' : q.region === 'ladder' ? 'row-resize' : (q.region === 'plot' && (this.tools?.cursor() || (this.#line ? 'grab' : ''))) || 'default';
+    const own = this.tools?.cursor() ? '' : this.#guest?.cursor(q.x, q.y) ?? '', c = own ? own : q.region === 'axis' ? (this.tagAt(q.y) ? 'grab' : 'ns-resize') : q.region === 'foot' ? 'ew-resize' : q.region === 'ladder' ? 'row-resize' : (q.region === 'plot' && (this.tools?.cursor() || (this.#line ? 'grab' : ''))) || 'default';
     if (this.over.style.cursor !== c) this.over.style.cursor = c;
   }
   /** Let go while moving: the chart runs on and comes to rest. */

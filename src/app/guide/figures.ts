@@ -9,6 +9,8 @@ import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
 import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
+import { zoneName } from '../macro/compass-words.ts';
+import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, knownAt, lineAt, needleAt, signals, zoneAt } from '../plus/demo/compass-line.ts';
 
 /**
  * The guide's animated figures. Each is a small scene drawn on a canvas from the page's own colours and colour ramp, looping while it is
@@ -1526,8 +1528,71 @@ const scales: Scene = {
   },
 };
 
+// ---- the Compass of the Macro view: an example line through its seven zones, and the dial -------------------------------------------------
+
+const COMPASS_MS = 16_000;
+/** Where its parts go: the zones' names, the line up to today and the room after it, and the dial beside them. */
+function compassLayout(w: number, h: number): { x0: number; x1: number; from: number; now: number; top: number; foot: number; cx: number; cy: number; r: number } {
+  const x0 = 12, right = w - 12, x1 = x0 + (right - x0) * 0.66, top = STRIP + 10, foot = h - 24, from = x0 + clamp((x1 - x0) * 0.3, 56, 100), now = from + (x1 - from) * 0.78, r = Math.max(22, Math.min((right - x1) / 2 - 7, (foot - top) * 0.3));
+  return { x0, x1, from, now, top, foot, cx: (x1 + right) / 2 + 3, cy: (top + foot) / 2 + r * 0.3, r };
+}
+/** A zone's colour and how strong it is: the buy colour under the balance, the sell colour over it, stronger the further out. */
+const zoneTone = (th: Theme, z: number): readonly [string, number] => [z < 3 ? th.bid : z > 3 ? th.ask : th.muted, [1, 0.68, 0.4, 0.6, 0.4, 0.68, 1][z]!];
+/**
+ * The example line comes to today day by day, a mark on it where a signal was given, while the dial says each day's zone; then the pointer goes to
+ * a price of a day to come and the dial says what that would read. All of it is made up (plus/demo/compass-line.ts).
+ */
+const macroCompass: Scene = {
+  duration: COMPASS_MS, rest: 0.9, height: 300,
+  draw(g, w, h, u, th) {
+    const { x0, x1, from, now, top, foot, cx, cy, r } = compassLayout(w, h), tall = foot - top, y = (q: number): number => foot - q * tall, x = (share: number): number => from + (now - from) * share;
+    const known = knownAt(u), q = needleAt(u), here = zoneAt(q), lit = u > FADES && u < ANEW ? 1 - (u - FADES) / (ANEW - FADES) : 1;
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.fillStyle = th.panel; g.fillRect(x0, top, x1 - x0, tall);
+    for (const z of ZONES) {
+      const [ink, a] = zoneTone(th, z), up = y((z + 1) / ZONE_COUNT), high = tall / ZONE_COUNT, name = zoneName(z);
+      g.globalAlpha = 0.16 * a + (z === here ? 0.1 : 0); g.fillStyle = ink; g.fillRect(x0, up, x1 - x0, high); g.globalAlpha = 1;
+      note(g, name, x0 + 6, up + high / 2, th, 'left', th.text, fitSize(g, name, from - x0 - 10, 10.5), z === here ? 700 : 400);
+    }
+    g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, x1 - x0 - 1, tall - 1);
+    // Every day of it pale; the days up to the one the dial is at in their zones' colours.
+    const steps = 160; g.lineJoin = g.lineCap = 'round'; g.strokeStyle = th.muted; g.globalAlpha = 0.35; g.lineWidth = 1.2; g.beginPath();
+    for (let k = 0; k <= steps; k++) { const px = x(k / steps), py = y(lineAt(k / steps)); if (k) g.lineTo(px, py); else g.moveTo(px, py); } g.stroke(); g.lineWidth = 2.4;
+    // One stroke for each stretch in one zone, so that no seams show where its pieces meet.
+    const zoneOfPiece = (k: number): number => zoneAt((lineAt(k / steps) + lineAt((k + 1) / steps)) / 2), upTo = Math.floor(known * steps); g.lineCap = 'butt';
+    for (let k = 0; k < upTo;) {
+      const z = zoneOfPiece(k), [ink, strong] = zoneTone(th, z); g.strokeStyle = ink; g.globalAlpha = lit * (0.35 + 0.65 * strong); g.beginPath(); g.moveTo(x(k / steps), y(lineAt(k / steps)));
+      for (; k < upTo && zoneOfPiece(k) === z; k++) g.lineTo(x((k + 1) / steps), y(lineAt((k + 1) / steps))); g.stroke();
+    }
+    g.fillStyle = th.text; g.strokeStyle = th.bg; g.lineWidth = 1.4; g.globalAlpha = lit;
+    for (const m of signals()) {
+      if (m.at > known) continue; const mx = x(m.at), my = y(m.edge), s = m.deep ? 5 : 3.8; g.beginPath();
+      if (m.deep) { g.moveTo(mx, my - s); g.lineTo(mx + s, my); g.lineTo(mx, my + s); g.lineTo(mx - s, my); g.closePath(); } else g.arc(mx, my, s, 0, Math.PI * 2);
+      g.fill(); g.stroke();
+    }
+    g.globalAlpha = 1; g.strokeStyle = th.muted; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(Math.round(now) + 0.5, top); g.lineTo(Math.round(now) + 0.5, foot + 3); g.stroke(); g.setLineDash([]);
+    note(g, t('Today'), now, foot + 12, th, 'center');
+    if (known > 0) { g.globalAlpha = lit; g.fillStyle = th.text; g.strokeStyle = th.bg; g.lineWidth = 1.5; g.beginPath(); g.arc(x(known), y(lineAt(known)), 4, 0, Math.PI * 2); g.fill(); g.stroke(); g.globalAlpha = 1; }
+    if (u >= ASKS && u < ANEW) {
+      const ax = now + (x1 - now) * 0.62, ay = y(SUPPOSED); g.globalAlpha = Math.min(lit, smooth((u - ASKS) / 0.02)); g.strokeStyle = th.text; g.lineWidth = 1.5; g.setLineDash([2.5, 3]); g.beginPath(); g.moveTo(now, y(TODAY)); g.lineTo(ax, ay); g.stroke(); g.setLineDash([]);
+      g.fillStyle = th.bg; g.beginPath(); g.arc(ax, ay, 4.6, 0, Math.PI * 2); g.fill(); g.stroke(); pointer(g, ax + 2, ay + 2, th); g.globalAlpha = 1;
+    }
+    // The dial: far left the lowest zone, far right the highest, the needle where the line, or the price asked about, stands.
+    const wide = Math.max(5, r * 0.18), angle = (share: number): number => Math.PI * (1 + share); g.lineCap = 'butt'; g.lineWidth = wide;
+    for (const z of ZONES) { const [ink, a] = zoneTone(th, z); g.strokeStyle = ink; g.globalAlpha = z === here ? 1 : 0.42 * a + 0.1; g.beginPath(); g.arc(cx, cy, r, angle(z / ZONE_COUNT + (z ? 0.008 : 0)), angle((z + 1) / ZONE_COUNT - (z < 6 ? 0.008 : 0))); g.stroke(); }
+    g.globalAlpha = 1; g.save(); g.translate(cx, cy); g.rotate(Math.PI * q); g.fillStyle = th.text; g.beginPath(); g.moveTo(-(r - wide * 0.9), 0); g.lineTo(0, -2.6); g.lineTo(0, 2.6); g.closePath(); g.fill(); g.beginPath(); g.arc(0, 0, 4, 0, Math.PI * 2); g.fill(); g.restore();
+    const name = zoneName(here), room = w - 8 - x1 - 6; note(g, name, cx, cy + Math.max(20, r * 0.46), th, 'center', th.text, fitSize(g, name, room, 13, 650), 650);
+    strip(g, w, th, u, COMPASS_MS, [[0, tg('Each day has a reading: how far the price is from its balance.')], [ENDS * 0.4, tg('A mark shows the day it came into one of the outer zones.')], [ENDS, tg('The dial shows the day you point at. This is today.')], [ASKS, tg('Point at a price to come: the dial says what it would read.')]]);
+  },
+  describe(w, h, x, y) {
+    const { x0, x1, now, top, foot, cx, cy, r } = compassLayout(w, h);
+    if (Math.hypot(x - cx, y - cy) < r + 12 && y < cy + r * 0.7) return tg('The dial says the zone of a day, or of the price you point at.');
+    if (x < x0 || x > x1 || y < top || y > foot) return null; if (x > now) return tg('A price on a day to come, and the way there.');
+    const z = zoneAt((foot - y) / (foot - top)); return z < 3 ? tg('Under its balance: the lower, the further.') : z > 3 ? tg('Over its balance: the higher, the further.') : tg('Near its balance.');
+  },
+};
+
 export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

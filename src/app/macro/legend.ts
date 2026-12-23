@@ -92,7 +92,7 @@ export class StripTools {
       this.#built = key;
       this.root.replaceChildren(...c.strips.map(s => { const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); return el('span', { class: 'script-row-tool mc-tools' }, help, off); }));
     }
-    [...this.root.children].forEach((n, i) => { const top = `${c.plotH + i * c.stripH + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style; if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
+    [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style; if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
   }
 }
 

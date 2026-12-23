@@ -8,8 +8,11 @@
 .macro > .toolbar { flex: none; }
 /* As tall as the live view's decks, so nothing under the bar moves when the view changes. */
 .macro > .toolbar > .deck { min-height: var(--mc-deck, 0); }
-.mc-stage { position: relative; z-index: 40; flex: 1 1 auto; min-height: 0; display: flex; background: var(--bg); }
-.mc-chart { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+/* The drawing tools, and beside them (over them on a phone) one place that the chart and the fold share. */
+.mc-stage { position: relative; z-index: 40; flex: 1 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); background: var(--bg); }
+.mc-stage > .mc-rail { grid-area: 1 / 1; }
+.mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 2; }
+.mc-chart { position: relative; min-width: 0; overflow: hidden; }
 .mc-chart > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mc-chart > .mc-over { touch-action: none; outline: none; }
 .mc-chart.folded { visibility: hidden; }
@@ -35,6 +38,28 @@
 .mc-gauge[data-state="known"][data-end="low"] .low, .mc-gauge[data-state="known"][data-end="high"] .high { stroke: var(--accent); stroke-width: 4; }
 .mc-gauge[data-state="known"]:is([data-end="low"], [data-end="high"]) .mc-needle { stroke: var(--accent); }
 
+/* The Compass: a dial of its seven zones over the reading, as tall as the deck's two rows. */
+.deck-mc-compass > .deck-row { flex: 1 1 auto; align-items: stretch; }
+.deck-mc-compass .split { display: flex; align-items: stretch; } .toolbar .deck-mc-compass .split > .split-cfg { height: auto; }
+.toolbar.mc-bar .mc-compass { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 74px; padding: 2px 8px 2px 18px; line-height: 1.15; }
+.mc-compass > b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.mc-compass > .plus-tag { margin-left: 0; } .mc-compass > [hidden] { display: none; }
+/* Without a pass there is nothing to set. */
+.split > .mc-compass.locked + .split-cfg { display: none; }
+.mc-dial { width: 48px; height: 26px; flex: none; overflow: visible; }
+.mc-zone { fill: none; stroke: var(--muted); stroke-width: 4; opacity: .35; }
+.mc-zone.here { stroke-width: 6; }
+.mc-cneedle { stroke: var(--text); stroke-width: 2; stroke-linecap: round; transform-origin: 24px 23px; transform: rotate(var(--turn, 90deg)); transition: transform .16s ease-out; }
+.mc-chub { fill: var(--text); }
+.mc-dial[data-state="none"] :is(.mc-cneedle, .mc-chub) { opacity: 0; }
+.mc-dial[data-state="early"] .mc-cneedle { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 1.6; }
+.mc-dial[data-state="supposed"] .mc-cneedle { stroke-dasharray: 3 2; }
+.mc-dial[data-state="supposed"] .mc-chub { fill: var(--bg); stroke: var(--text); stroke-width: 1.4; }
+.mc-cname { display: none; }
+html[data-bar="compact"] .mc-bar .mc-swipe > .mc-compass { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; }
+html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-cname { display: inline; }
+html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-dial { width: 37px; height: 20px; }
+
 /* A phone's bar: one row to choose with, one row of instruments that slides sideways under it. */
 html[data-bar="compact"] .mc-bar .tb-bar { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
 html[data-bar="compact"] .mc-bar .mc-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 10px; }
@@ -50,7 +75,7 @@ html[data-bar="compact"] .mc-swipe > .mc-inst { padding: 0 8px 0 22px; gap: 7px;
 html[data-bar="compact"] .mc-swipe > .mc-lamps { padding: 0 8px; }
 .mc-sheet-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .mc-sheet-row .split { display: inline-flex; }
-@media (prefers-reduced-motion: reduce) { .mc-gauge .mc-needle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mc-gauge .mc-needle, .mc-cneedle { transition: none; } }
 
 /* What is written over the chart. */
 .mc-legend { position: absolute; left: 10px; top: 8px; max-width: calc(100% - 250px); display: flex; flex-direction: column; gap: 3px; font-size: 12px; pointer-events: none; }
@@ -106,7 +131,7 @@ html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 .mc-sv-key i.left { background: var(--accent); } .mc-sv-key i.gone { border: 1px solid var(--muted); margin-left: 8px; }
 
 /* Fold. */
-.mc-fold { position: absolute; inset: 0; background: var(--bg); }
+.mc-fold { position: relative; min-width: 0; overflow: hidden; background: var(--bg); }
 .mc-fold[hidden] { display: none; }
 .mc-fold > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mc-fold-head { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -246,8 +271,9 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 .mc-magnet-art { display: block; margin: 2px auto 8px; border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* A phone: the tools in a strip under the chart that slides sideways, the card and the next step along the chart's foot. */
-html[data-bar="compact"] .mc-stage { flex-direction: column; }
-.macro .mc-stage > .mc-rail.draw-rail.phone { order: 2; flex-direction: row; flex-wrap: nowrap; width: 100%; height: 50px; left: auto; right: auto; bottom: auto; padding: 5px 6px; gap: 3px; border-width: 1px 0 0; overflow: auto hidden; }
+html[data-bar="compact"] .mc-stage { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+html[data-bar="compact"] .mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 1; }
+.macro .mc-stage > .mc-rail.draw-rail.phone { grid-area: 2 / 1; flex-direction: row; flex-wrap: nowrap; width: 100%; height: 50px; left: auto; right: auto; bottom: auto; padding: 5px 6px; gap: 3px; border-width: 1px 0 0; overflow: auto hidden; }
 .macro .mc-rail.draw-rail.phone .draw-icon { flex: 0 0 42px; width: 42px; height: 40px; max-height: none; }
 .macro .mc-rail.draw-rail.phone .draw-sep { flex: 0 0 1px; }
 .macro .mc-rail.draw-rail.phone .mc-railoff { margin: 0 0 0 auto; order: -1; }
@@ -257,3 +283,15 @@ html[data-bar="compact"] .mc-stage { flex-direction: column; }
 .mc-dcard.phone .draw-swatch { width: 28px; height: 28px; }
 .mc-dcard.phone .draw-text { height: 38px; font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .mc-hit, .mc-track > b { transition: none; } }
+
+/* The Compass's card: its zones from the highest down, a bar of each one's colour, and the price in its place among them. */
+.mc-zones { display: grid; margin: 6px 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-zone-row { display: grid; grid-template-columns: 8px 92px 1fr auto; align-items: center; gap: 8px; min-height: 21px; }
+.mc-zone-row > i { align-self: stretch; background: var(--zone); margin: 0 0 1px; }
+.mc-zone-row > :is(.mc-zone-range, .mc-zone-last) { color: var(--muted); }
+.mc-zone-row > .mc-zone-now { font-weight: 600; }
+.mc-zone-row.here { background: color-mix(in srgb, var(--zone) 14%, transparent); }
+.mc-zone-row.here > i { width: 12px; }
+.mc-zone-row.here > :is(span, .mc-zone-range) { color: var(--text); }
+.mc-signals td:nth-child(2) { width: 74px; } .mc-signals td:nth-child(4) { color: var(--muted); }
+.mc-parts { flex-wrap: wrap; }

@@ -1,12 +1,12 @@
 import { DAY, dayAt, type Days } from './candles.ts';
 
 /**
- * Fold: the history cut at its halvings, its tops or its lows and the pieces laid over each other from a common start, each as a multiple of
+ * Fold: the history cut at its halvings, its tops, its lows or a member's Value signals and the pieces laid over each other from a common start, each as a multiple of
  * the price it started at. Where the pieces are cut at tops and lows the cuts were only known afterwards, and the view says so. Pure;
  * tests/macro-fold.test.mts.
  */
-export type FoldBy = 'halving' | 'top' | 'low';
-export const FOLDS: readonly FoldBy[] = ['halving', 'top', 'low'];
+export type FoldBy = 'halving' | 'top' | 'low' | 'value';
+export const FOLDS: readonly FoldBy[] = ['halving', 'top', 'low', 'value'];
 
 /** The days on which Bitcoin's new coins a block halved. */
 export const HALVINGS: readonly number[] = [Date.UTC(2012, 10, 28), Date.UTC(2016, 6, 9), Date.UTC(2020, 4, 11), Date.UTC(2024, 3, 20)];

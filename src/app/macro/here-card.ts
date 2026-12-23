@@ -39,7 +39,7 @@ export class HereCard {
     const lines: InfoLine[] = [{ text: `${macroPrice(at.p)} · ${t('{change} from the last close', { change: changeText(at.p / close - 1) })}`, bold: true }];
     if (cost) { const w = weightAt(cost, 0, 0, end, at.p); if (w.all) lines.push({ label: t('Coins in profit at this price'), text: shareText(w.under / w.all) }); }
     lines.push({ label: t('Days that closed under it'), text: shareText(seen.under) }, { label: t('First day that closed above it'), text: seen.first < 0 ? t('none') : dayWords(days.from + seen.first * DAY) });
-    let lit: OnDay[] = [];
+    lines.push(...page.compass.sayAt(at.p)); let lit: OnDay[] = [];
     if (cost && holders !== 'off') {
       const [a, b] = rowsIn(cost, v.pOf(at.y + 1.5, ph), v.pOf(at.y - 1.5, ph)), w = weightAt(cost, a, b, end, at.p, who), key = `${a}|${b}|${days.n}|${who}|${!!this.#left}`, tr = this.trace();
       const lo = macroPrice(cost.price(a - 0.5)), hi = macroPrice(cost.price(b + 0.5));

@@ -113,7 +113,7 @@ import './chrome.css';
 import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
-import { PLUS_ENT, PLUS_LEVELS_FROM, plusTiers } from './plus/config.ts';
+import { COMPASS_SECTION, PLUS_ENT, PLUS_LEVELS_FROM, loopbackPage, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { TraderCard } from './positions/trader/card.ts';
 import { TraderSource } from './positions/trader/source.ts';
@@ -273,6 +273,8 @@ async function main(): Promise<void> {
   const views = new ViewSwitch({
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
     covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, guide: () => showGuide('macro'),
+    // The Compass, for a pass of Plus's level alone, from the service that serves the levels; on this computer a file beside the page stands in where that has none.
+    members: plusTiers() ? { pass: now => plusPass(now), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: () => loopbackPage(location.hostname) ? 'macro/compass.json' : null, listen: told => { plus().subscribe(told); }, seePlus: at => { togglePlus(at, COMPASS_SECTION); } } : null,
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
@@ -810,11 +812,12 @@ async function main(): Promise<void> {
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };
   // A phone's member pop-up opens what it lists: the groups' buttons (Liq), the levels' history (Depth, on levels), and the map at the hours
-  // before the free last 24. All three are BTC's, so on another coin the lines are words.
+  // before the free last 24. All are BTC's, so on another coin the lines are words.
   setPlusDoors(() => !isPhone() || currentCoin().coin !== BTC.coin ? null : {
     groups: () => { if (!store.state.liqLevels.on) store.set({ liqLevels: { ...store.state.liqLevels, on: true } }); dock.show('liq'); },
     history: () => { store.set({ show: { ...store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
     trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
+    compass: () => { void views.go('macro').then(() => { views.page?.compass.set({ on: true }); }); },
   });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });

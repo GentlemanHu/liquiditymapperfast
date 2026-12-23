@@ -33,9 +33,13 @@ export interface BarHost {
   open(id: string, at: HTMLElement): void;
   catalogue(at: HTMLElement): void;
   toggleReplay(): void; replaying(): boolean;
+  /** Whether the history can be folded at the Compass's Value signals. */
+  valueFold(): boolean;
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
   myData(at: HTMLElement): void; guide(): void; picture(): void;
+  /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
+  compass(): HTMLElement | null; turnCompass(): void; compassCard(at: HTMLElement): void;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -181,7 +185,8 @@ export class MacroBar {
       const ids = this.#pinned(coin).filter(id => indicator(id)!.group === g); if (!ids.length) continue;
       const box = el('fieldset', { class: `deck deck-mc-inst deck-mc-${g}` }, el('legend', { textContent: groupName(g), tip: groupAsks(g) }), el('div', { class: 'mc-insts' }, ...ids.map(id => this.#instrument(id)))); box.dataset.deck = `mc-${g}`; decks.push(box);
     }
-    decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root]));
+    decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root])); const compass = h.compass();
+    if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
       el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#key(t('Guide'), t('What the Macro view shows and how to use it'), () => h.guide())),
       el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()))));
@@ -193,14 +198,14 @@ export class MacroBar {
     const h = this.host, pick = this.#coinPick = el('select', { class: 'mc-coin', ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
     const insts = this.#pinned(coin).map(id => this.#instrument(id));
-    this.root.replaceChildren(el('div', { class: 'tb-bar' }, el('div', { class: 'tb-row tb-main mc-row' }, this.#key(t('Live'), t('Back to the Live view'), () => h.live(), 'mc-back'), pick, this.#spanKeys(), more), el('div', { class: 'mc-swipe' }, this.#lamps.root, ...insts)));
+    this.root.replaceChildren(el('div', { class: 'tb-bar' }, el('div', { class: 'tb-row tb-main mc-row' }, this.#key(t('Live'), t('Back to the Live view'), () => h.live(), 'mc-back'), pick, this.#spanKeys(), more), el('div', { class: 'mc-swipe' }, this.#lamps.root, ...(h.compass() ? [h.compass()!] : []), ...insts)));
   }
   #sheet(at: HTMLElement): void {
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
     openPanel(at, { title: t('Macro view'), width: 340, align: 'right' }, (_tools, body) => {
       body.append(heading(t('Chart')), row(this.#log!, this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), a => h.costMenu(a))] : []), this.#key(t('Marks'), '', b => h.marksMenu(b))),
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
-        heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')]], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
+        heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')], ...(h.valueFold() ? [['value', t('Value')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
         heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide())));
     });
@@ -208,7 +213,7 @@ export class MacroBar {
 
   /** Make the bar say what is set: rebuilt only where its keys changed. */
   sync(): void {
-    const h = this.host, s = h.state(), coin = h.coin(), key = `${coin}|${s.pins.join()}|${compactBar()}`;
+    const h = this.host, s = h.state(), coin = h.coin(), key = `${coin}|${s.pins.join()}|${compactBar()}|${h.compass() !== null}`;
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
     for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin;
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
@@ -219,7 +224,7 @@ export class MacroBar {
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }
   /** Turn every needle, and light every lamp, to the day pointed at. */
   needles(): void {
-    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, this.host.reading(id)); this.#lamps.paint();
+    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, this.host.reading(id)); this.#lamps.paint(); this.host.turnCompass();
     const under = this.#under && this.#inst.get(this.#under); if (under) this.host.hover(this.#under, under.button);
   }
 
