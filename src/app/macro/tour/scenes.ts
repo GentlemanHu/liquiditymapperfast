@@ -259,7 +259,7 @@ const more: Scene = {
   id: 'more', ms: 0,
   captions: (_f, page, q) => {
     const key = (word: string, run: () => void, cls = ''): HTMLButtonElement => el('button', { type: 'button', class: cls, textContent: word, onclick: run }), look = (id: SceneId, word: string): HTMLButtonElement[] => LOOKS[id]?.can?.(page, _f) === false ? [] : [key(word, () => q.open(id))];
-    return [{ id: 'more', title: t('The page is yours'), body: t('Look at one thing more closely, or go on by yourself. The lever at the top goes back to Live.'),
+    return [{ id: 'more', title: t('The page is yours'), body: t('Look at one thing more closely, or go on by yourself. The round knob at the top turns back to Live.'),
       keys: [...(asks(_f.like) ? [key(t('Guess another day'), () => q.open('before'))] : []), ...look('dial', t('Draw one indicator')), ...look('fold', t('Compare the cycles')), ...look('ruler', t('Draw with the magnet')), ...look('compass', t('Compass')), ...look('data', t('My data')), key(t('Guide'), () => q.guide()), key(t('Done'), () => q.end(), 'mc-tour-begin')] }];
   },
   play: async k => { k.say('more'); await k.film.over(400); },

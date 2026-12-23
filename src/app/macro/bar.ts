@@ -23,7 +23,7 @@ export interface BarHost {
   state(): MacroSettings; set(patch: Partial<MacroSettings>): void; palette(): Palette;
   coin(): MacroCoin; setCoin(coin: MacroCoin): void;
   /** The switch between the page's two views, the same one each time. */
-  lever(): HTMLElement;
+  knob(): HTMLElement;
   span(to: SpanChoice): void; spanNow(): SpanChoice | null;
   reading(id: string): Reading | null;
   /** The day the needles stand on, in words. */
@@ -192,7 +192,7 @@ export class MacroBar {
     const coins = MACRO_COINS.map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(c)); this.#coins.set(c, b); return b; });
     const grain = (id: Grain | 'auto', label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.set({ grain: id })); this.#grains.set(id, b); return b; };
     const decks: HTMLElement[] = [
-      viewDeck(h.lever()),
+      viewDeck(h.knob()),
       deck('market', t('Market'), [el('div', { class: 'seg' }, ...coins.slice(0, 5))], [el('div', { class: 'seg' }, ...coins.slice(5))]),
       deck('time', t('Time'), [el('div', { class: 'seg' }, grain('auto', t('Auto'), t('Candles of the length that suits the zoom: months, weeks, then days')), grain('day', t('D'), t('A candle a day')), grain('week', t('W'), t('A candle a week, from Monday')), grain('month', t('M'), t('A candle a month')))], [this.#spanKeys()]),
       deck('chart', t('Chart'), [this.#log!, this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at)), this.#key(t('Marks'), t('The great highs and lows by name, the halvings, and the days old coins moved'), b => h.marksMenu(b))], [this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), at => h.costMenu(at))] : [])]),
@@ -221,7 +221,7 @@ export class MacroBar {
     const insts = this.#pinned(coin).map(id => this.#instrument(id));
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
     const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.compass() ? [h.compass()!] : []), ...insts);
-    this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.lever(), pen));
+    this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
   }
   #sheet(at: HTMLElement): void {
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';

@@ -38,7 +38,7 @@ export interface MacroDeps {
   /** The coin of the live view, and going back to that view (to another coin where the one shown here is another). */
   coin(): string; leave(coin: string): void;
   /** The switch between the views, made for this bar. */
-  lever(): HTMLElement;
+  knob(): HTMLElement;
   /** Open the page's guide at this view's part of it, or at one of its chapters. */
   guide(section?: string): void;
   /** What Plus opens here (the Compass); null on a page that offers no membership. */
@@ -66,7 +66,7 @@ export class MacroPage {
   /** The indicators worked out for the days as they are, and as they were before the last change: those stand in until the new ones are made. */
   #ready = new Map<string, Ready>(); #before = new Map<string, Ready>(); #cost: CostMap | null = null; #turns: Turn[] = []; #bubbles: Bubble[] = [];
   #asOf: number | null = null; #pointed = -1; #timer = 0; #shown = false; #palette: Palette;
-  #lever: HTMLElement | null = null;
+  #knob: HTMLElement | null = null;
   /** Whether a coin was chosen here: the live view follows it then, and stays as it was otherwise. */
   #picked = false;
   #lineOwner = new Map<string, string>();
@@ -86,7 +86,7 @@ export class MacroPage {
     this.#stripTools = new StripTools(chart, { about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ on: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }), tall: id => this.#tall(id, null, true), isTall: id => id in chart.tall });
     chart.onTall = (id, share, done) => this.#tall(id, share, done);
     this.bar = new MacroBar({
-      state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, lever: () => this.#lever ??= deps.lever(),
+      state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: id => this.reading(id), dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
       toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), tour: () => { void this.tour.take(); }, picture: () => this.picture(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),

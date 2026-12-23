@@ -278,7 +278,7 @@ async function main(): Promise<void> {
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
-  toolbar.hostView(views.deck(), views.lever());
+  toolbar.hostView(views.deck(), views.knob());
   // Each view has a tour of its own, played on that view: the guide's keys go over to it first when the other one shows.
   setTourStarter(() => { if (inMacro()) void views.go('live').then(() => { if (!inMacro()) toolbar.startTour(); }); else toolbar.startTour(); });
   setMacroTours({ play: (part, back) => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.tour.take(part, back); }); }, can: part => views.page?.tour.can(part) ?? (part === 'coins' ? currentCoin().coin === 'BTC' : part !== 'compass') });

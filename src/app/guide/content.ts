@@ -40,7 +40,7 @@ export const SECTIONS: readonly Section[] = [
         '**The map\'s corner**, on a computer, holds Layouts, Go to, Select (a range), Draw and Recenter. On a phone or tablet Layouts, Range and Go to are in Settings, Recenter sits beside the timeframes, and Draw is a button at the map\'s top right.',
         '**The toolbar** at the top chooses what to show and how. It is a row of boxes, called decks here: Market, Time, Heatmap, Panels, Chart, Alerts, and the page\'s own (Plus, Guide, Author, Install, Screenshot).',
         'Most buttons of the Chart and Alerts decks are **split buttons**: the button switches the feature on or off, its lamp says which, and the small key joined to its right opens its settings.',
-        '**The lever** in the toolbar\'s first box (or [[W]]) goes to the page\'s second view, **Macro**: the whole history of a coin\'s price, with its indicators and a drawing toolbox. This window has a guide of its own to it, under **Macro**.',
+        '**The round knob** in the toolbar\'s first box (or [[W]]) turns the page to its second view, **Macro**: the whole history of a coin\'s price, with its indicators and a drawing toolbox. This window has a guide of its own to it, under **Macro**.',
         '**The status bar** along the bottom of a computer\'s window shows the connection, how many exchanges are live, the price, since when the page records, and the **Run locally**, **Keys**, clock (Local or UTC), **Language** and **Theme** buttons. On a phone the clock, the language and the theme are in Settings.',
       ] },
       { t: 'note', kind: 'tip', text: 'Short on time? The **Tour** takes a minute: its button is at the top of this window (and under Settings on a phone). Or read “Reading the map”, “Where the map\'s history comes from” and “Moving around”. Looking for one thing? Type it in the search box at the top of this window.' },
@@ -563,7 +563,7 @@ export const SECTIONS: readonly Section[] = [
   {
     id: 'macro', title: 'Macro: the whole history', part: 'The Macro view', book: 'macro',
     blocks: [
-      { t: 'p', text: '**The lever Live | Macro** in the toolbar (or [[W]]) takes the page from *Live* to *Macro* and back: the last hours of order book, trades and liquidations shrink into the whole price history of the coin. The Live view goes on recording behind it, so it is back at once, with nothing missed. The coin, the colours and your drawings are the same in both.' },
+      { t: 'p', text: '**The round knob** in the toolbar\'s first box, **View** (or [[W]]), turns the page from *Live* to *Macro* and back. It points at one of them at a time, and so does the page: the last hours of order book, trades and liquidations shrink into the whole price history of the coin. The Live view goes on recording behind it, so it is back at once, with nothing missed. The coin, the colours and your drawings are the same in both.' },
       { t: 'fig', id: 'macro-anatomy', caption: 'The page at a glance, with a made-up coin. Point at a part to see what it is, and at a day of the chart to see the rest turn to it.' },
       { t: 'p', text: 'Point at any day, and the page goes there: every dial turns to it, the column at the right shows its coins, and none of them knows what came after. Some of the questions it answers:' },
       { t: 'list', show: { 0: 'life', 1: 'then', 2: 'before', 3: 'coins', 4: 'fold' }, items: [
@@ -584,7 +584,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'list', items: [
         '**Which indicators call the price high or low today?** Press the panel of lamps (or [[I]]). They come first there, by name.',
         '**What did one of them say before?** Press its name, or right-click its dial: its card lists what it read on each great high and low. What is hollow there lies before the day its rule was published: its author had seen it already.',
-        '**One level, both views.** Press [[Alt]] + [[H]] and set a level near today\'s price, where many coins last moved: the magnet catches such a price. Then throw the lever. The level lies on the Live map too, among the orders that wait there now.',
+        '**One level, both views.** Press [[Alt]] + [[H]] and set a level near today\'s price, where many coins last moved: the magnet catches such a price. Then turn the knob to **Live**. The level lies on the Live map too, among the orders that wait there now.',
       ] },
       { t: 'note', kind: 'tip', text: 'Back to today: take the pointer off the chart, or touch the same day again. With Replay on, press [[P]].' },
     ],

@@ -29,18 +29,18 @@ export const PLACES: readonly (readonly number[])[] = SPANS.map(n => {
 /** What of the coins that moved on day `k` still lies there on day `d`. */
 export const left = (k: number, d: number): number => k > d ? 0 : (0.55 + 0.45 * Math.sin(k * 0.7) ** 2) * Math.exp(-(d - k) / 70);
 
-export type PartId = 'lever' | 'market' | 'dials' | 'lamps' | 'compass' | 'tools' | 'chart' | 'coins';
+export type PartId = 'knob' | 'market' | 'dials' | 'lamps' | 'compass' | 'tools' | 'chart' | 'coins';
 export interface Part { readonly id: PartId; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** Where the parts stand in a picture this large. */
 export function macroParts(w: number, h: number): Readonly<Record<PartId, Part>> {
-  const slim = w < 460, bar = 40, top = 6 + bar + 6, lever = slim ? 54 : 62, market = slim ? 36 : 86, lamps = slim ? 52 : 86, compass = slim ? 34 : 48, gap = 4, x0 = 6, x1 = w - 6, rail = 22, coins = Math.round(w * (slim ? 0.15 : 0.12)), body = h - top - 6;
-  const at = (id: PartId, x: number, y: number, pw: number, ph: number): Part => ({ id, x, y, w: pw, h: ph }), dials = x0 + lever + gap + market + gap, ends = x1 - compass - gap - lamps - gap;
-  return { lever: at('lever', x0, 6, lever, bar), market: at('market', x0 + lever + gap, 6, market, bar), dials: at('dials', dials, 6, ends - dials, bar), lamps: at('lamps', x1 - compass - gap - lamps, 6, lamps, bar), compass: at('compass', x1 - compass, 6, compass, bar),
+  const slim = w < 460, bar = 40, top = 6 + bar + 6, knob = slim ? 58 : 66, market = slim ? 36 : 86, lamps = slim ? 52 : 86, compass = slim ? 34 : 48, gap = 4, x0 = 6, x1 = w - 6, rail = 22, coins = Math.round(w * (slim ? 0.15 : 0.12)), body = h - top - 6;
+  const at = (id: PartId, x: number, y: number, pw: number, ph: number): Part => ({ id, x, y, w: pw, h: ph }), dials = x0 + knob + gap + market + gap, ends = x1 - compass - gap - lamps - gap;
+  return { knob: at('knob', x0, 6, knob, bar), market: at('market', x0 + knob + gap, 6, market, bar), dials: at('dials', dials, 6, ends - dials, bar), lamps: at('lamps', x1 - compass - gap - lamps, 6, lamps, bar), compass: at('compass', x1 - compass, 6, compass, bar),
     tools: at('tools', x0, top, rail, body), chart: at('chart', x0 + rail + gap, top, x1 - coins - x0 - rail - gap, body), coins: at('coins', x1 - coins, top, coins, body) };
 }
-export const partTitle = (id: PartId): string => ({ lever: () => tg('The lever'), market: () => tg('Coin and time'), dials: () => tg('The dials'), lamps: () => tg('The panel of lamps'), compass: () => t('The Compass'), tools: () => tg('The drawing tools'), chart: () => tg('The whole history'), coins: () => tg('What the coins cost') })[id]();
+export const partTitle = (id: PartId): string => ({ knob: () => tg('The view knob'), market: () => tg('Coin and time'), dials: () => tg('The dials'), lamps: () => tg('The panel of lamps'), compass: () => t('The Compass'), tools: () => tg('The drawing tools'), chart: () => tg('The whole history'), coins: () => tg('What the coins cost') })[id]();
 export const partText = (id: PartId): string => ({
-  lever: () => tg('The lever: Live is the last hours, Macro all time. It can only lie at one of them.'),
+  knob: () => tg('The view knob: Live is the last hours, Macro all of history. It points at one view at a time.'),
   market: () => tg('Which coin, and how far back you see.'),
   dials: () => tg('The dials, one for each indicator you keep in the bar: to the left the reading is low, to the right high, against all the days before. A press draws the indicator.'),
   lamps: () => tg('The panel of lamps, one for each indicator there is: lit at the top where it calls the price high, at the bottom where it calls it low. A press lists them all.'),
@@ -50,5 +50,5 @@ export const partText = (id: PartId): string => ({
   coins: () => tg('Every coin at the price it last moved at, on the day you point at: teal is in profit, purple at a loss.'),
 })[id]();
 /** The order the parts come forward in when nobody points, and the turn the hand rests on meanwhile (null: it is not on the chart). */
-export const ORDER: readonly { readonly id: PartId; readonly turn: number | null }[] = [{ id: 'lever', turn: null }, { id: 'market', turn: null }, { id: 'chart', turn: 2 }, { id: 'dials', turn: 4 }, { id: 'lamps', turn: 5 }, { id: 'coins', turn: 5 }, { id: 'compass', turn: null }, { id: 'tools', turn: null }];
+export const ORDER: readonly { readonly id: PartId; readonly turn: number | null }[] = [{ id: 'knob', turn: null }, { id: 'market', turn: null }, { id: 'chart', turn: 2 }, { id: 'dials', turn: 4 }, { id: 'lamps', turn: 5 }, { id: 'coins', turn: 5 }, { id: 'compass', turn: null }, { id: 'tools', turn: null }];
 export const coinInk = (profit: boolean, th: Theme): string => th.dark ? (profit ? '#2dd4bf' : '#c084fc') : profit ? PROFIT : LOSS;
