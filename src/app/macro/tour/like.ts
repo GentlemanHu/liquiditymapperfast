@@ -44,8 +44,22 @@ function daysAt(days: Days, under: number, today: boolean, within: number, first
   return { under, today, days: out, falls, ahead: out.reduce((n, q) => n + (q.ahead ? 1 : 0), 0) };
 }
 
-/** One of them by chance: every day has the same, so nobody is shown the kind of day that suits a point. `not`: one that was shown already. */
+/**
+ * One of them by chance: first a fall, each as likely as the next, so a long one is not shown time and again; then the side of its low, each as likely
+ * as the other, because a price falls fast and recovers slowly: drawn from all days alike, "behind" would be right three times in four, and nobody
+ * would have to look at the chart; then a day on that side. `not`: days shown already, whose falls wait until every other one has had its turn.
+ */
 export function pickDay(like: Like, random: () => number, not: readonly number[] = []): LikeDay | null {
-  const all = like.days.filter(q => !not.includes(q.day)), from = all.length ? all : like.days;
-  return from[Math.min(from.length - 1, Math.floor(random() * from.length))] ?? null;
+  const one = <T>(of: readonly T[]): T | undefined => of[Math.min(of.length - 1, Math.floor(random() * of.length))], left = like.days.filter(q => !not.includes(q.day)), days = left.length ? left : like.days;
+  const falls = [...new Set(days.map(q => q.fall))], times = (f: Fall): number => like.days.filter(q => q.fall === f && not.includes(q.day)).length, least = Math.min(...falls.map(times)), fall = one(falls.filter(f => times(f) === least));
+  const its = days.filter(q => q.fall === fall), ahead = random() < 0.5, side = its.filter(q => q.ahead === ahead); return one(side.length ? side : its) ?? null;
+}
+
+/**
+ * The lowest price after a day and before the next higher high, and how far under that day's close it was: null where it never went lower. It is not
+ * the same as the low of the fall: with that one behind, the price has still gone a long way under many a day.
+ */
+export function lowestAfter(days: Days, { day, fall }: LikeDay): { day: number; share: number } | null {
+  let low = -1; for (let i = day + 1; i < fall.over; i++) if (low < 0 || days.l[i]! < days.l[low]!) low = i;
+  const share = low < 0 ? 0 : 1 - days.l[low]! / days.c[day]!; return share > 0 ? { day: low, share } : null;
 }

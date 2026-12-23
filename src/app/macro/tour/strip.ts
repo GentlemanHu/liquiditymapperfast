@@ -1,5 +1,6 @@
 import { t } from '../../i18n.ts';
 import { el, setHidden } from '../../dom.ts';
+import { shareText } from '../dates.ts';
 
 /**
  * The tour's words: a strip of the page under the chart, as the words under a film. It covers nothing and dims nothing, and the view over it stays
@@ -10,6 +11,8 @@ import { el, setHidden } from '../../dom.ts';
 export interface Caption { readonly id: string; readonly title: string; readonly body: string; /** Keys of the caption's own, under its words. */ readonly keys?: readonly HTMLElement[] }
 /** A row of the strip's figure: a share or a count as a bar. */
 export interface FigureRow { readonly word: string; readonly value: string; /** 0 to 1 */ readonly share: number; readonly color: string }
+/** How far a fall went under its high (0 to 1), and whether it is still under way. */
+export interface DepthBar { readonly word: string; readonly depth: number; readonly open?: boolean }
 export interface StripKeys { back(): void; toggle(): void; next(): void; end(): void; guide(): void }
 /** What the keys say. `part`: a part shown from the guide, whose key leads back there; `over`: it has been shown. */
 export interface StripState { readonly playing: boolean; readonly lit: 'play' | 'next' | 'guide' | null; readonly first: boolean; readonly last: boolean; readonly still: boolean; readonly part: boolean; readonly over: boolean }
@@ -22,17 +25,17 @@ export class Strip {
   readonly root = el('section', { class: 'mc-tour tour-card', ariaLabel: t('Tour of the Macro view') });
   /** The panel of lamps, larger, as the tour's standing figure. */
   readonly lamps = el('canvas', { ariaHidden: 'true', width: 0, height: 0 });
-  readonly #bars = el('div', { class: 'mc-tour-bars', ariaHidden: 'true' }); readonly #words = el('div', { class: 'mc-tour-words' }); readonly #rows = el('div', { class: 'mc-tour-rows', hidden: true });
+  readonly #bars = el('div', { class: 'mc-tour-bars', ariaHidden: 'true' }); readonly #words = el('div', { class: 'mc-tour-words' }); readonly #rows = el('div', { class: 'mc-tour-rows', hidden: true }); readonly #depths = el('div', { class: 'mc-tour-depths', ariaHidden: 'true', hidden: true });
   readonly #said = el('p', { class: 'vh', role: 'status' });
   readonly #says = new Map<string, { root: HTMLElement; title: HTMLElement; body: HTMLElement }>(); #on = '';
-  readonly #back; readonly #play; readonly #next; readonly #guide;
+  readonly #back; readonly #play; readonly #next; readonly #word = el('span', { hidden: true }); readonly #guide;
 
   constructor(keys: StripKeys) {
     const key = (id: keyof typeof ICON, tip: string, run: () => void, cls = ''): HTMLButtonElement => { const b = el('button', { type: 'button', class: `mc-tour-key ${cls}`, tip, ariaLabel: tip, onclick: run }); b.innerHTML = icon(id); return b; };
-    this.#back = key('back', t('Back'), () => keys.back()); this.#play = key('pause', t('Pause the tour'), () => keys.toggle()); this.#next = key('next', t('Next'), () => keys.next(), 'mc-tour-next');
+    this.#back = key('back', t('Back'), () => keys.back()); this.#play = key('pause', t('Pause the tour'), () => keys.toggle()); this.#next = key('next', t('Next'), () => keys.next(), 'mc-tour-next'); this.#next.prepend(this.#word);
     this.#guide = key('back', t('Back to the Guide'), () => keys.guide(), 'mc-tour-guide'); this.#guide.append(t('Guide'));
     this.root.setAttribute('role', 'region');
-    this.root.append(this.#bars, el('div', { class: 'mc-tour-figure' }, this.lamps, this.#rows), this.#words, el('div', { class: 'mc-tour-keys' }, this.#guide, this.#back, this.#play, this.#next, key('end', t('End the tour'), () => keys.end(), 'mc-tour-end')), this.#said);
+    this.root.append(this.#bars, el('div', { class: 'mc-tour-figure' }, this.lamps, this.#rows, this.#depths), this.#words, el('div', { class: 'mc-tour-keys' }, this.#guide, this.#back, this.#play, this.#next, key('end', t('End the tour'), () => keys.end(), 'mc-tour-end')), this.#said);
     this.root.addEventListener('keydown', e => {
       if (e.altKey || e.ctrlKey || e.metaKey || !(e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return; e.preventDefault(); e.stopPropagation(); if (e.key === 'ArrowLeft') keys.back(); else keys.next();
     });
@@ -69,9 +72,17 @@ export class Strip {
     this.root.classList.toggle('part', part); setHidden(this.#guide, !part); setHidden(this.#back, part); setHidden(this.#next, part && last); setHidden(this.#play, still && !over); this.#back.disabled = first;
     this.#play.classList.toggle('asks', lit === 'play' && !still); this.#next.classList.toggle('asks', lit === 'next' || (lit === 'play' && still)); this.#guide.classList.toggle('asks', lit === 'guide');
   }
+  /** What the key to go on does here, where that is not simply the next scene; null: only its arrow. */
+  word(text: string | null): void { setHidden(this.#word, text === null); this.#word.textContent = text ?? ''; this.#next.classList.toggle('worded', text !== null); this.#next.setAttribute('aria-label', text ?? t('Next')); }
+  /** The falls side by side, each a bar that hangs from its high as far as it went: `shown` of them, as the light comes to them. */
+  depths(bars: readonly DepthBar[], shown: number): void {
+    setHidden(this.lamps, true); setHidden(this.#rows, true); setHidden(this.#depths, false);
+    if (this.#depths.children.length !== bars.length) this.#depths.replaceChildren(...bars.map(q => { const n = el('div', { class: q.open ? 'open' : '' }, el('span', { textContent: q.word }), el('i', {}), el('b', {}, el('span', { textContent: '−' }), shareText(q.depth))); n.style.setProperty('--k', q.depth.toFixed(4)); return n; }));
+    [...this.#depths.children].forEach((n, i) => { n.classList.toggle('on', i < shown); });
+  }
   /** The figure: the lamps, or rows of its own. */
   figure(rows: readonly FigureRow[] | null): void {
-    setHidden(this.lamps, rows !== null); setHidden(this.#rows, rows === null); if (!rows) return;
+    setHidden(this.lamps, rows !== null); setHidden(this.#rows, rows === null); setHidden(this.#depths, true); if (!rows) return;
     if (this.#rows.children.length !== rows.length) this.#rows.replaceChildren(...rows.map(() => el('div', { class: 'mc-tour-row' }, el('span', {}), el('i', {}), el('b', {}))));
     rows.forEach((r, i) => { const [word, bar, value] = this.#rows.children[i]!.children as unknown as [HTMLElement, HTMLElement, HTMLElement]; if (word.textContent !== r.word) word.textContent = r.word; if (value.textContent !== r.value) value.textContent = r.value; bar.style.setProperty('--k', r.share.toFixed(3)); bar.style.setProperty('--c', r.color); });
   }

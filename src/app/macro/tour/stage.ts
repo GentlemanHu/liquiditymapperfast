@@ -3,6 +3,7 @@ import { isCoarse } from '../../device.ts';
 import { deviceLength, pixelRatio } from '../../pixel-ratio.ts';
 import type { Palette } from '../../theme.ts';
 import { DAY } from '../candles.ts';
+import { macroPrice } from '../dates.ts';
 import type { MacroPage } from '../page.ts';
 
 /**
@@ -23,6 +24,8 @@ export class Stage {
   readonly root = el('div', { class: 'mc-tour-over' });
   readonly #canvas = el('canvas', { ariaHidden: 'true' });
   readonly #marks = new Set<Mark>();
+  /** Drawn in the place of the scene's marks: what follows the visitor's own pointer while it has the chart. */
+  instead: Mark | null = null;
   /** The day the drawn hand points at (between two while it moves); null: there is no hand. */
   hand: number | null = null;
   /** Whether the hand has just pressed: 0 to 1, let go again at 0. */
@@ -35,7 +38,9 @@ export class Stage {
 
   add(m: Mark): () => void { this.#marks.add(m); return () => { this.#marks.delete(m); }; }
   /** Nothing of a scene stays behind it. */
-  clear(): void { this.#marks.clear(); this.hand = null; this.at = null; this.press = 0; this.release(); for (const n of [...this.root.children]) if (n !== this.#canvas) n.remove(); }
+  clear(): void { this.#marks.clear(); this.instead = null; this.hand = null; this.at = null; this.press = 0; this.release(); for (const n of [...this.root.children]) if (n !== this.#canvas) n.remove(); }
+  /** Whether the chart's pointer is the tour's hand. */
+  get mine(): boolean { return this.#mine; }
   /** The chart's pointer goes back to the visitor. */
   release(): void { if (!this.#mine) return; this.#mine = false; this.#put = ''; this.page.chart.pointer = null; this.page.chart.invalidateOver(); }
 
@@ -69,17 +74,21 @@ export class Stage {
     }
     const r = pixelRatio(), w = deviceLength(a.left, a.width, r), h = deviceLength(a.top, a.height, r), c = this.#canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(r, 0, 0, r, 0, 0);
-    for (const m of this.#marks) { g.save(); m(g, this, now); g.restore(); }
+    this.root.classList.toggle('lent', this.instead !== null); for (const m of this.instead ? [this.instead] : this.#marks) draw(m, g, this, now);
     const tip = this.at ?? (this.hand === null ? null : this.on(this.hand)); if (tip) this.#paintHand(g, tip);
   }
   #paintHand(g: CanvasRenderingContext2D, q: Pt): void {
     g.save(); g.translate(q.x, q.y); const k = 1 - 0.14 * this.press;
-    if (isCoarse()) { g.beginPath(); g.arc(0, 0, 17 * k, 0, 2 * Math.PI); g.fillStyle = this.p.accent; g.globalAlpha = 0.22 + 0.3 * this.press; g.fill(); g.globalAlpha = 1; g.strokeStyle = this.p.accent; g.lineWidth = 2; g.stroke(); g.restore(); return; }
+    if (isCoarse()) { finger(g, this.p, 17 * k, this.press); g.restore(); return; }
     if (this.press > 0) { g.beginPath(); g.arc(0, 0, 6 + 12 * this.press, 0, 2 * Math.PI); g.strokeStyle = this.p.accent; g.lineWidth = 2; g.globalAlpha = 1 - 0.6 * this.press; g.stroke(); g.globalAlpha = 1; }
     g.scale(k, k); g.beginPath(); ARROW.forEach(([x, y], i) => { if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath();
     g.shadowColor = 'rgba(0, 0, 0, .45)'; g.shadowBlur = 5; g.shadowOffsetY = 2; g.fillStyle = '#fff'; g.fill(); g.shadowColor = 'transparent'; g.strokeStyle = '#111'; g.lineWidth = 1.4; g.lineJoin = 'round'; g.stroke(); g.restore();
   }
 }
+
+/** A finger's place: a ring of light, fuller while it presses. */
+function finger(g: CanvasRenderingContext2D, p: Palette, r: number, press: number): void { g.beginPath(); g.arc(0, 0, r, 0, 2 * Math.PI); g.fillStyle = p.accent; g.globalAlpha = 0.22 + 0.3 * press; g.fill(); g.globalAlpha = 1; g.strokeStyle = p.accent; g.lineWidth = 2; g.stroke(); }
+export const draw = (m: Mark, g: CanvasRenderingContext2D, s: Stage, now: number): void => { g.save(); m(g, s, now); g.restore(); };
 
 // ---- marks -----------------------------------------------------------------------------------------------------------------------
 
@@ -118,18 +127,33 @@ export const span = (from: () => { day: number; price: number }, to: () => { day
 };
 
 /** A day held in view: an upright line through it with its date, and a ring where it closed. */
-export const flag = (day: () => number, words: string, k: () => number = () => 1): Mark => (g, s) => {
+export const flag = (day: () => number, words: string, k: () => number = () => 1, over = ''): Mark => (g, s) => {
   const a = k(); if (a <= 0) return; const q = s.on(day()), room = s.plot; if (q.x < room.x || q.x > room.x + room.w) return; g.globalAlpha = a; g.strokeStyle = s.p.text; g.lineWidth = 1.4; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(q.x, room.y); g.lineTo(q.x, s.floor); g.stroke(); g.setLineDash([]);
-  g.fillStyle = s.p.bg; g.lineWidth = 2.2; g.beginPath(); g.arc(q.x, q.y, 5.5, 0, 2 * Math.PI); g.fill(); g.stroke(); if (words) plate(g, s.p, words, q.x, s.floor - 16, 0, room.x + room.w);
+  g.fillStyle = s.p.bg; g.lineWidth = 2.2; g.beginPath(); g.arc(q.x, q.y, 5.5, 0, 2 * Math.PI); g.fill(); g.stroke(); if (words) plate(g, s.p, words, q.x, s.floor - 16, 0, room.x + room.w); if (over) plate(g, s.p, over, q.x, s.floor - 41, 0, room.x + room.w);
 };
 
-/** Days marked on the price, those of `on` that the light has reached (`k` of the way through time). */
-export const dots = (on: readonly { readonly day: number; readonly ahead: boolean }[], colors: () => { ahead: string; behind: string }, k: () => number): Mark => (g, s) => {
-  const n = s.page.allDays.n, reach = k() * n, c = colors(), wide = s.w < 700 ? 4 : 5.5; g.lineCap = 'round'; g.lineJoin = 'round';
-  // Days that follow one another are one stroke along the price: first all of them on the page's own colour, so they stand out from the candles, then in theirs.
-  const runs: { ahead: boolean; path: Path2D }[] = []; let was = -9, last: Path2D | null = null;
-  for (const q of on) { if (q.day > reach) break; const at = s.on(q.day); if (!last || q.day - was > 5 || runs[runs.length - 1]!.ahead !== q.ahead) { last = new Path2D(); last.moveTo(at.x - 0.01, at.y); runs.push({ ahead: q.ahead, path: last }); } last.lineTo(at.x, at.y); was = q.day; }
-  g.strokeStyle = s.p.bg; g.lineWidth = wide + 3.5; for (const r of runs) g.stroke(r.path); g.lineWidth = wide; for (const r of runs) { g.strokeStyle = r.ahead ? c.ahead : c.behind; g.stroke(r.path); }
+/**
+ * How far falls went: from the level of each high to its lowest price, as the strip's bars hang, with a ring at the low. On a chart of equal growth a
+ * longer line is a deeper fall, so they can be told apart by the eye. `k`: how far each is drawn.
+ */
+export const hung = (falls: readonly { readonly high: number; readonly low: number }[], k: (i: number) => number): Mark => (g, s) => {
+  const d = s.page.allDays, room = s.plot; g.beginPath(); g.rect(room.x, room.y, room.w, room.h); g.clip(); g.lineJoin = 'round'; g.lineCap = 'round';
+  falls.forEach((f, i) => {
+    const a = Math.min(1, k(i)); if (a <= 0) return; const x0 = s.x(f.high), x = s.x(f.low), top = s.y(d.h[f.high]!), foot = s.y(d.l[f.low]!), along = Math.min(1, a * 2.5), down = Math.max(0, (a - 0.4) / 0.6);
+    for (const [width, ink] of [[5.5, s.p.bg], [2.2, s.p.text]] as const) { g.lineWidth = width; g.strokeStyle = ink; g.beginPath(); g.moveTo(x0, top); g.lineTo(x0 + (x - x0) * along, top); if (down) g.lineTo(x, top + (foot - top) * down); g.stroke(); }
+    if (a === 1) { g.fillStyle = s.p.bg; g.lineWidth = 2.2; g.strokeStyle = s.p.text; g.beginPath(); g.arc(x, foot, 4.5, 0, 2 * Math.PI); g.fill(); g.stroke(); }
+  });
+};
+
+/** A price of the past in view: a ring where it was, and its words. */
+export const seen = (day: number, price: number, words: string, k: () => number = () => 1): Mark => (g, s) => {
+  const a = k(), x = s.x(day), y = s.y(price), room = s.plot; if (a <= 0 || x < room.x || x > room.x + room.w) return; g.globalAlpha = a; g.fillStyle = s.p.bg; g.strokeStyle = s.p.text; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, 5, 0, 2 * Math.PI); g.fill(); g.stroke(); if (words) plate(g, s.p, words, x, y + 16.5, 0, room.x + room.w); // over the chart's own label of that low, whole
+};
+
+/** The day under the visitor's own hand: a ring where it closed, and beside it what it was and what a press would do, where the eyes are. */
+export const held = (day: () => number | null, words: (day: number) => readonly string[]): Mark => (g, s) => {
+  const i = day(); if (i === null) return; const q = s.on(i), room = s.plot; if (q.x < room.x || q.x > room.x + room.w || q.y < room.y || q.y > room.y + room.h) return; g.fillStyle = s.p.bg; g.strokeStyle = s.p.text; g.lineWidth = 2.2; g.beginPath(); g.arc(q.x, q.y, 5.5, 0, 2 * Math.PI); g.fill(); g.stroke();
+  const left = q.x > room.x + room.w * 0.62, down = q.y < room.y + room.h - 60 ? 1 : -1; words(i).forEach((w, n) => { plate(g, s.p, w, q.x + (left ? -14 : 14), q.y + 25 * n * down, left ? -1 : 1, room.x + room.w); });
 };
 
 /** Today's price, asked about: rings going out from it. */
@@ -138,7 +162,7 @@ export const asked = (day: () => number, words: string): Mark => (g, s, now) => 
   g.globalAlpha = 1; g.fillStyle = s.p.bg; g.lineWidth = 2.2; g.beginPath(); g.arc(q.x, q.y, 5, 0, 2 * Math.PI); g.fill(); g.stroke(); const room = s.plot, right = q.x + 28 + g.measureText(words).width + 20 < room.x + room.w; plate(g, s.p, words, q.x + (right ? 26 : 8), q.y + (right ? 0 : -34), right ? 1 : -1, room.x + room.w);
 };
 
-/** The hand put down for the visitor's own to take over: it sways a little where it lies. */
+/** Where the visitor's own hand comes in: a ring that sways a little, no arrow, for theirs is on the page as well. */
 export const yourTurn = (words: string, on: () => boolean): Mark => (g, s, now) => {
-  if (!on()) { s.at = null; return; } const p = s.plot, x = p.x + p.w * 0.46 + Math.sin(now / 520) * Math.min(46, p.w * 0.09), y = p.y + p.h * 0.5; s.at = { x, y }; plate(g, s.p, words, x + 24, y + 12, 1, p.x + p.w);
+  if (!on()) return; const p = s.plot, x = p.x + p.w * 0.46 + Math.sin(now / 520) * Math.min(46, p.w * 0.09), y = p.y + p.h * 0.5; g.save(); g.translate(x, y); finger(g, s.p, 17, 0); g.restore(); plate(g, s.p, words, x + 26, y, 1, p.x + p.w);
 };

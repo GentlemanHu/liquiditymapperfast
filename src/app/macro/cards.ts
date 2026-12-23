@@ -5,7 +5,7 @@ import { closePanel, heading, note, openPanel } from '../ui.ts';
 import type { InfoLine } from '../infobox.ts';
 import { DAY, type Days } from './candles.ts';
 import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, type Indicator } from './catalog.ts';
-import { gauge, turnGauge } from './bar.ts';
+import { gauge, lampOf, turnGauge } from './bar.ts';
 import { casesOf, type Case } from './record.ts';
 import { changeText, dayWords, macroPrice, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
@@ -19,7 +19,7 @@ import { pixelRatio } from '../pixel-ratio.ts';
  */
 export class Cards {
   #hover: HoverCard | null = null; #open: string | null = null;
-  #seen: IntersectionObserver | null = null;
+  #seen: IntersectionObserver | null = null; #follow = 0;
   constructor(private page: MacroPage) {}
 
   hover(id: string | null, at: HTMLElement | null): void {
@@ -80,9 +80,11 @@ export class Cards {
   /** All the indicators by the question they answer: each with its past, its needle, and whether it is drawn and pinned. */
   catalogue(at: HTMLElement): void {
     this.#hover?.hide(); this.#open = 'catalogue';
-    openPanel(at, { title: t('Indicators'), width: 860, align: 'edge', stays: true, resizable: 'macro-catalogue', onClose: () => { this.#seen?.disconnect(); this.#open = null; } }, (tools, body) => {
+    openPanel(at, { title: t('Indicators'), width: 860, align: 'edge', stays: true, resizable: 'macro-catalogue', onClose: () => { this.#seen?.disconnect(); window.clearInterval(this.#follow); this.#open = null; } }, (tools, body) => {
       const find = el('input', { type: 'search', class: 'mc-find', placeholder: t('Find an indicator'), ariaLabel: t('Find an indicator') }); tools.append(find);
       const cards: { i: Indicator; root: HTMLElement; group: HTMLElement }[] = [];
+      // The names follow the day pointed at, and the indicators still being worked out as they come in.
+      const lit = el('section', { class: 'mc-lit' }); this.#lit(lit); body.append(lit); window.clearInterval(this.#follow); this.#follow = window.setInterval(() => { if (lit.isConnected) this.#lit(lit); else window.clearInterval(this.#follow); }, 200);
       this.#seen?.disconnect(); const seen = this.#seen = new IntersectionObserver(found => { for (const f of found) if (f.isIntersecting) { seen.unobserve(f.target); this.#fill(f.target as HTMLElement); } }, { rootMargin: '120px' });
       for (const g of GROUPS) {
         const mine = [...INDICATORS.filter(i => i.group === g && hasFor(i, this.page.coin))]; if (!mine.length) continue;
@@ -92,9 +94,16 @@ export class Cards {
       }
       if (this.page.coin !== 'BTC') body.append(note(t('What the coins cost, who moves them and what miners earn is read from the chain, so far only Bitcoin’s.')));
       body.append(this.page.inGuide('macro-dials'));
-      find.oninput = () => { const q = find.value.trim().toLowerCase(); for (const c of cards) c.root.hidden = !!q && ![c.i.name(), c.i.short(), c.i.asks(), c.i.since.by, c.i.id].some(w => w.toLowerCase().includes(q)); for (const c of cards) c.group.hidden = ![...c.group.querySelectorAll<HTMLElement>('.mc-card')].some(n => !n.hidden); };
+      find.oninput = () => { const q = find.value.trim().toLowerCase(); setHidden(lit, !!q); for (const c of cards) c.root.hidden = !!q && ![c.i.name(), c.i.short(), c.i.asks(), c.i.since.by, c.i.id].some(w => w.toLowerCase().includes(q)); for (const c of cards) c.group.hidden = ![...c.group.querySelectorAll<HTMLElement>('.mc-card')].some(n => !n.hidden); };
       if (matchMedia('(pointer: fine)').matches) window.setTimeout(() => find.focus({ preventScroll: true }), 0);
     });
+  }
+  /** What the lit lamps are, by name: the indicators that call the price high or low on the day shown. */
+  #lit(root: HTMLElement): void {
+    const { page } = this, day = page.day, all = INDICATORS.filter(i => hasFor(i, page.coin)).map(i => ({ i, lamp: lampOf(i, page.readingAt(i.id, day)) })), known = all.filter(x => x.lamp !== 'none').length;
+    const said = `${day} ${known ? 1 : 0} ${all.filter(x => x.lamp === 'high' || x.lamp === 'low').map(x => x.i.id + x.lamp).join()}`; if (root.dataset.said === said) return; root.dataset.said = said;
+    const row = (lamp: 'high' | 'low', word: string): Node[] => { const mine = all.filter(x => x.lamp === lamp); return [el('span', {}, word, el('b', { textContent: String(mine.length) })), el('div', {}, ...(mine.length ? mine.map(({ i }) => { const b = el('button', { type: 'button', class: 'mc-lit-name', textContent: i.short(), tip: i.name() }); b.onclick = () => this.open(i.id, b); return b; }) : [el('i', { textContent: t('none') })]))]; };
+    root.replaceChildren(el('h4', { textContent: t('What they call the price on {day}', { day: dayWords(page.allDays.from + day * DAY) }) }), ...(known ? [el('div', { class: 'mc-lit-rows' }, ...row('high', t('high')), ...row('low', t('low')))] : [el('p', { class: 'mc-asks', textContent: t('No indicator has a year of readings by then.') })]));
   }
   #card(i: Indicator): HTMLElement {
     const s = this.page.settings.state, name = el('button', { type: 'button', class: 'mc-card-name', textContent: i.name(), tip: t('Its past, how it is made and its record') });

@@ -9,7 +9,7 @@ import { paintWatermark } from '../watermark.ts';
 import { TAG_H, paintKeyTags, placeKeyTags, type KeyTag } from '../keylevels/paint.ts';
 import { distToSegment, type Projection } from '../draw/geometry.ts';
 import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
-import { MacroView, priceTicks, withRoom, type Scale } from './scale.ts';
+import { LOSS, MacroView, PROFIT, priceTicks, withRoom, type Scale } from './scale.ts';
 import type { CostMap, Holders } from './data.ts';
 import { HALVINGS } from './fold.ts';
 import { knownDay } from './math.ts';
@@ -96,8 +96,6 @@ const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMe
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** How far along a movement is at each frame, 0 to 1. Its time runs from its first frame on and no faster than frames come, so a busy computer slows a movement down and never skips it. */
 function journey(ms: number): (now: number) => number { let at = 0, last = NaN; return now => { if (last <= now) at += Math.min(50, now - last); last = now; return clamp(at / ms, 0, 1); }; }
-/** The coins' cost in two hues told apart by every eye (checked in both modes): in profit under the price, at a loss above it. */
-export const PROFIT = '#0d9488', LOSS = '#9333ea';
 const BANDS = ['#4c6ef5', '#228be6', '#15aabf', '#12b886', '#40c057', '#a9c22f', '#fab005', '#fd7e14', '#fa5252'];
 
 /** What the chart is measured against when it is flattened: the reference's name and its dollars by day. */
@@ -132,6 +130,8 @@ export class MacroChart {
   pointer: Pointer | null = null;
   /** The legend's foot and right edge over the plot (px), which labels and controls keep clear of. */
   legendBottom = 0; legendRight = 0;
+  /** How much of the plot's foot Replay's bar stands on (px). */
+  footRoom = 0;
   /** Called with the day pointed at, when it changes (the last day when the pointer is off the chart). */
   onPoint: (day: number) => void = () => {};
   onView: () => void = () => {};
@@ -256,6 +256,8 @@ export class MacroChart {
   }
   /** Whether the window is on its way somewhere. */
   get moving(): boolean { return this.#move !== null; }
+  /** A finger's touch leaves its day pointed at: this lets go of it. */
+  letGo(): void { if (this.pointer) { this.pointer = null; this.invalidateOver(); } }
   fit(ms = 420): void { const w = this.whole; this.go(w.t0, w.t1, ms); }
   /** The last `years` up to now. */
   last(years: number, ms = 420): void { const end = this.days.from + this.days.n * DAY, span = years * 365.25 * DAY; this.go(end - span, end + this.after(span), ms); }
@@ -367,12 +369,12 @@ export class MacroChart {
     ctx.textAlign = 'left';
   }
 
-  /** The prices that hold the candles in view, with room for the legend above them. */
+  /** The prices that hold the candles in view, with room for the legend above them and for Replay's bar under the lowest one and its label. */
   #fitPrices(bars: Bars): void {
     const v = this.view; let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < bars.n; i++) { if (bars.end[i]! < v.t0) continue; if (bars.t[i]! > v.t1) break; if (bars.l[i]! < lo) lo = bars.l[i]!; if (bars.h[i]! > hi) hi = bars.h[i]!; }
     if (!(hi > 0) || !(lo > 0)) return;
-    const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), 0.07); v.p0 = p0; v.p1 = p1;
+    const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), clamp((this.footRoom + 22) / this.plotH, 0.07, 0.3)); v.p0 = p0; v.p1 = p1;
   }
 
   #paintCandles(ctx: CanvasRenderingContext2D, bars: Bars, p: Palette, pw: number, ph: number): void {

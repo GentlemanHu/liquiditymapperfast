@@ -43,7 +43,7 @@ export class ViewSwitch {
   /** The switch in a deck of its own, for a full bar, and by itself for a phone's. */
   deck(): HTMLElement { return this.#deck = viewDeck(this.lever()); }
   lever(): HTMLElement {
-    const l = viewLever(this.#at, { live: { word: t('Live'), tip: t('The Live view: the order books, trades and liquidations of the last hours and days') }, macro: { word: t('Macro'), tip: MACRO_TIP() } }, to => { if (to === 'live' && this.page) this.page.toLive(); else void this.go(to); });
+    const l = viewLever(this.#at, { live: { word: t('Live'), past: t('now'), tip: t('The Live view: the order books, trades and liquidations of the last hours and days') }, macro: { word: t('Macro'), past: t('all time'), tip: MACRO_TIP() } }, to => { if (to === 'live' && this.page) this.page.toLive(); else void this.go(to); });
     l.root.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); l.set(this.#at, this.#coming); this.#levers.add(l); if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); return l.root;
   }
   /** Fetch what the Macro view needs ahead of time (macro.ts). */

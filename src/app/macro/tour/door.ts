@@ -3,7 +3,7 @@ import { loadRecord, record, shouldInvite } from '../../tour/record.ts';
 import type { MacroPage } from '../page.ts';
 import { asks, factsOf } from './facts.ts';
 import type { SceneId } from './scenes.ts';
-import type { MacroTour } from './tour.ts';
+import type { MacroTour, Place } from './tour.ts';
 
 /**
  * The way into the Macro view's tour: the one time it starts by itself, the Tour key, and the guide's "Show me". The tour is fetched when it is first
@@ -15,7 +15,7 @@ const LOOK_AROUND = 700, DIALS_WAIT = 5000;
 
 export class TourDoor {
   #tour: MacroTour | null = null; #asked = 0;
-  constructor(private page: MacroPage, private host: { /** Whether it may start by itself on this page at all. */ readonly offered: boolean; guide(): void; /** The Tour key shows itself once: that is where it can be had again. */ hint(): void }) {}
+  constructor(private page: MacroPage, private host: { /** Whether it may start by itself on this page at all. */ readonly offered: boolean; guide(section: string): void; /** The Tour key shows itself once: that is where it can be had again. */ hint(): void }) {}
   get running(): boolean { return this.#tour !== null; }
 
   /** The view is about to be opened. The first time, the tour's strip takes its place before that, so the chart has its height when it comes into sight. */
@@ -43,8 +43,14 @@ export class TourDoor {
   }
   stop(): void { this.#asked++; this.#tour?.end('left'); }
 
-  async #make(auto: boolean, only?: SceneId, back?: () => void): Promise<MacroTour | null> {
+  /** The screen was turned: the same scene once more, on the page as it is now. */
+  async #turned(auto: boolean, only: SceneId | undefined, back: (() => void) | undefined, from: Place): Promise<void> {
+    const asked = ++this.#asked, tour = await this.#make(auto, only, back, from); if (!tour) return; await new Promise(done => window.setTimeout(done, 250));
+    if (asked !== this.#asked || !this.page.shown) { tour.end('left'); return; } tour.begin();
+  }
+
+  async #make(auto: boolean, only?: SceneId, back?: () => void, from?: Place): Promise<MacroTour | null> {
     const m = await lazy(() => import('./tour.ts')); if (!m || this.#tour) return null;
-    return this.#tour = new m.MacroTour(this.page, { auto, only, guide: back ?? (() => this.host.guide()), ended: (how, took, began) => { this.#tour = null; if (!only && began) record(how === 'done' ? 'done' : 'dismissed', Date.now(), MACRO_TOUR_KEY); if (auto && began && !took) this.host.hint(); } });
+    return this.#tour = new m.MacroTour(this.page, { auto, only, from, guide: back ?? (() => this.host.guide('macro-try')), ended: (how, took, began, turned) => { this.#tour = null; if (turned) { void this.#turned(auto && !took, only, back, turned); return; } if (!only && began) record(how === 'done' ? 'done' : 'dismissed', Date.now(), MACRO_TOUR_KEY); if (auto && began && !took) this.host.hint(); } });
   }
 }

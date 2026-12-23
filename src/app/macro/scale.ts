@@ -5,6 +5,8 @@ import { View } from '../view.ts';
  * $50,000, which is what makes Bitcoin's sixteen years one picture. Everything that asks a view where a price lies (the drawing tools too)
  * works on either scale. Pure; tests/macro-scale.test.mts.
  */
+/** The coins' cost in two hues told apart by every eye (checked in both modes): in profit under the price, at a loss above it. */
+export const PROFIT = '#0d9488', LOSS = '#9333ea';
 export type Scale = 'log' | 'linear';
 export const SCALES: readonly Scale[] = ['log', 'linear'];
 

@@ -10,6 +10,7 @@ import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
 import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
 import { zoneName } from '../macro/compass-words.ts';
+import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, coinInk, left, macroParts, partText, partTitle, type Part } from './macro-map.ts';
 import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, knownAt, lineAt, needleAt, signals, zoneAt } from '../plus/demo/compass-line.ts';
 
 /**
@@ -1591,7 +1592,57 @@ const macroCompass: Scene = {
   },
 };
 
-export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
+/** The price scale of the Macro picture: from a little under the first day to a little over the last high. */
+const lifeY = (b: Part, p: number): number => b.y + b.h - 12 - (p + 0.12) / (LIFE_TOP + 0.12) * (b.h - 26);
+/** A half dial with its needle at `place` (NaN: it has nothing to say yet), its outer ends coloured where the needle stands in one. */
+function halfDial(g: Ctx, cx: number, cy: number, r: number, place: number, th: Theme): void {
+  const known = Number.isFinite(place), end = !known ? 0 : place >= 0.95 ? 1 : place <= 0.05 ? -1 : 0, a = (q: number): number => Math.PI * (1 + q); g.save(); g.lineWidth = Math.max(2, r * 0.22); g.lineCap = 'butt';
+  for (const [from, to, lit] of [[0, 0.06, end < 0], [0.11, 0.89, false], [0.94, 1, end > 0]] as const) { g.strokeStyle = lit ? th.ui : th.muted; g.globalAlpha = lit ? 1 : 0.45; g.beginPath(); g.arc(cx, cy, r, a(from), a(to)); g.stroke(); } g.globalAlpha = known ? 1 : 0.35;
+  const to = a(known ? place : 0.5); g.strokeStyle = end ? th.ui : th.text; g.lineWidth = 1.6; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(to) * r * 0.86, cy + Math.sin(to) * r * 0.86); g.stroke(); g.fillStyle = end ? th.ui : th.text; g.beginPath(); g.arc(cx, cy, 1.8, 0, Math.PI * 2); g.fill(); g.restore();
+}
+const MAP_MS = 24_000;
+/**
+ * The Macro view with a made-up coin. With no pointer on it its parts come forward one after another, the hand resting on a great high or low while
+ * the dials, the lamps and the coins of that day are shown; a pointer over the chart takes the hand's place, and everything turns to its day.
+ */
+const macroAnatomy: Scene = {
+  duration: MAP_MS, rest: 0.44, height: 360,
+  draw(g, w, h, u, th, ptr) {
+    const at = macroParts(w, h), parts = Object.values(at), c = at.chart, plot = { x: c.x + 4, w: c.w - 10 }, xOfDay = (d: number): number => plot.x + d / LIFE_DAYS * plot.w, hit = ptr ? parts.find(p => ptr.x >= p.x && ptr.x <= p.x + p.w && ptr.y >= p.y && ptr.y <= p.y + p.h) ?? null : null;
+    const k = Math.min(ORDER.length - 1, Math.floor(u * ORDER.length)), step = u * ORDER.length - k, now = ORDER[k]!, on = ptr ? hit?.id ?? null : now.id, before = k ? ORDER[k - 1]!.turn : null;
+    // The day everything is shown for: the pointer's, the hand's on its way from one turn to the next, or the last there is.
+    const from = before === null ? LIFE_DAYS * 0.3 : TURNS[before]!, hand = ptr ? (hit?.id === 'chart' ? clamp((ptr.x - plot.x) / plot.w) * LIFE_DAYS : null) : now.turn === null ? null : mix(from, TURNS[now.turn]!, smooth(step / 0.35)), day = Math.round(hand ?? LIFE_DAYS), price = LIFE[day]!;
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); for (const p of parts) { g.fillStyle = th.panel; g.fillRect(p.x, p.y, p.w, p.h); g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1); }
+    { // The lever, down at Macro.
+      const p = at.lever, slot = p.x + 11; g.strokeStyle = th.muted; g.globalAlpha = 0.6; g.strokeRect(slot - 5, p.y + 7, 10, p.h - 14); g.globalAlpha = 1; g.fillStyle = th.ui; g.beginPath(); g.roundRect(slot - 6, p.y + p.h - 19, 12, 11, 3); g.fill();
+      note(g, t('Live'), p.x + 21, p.y + 13, th, 'left', th.muted, fitSize(g, t('Live'), p.w - 24, 10)); note(g, t('Macro'), p.x + 21, p.y + p.h - 12, th, 'left', th.text, fitSize(g, t('Macro'), p.w - 24, 10, 700), 700);
+    }
+    { const p = at.market, keys = p.w > 60 ? [['BTC', 1], ['ETH', 0], ['SOL', 0], ['All', 1], ['4Y', 0], ['1Y', 0]] as const : [['BTC', 1], ['All', 1]] as const, across = p.w > 60 ? 3 : 1, kw = (p.w - 6) / across, kh = (p.h - 6) / 2;
+      keys.forEach(([word, lit], i) => { const kx = p.x + 3 + i % across * kw, ky = p.y + 3 + Math.floor(i / across) * kh, said = word === 'All' ? t('All') : word; g.fillStyle = lit ? th.ui : th.line; g.globalAlpha = lit ? 0.22 : 0.6; g.fillRect(kx + 1, ky + 1, kw - 2, kh - 2); g.globalAlpha = 1; note(g, said, kx + kw / 2, ky + kh / 2 + 0.5, th, 'center', lit ? th.text : th.muted, fitSize(g, said, kw - 4, 9.5, lit ? 700 : 400), lit ? 700 : 400); }); }
+    { const p = at.dials, n = Math.max(2, Math.min(PLACES.length, Math.floor((p.w - 4) / 34))), dw = (p.w - 4) / n; for (let i = 0; i < n; i++) { const kx = p.x + 2 + i * dw; g.fillStyle = th.line; g.globalAlpha = 0.45; g.fillRect(kx + 1.5, p.y + 5, dw - 3, p.h - 10); g.globalAlpha = 1; halfDial(g, kx + dw / 2, p.y + p.h - 13, Math.min(12, dw / 2 - 5), PLACES[Math.floor(i / n * PLACES.length)]![day]!, th); } }
+    { const p = at.lamps, n = PLACES.length, lw = (p.w - 12) / n; PLACES.forEach((q, i) => { const v = q[day]!; for (const [row, lit] of [[0, v >= 0.95], [1, v <= 0.05]] as const) { g.fillStyle = lit ? th.ui : th.muted; g.globalAlpha = lit ? 1 : Number.isFinite(v) ? 0.32 : 0.14; g.fillRect(p.x + 6 + i * lw, p.y + (row ? p.h - 17 : 8), Math.max(2, lw - 1.5), 9); } }); g.globalAlpha = 1; }
+    { const p = at.compass, r = Math.min(15, p.w / 2 - 5), cx = p.x + p.w / 2, cy = p.y + p.h - 11, read = clamp(0.5 + (price - LIFE.slice(Math.max(0, day - 90), day + 1).reduce((a, b) => a + b, 0) / Math.min(91, day + 1) - 0.33) * 0.75, 0.03, 0.97);
+      g.lineCap = 'butt'; g.lineWidth = Math.max(3, r * 0.3); for (const z of ZONES) { const [ink, a] = zoneTone(th, z); g.strokeStyle = ink; g.globalAlpha = 0.35 + 0.65 * a; g.beginPath(); g.arc(cx, cy, r, Math.PI * (1 + z / ZONE_COUNT), Math.PI * (1 + (z + 1) / ZONE_COUNT) - 0.05); g.stroke(); } g.globalAlpha = 1; const to = Math.PI * (1 + read); g.strokeStyle = th.text; g.lineWidth = 1.8; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(to) * (r - 3), cy + Math.sin(to) * (r - 3)); g.stroke(); }
+    { const p = at.tools, cx = p.x + p.w / 2, shapes: ((y: number) => void)[] = [y => { g.moveTo(cx - 6, y + 5); g.lineTo(cx + 6, y - 5); }, y => { g.moveTo(cx - 6, y + 2); g.lineTo(cx + 5, y - 6); g.moveTo(cx - 5, y + 7); g.lineTo(cx + 6, y - 1); }, y => { for (const d of [-5, -1.5, 2, 5]) { g.moveTo(cx - 6, y + d); g.lineTo(cx + 6, y + d); } }, y => { for (const d of [0, 6, 12]) { g.moveTo(cx - 6, y + 6); g.lineTo(cx + 6, y - 6 + d); } }, y => { g.moveTo(cx - 6, y + 4); g.lineTo(cx - 2, y - 4); g.lineTo(cx + 2, y + 3); g.lineTo(cx + 6, y - 5); }, y => g.rect(cx - 6, y - 4, 12, 8), y => { g.arc(cx, y, 5.5, 0, Math.PI * 2); }];
+      g.strokeStyle = th.muted; g.lineWidth = 1.3; shapes.forEach((shape, i) => { const y = p.y + 16 + i * Math.min(30, (p.h - 26) / shapes.length); g.beginPath(); shape(y); g.stroke(); }); }
+    // The chart: the coins behind it, as they lay on the day shown, then its candles, faint after that day.
+    g.save(); g.beginPath(); g.rect(c.x, c.y, c.w, c.h); g.clip(); const dw = plot.w / LIFE_DAYS, foot = c.y + c.h, tops: number[] = []; for (const p of LIFE) tops.push(Math.max(p, tops.at(-1) ?? p));
+    const area = (a: number, b: number, over: (d: number) => number, under: (d: number) => number): void => { if (b <= a) return; g.beginPath(); for (let d = a; d <= b; d++) g.lineTo(xOfDay(d), over(d)); for (let d = b; d >= a; d--) g.lineTo(xOfDay(d), under(d)); g.closePath(); g.fill(); };
+    for (const [a, b, dim] of [[0, day, 1], [day, LIFE_DAYS, 0.35]] as const) { const close = (d: number): number => lifeY(c, LIFE[d]!); g.fillStyle = coinInk(true, th); g.globalAlpha = 0.13 * dim; area(a, b, close, () => foot); g.fillStyle = coinInk(false, th); g.globalAlpha = 0.26 * dim; area(a, b, d => lifeY(c, tops[d]!), close); }
+    for (let d = 6; d < LIFE_DAYS; d += 9) { const p = LIFE[d]!, y = lifeY(c, p); for (let q = d; q < LIFE_DAYS; q += 4) { g.fillStyle = coinInk(LIFE[q]! >= p, th); g.globalAlpha = 0.42 * left(d, q) * (q > day ? 0.35 : 1); g.fillRect(xOfDay(q), y - 1, dw * 4 + 0.5, 2.4); } }
+    for (let i = 0; i < LIFE_DAYS; i += 4) { const a = LIFE[i]!, b = LIFE[i + 4]!, hi = Math.max(...LIFE.slice(i, i + 5)) + 0.02, lo = Math.min(...LIFE.slice(i, i + 5)) - 0.02, x = xOfDay(i + 2), cw = Math.max(1.5, dw * 2.7); g.globalAlpha = i > day ? 0.3 : 1; g.strokeStyle = th.text; g.lineWidth = 1; g.beginPath(); g.moveTo(x, lifeY(c, hi)); g.lineTo(x, lifeY(c, lo)); g.stroke(); g.fillStyle = b >= a ? th.bid : th.ask; const y0 = lifeY(c, Math.max(a, b)); g.fillRect(x - cw / 2, y0, cw, Math.max(1.5, lifeY(c, Math.min(a, b)) - y0)); }
+    g.globalAlpha = 1; if (on === 'tools') { const a = TURNS[1]!, b = TURNS[5]!, s = ptr ? 1 : smooth(step / 0.6), slope = (LIFE[b]! - LIFE[a]!) / (b - a), end = a + (LIFE_DAYS - a) * s; g.strokeStyle = th.ui; g.lineWidth = 2; g.beginPath(); g.moveTo(xOfDay(a), lifeY(c, LIFE[a]!)); g.lineTo(xOfDay(end), lifeY(c, LIFE[a]! + slope * (end - a))); g.stroke(); }
+    if (hand !== null) { const x = Math.round(xOfDay(day)) + 0.5, y = lifeY(c, price); g.strokeStyle = th.muted; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, c.y); g.lineTo(x, foot); g.stroke(); g.setLineDash([]); g.fillStyle = th.panel; g.strokeStyle = th.text; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4.5, 0, Math.PI * 2); g.fill(); g.stroke(); if (!ptr) pointer(g, x + 3, y + 3, th); }
+    g.restore();
+    { // Its coins at the right, by the price they last moved at.
+      const p = at.coins, bins = 26, sums = new Array<number>(bins).fill(0), low = -0.12, high = LIFE_TOP; for (let d = 0; d <= day; d++) sums[Math.max(0, Math.min(bins - 1, Math.floor((LIFE[d]! - low) / (high - low) * bins)))]! += left(d, day); const most = Math.max(...sums, 1e-6);
+      sums.forEach((v, i) => { const q = low + (i + 0.5) / bins * (high - low), y = lifeY(c, q), bh = (c.h - 26) / bins; g.fillStyle = coinInk(q <= price, th); g.globalAlpha = 0.9; g.fillRect(p.x + 2, y - bh / 2 + 0.5, (p.w - 6) * v / most, Math.max(1, bh - 1)); }); g.globalAlpha = 1; const y = lifeY(c, price); g.strokeStyle = th.text; g.setLineDash([3, 3]); g.lineWidth = 1; g.beginPath(); g.moveTo(p.x, y); g.lineTo(p.x + p.w, y); g.stroke(); g.setLineDash([]); }
+    if (!on) return; const p = at[on], title = partTitle(on); font(g, 11, 600); const tw = g.measureText(title).width + 16, low = p.h < 60; g.strokeStyle = th.ui; g.lineWidth = 2.5; g.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2); g.lineWidth = 1; badge(g, title, clamp(low ? p.x + p.w / 2 - tw / 2 : p.x + 8, 6, w - 6 - tw), low ? p.y + p.h + 5 : p.y + 8, th);
+  },
+  describe(w, h, x, y) { const hit = Object.values(macroParts(w, h)).find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h); return hit ? partText(hit.id) : null; },
+};
+
+export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
   'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------

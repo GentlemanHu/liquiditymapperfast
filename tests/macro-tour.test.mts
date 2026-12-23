@@ -5,12 +5,12 @@ import { DAY, firstDays, type Days } from '../src/app/macro/candles.ts';
 import { readPrices } from '../src/app/macro/data.ts';
 import type { MacroPage } from '../src/app/macro/page.ts';
 import { MACRO_COINS, MACRO_KEY, MacroStore } from '../src/app/macro/state.ts';
-import { asks, factsOf, sinceDay } from '../src/app/macro/tour/facts.ts';
+import { FALLING, asks, factsOf, sinceDay } from '../src/app/macro/tour/facts.ts';
 import { Film, SceneLeft, ease, readMs, rest } from '../src/app/macro/tour/film.ts';
-import { LOOKS, STORY, famousOf } from '../src/app/macro/tour/scenes.ts';
+import { LOOKS, STORY, depthWords, famousOf } from '../src/app/macro/tour/scenes.ts';
 import { TOUR_KEY, loadRecord, record } from '../src/app/tour/record.ts';
 
-const source = (path: string): string => fs.readFileSync(new URL(`../src/app/${path}`, import.meta.url), 'utf8');
+const source = (path: string): string => fs.readFileSync(`src/app/${path}`, 'utf8');
 const TODAY = Date.UTC(2026, 11, 21), held = (coin: string): Days => { const d = readPrices(JSON.parse(source(`public/macro/prices/${coin}.json`)))!.days; return firstDays(d, Math.floor((TODAY - d.from) / DAY) + 1); };
 const day = (d: Days, i: number): string => new Date(d.from + i * DAY).toISOString().slice(0, 10);
 const settled = (): Promise<void> => new Promise(done => setTimeout(done, 0));
@@ -50,6 +50,7 @@ test('what came after a day is told with the low on the way, where there was one
 /** Just enough of a page for the words of the scenes. */
 const pageOf = (coin: string, days: Days, wide: number, n: { high: number; low: number; of: number }): MacroPage => ({ coin, allDays: days, root: { clientWidth: wide }, cost: coin === 'BTC' ? {} : null, tally: () => n, compass: { held: coin === 'BTC' ? {} : null }, turnsFrom: () => [{ side: 'low' }] }) as unknown as MacroPage;
 
+
 test('every caption is short enough to be read while something moves, on every coin, and none tells anyone what to do', () => {
   (globalThis as { document?: unknown }).document ??= { createElement: () => ({ append() {}, dataset: {}, classList: { add() {} }, setAttribute() {}, style: {} }) };
   const none = { open: () => {}, guide: () => {}, end: () => {} }; let told = 0;
@@ -63,7 +64,18 @@ test('every caption is short enough to be read while something moves, on every c
   assert.ok(told > 200); assert.deepEqual(new Set([...STORY, ...Object.values(LOOKS)].map(s => s.id)).size, STORY.length + Object.values(LOOKS).length);
 });
 
-test('without a day of the visitor’s own the tour takes the high most measures called high', () => {
+test('of today only this is said: how deep the great falls went, and how deep this one has been', () => {
+  const said = new Map(MACRO_COINS.map(coin => { const f = factsOf(coin, held(coin)); return [coin, { f, words: depthWords(f) }]; })), btc = said.get('BTC')!;
+  assert.deepEqual(btc.f.depths.falls.map(q => [day(held('BTC'), q.high), (100 * q.depth).toFixed(0)]), [['2011-06-08', '93'], ['2013-11-30', '87'], ['2017-12-17', '84'], ['2021-11-10', '78']]); assert.equal(btc.f.depths.deeper, 4); assert.ok(btc.f.depths.milder);
+  assert.match(btc.words, /^4 great falls .* Both are true; neither says what comes next\.$/); assert.match(said.get('LINK')!.words, /^1 great fall .* already gone deeper\. One is no rule/); assert.match(said.get('ETH')!.words, /^2 great falls .* So few are no rule/); assert.equal(said.get('DOGE')!.f.depths.falls.length, 0);
+  for (const [coin, { f, words }] of said) {
+    const { falls, depth, deeper, low } = f.depths; if (f.under >= FALLING) assert.ok(depth >= f.under - 1e-9 && low > f.high, coin); for (const q of falls) assert.ok(f.under < FALLING || q.depth >= f.under, `${coin}: only falls that came this far down`); assert.equal(deeper, falls.filter(q => q.depth > depth).length);
+    // Days spent at a depth would read as odds: the price falls fast and recovers slowly.
+    assert.doesNotMatch(words, /\bdays?\b|\bchance|\bodds|%/i, coin);
+  }
+});
+
+test('without a day of the visitor’s own the tour takes the high most indicators called high', () => {
   const d = held('BTC'), f = factsOf('BTC', d), page = { ...pageOf('BTC', d, 1600, { high: 0, low: 0, of: 1 }), tally: (i: number) => ({ high: day(d, i) === '2017-12-17' ? 13 : 2, low: 0, of: 57 }) } as unknown as MacroPage; assert.equal(day(d, famousOf(page, f)), '2017-12-17');
 });
 

@@ -1,17 +1,19 @@
 import { t, tn } from '../../i18n.ts';
 import { el } from '../../dom.ts';
 import { LANDSCAPE_MAX_HEIGHT, compactBar, isCoarse } from '../../device.ts';
+import { gauge, lampOf, turnGauge } from '../bar.ts';
 import { DAY } from '../candles.ts';
-import { LOSS, PROFIT } from '../chart.ts';
+import { indicator } from '../catalog.ts';
+import { LOSS } from '../scale.ts';
 import { changeText, dayWords, lengthWords, macroPrice, shareText } from '../dates.ts';
 import { weightAt } from '../here.ts';
 import type { MacroPage } from '../page.ts';
 import type { MacroSettings } from '../state.ts';
-import { asks, sinceDay, type Facts } from './facts.ts';
-import { ease, rest, type Film } from './film.ts';
-import { pickDay, type LikeDay } from './like.ts';
-import { asked, dots, flag, plate, ring, span, wires, yourTurn, type Box, type Stage } from './stage.ts';
-import type { Caption, FigureRow, Strip } from './strip.ts';
+import { FALLING, asks, sinceDay, type Facts } from './facts.ts';
+import { ease, readMs, rest, type Film } from './film.ts';
+import { lowestAfter, pickDay, type LikeDay } from './like.ts';
+import { draw, flag, held, hung, plate, ring, seen, span, wires, yourTurn, type Box, type Mark, type Stage } from './stage.ts';
+import type { Caption, DepthBar, FigureRow, Strip } from './strip.ts';
 
 /**
  * The scenes of the tour of the Macro view. They tell one story with the real page: the hand goes through the coin's life and the dials answer it;
@@ -21,13 +23,15 @@ import type { Caption, FigureRow, Strip } from './strip.ts';
  */
 export type SceneId = 'life' | 'yours' | 'coins' | 'then' | 'before' | 'after' | 'now' | 'more' | 'dial' | 'fold' | 'ruler' | 'data' | 'compass';
 /** What has happened in this tour so far: the day the visitor took (or the page for them), and the day like today with what they said of it. */
-export interface Story { day: number; own: boolean; pick: LikeDay | null; shown: number[]; said: 'ahead' | 'behind' | null }
+export interface Story { day: number; pick: LikeDay | null; shown: number[]; said: 'ahead' | 'behind' | null }
 export interface Take {
   readonly page: MacroPage; readonly film: Film; readonly stage: Stage; readonly strip: Strip; readonly f: Facts; readonly story: Story;
   /** Show a caption (with words of its own), and wait until it has been read; where nothing moves by itself, until the visitor goes on. */
   say(id: string, title?: string, body?: string): void; read(): Promise<void>;
   /** The visitor's own hand leads: `tell` is called with each day it points at; the day it took, or null when nobody came. */
   lead(tell: (day: number) => void): Promise<number | null>;
+  /** A key on the chart takes a day for them. */
+  take(day: number): void;
   /** Play another scene of the tour, or one of the closer looks. */
   open(id: SceneId): void; guide(): void; end(): void;
 }
@@ -48,6 +52,7 @@ const narrow = (page: MacroPage): boolean => page.root.clientWidth < 700;
 /** A phone held either way: a past day's candles need all the room there is, so the lines and their names make way. */
 const cramped = (page: MacroPage): boolean => narrow(page) || page.root.clientHeight <= LANDSCAPE_MAX_HEIGHT;
 const dayText = (page: MacroPage, day: number): string => dayWords(page.allDays.from + day * DAY);
+const yearOf = (page: MacroPage, day: number): string => String(new Date(page.allDays.from + day * DAY).getUTCFullYear());
 const closeOf = (page: MacroPage, day: number): number => page.allDays.c[day]!;
 /** The share of the coins at a loss on a day, or null before the first day known. */
 export function lossAt(page: MacroPage, day: number): number | null {
@@ -59,13 +64,26 @@ export function litDials(page: MacroPage, stage: Stage, day: number, most: numbe
   return page.settings.state.pins.flatMap(id => { const at = page.bar.dialOf(id), r = page.readingAt(id, day); return at && stage.box(at) && r.ready && (r.place >= 0.95 || r.place <= 0.05) ? [{ at, off: Math.abs(r.place - 0.5) }] : []; })
     .sort((a, b) => b.off - a.off).filter(q => { const d = q.at.closest('.deck'), n = decks.get(d) ?? 0; decks.set(d, n + 1); return !d || n < 2; }).slice(0, most).map(q => q.at);
 }
-/** Light from the hand to the dials that stand at an end, for as long as the hand rests. */
+/** What answers a day: light from it to the dials that stand at an end (on a phone to the lamps), and beside it what all of them together say. */
+export function answering(page: MacroPage, stage: Stage, day: () => number, k: () => number = () => 1, out: () => number = () => 1): Mark {
+  let at = -1, lit: HTMLElement[] = [], n = { high: 0, low: 0 };
+  return (g, s, now) => {
+    const d = day(); if (d !== at) { at = d; n = page.tally(d); lit = !n.high && !n.low ? [] : narrow(page) ? [page.bar.lampsAt] : litDials(page, stage, d, 4); }
+    const a = k(), o = out(); draw(wires(() => s.on(d), () => lit.map(b => s.box(b)), () => a * o), g, s, now); for (const b of lit) draw(ring(() => s.box(b), () => Math.max(0, (a - 0.7) / 0.3) * o), g, s, now);
+    if (!n.high && !n.low) return; const q = s.on(d), left = q.x > s.plot.x + s.plot.w * 0.72, up = n.high >= n.low; g.globalAlpha = Math.min(1, a * 1.6) * o; plate(g, s.p, up ? t('{n} say high', { n: n.high }) : t('{n} say low', { n: n.low }), q.x + (left ? -16 : 22), q.y + (up ? -20 : 34), left ? -1 : 1, s.plot.x + s.plot.w);
+  };
+}
+/** The dials answer the day the hand is at, for as long as it rests there. */
 async function answer({ page, film, stage }: Take, day: number, ms: number): Promise<void> {
-  const lit: HTMLElement[] = narrow(page) ? [page.bar.lampsAt] : litDials(page, stage, day, 4), n = page.tally(day), most = Math.max(n.high, n.low); let k = 0, out = 1;
-  const off = [stage.add(wires(() => stage.on(day), () => lit.map(b => stage.box(b)), () => k * out)), ...lit.map(b => stage.add(ring(() => stage.box(b), () => Math.max(0, (k - 0.7) / 0.3) * out)))];
-  // What all of them together say, beside the hand.
-  if (most) off.push(stage.add((g, s) => { g.globalAlpha = Math.min(1, k * 1.6) * out; const q = s.on(day), left = q.x > s.plot.x + s.plot.w * 0.72; plate(g, s.p, n.high >= n.low ? t('{n} of {of} say high', { n: n.high, of: n.of }) : t('{n} of {of} say low', { n: n.low, of: n.of }), q.x + (left ? -16 : 22), q.y + (n.high >= n.low ? -20 : 34), left ? -1 : 1, s.plot.x + s.plot.w); }));
-  await film.over(260, v => { k = rest(v); }); await film.over(ms); await film.over(130, v => { out = 1 - v; }); for (const f of off) f();
+  let k = 0, out = 1; const off = stage.add(answering(page, stage, () => day, () => k, () => out)); await film.over(260, v => { k = rest(v); }); await film.over(ms); await film.over(130, v => { out = 1 - v; }); off();
+}
+/** What one dial says on a day, large beside it: the one that stands highest of those in sight (on a phone, of all in the bar, with its light to the lamps). */
+async function oneDial({ page, film, stage }: Take, day: number): Promise<void> {
+  const high = page.settings.state.pins.flatMap(id => { const i = indicator(id), r = page.readingAt(id, day), key = page.bar.dialOf(id) ?? null; return i && lampOf(i, r) === 'high' ? [{ i, r, key, seen: stage.box(key) !== null }] : []; }), one = high.sort((a, b) => Number(b.seen) - Number(a.seen) || b.r.place - a.r.place)[0]; if (!one) return;
+  const said = t('higher than {share} of the days before', { share: shareText(one.r.place) }), dial = gauge(), card = el('div', { class: 'mc-tour-dial' }, el('b', { textContent: one.i.name() }), dial as unknown as Node, el('span', { textContent: said })), to = one.seen ? one.key : page.bar.lampsAt; turnGauge(dial, { place: 0.5, early: false, ready: true }); stage.root.append(card);
+  let k = 0, top = { x: 0, y: 0 }; const off = [stage.add((_g, s) => { const q = s.on(day), p = s.plot, w = card.offsetWidth, h = card.offsetHeight, x = Math.max(p.x + 6, Math.min(p.x + p.w - w - 6, q.x + 26)), y = Math.min(q.y + 34, p.y + p.h - h - 8); card.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; card.style.opacity = k.toFixed(2); top = { x: x + w / 2, y }; }),
+    stage.add(wires(() => top, () => [stage.box(to)], () => k)), stage.add(ring(() => stage.box(to), () => k))];
+  await film.over(280, v => { k = rest(v); }); turnGauge(dial, one.r); await film.over(Math.max(2300, readMs(one.i.name() + said) * 0.8)); await film.over(180, v => { k = 1 - v; }); for (const f of off) f(); card.remove();
 }
 async function glide({ film, stage }: Take, to: number, ms: number): Promise<void> { const from = stage.hand ?? to; await film.over(ms, k => { stage.hand = from + (to - from) * ease(k); }); stage.hand = to; }
 /** The hand goes to a key of the bar and presses it. */
@@ -79,35 +97,45 @@ const topKey = (page: MacroPage, word: string): HTMLElement | null => [...page.b
 // ---- the story -------------------------------------------------------------------------------------------------------------------
 
 const life: Scene = {
-  id: 'life', ms: 13_500,
+  id: 'life', ms: 16_500,
   captions: (f, page) => [
-    { id: 'life', title: f.coin === 'BTC' ? t('The whole life of Bitcoin') : t('The life of {coin} so far', { coin: f.coin }), body: narrow(page) ? t('Every great high and low since {year}. Watch the lamps at the top answer each of them.', { year: String(f.year) }) : t('Every great high and low since {year}. Watch the dials at the top answer each of them.', { year: String(f.year) }) },
+    { id: 'life', title: f.coin === 'BTC' ? t('The whole life of Bitcoin') : t('The life of {coin} so far', { coin: f.coin }), body: narrow(page) ? t('Every great high and low since {year}. Watch which lamps light up at each of them.', { year: String(f.year) }) : t('Every great high and low since {year}. Watch which dials light up at each of them.', { year: String(f.year) }) },
     { id: 'today', ...todayWords(f, page) }],
   play: async k => {
     const { f, film, stage, page } = k; k.say('life'); stage.hand = f.last; await film.over(700);
-    for (const day of f.stops.slice(0, -1)) { await glide(k, day, 540); await answer(k, day, 780); }
+    for (const [i, day] of f.stops.slice(0, -1).entries()) { await glide(k, day, 540); if (!i) await oneDial(k, day); await answer(k, day, 780); }
     await glide(k, f.last, 540); const w = todayWords(f, page); k.say('today', w.title, w.body); await answer(k, f.last, 1500); await k.read();
   },
 };
 function todayWords(f: Facts, page: MacroPage): { title: string; body: string } {
   const n = page.tally(f.last), at = { price: macroPrice(f.price), under: shareText(f.under), low: n.low, high: n.high, of: Math.max(n.of, 1) };
-  return { title: t('Today'), body: f.under < 0.02 ? t('{price}, about as high as it ever was. {high} of {of} measures say the price stands high, {low} say low.', at) : t('{price}, {under} under its highest. {low} of {of} measures say the price stands low, {high} say high.', at) };
+  return { title: t('Today'), body: f.under < 0.02 ? t('{price}, about as high as it ever was. Of {of} indicators, {high} call that high, {low} low. Many are made from the same prices, so these are not {of} opinions.', at) : t('{price}, {under} under its record high. Of {of} indicators, {low} call that low, {high} high. Many are made from the same prices, so these are not {of} opinions.', at) };
 }
 
 const yours: Scene = {
   id: 'yours', ms: 11_000,
   captions: (f, page) => [
-    { id: 'yours', title: isCoarse() ? t('Touch a day you remember') : t('Point at a day you remember'), body: t('Your first coin, or the high of {year}. Every dial turns to that day and knows only the days before it.', { year: String(new Date(page.allDays.from + famousOf(page, f) * DAY).getUTCFullYear()) }) },
+    { id: 'yours', title: isCoarse() ? t('Touch a day you remember') : t('Point at a day you remember'), body: t('The day you first bought, or the high of {year}. Every dial turns to it and uses only what was known by then.', { year: yearOf(page, famousOf(page, f)) }) },
     { id: 'pointed', ...pointedWords(page, f.last) }],
   play: async k => {
-    const { page, f, story, stage } = k; k.say('yours'); let mine = true; stage.add(yourTurn(t('Your turn'), () => mine));
-    const day = await k.lead(d => { mine = false; const w = pointedWords(page, d); k.say('pointed', w.title, w.body); }); mine = false; story.own = day !== null; story.day = day ?? famousOf(page, f);
+    const { page, f, story, stage } = k, famous = famousOf(page, f), high = page.allDays.h[famous]!; let mine = true, at: number | null = null; k.say('yours'); stage.add(yourTurn(t('Your turn'), () => mine));
+    stage.add(held(() => at, d => isCoarse() ? [macroPrice(closeOf(page, d))] : [`${dayText(page, d)} · ${macroPrice(closeOf(page, d))}`, t('Press to take this day')]));
+    // One day is offered where it stands, for whoever has none in mind: over its high, or, without room there, under what followed it, on a line of its own.
+    const take = el('button', { type: 'button', class: 'mc-tour-side mc-tour-take', textContent: t('Take the high of {year}', { year: yearOf(page, famous) }), onclick: () => k.take(famous) }); stage.root.append(take); let side: { room: string; up: boolean } | null = null;
+    stage.add((g, s) => {
+      const p = s.plot, d = page.allDays, w = take.offsetWidth, h = take.offsetHeight, x = s.x(famous), y = s.y(high), legend = s.box(page.chart.root.querySelector('.mc-legend')), over = y - 31 - h, left = Math.max(p.x + 4, Math.min(p.x + p.w - w - 4, x - w / 2)), room = `${p.w}|${p.h}|${w}`;
+      // Its side is chosen once: the words over the chart grow by a line when a day is pointed at, and it does not jump for that.
+      if (side?.room !== room || page.chart.moving) side = { room, up: over >= p.y + 4 && !(legend && left < legend.x + legend.w && over < legend.y + legend.h + 4) }; const { up } = side;
+      let foot = y; if (!up) for (let i = famous; i < d.n && s.x(i) < left + w + 6; i++) foot = Math.max(foot, s.y(d.l[i]!)); const top = up ? over : Math.min(p.y + p.h - h - 6, foot + 30);
+      if (!up) { g.strokeStyle = s.p.text; g.lineWidth = 1.4; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(x, y); g.lineTo(x, top); g.stroke(); }
+      take.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`; take.style.setProperty('--tip', `${(x - left).toFixed(1)}px`); take.classList.toggle('under', !up);
+    });
+    const day = await k.lead(d => { mine = false; at = d; if (isCoarse()) k.strip.word(t('Use this day')); const w = pointedWords(page, d); k.say('pointed', w.title, w.body); }); mine = false; at = null; take.remove(); k.strip.word(null); story.day = day ?? famous;
   },
 };
 function pointedWords(page: MacroPage, day: number): { title: string; body: string } {
-  const n = page.tally(day), at = { price: macroPrice(closeOf(page, day)), high: n.high, low: n.low, of: n.of };
-  const said = !n.of ? at.price : n.high || n.low ? t('{price}. {high} of {of} measures said the price stood high, {low} said low.', at) : t('{price}. None of {of} measures said the price stood high, and none low.', at);
-  return { title: dayText(page, day), body: `${said} ${isCoarse() ? t('Go on with this day, or touch another.') : t('Press to go on with this day.')}` };
+  const n = page.tally(day), at = { price: macroPrice(closeOf(page, day)), high: n.high, low: n.low };
+  return { title: dayText(page, day), body: !n.of ? at.price : n.high || n.low ? t('{price}. Indicators that call that high: {high}, low: {low}.', at) : t('{price}. No indicator stands at an end: an ordinary day.', at) };
 }
 /** The day the page takes for a visitor who takes none: of the great highs, the one most measures called high. */
 export function famousOf(page: MacroPage, f: Facts): number {
@@ -117,7 +145,7 @@ export function famousOf(page: MacroPage, f: Facts): number {
 
 const coins: Scene = {
   id: 'coins', ms: 9_000, can: page => page.coin === 'BTC' && page.cost !== null,
-  captions: () => [{ id: 'coins', title: t('What the coins cost'), body: t('Behind the candles, every coin at the price it last moved at. Those above the day’s price are at a loss.') }],
+  captions: () => [{ id: 'coins', title: t('What the coins cost'), body: t('Behind the candles, every coin at the price it last moved at, taken as its cost. Teal is in profit on the day, purple at a loss.') }],
   play: async k => {
     const { page, film, stage, strip, story, f } = k, then = lossAt(page, story.day), now = lossAt(page, f.last); k.say('coins');
     const rows = (a: number, b: number): FigureRow[] => [...(then === null ? [] : [{ word: dayText(page, story.day), value: t('{share} at a loss', { share: shareText(then) }), share: then * a, color: LOSS }]), { word: t('Today'), value: b > 0 && now !== null ? t('{share} at a loss', { share: shareText(now) }) : '', share: (now ?? 0) * b, color: LOSS }];
@@ -131,14 +159,14 @@ const then: Scene = {
   id: 'then', ms: 11_500, cut: true,
   captions: (f, page) => [
     { id: 'then', title: t('All that was known that day'), body: thenBody(page, f.last) },
-    { id: 'since', title: t('From that day to today'), body: t('{change}. On the way it stood as low as {low}, on {day}.', { change: '+1,234 %', low: '−99 %', day: dayText(page, f.last) }) }],
+    { id: 'since', title: t('From that day to today'), body: t('{change}. On the way it was {share} under that day’s price, on {day}.', { change: '+1,234 %', share: shareText(0.99), day: dayText(page, f.last) }) }],
   can: (page, f) => f.last > 400,
   play: async k => {
     const { page, film, stage, story, f } = k, day = Math.max(60, Math.min(f.last - 30, story.day)), d = page.allDays; page.chart.fit(0); page.replayTo(day);
     k.say('then', undefined, thenBody(page, day));
     stage.add(flag(() => day, dayText(page, day))); const key = topKey(page, t('Replay')); let k1 = 0; stage.add(ring(() => stage.box(key), () => k1)); await film.over(900); await film.over(320, v => { k1 = rest(v); }); await k.read(); k1 = 0;
     await film.over(3000, v => page.replayTo(day + (f.last - day) * ease(v))); const s = sinceDay(d, day); let grown = 0;
-    k.say('since', undefined, s.low ? t('{change}. On the way it stood as low as {low}, on {day}.', { change: changeText(s.change), low: changeText(s.low.share), day: dayText(page, s.low.day) }) : t('{change}. It never closed lower again.', { change: changeText(s.change) }));
+    k.say('since', undefined, s.low ? t('{change}. On the way it was {share} under that day’s price, on {day}.', { change: changeText(s.change), share: shareText(-s.low.share), day: dayText(page, s.low.day) }) : t('{change}. It never closed lower again.', { change: changeText(s.change) }));
     stage.add(span(() => ({ day, price: d.c[day]! }), () => ({ day: f.last, price: d.c[f.last]! }), changeText(s.change), () => grown)); if (s.low) { const low = s.low; stage.add((g, st) => { if (grown < 1) return; const q = st.on(low.day); g.fillStyle = st.p.bg; g.strokeStyle = st.p.text; g.lineWidth = 2; g.beginPath(); g.arc(q.x, q.y, 4.5, 0, 2 * Math.PI); g.fill(); g.stroke(); plate(g, st.p, changeText(low.share), q.x, q.y + 20, 0, st.plot.x + st.plot.w); }); }
     await film.over(900, v => { grown = v; }); await k.read();
   },
@@ -149,15 +177,15 @@ const thenBody = (page: MacroPage, day: number): string => compactBar() ? t('On 
 const STANDS = 0.58, WINDOW = 4 * 365.25;
 const before: Scene = {
   id: 'before', ms: 13_000, cut: true, can: (_, f) => asks(f.like),
-  captions: (f, page) => [{ id: 'before', ...beforeWords(page, f, f.like.days[0]?.day ?? f.last, f.like.under) }],
+  captions: (f, page) => [{ id: 'before', ...beforeWords(page, f, f.like.days[0] ?? null) }],
   play: async k => {
-    const { page, film, stage, story, f } = k, pick = pickDay(f.like, Math.random, story.shown); if (!pick) return; story.pick = pick; story.said = null; story.shown.push(pick.day);
+    const { page, film, stage, story, f } = k, pick = pickDay(f.like, Math.random, story.shown); if (!pick) return; story.pick = pick; story.said = null; story.shown = [...story.shown, pick.day];
     if (cramped(page)) page.settings.lend({ on: [] });
-    const { day } = pick, w = beforeWords(page, f, day, pick.under), at = page.allDays.from + (day + 1) * DAY, wide = Math.min(WINDOW, f.last * 0.7) * DAY; page.replayTo(day); page.chart.go(at - wide * STANDS, at + wide * (1 - STANDS), 1100);
-    k.say('before', w.title, w.body); stage.add(flag(() => day, dayText(page, day))); await film.over(1300);
+    const { day } = pick, w = beforeWords(page, f, pick), so = lowestSo(page, pick), at = page.allDays.from + (day + 1) * DAY, wide = Math.min(WINDOW, f.last * 0.7) * DAY; page.replayTo(day); page.chart.go(at - wide * STANDS, at + wide * (1 - STANDS), 1100);
+    k.say('before', w.title, w.body); stage.add(flag(() => day, dayText(page, day))); await film.over(1300); let u = 0; if (so < day) stage.add(seen(so, page.allDays.l[so]!, `${macroPrice(page.allDays.l[so]!)} ${changeText(page.allDays.l[so]! / page.allDays.h[pick.fall.high]! - 1)}`, () => u)); await film.over(300, v => { u = v; });
     let said: (v: 'ahead' | 'behind') => void = () => {}; const answered = new Promise<'ahead' | 'behind'>(done => { said = done; });
     const key = (word: string, is: 'ahead' | 'behind'): HTMLButtonElement => el('button', { type: 'button', class: `mc-tour-side ${is}`, textContent: word, onclick: () => said(is) });
-    const both = el('div', { class: 'mc-tour-ask' }, key(t('Already behind'), 'behind'), key(t('Still ahead'), 'ahead')); stage.root.append(both);
+    const both = el('div', { class: 'mc-tour-ask' }, key(t('That was the low'), 'behind'), key(t('Lower to come'), 'ahead')); stage.root.append(both);
     let placed = '', top = 0; stage.add((_g, s) => { const size = `${s.plot.w}|${s.plot.h}|${both.offsetWidth}`; if (size !== placed) { both.classList.remove('aside'); top = answersAt(page, s, day, both); placed = `${s.plot.w}|${s.plot.h}|${both.offsetWidth}`; } both.style.left = `${s.x(day + 0.5).toFixed(1)}px`; both.style.top = `${top.toFixed(1)}px`; }); story.said = await film.ask(11_000, answered); both.remove();
   },
 };
@@ -170,38 +198,58 @@ function answersAt(page: MacroPage, s: Stage, day: number, both: HTMLElement): n
   const over = high - 24 - h, under = low + 28, usual = Math.max(free, s.plot.y + s.plot.h * 0.16); if (over >= free) return Math.min(usual, over); if (under + h <= s.floor - 36) return under;
   both.classList.add('aside'); return usual;
 }
-function beforeWords(page: MacroPage, f: Facts, day: number, under: number): { title: string; body: string } {
-  const at = { day: dayText(page, day), under: shareText(under) };
-  return f.like.today ? { title: t('Have we been here before?'), body: t('{day}: {under} under its high, about as far as today. What came after is hidden. Was the low behind it, or still ahead?', at) }
-    : { title: t('A day in the middle of a fall'), body: t('{day}: {under} under its high. What came after is hidden, from the dials too. Was the low behind it, or still ahead?', at) };
+/** The day of the lowest price of such a day's fall, as far as it had come by then. */
+function lowestSo(page: MacroPage, { day, fall }: LikeDay): number { const d = page.allDays; let low = fall.high; for (let i = fall.high + 1; i <= day; i++) if (d.l[i]! < d.l[low]!) low = i; return low; }
+function beforeWords(page: MacroPage, f: Facts, q: LikeDay | null): { title: string; body: string } {
+  const at = { day: dayText(page, q?.day ?? f.last), under: shareText(q?.under ?? f.like.under), low: macroPrice(q ? page.allDays.l[lowestSo(page, q)]! : f.price) };
+  return f.like.today ? { title: t('Have we been here before?'), body: t('{day}: {under} under its high, about as far as today. What came after is hidden. Its lowest so far: {low}. Was that the low?', at) }
+    : { title: t('A day in the middle of a fall'), body: t('{day}: {under} under its high. What came after is hidden, from the dials too. Its lowest so far: {low}. Was that the low?', at) };
 }
 
 const after: Scene = {
   id: 'after', ms: 9_000, cut: true, can: (_, f) => asks(f.like),
   captions: (f, page) => { const q = f.like.days[0]; return q ? [{ id: 'after', ...afterWords(page, q) }] : []; },
   play: async k => {
-    const { page, film, stage, f, story } = k; story.pick ??= pickDay(f.like, Math.random, story.shown); const pick = story.pick; if (!pick) return; const { day, fall } = pick, d = page.allDays, w = afterWords(page, pick);
-    // On to well past the low, or to the new high: the fall is seen to its end.
-    const end = Math.min(f.last, pick.ahead ? Math.max(fall.low + 150, day + 240) : Math.max(day + 240, Math.min(fall.over + 20, day + 900))), v = page.chart.view, t1 = Math.max(v.t1, d.from + (end + 40) * DAY); page.replayTo(day); if (cramped(page)) page.settings.lend({ on: [] }); if (t1 > v.t1 + DAY) page.chart.go(v.t0, t1, 2600);
-    stage.add(flag(() => day, dayText(page, day))); k.say('after', w.title, w.body); await film.over(2900, u => page.replayTo(day + (end - day) * ease(u))); let grown = 0;
-    if (fall.low !== day) stage.add(span(() => ({ day, price: d.c[day]! }), () => ({ day: fall.low, price: d.l[fall.low]! }), changeText(d.l[fall.low]! / d.c[day]! - 1), () => grown)); await film.over(900, u => { grown = u; }); await k.read();
+    const { page, film, stage, f, story } = k; story.pick ??= pickDay(f.like, Math.random, story.shown); const pick = story.pick; if (!pick) return; const { day, fall } = pick, d = page.allDays, w = afterWords(page, pick), stop = stillFell(page, pick);
+    // On to the lowest price that was to come, where it rests, then well past it or to the new high: the fall is seen to its end.
+    const end = Math.min(f.last, Math.max(day + 240, stop ? stop.day + 150 : 0, pick.ahead ? 0 : Math.min(fall.over + 20, day + 900))), v = page.chart.view, t1 = Math.max(v.t1, d.from + (end + 40) * DAY); page.replayTo(day); if (cramped(page)) page.settings.lend({ on: [] }); if (t1 > v.t1 + DAY) page.chart.go(v.t0, t1, 2600);
+    stage.add(flag(() => day, dayText(page, day), () => 1, story.said === null ? '' : story.said === 'ahead' ? t('You said: lower to come') : t('You said: that was the low'))); k.say('after', w.title, w.body); let grown = 0; const to = stop?.day ?? (fall.low === day ? null : fall.low), rested = stop ? Math.min(end, stop.day + 4) : end;
+    if (to !== null) stage.add(span(() => ({ day, price: d.c[day]! }), () => ({ day: to, price: d.l[to]! }), changeText(d.l[to]! / d.c[day]! - 1), () => grown));
+    await film.over(stop ? 2000 : 2900, u => page.replayTo(day + (rested - day) * ease(u))); await film.over(900, u => { grown = u; }); if (stop) { await film.over(1700); await film.over(1600, u => page.replayTo(rested + (end - rested) * ease(u))); } await k.read();
   },
 };
+/** The lowest price still to come after such a day, where it was a fall worth the name: with the low behind, the price has gone far under many a day all the same. */
+const FELL = 0.1;
+function stillFell(page: MacroPage, q: LikeDay): { day: number; share: number } | null { const low = lowestAfter(page.allDays, q); return low && (q.ahead || low.share >= FELL) ? low : null; }
 function afterWords(page: MacroPage, q: LikeDay): { title: string; body: string } {
   const d = page.allDays, { low, over } = q.fall, off = { time: lengthWords(low - q.day), share: shareText(1 - d.l[low]! / d.c[q.day]!), high: lengthWords(over - q.day) };
-  if (q.ahead) return { title: t('The low was still ahead'), body: t('It came {time} later, {share} under this day. The next new high took {high} from here.', off) };
-  if (low === q.day) return { title: t('This day was the low'), body: t('The next new high came {high} later.', off) };
-  return { title: t('The low was already behind'), body: t('It had come {time} before, {share} under this day. The next new high took {high} from here.', off) };
+  if (q.ahead) return { title: t('Lower was to come'), body: t('The low came {time} later, {share} under this day’s price. The next new high took {high} from here.', off) };
+  if (low === q.day) return { title: t('That was the low'), body: t('It was this very day. The next new high came {high} later.', off) };
+  const fell = stillFell(page, q); if (fell) return { title: t('That was the low'), body: t('Even so, the price fell {share} from this day once more, {time} later. The next new high took {high} from here.', { ...off, time: lengthWords(fell.day - q.day), share: shareText(fell.share) }) };
+  return { title: t('That was the low'), body: t('It had come {time} before, {share} under this day’s price. The next new high took {high} from here.', { ...off, time: lengthWords(q.day - low) }) };
 }
 
+/**
+ * What the great falls that came this far down say of this one, both ways where they do: each may have gone deeper, and each have been shallower
+ * than the one before. How many days they spent at this depth is left out: a price falls fast and recovers slowly, so most such days lie behind a
+ * low, and a count of them would read as odds.
+ */
+export function depthWords(f: Facts): string {
+  const { falls, deeper, milder } = f.depths, n = falls.length;
+  if (f.under < FALLING) return tn(n, '{n} great fall of this coin is over. How deep the next one goes, or when it comes, nobody knows.', '{n} great falls of this coin are over. How deep the next one goes, or when it comes, nobody knows.');
+  const came = tn(n, '{n} great fall came this far down before.', '{n} great falls came this far down before.');
+  if (deeper === n && milder) return `${came} ${t('Each went deeper than this one so far, each was shallower than the last. Both are true; neither says what comes next.')}`;
+  const went = deeper === n ? (n === 1 ? t('It went deeper than this one has so far.') : t('Each went deeper than this one has so far.')) : deeper ? tn(deeper, '{n} of them went deeper than this one has so far.', '{n} of them went deeper than this one has so far.') : t('This one has already gone deeper.');
+  return `${came} ${went} ${n === 1 ? t('One is no rule: nobody knows yet how this one goes on.') : t('So few are no rule: nobody knows yet how this one goes on.')}`;
+}
 const now: Scene = {
-  id: 'now', ms: 10_500, can: (_, f) => asks(f.like),
-  captions: f => [{ id: 'now', title: f.like.today ? t('And today?') : t('And the next time?'), body: f.like.today ? tn(f.like.falls, '{n} earlier fall went this deep; its days like today are marked. Where this one stands, nobody knows yet.', '{n} earlier falls went this deep; their days like today are marked. Where this one stands, nobody knows yet.')
-    : tn(f.like.falls, '{n} fall went this deep, and its days at that depth are marked. On such a day nobody knows which kind it is.', '{n} falls went this deep, and their days at that depth are marked. On such a day nobody knows which kind it is.') }],
+  id: 'now', ms: 10_500, can: (_, f) => f.depths.falls.length > 0,
+  captions: f => [{ id: 'now', title: f.under < FALLING ? t('And the next time?') : t('And today?'), body: depthWords(f) }],
   play: async k => {
-    const { film, stage, strip, f } = k, all = f.like.days.length, ink = (): { ahead: string; behind: string } => stage.p.dark ? { ahead: '#c084fc', behind: '#2dd4bf' } : { ahead: LOSS, behind: PROFIT }; k.say('now'); let u = 0;
-    const rows = (q: number): FigureRow[] => [{ word: t('Low still ahead'), value: tn(Math.round(f.like.ahead * q), '{n} day', '{n} days'), share: f.like.ahead / all * q, color: ink().ahead }, { word: t('Low behind'), value: tn(Math.round((all - f.like.ahead) * q), '{n} day', '{n} days'), share: (1 - f.like.ahead / all) * q, color: ink().behind }]; strip.figure(rows(0));
-    await film.over(700); stage.add(dots(f.like.days, ink, () => u)); await film.over(2600, v => { u = v; strip.figure(rows(v)); }); if (f.like.today) stage.add(asked(() => f.last, t('Today?'))); await film.over(1500); await k.read();
+    const { page, film, stage, strip, f } = k, { low, depth } = f.depths, falls = f.depths.falls.slice(-5), falling = f.under >= FALLING;
+    const bars: DepthBar[] = falls.map(q => ({ word: yearOf(page, q.high), depth: q.depth })), marks = falls.map(({ high, low: at }) => ({ high, low: at })); if (falling) { bars.push({ word: t('Now'), depth, open: true }); marks.push({ high: f.high, low }); }
+    const grown = marks.map(() => 0); k.say('now'); strip.depths(bars, 0); stage.add(hung(marks, i => grown[i]!)); await film.over(700);
+    for (const i of marks.keys()) { strip.depths(bars, i + 1); await film.over(620, v => { grown[i] = ease(v); }); await film.over(260); } await film.over(1200); await k.read();
   },
 };
 
@@ -209,8 +257,8 @@ const more: Scene = {
   id: 'more', ms: 0,
   captions: (_f, page, q) => {
     const key = (word: string, run: () => void, cls = ''): HTMLButtonElement => el('button', { type: 'button', class: cls, textContent: word, onclick: run }), look = (id: SceneId, word: string): HTMLButtonElement[] => LOOKS[id]?.can?.(page, _f) === false ? [] : [key(word, () => q.open(id))];
-    return [{ id: 'more', title: t('The page is yours'), body: t('Look at one thing more closely, or begin. The lever at the top goes back to Live.'),
-      keys: [...look('dial', t('A dial’s line')), ...look('fold', t('Fold')), ...look('ruler', t('Magnet')), ...(asks(_f.like) ? [key(t('Another such day'), () => q.open('before'))] : []), ...look('compass', t('Compass')), ...look('data', t('My data')), key(t('Guide'), () => q.guide()), key(t('Begin'), () => q.end(), 'mc-tour-begin')] }];
+    return [{ id: 'more', title: t('The page is yours'), body: t('Look at one thing more closely, or go on by yourself. The lever at the top goes back to Live.'),
+      keys: [...(asks(_f.like) ? [key(t('Guess another day'), () => q.open('before'))] : []), ...look('dial', t('Draw one indicator')), ...look('fold', t('Compare the cycles')), ...look('ruler', t('Draw with the magnet')), ...look('compass', t('Compass')), ...look('data', t('My data')), key(t('Guide'), () => q.guide()), key(t('Done'), () => q.end(), 'mc-tour-begin')] }];
   },
   play: async k => { k.say('more'); await k.film.over(400); },
 };
@@ -219,7 +267,7 @@ const more: Scene = {
 
 const dial: Scene = {
   id: 'dial', ms: 9_000, set: { on: [] },
-  captions: () => [{ id: 'dial', title: t('One dial, one measure'), body: t('Needle to the right: as high as it had been by that day. To the left: as low. A press draws the measure itself.') }],
+  captions: () => [{ id: 'dial', title: t('One dial, one indicator'), body: t('Needle to the right: higher than on nearly all days before. To the left: lower. A press draws the indicator itself.') }],
   play: async k => {
     const { page, film, stage, f } = k, id = ['lossshare', 'mvrv', 'rsiw', 'rsim'].find(q => page.ready(q) && page.bar.dialOf(q)) ?? page.settings.state.pins.find(q => page.bar.dialOf(q)) ?? ''; k.say('dial'); const at = page.bar.dialOf(id); if (at) page.bar.slideTo(at); await film.over(400);
     await pressKey(k, () => stage.box(at), () => page.settings.lend({ on: [id] })); stage.at = null; const [a, b] = [famousOf(page, f), f.last]; stage.hand = a; await film.over(700); await glide(k, b, 2600); await k.read();

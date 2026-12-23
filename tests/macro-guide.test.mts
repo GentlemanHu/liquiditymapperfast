@@ -5,6 +5,7 @@ import { register, type LoadHook } from 'node:module';
 import { SECTIONS, bookOf, readingMinutes, sectionsOf, type Block } from '../src/app/guide/content.ts';
 import { setMacroTours, setTourStarter } from '../src/app/help.ts';
 import { LOOKS, STORY, type SceneId } from '../src/app/macro/tour/scenes.ts';
+import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, macroParts, partText, partTitle } from '../src/app/guide/macro-map.ts';
 import { plusTiers } from '../src/app/plus/config.ts';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 
@@ -45,7 +46,7 @@ const shows = SECTIONS.flatMap(s => s.blocks.flatMap((b: Block) => b.t === 'p' &
 
 test('each view has a guide of its own, and only what is true of both stands in both', () => {
   const live = sectionsOf('live', true).map(s => s.id), macro = sectionsOf('macro', true).map(s => s.id);
-  assert.deepEqual(macro, ['macro', 'macro-chart', 'macro-cost', 'macro-dials', 'macro-compass', 'macro-tools', 'my-data']); assert.deepEqual(live.filter(id => macro.includes(id)), ['my-data']); assert.equal(live[0], 'start');
+  assert.deepEqual(macro, ['macro', 'macro-try', 'macro-chart', 'macro-cost', 'macro-dials', 'macro-compass', 'macro-tools', 'my-data']); assert.deepEqual(live.filter(id => macro.includes(id)), ['my-data']); assert.equal(live[0], 'start');
   assert.equal(live.length + macro.length - 1, SECTIONS.length, 'none is lost'); for (const b of ['live', 'macro'] as const) assert.ok(sectionsOf(b, true)[0]!.part, 'its contents begin with a heading');
   assert.equal(bookOf('macro-dials'), 'macro'); assert.equal(bookOf('my-data', 'macro'), 'macro'); assert.equal(bookOf('my-data'), 'live'); assert.equal(bookOf('heatmap', 'macro'), 'live');
   const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 15, `${minutes} minutes`);
@@ -66,7 +67,7 @@ test('it opens at the guide to the view that shows, turns to the other, and find
     // A chapter of both has its number in the guide it is read in.
     const num = (): string => d.querySelector('#guide-my-data')!.querySelector('.num')!.textContent; assert.equal(Number(num()), sectionsOf('live', tiers).findIndex(s => s.id === 'my-data') + 1);
     const find = d.querySelector('.guide-q')!; find.value = 'thermocap'; find.dispatchEvent(new FakeEvent('input')); const hit = d.querySelector('.guide-hit')!; assert.match(hit.textContent, /In the Macro view/, 'one of the other view says so');
-    hit.click(); assert.equal(d.dataset.book, 'macro'); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(num(), '7');
+    hit.click(); assert.equal(d.dataset.book, 'macro'); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(num(), '8');
   });
   await withGuide('live', async ({ open, dialog }) => { await open(); assert.equal(dialog().dataset.book, 'live'); await open('macro-cost'); assert.equal(dialog().dataset.book, 'macro', 'asked for a chapter of the other, it turns to it'); });
 });
@@ -83,4 +84,15 @@ test('"Show me" makes way for the tour, and the key there leads back to the same
     dialog().querySelector('.guide-tour')!.click(); assert.equal(played.length, 2); assert.equal(played[1]!.part, undefined); assert.equal(live, 0);
     await open('start'); dialog().querySelector('.guide-tour')!.click(); assert.equal(live, 1); assert.equal(played.length, 2);
   });
+});
+
+test('the picture of the page: its parts lie beside one another in every width, and its dials answer the days the hand rests on', () => {
+  for (const [w, h] of [[280, 360], [356, 360], [459, 360], [460, 360], [706, 360], [1000, 360]] as const) {
+    const parts = Object.values(macroParts(w, h)); assert.equal(parts.length, ORDER.length); assert.deepEqual(new Set(ORDER.map(o => o.id)).size, parts.length);
+    for (const p of parts) { assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= w && p.y + p.h <= h && p.w >= 20 && p.h >= 20, `${p.id} at ${w}`); assert.ok(partTitle(p.id) && partText(p.id).length < 220);
+      for (const q of parts) assert.ok(q === p || q.x >= p.x + p.w || p.x >= q.x + q.w || q.y >= p.y + p.h || p.y >= q.y + q.h, `${p.id} and ${q.id} at ${w}`); }
+  }
+  assert.equal(LIFE.length, LIFE_DAYS + 1); assert.ok(Math.max(...LIFE) < LIFE_TOP); assert.equal(TURNS.length, 8); assert.deepEqual([...TURNS].sort((a, b) => a - b), [...TURNS]);
+  const at = (day: number, high: boolean): number => PLACES.filter(q => high ? q[day]! >= 0.95 : q[day]! <= 0.05).length;
+  for (const { id, turn } of ORDER) if (turn !== null) assert.ok(at(TURNS[turn]!, turn % 2 === 0) >= 4 && at(TURNS[turn]!, turn % 2 === 1) === 0, `${id}: ${at(TURNS[turn]!, turn % 2 === 0)} of ${PLACES.length}`);
 });

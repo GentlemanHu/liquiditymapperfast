@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
 import { readPrices } from '../src/app/macro/data.ts';
-import { daysLike, fallsOf, pickDay, underNow } from '../src/app/macro/tour/like.ts';
+import { daysLike, fallsOf, lowestAfter, pickDay, underNow, type Fall, type Like, type LikeDay } from '../src/app/macro/tour/like.ts';
 
 /** Days whose open, high, low and close are all one price. */
 const daysOf = (...p: number[]): Days => { const a = Float64Array.from(p); return { from: 0, n: p.length, o: a, h: a, l: a, c: a, v: new Float64Array(p.length) }; };
 const run = (from: number, to: number, n: number): number[] => Array.from({ length: n }, (_, i) => from + (to - from) * (i + 1) / n);
-const held = (coin: string): Days => readPrices(JSON.parse(fs.readFileSync(new URL(`../src/app/public/macro/prices/${coin}.json`, import.meta.url), 'utf8')))!.days;
+const held = (coin: string): Days => readPrices(JSON.parse(fs.readFileSync(`src/app/public/macro/prices/${coin}.json`, 'utf8')))!.days;
 
 test('a fall runs from a high to its lowest price and is over at the next higher high; one still under way is not told', () => {
   const d = daysOf(50, 100, 80, 40, 60, 90, 101, 120, 70, 80), f = fallsOf(d);
@@ -32,13 +32,23 @@ test('near its high a price has no day like it, and the depth the tour takes ins
   const like = daysLike(daysOf(...run(10, 100, 200), ...run(100, 30, 700), ...run(30, 110, 800))); assert.equal(like.today, false); assert.equal(like.under, 0.5);
 });
 
-test('the day that is shown is chosen by chance alone, and never one that was shown already', () => {
-  const like = daysLike(daysOf(...run(10, 100, 200), ...run(100, 30, 700), ...run(30, 110, 800), ...run(110, 44, 60))), n = like.days.length;
-  const seen = new Set(Array.from({ length: n }, (_, i) => pickDay(like, () => (i + 0.5) / n)!.day)); assert.equal(seen.size, n, 'every one of them can come');
-  assert.equal(pickDay(like, () => 0)!.day, like.days[0]!.day); assert.equal(pickDay(like, () => 0.999999)!.day, like.days[n - 1]!.day);
-  assert.notEqual(pickDay(like, () => 0, [like.days[0]!.day])!.day, like.days[0]!.day);
-  assert.ok(pickDay(like, () => 0.5, like.days.map(q => q.day)), 'all of them shown, they begin again');
-  assert.equal(pickDay({ ...like, days: [] }, () => 0.5), null);
+/** Chance that comes out as told: a fall, then a side of its low, then a day on it. */
+const drawn = (...of: number[]): (() => number) => { let i = 0; return () => of[i++ % of.length]!; };
+
+test('the day that is shown is drawn by chance: a fall, then the side of its low, then a day, and never one that was shown already', () => {
+  const fall = (high: number): Fall => ({ high, low: high + 10, over: high + 100, depth: 0.7 }), one = fall(0), two = fall(200), at = (f: Fall, day: number): LikeDay => ({ day, fall: f, under: 0.6, ahead: day < f.low });
+  // Of the first fall two days before its low and six after it; of the second one before and one after.
+  const days = [at(one, 5), at(one, 6), ...[20, 21, 22, 23, 24, 25].map(d => at(one, d)), at(two, 205), at(two, 230)], like: Like = { under: 0.6, today: true, days, falls: 2, ahead: 3 };
+  assert.equal(pickDay(like, drawn(0, 0, 0))!.day, 5); assert.equal(pickDay(like, drawn(0, 0.49, 0.99))!.day, 6); assert.equal(pickDay(like, drawn(0, 0.5, 0))!.day, 20); assert.equal(pickDay(like, drawn(0.99, 0.2, 0.7))!.day, 205); assert.equal(pickDay(like, drawn(0.99, 0.9, 0.7))!.day, 230);
+  const seen = new Set<number>(); let ahead = 0, first = 0; for (let i = 0; i < 40; i++) for (let k = 0; k < 40; k++) { const q = pickDay(like, drawn((i + 0.5) / 40, (k + 0.5) / 40, (i * 40 + k) % 97 / 97))!; seen.add(q.day); if (q.ahead) ahead++; if (q.fall === one) first++; }
+  assert.equal(seen.size, days.length, 'every one of them can come'); assert.equal(ahead, 800, 'the low is ahead as often as behind, however many days lie on either side'); assert.equal(first, 800, 'and a long fall comes no more often than a short one');
+  assert.equal(pickDay(like, drawn(0, 0, 0), [5])!.fall, two, 'a fall that has had its turn waits for the others'); assert.equal(pickDay(like, drawn(0, 0, 0), [5, 205])!.day, 6); assert.equal(pickDay(like, drawn(0, 0, 0), [5, 6, 205, 230])!.day, 20, 'with none left on that side the other one is asked');
+  assert.ok(pickDay(like, drawn(0.5), days.map(q => q.day)), 'all of them shown, they begin again'); assert.equal(pickDay({ ...like, days: [] }, drawn(0.5)), null);
+});
+
+test('with its low behind it a day can still have seen the price fall, and how far is told', () => {
+  const d = daysOf(100, 60, 30, 50, 40, 70, 110), fall: Fall = { high: 0, low: 2, over: 6, depth: 0.7 }, on = (day: number): LikeDay => ({ day, fall, under: 0.5, ahead: day < 2 });
+  assert.deepEqual(lowestAfter(d, on(3)), { day: 4, share: 1 - 40 / 50 }); assert.equal(lowestAfter(d, on(2)), null); assert.equal(lowestAfter(d, on(5)), null); assert.deepEqual(lowestAfter(d, on(1)), { day: 2, share: 0.5 });
 });
 
 test('in the histories of the page the low of the great falls is where people know it to be', () => {

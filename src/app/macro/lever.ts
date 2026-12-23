@@ -4,7 +4,8 @@ import { compactBar } from '../device.ts';
 import type { ViewName } from './switch.ts';
 
 /**
- * The switch between the page's two views, as a thing: one lever in one slot, with a place at each end and a word beside each place. Everywhere
+ * The switch between the page's two views, as a thing: one lever in one slot, with a place at each end, and beside each its name and how much of the
+ * past it shows. The place the lever is not at stands empty, in its outline. Everywhere
  * else in the bar a lamp can be lit beside another; a lever stands at one end or at the other, so it says before it is ever pressed that the page
  * shows one view at a time (Karl, 2026-12-23). A press on a word sends it there, a press on the slot to its other end. Pulled, it gives against a
  * spring and then goes over by itself, so there is no place between its two that it could be left at. In a touch screen's bar all of it is one key:
@@ -20,13 +21,15 @@ const GIVES = 1 / 3;
 export const pulledBy = (by: number, way: number): { readonly place: number; readonly over: boolean } => { const k = Math.max(0, by) / Math.max(1, way) / 2; return { place: Math.min(GIVES, k), over: k >= GIVES }; };
 export const otherView = (at: ViewName): ViewName => at === 'live' ? 'macro' : 'live';
 
-/** The lever: a ridged grip with a lamp across it and a nose towards the word it stands at. */
-const GRIP = '<svg viewBox="0 0 19 19" width="19" height="19" aria-hidden="true"><path class="mc-lv-body" d="M3 1h8.4q1 0 1.6.8l4.6 6.5q.8 1.2 0 2.4L13 17.2q-.6.8-1.6.8H3q-2 0-2-2V3q0-2 2-2z"/>'
+/** The lever: a ridged grip with a lamp across it and a nose towards the word it stands at; and the seat it leaves empty. */
+const SHAPE = 'M3 1h8.4q1 0 1.6.8l4.6 6.5q.8 1.2 0 2.4L13 17.2q-.6.8-1.6.8H3q-2 0-2-2V3q0-2 2-2z', SVG = '<svg viewBox="0 0 19 19" width="19" height="19" aria-hidden="true">';
+const SEAT = `${SVG}<path class="mc-lv-seat" d="${SHAPE}"/><rect class="mc-lv-out" x="4" y="8" width="8.5" height="3" rx="1.2"/></svg>`;
+const GRIP = `${SVG}<path class="mc-lv-body" d="${SHAPE}"/>`
   + '<path class="mc-lv-lit" d="M2 15.6V3.4q0-1.4 1.4-1.4h7.9q.6 0 1 .5l2 2.8"/><path class="mc-lv-ribs" d="M4 5.5h7M4 13.5h7"/><rect class="mc-lv-lamp" x="4" y="8" width="8.5" height="3" rx="1.2"/></svg>';
 
-export function viewLever(now: ViewName, says: Readonly<Record<ViewName, { word: string; tip: string }>>, pick: (to: ViewName) => void): Lever {
-  const end = (id: ViewName): HTMLElement => { const w = el('span', { class: 'mc-end', role: 'radio', textContent: says[id].word, tip: says[id].tip }); w.dataset.view = id; w.dataset.word = says[id].word; return w; };
-  const ends = [end('live'), end('macro')], grip = el('span', { class: 'mc-lever' }), slot = el('span', { class: 'mc-slot', ariaHidden: 'true' }, el('i', {}), el('i', {}), grip); grip.innerHTML = GRIP;
+export function viewLever(now: ViewName, says: Readonly<Record<ViewName, { word: string; past: string; tip: string }>>, pick: (to: ViewName) => void): Lever {
+  const end = (id: ViewName): HTMLElement => { const { word, past, tip } = says[id], name = el('b', { textContent: word }), w = el('span', { class: 'mc-end', role: 'radio', ariaLabel: `${word}, ${past}`, tip }, name, el('small', { textContent: past })); w.dataset.view = id; name.dataset.word = word; return w; };
+  const ends = [end('live'), end('macro')], grip = el('span', { class: 'mc-lever' }), seat = (): HTMLElement => { const n = el('i', {}); n.innerHTML = SEAT; return n; }, slot = el('span', { class: 'mc-slot', ariaHidden: 'true' }, seat(), seat(), grip); grip.innerHTML = GRIP;
   const root = el('div', { class: 'mc-throw', role: 'radiogroup', ariaLabel: t('View') }, slot, ...ends);
   const at = (): ViewName => root.dataset.at as ViewName;
   const set = (to: ViewName, coming = false): void => {

@@ -74,7 +74,7 @@ export class MacroPage {
   constructor(private deps: MacroDeps) {
     this.#palette = paletteOf(deps.store.state.theme);
     this.chart = new MacroChart({ palette: () => this.#palette, candles: () => this.#candles(), title: () => `${this.#coin}/USD`, paintDrawings: (ctx, pr) => this.drawing.paint(ctx, pr), paintEditing: (ctx, pr) => this.drawing.paintOver(ctx, pr) });
-    const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: () => deps.guide(), hint: () => this.bar.hintTour() });
+    const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: section => deps.guide(section), hint: () => this.bar.hintTour() });
     this.#cards = new Cards(this);
     this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
     const compass = this.compass = new CompassView(this, deps.members), key = this.#compassKey = new CompassKey(compass, () => this.#palette, at => this.about(COMPASS, at)); chart.guest = compass; compass.tell(() => key.turn());
@@ -145,7 +145,7 @@ export class MacroPage {
     const day = knownDay(r.made.read, at); return { place: r.place[day] ?? NaN, early: r.since > 0 && day < r.since, ready: true };
   }
 
-  /** How many of the measures known on a day say the price stands high, how many low, as the lamps show it. */
+  /** How many of the indicators known on a day say the price stands high, how many low, as the lamps show it. */
   tally(day: number): { high: number; low: number; of: number } {
     let high = 0, low = 0, of = 0; for (const i of offered(this.#coin)) { const l = lampOf(i, this.readingAt(i.id, day)); if (l === 'none') continue; of++; if (l === 'high') high++; else if (l === 'low') low++; } return { high, low, of };
   }
@@ -301,7 +301,7 @@ export class MacroPage {
     let high = 0; for (let i = 1; i < d.n; i++) if (d.h[i]! > d.h[high]!) high = i; let low = high; for (let i = high; i < d.n; i++) if (d.l[i]! < d.l[low]!) low = i;
     return [{ day: high, side: 'high', p: d.h[high]!, size: Infinity }, ...(d.l[low]! < d.h[high]! * 0.85 ? [{ day: low, side: 'low', p: d.l[low]!, size: Infinity } as const] : [])];
   }
-  #place(): void { this.chart.legendBottom = this.#legend.root.offsetHeight + 8; this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); this.#survived.place(); this.drawing.place(); }
+  #place(): void { this.chart.legendBottom = this.#legend.root.offsetHeight + 8; this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
   #say(): void {
     const day = this.day, rows: LegendLine[] = [];
     for (const id of this.#drawn) { const r = this.ready(id); if (!r?.i.over) continue; const mine = this.chart.lines.filter(l => this.#lineOwner.get(l.id) === id); if (mine.length) rows.push({ id, name: r.i.name(), short: r.i.short(), by: this.by(id), lines: mine, early: r.since > 0 && day < r.since }); }

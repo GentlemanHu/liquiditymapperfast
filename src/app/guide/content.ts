@@ -11,7 +11,7 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `book`: each of the page's two views has a guide of its own in the one window (`sectionsOf`); a section without one is the Live view's.
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  */
-export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
 
 export type Block =
   | { t: 'p'; text: string; show?: SceneId }
@@ -563,24 +563,37 @@ export const SECTIONS: readonly Section[] = [
   {
     id: 'macro', title: 'Macro: the whole history', part: 'The Macro view', book: 'macro',
     blocks: [
-      { t: 'p', text: '**The lever** in the first box of the toolbar (or [[W]]) takes the page from *Live* to *Macro* and back: the last hours of order book, trades and liquidations shrink into the whole price history of the coin. The Live view goes on recording behind it, so it is back at once, with nothing missed. The coin, the colours and your drawings are the same in both.' },
+      { t: 'p', text: '**The lever Live | Macro** in the toolbar (or [[W]]) takes the page from *Live* to *Macro* and back: the last hours of order book, trades and liquidations shrink into the whole price history of the coin. The Live view goes on recording behind it, so it is back at once, with nothing missed. The coin, the colours and your drawings are the same in both.' },
+      { t: 'fig', id: 'macro-anatomy', caption: 'The page at a glance, with a made-up coin. Point at a part to see what it is, and at a day of the chart to see the rest turn to it.' },
       { t: 'p', text: 'Point at any day, and the page goes there: every dial turns to it, the column at the right shows its coins, and none of them knows what came after. Some of the questions it answers:' },
       { t: 'list', show: { 0: 'life', 1: 'then', 2: 'before', 3: 'coins', 4: 'fold' }, items: [
-        '**Is the price high or low, against its own past?** The panel of lamps at the end of the bar counts it, a lamp for each measure: lit at the top where it calls the price high, at the bottom where it calls it low.',
+        '**Is the price high or low, against its own past?** The panel of lamps at the end of the bar counts it, a lamp for each indicator: lit at the top where it calls the price high, at the bottom where it calls it low.',
         '**What was known on that day?** Replay cuts the whole page at it, and lets the history run on from there.',
-        '**Have we been here before?** The tour takes a past day on which the price stood about as far under its high as it does today, hides all that came after, and asks you whether the low was already behind or still ahead. Every such day has the same chance of being shown.',
+        '**Have we been here before?** The tour takes a past day on which the price stood about as far under its high as it does today, hides all that came after, and asks you whether that was the low. The day is drawn by chance: first one of the great falls, then the side of its low, each as likely as the other.',
         '**What did the coins cost their holders?** Behind the candles lies every Bitcoin, at the price it last moved at.',
         '**Where is this cycle, beside the others?** Fold lays the four-year stretches over one another, and reads all of them at the same age.',
       ] },
-      { t: 'p', text: 'The **Tour** key in the toolbar\'s last box tells most of this in two minutes, on your own chart. What it draws with is lent: when it ends, everything is as you had it.' },
+      { t: 'p', text: 'The **Tour** key in the toolbar\'s last box tells most of this in two minutes, on your own chart. Nothing it draws is kept: when it ends, everything is as you had it.' },
       { t: 'note', kind: 'warn', text: 'Bitcoin has had four or five great highs in its whole life. That is very few cases to learn a rule from, however good it looks on the chart.' },
+    ],
+  },
+  {
+    id: 'macro-try', title: 'Try it yourself', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'What the tour leaves out, each a few presses long:' },
+      { t: 'list', items: [
+        '**Which indicators call the price high or low today?** Press the panel of lamps (or [[I]]). They come first there, by name.',
+        '**What did one of them say before?** Press its name, or right-click its dial: its card lists what it read on each great high and low. What is marked hollow was before its rule was published, by someone who had seen how it went on.',
+        '**One level, both views.** Press [[Alt]] + [[H]] and set a level near today\'s price, where many coins last moved: the magnet catches such a price. Then throw the lever. The level lies on the Live map too, among the orders that wait there now.',
+      ] },
+      { t: 'note', kind: 'tip', text: 'Back to today: take the pointer off the chart, or touch the same day again. With Replay on, press [[P]].' },
     ],
   },
   {
     id: 'macro-chart', title: 'Finding your way', book: 'macro',
     blocks: [
       { t: 'list', show: { 5: 'then', 6: 'fold' }, items: [
-        '**Ten coins**: BTC from August 2010, years before most exchanges opened, ETH from March 2016, and XRP, SOL, BNB, DOGE, ADA, TRX, LINK and ZEC from between 2016 and 2020. The line under the coin\'s name says where the prices are from.',
+        '**Ten coins**: BTC from August 2010, years before most exchanges opened, ETH from March 2016, and XRP, SOL, BNB, DOGE, ADA, TRX, LINK and ZEC from between 2016 and 2020. The line under the coin\'s name says where the prices are from. What the coins cost, who moves them, what miners earn, the halvings and the Compass are Bitcoin\'s alone so far.',
         '**Candles** follow the zoom: months when you see everything, then weeks, then days. **D**, **W** and **M** keep one length. **All**, **8Y**, **4Y** and **1Y** (or [[1]] to [[4]]) choose how far back you see.',
         'Drag to look around, and use the wheel (two fingers on a touch screen) to zoom. On the price scale the wheel or a drag stretches the prices alone, and a double-click there has them follow the candles again; a double-click on the chart shows everything.',
         '**Log** ([[L]]) makes equal steps up the chart equal *growth*: from 100 to 200 is as tall as from 50,000 to 100,000. Without it, equal steps are equal dollars, and the early years lie flat on the floor.',
@@ -621,7 +634,8 @@ export const SECTIONS: readonly Section[] = [
       { t: 'list', show: { 0: 'dial' }, items: [
         '**Press** a dial to draw its indicator: a line over the price, or a strip of its own underneath. **Right-click** it (or press the **?** beside its name on the chart) for its card: how it is made, who published it, its past, and what it read on the great highs and lows.',
         'A line is **faint** and a needle **hollow** before the day the rule was published. Up to that day its author had seen the outcome; only what came after is a record.',
-        '**The panel of lamps** at the end of the bar holds every indicator at a glance: a lamp lights at the top where the price stands high by that measure, at the bottom where it stands low. Press it to see them all, and to choose which ones the bar keeps ([[I]]).',
+        '**The panel of lamps** at the end of the bar holds every indicator at a glance: a lamp lights at the top where the indicator calls the price high, at the bottom where it calls it low. Press it to see them all, and to choose which ones the bar keeps ([[I]]).',
+        '**What lights a lamp**, and the end of a dial: a reading that was higher, or lower, on fewer than one in twenty of the days before. An indicator needs a year of its own readings first, so in a coin\'s early years many lamps have nothing to say.',
         '**Pull a line\'s tag** on the price scale to draw it at a multiple of itself. **Thermocap**, all the dollars miners were ever paid, is one to try: pulled up to a great high it shows how many times that sum the market was worth, and you can see at a glance whether the other highs reached the same multiple.',
         'The **÷** beside a name measures the price *against* that line instead of in dollars: the line becomes flat, and what is left is how far the price strayed from it.',
       ] },
