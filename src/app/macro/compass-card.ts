@@ -29,7 +29,7 @@ export function openCompass(view: CompassView, page: MacroPage, at: HTMLElement)
       said.replaceChildren(el('b', { textContent: readingText(now.m) }), ` ${[now.supposed ? t('supposed') : dayWords(c.days.from + now.day * DAY), stay ? tn(stay.days, '{zone} for {n} day', '{zone} for {n} days', { zone: zoneName(stay.zone) }) : zoneName(zoneOf(now.m, c.file.levels)), ...(way ? [directionName(way)] : [])].join(' · ')}`);
       if (built !== c) { built = c; rest.replaceChildren(...record(c, page)); }
     };
-    body.append(el('p', { class: 'mc-asks', textContent: t('How far is the price from its balance? At ×1 it is there, at ×0.5 it is half of it.') }), zones, said, parts, rest); fill(); off = view.tell(fill);
+    body.append(el('p', { class: 'mc-asks', textContent: t('How far is the price from its balance? At ×1 it is there, at ×0.5 it is half of it.') }), zones, said, parts, rest, page.inGuide('macro-compass')); fill(); off = view.tell(fill);
   });
 }
 

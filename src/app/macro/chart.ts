@@ -744,8 +744,10 @@ export class MacroChart {
 
   #listen(): void {
     const over = this.over, held = new Map<number, { x: number; y: number }>();
-    type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'aim' | 'guest' | 'none'; region: Region; x: number; y: number; moved: boolean; from: number; line?: ChartLine; by?: number };
+    type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'aim' | 'read' | 'guest' | 'none'; region: Region; x: number; y: number; moved: boolean; from: number; line?: ChartLine; by?: number };
     let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 }, drew = -Infinity, aiming = 0;
+    // The day a finger chose, by a tap or by being held on the chart: it stays shown when the finger is gone, until the next touch.
+    let kept: { x: number; y: number } | null = null;
     const v = this.view, unaim = (): void => { window.clearTimeout(aiming); aiming = 0; this.#aim = null; };
     over.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
@@ -760,6 +762,8 @@ export class MacroChart {
       hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}) }; speed = { v: 0, at: performance.now() };
       // A finger held still with a tool in hand aims; one that moves on moves the chart, one that lifts places the point where it was.
       if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'aim'; h.moved = true; this.#aimAt(h.x, h.y); } }, 240); }
+      // Without a tool a finger held still takes hold of the days: it leads through them, as a mouse does, where one that moves at once moves the chart.
+      else if (q.touch && mode === 'pan') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'read'; h.moved = true; this.invalidateOver(); } }, 240); }
       this.invalidateOver();
     });
     over.addEventListener('pointermove', e => {
@@ -772,6 +776,7 @@ export class MacroChart {
       if (hand && was) {
         if (!hand.moved && Math.hypot(q.x - hand.x, q.y - hand.y) < (q.touch ? 8 : 3)) return;
         if (hand.mode === 'aim') { this.#aimAt(q.x, q.y); return; }
+        if (hand.mode === 'read') { this.invalidateOver(); return; }
         // A line taken hold of in the plot is pulled by a hand that goes up or down; one that goes along moves the chart.
         if (!hand.moved && hand.mode === 'pan' && hand.line && Math.abs(q.y - hand.y) > 1.5 * Math.abs(q.x - hand.x)) hand.mode = 'pull';
         hand.moved = true; this.#tellPrice(false); this.#line = hand.mode === 'pull' ? hand.line!.id : null; const dx = q.x - was.x, dy = q.y - was.y;
@@ -793,22 +798,23 @@ export class MacroChart {
       this.#showCursor(); this.#tellPrice(true); this.invalidateOver();
     });
     const end = (e: PointerEvent, taken: boolean): void => {
-      const h = hand, aim = this.#aim; unaim(); held.delete(e.pointerId); if (held.size < 2) pinch = null; if (held.size) return;
+      const h = hand, aim = this.#aim, before = kept; kept = null; unaim(); held.delete(e.pointerId); if (held.size < 2) pinch = null; if (held.size) return;
       hand = null; if (!h) { if (e.pointerType === 'touch') this.pointer = null; this.invalidateOver(); return; }
       this.#point(e); const q = this.pointer!, p = v.pOf(clamp(q.y, 0, this.plotH), this.plotH);
       if (h.mode === 'guest') { this.guest?.drop(); if (!taken && !h.moved) this.guest?.click(q.x, q.y, q.touch); if (q.touch) this.pointer = null; }
       else if (h.mode === 'aim') { if (!taken && aim && this.tools?.click(aim.x, aim.y, false, true)) drew = performance.now(); this.tools?.leave(); this.pointer = null; }
       else if (taken) { if (h.mode === 'tool') this.tools?.cancel(); }
+      else if (h.mode === 'read') kept = { x: q.x, y: q.y };
       else if (h.mode === 'tool' && h.moved) this.tools?.up();
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
       else if (h.mode === 'pull' && h.moved) this.onPull(h.line!.id, h.by! * p / h.from, true);
-      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) this.onClick(q.x, q.y, q.region); }
+      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) { this.onClick(q.x, q.y, q.region); if (q.touch && h.mode === 'pan' && !(before && Math.hypot(before.x - q.x, before.y - q.y) < 28)) kept = { x: q.x, y: q.y }; } }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
       this.invalidate();
     };
     over.addEventListener('pointerup', e => end(e, false));
     over.addEventListener('pointercancel', e => end(e, true));
-    over.addEventListener('pointerleave', () => { if (held.size) return; this.pointer = null; this.#line = null; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });
+    over.addEventListener('pointerleave', e => { if (held.size || (kept && e.pointerType === 'touch')) return; this.pointer = null; this.#line = null; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });
     over.addEventListener('wheel', e => {
       e.preventDefault(); this.#stop(); const { x, y } = this.#at(e), region = this.regionAt(x, y), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1, dy = clamp(e.deltaY * unit, -240, 240), dx = clamp(e.deltaX * unit, -240, 240);
       if (Math.abs(dx) > Math.abs(dy) && !e.shiftKey) v.pan(-dx, 0, this.plotW, this.plotH);

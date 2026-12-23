@@ -1,3 +1,5 @@
+import type { SceneId } from '../macro/tour/scenes.ts';
+
 /**
  * The guide's text, as data. Inline markup in any string: `**bold**`, `code` between backticks, and `[[Key]]` for a keyboard key.
  * Figures are named animations drawn by `figures.ts`. The aim is a page that leaves the reader with a working picture of what each part is for.
@@ -6,18 +8,21 @@
  * with the tooltips. A section a feature gets is named in that feature's `HELP` entry (`guide:` in `help.ts`), so its "?" panel links here.
  *
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
+ * `book`: each of the page's two views has a guide of its own in the one window (`sectionsOf`); a section without one is the Live view's.
+ * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  */
 export type FigureId = 'anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
 
 export type Block =
-  | { t: 'p'; text: string }
-  | { t: 'list'; items: string[] }
+  | { t: 'p'; text: string; show?: SceneId }
+  | { t: 'list'; items: string[]; show?: Readonly<Record<number, SceneId>> }
   | { t: 'note'; kind?: 'tip' | 'warn'; text: string }
   | { t: 'fig'; id: FigureId; caption: string }
   | { t: 'keys'; rows: [keys: string, does: string][] };
 
 /** A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. */
-export interface Section { id: string; title: string; part?: string; tiers?: true; blocks: Block[] }
+export interface Section { id: string; title: string; part?: string; tiers?: true; book?: Book | 'both'; blocks: Block[] }
+export type Book = 'live' | 'macro';
 
 export const SECTIONS: readonly Section[] = [
   {
@@ -35,6 +40,7 @@ export const SECTIONS: readonly Section[] = [
         '**The map\'s corner**, on a computer, holds Layouts, Go to, Select (a range), Draw and Recenter. On a phone or tablet Layouts, Range and Go to are in Settings, Recenter sits beside the timeframes, and Draw is a button at the map\'s top right.',
         '**The toolbar** at the top chooses what to show and how. It is a row of boxes, called decks here: Market, Time, Heatmap, Panels, Chart, Alerts, and the page\'s own (Plus, Guide, Author, Install, Screenshot).',
         'Most buttons of the Chart and Alerts decks are **split buttons**: the button switches the feature on or off, its lamp says which, and the small key joined to its right opens its settings.',
+        '**The lever** in the toolbar\'s first box (or [[W]]) goes to the page\'s second view, **Macro**: the whole history of a coin\'s price, with its indicators and a drawing toolbox. This window has a guide of its own to it, under **Macro**.',
         '**The status bar** along the bottom of a computer\'s window shows the connection, how many exchanges are live, the price, since when the page records, and the **Run locally**, **Keys**, clock (Local or UTC), **Language** and **Theme** buttons. On a phone the clock, the language and the theme are in Settings.',
       ] },
       { t: 'note', kind: 'tip', text: 'Short on time? The **Tour** takes a minute: its button is at the top of this window (and under Settings on a phone). Or read “Reading the map”, “Where the map\'s history comes from” and “Moving around”. Looking for one thing? Type it in the search box at the top of this window.' },
@@ -555,10 +561,25 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'macro', title: 'Macro: the whole history', part: 'The Macro view',
+    id: 'macro', title: 'Macro: the whole history', part: 'The Macro view', book: 'macro',
     blocks: [
-      { t: 'p', text: '**Macro**, in the first box of the toolbar (or [[W]]), turns the page over: the last hours of order book, trades and liquidations shrink into the whole price history of the coin. The Live view goes on recording behind it, so **Live** brings it back at once, with nothing missed. The coin, the colours and your drawings are the same in both.' },
-      { t: 'list', items: [
+      { t: 'p', text: '**The lever** in the first box of the toolbar (or [[W]]) takes the page from *Live* to *Macro* and back: the last hours of order book, trades and liquidations shrink into the whole price history of the coin. The Live view goes on recording behind it, so it is back at once, with nothing missed. The coin, the colours and your drawings are the same in both.' },
+      { t: 'p', text: 'Point at any day, and the page goes there: every dial turns to it, the column at the right shows its coins, and none of them knows what came after. Some of the questions it answers:' },
+      { t: 'list', show: { 0: 'life', 1: 'then', 2: 'before', 3: 'coins', 4: 'fold' }, items: [
+        '**Is the price high or low, against its own past?** The panel of lamps at the end of the bar counts it, a lamp for each measure: lit at the top where it calls the price high, at the bottom where it calls it low.',
+        '**What was known on that day?** Replay cuts the whole page at it, and lets the history run on from there.',
+        '**Have we been here before?** The tour takes a past day on which the price stood about as far under its high as it does today, hides all that came after, and asks you whether the low was already behind or still ahead. Every such day has the same chance of being shown.',
+        '**What did the coins cost their holders?** Behind the candles lies every Bitcoin, at the price it last moved at.',
+        '**Where is this cycle, beside the others?** Fold lays the four-year stretches over one another, and reads all of them at the same age.',
+      ] },
+      { t: 'p', text: 'The **Tour** key in the toolbar\'s last box tells most of this in two minutes, on your own chart. What it draws with is lent: when it ends, everything is as you had it.' },
+      { t: 'note', kind: 'warn', text: 'Bitcoin has had four or five great highs in its whole life. That is very few cases to learn a rule from, however good it looks on the chart.' },
+    ],
+  },
+  {
+    id: 'macro-chart', title: 'Finding your way', book: 'macro',
+    blocks: [
+      { t: 'list', show: { 5: 'then', 6: 'fold' }, items: [
         '**Ten coins**: BTC from August 2010, years before most exchanges opened, ETH from March 2016, and XRP, SOL, BNB, DOGE, ADA, TRX, LINK and ZEC from between 2016 and 2020. The line under the coin\'s name says where the prices are from.',
         '**Candles** follow the zoom: months when you see everything, then weeks, then days. **D**, **W** and **M** keep one length. **All**, **8Y**, **4Y** and **1Y** (or [[1]] to [[4]]) choose how far back you see.',
         'Drag to look around, and use the wheel (two fingers on a touch screen) to zoom. On the price scale the wheel or a drag stretches the prices alone, and a double-click there has them follow the candles again; a double-click on the chart shows everything.',
@@ -567,13 +588,22 @@ export const SECTIONS: readonly Section[] = [
         '**Replay** ([[P]]) goes back to any day and lets the history run from there. Everything on the chart is cut at that day: the candles, the lines, the coins\' cost, every dial and the highs and lows that could be known by then.',
         '**Fold** ([[F]]) lays the four-year stretches of the history over one another, each starting at 1 on its halving. The key beside it folds at the great tops or lows instead, which nobody could date until months later: the chart then says so.',
       ] },
-      { t: 'note', kind: 'warn', text: 'Bitcoin has had four or five great highs in its whole life. That is very few cases to learn a rule from, however good it looks on the chart.' },
+      { t: 'keys', rows: [
+        ['[[1]], [[2]], [[3]], [[4]]', 'The whole history, the last eight years, four years, one year'],
+        ['[[+]], [[−]]', 'Closer, and further away'],
+        ['[[L]]', 'The logarithmic scale, on and off'],
+        ['[[P]], [[F]], [[C]]', 'Replay, Fold and Coins\' cost, on and off'],
+        ['[[I]]', 'All the indicators'],
+        ['[[D]]', 'The drawing tools'],
+        ['[[W]]', 'The Live view, and back'],
+        ['[[Esc]]', 'Lets go of what is held, one thing at a time'],
+      ] },
     ],
   },
   {
-    id: 'macro-cost', title: 'What the coins cost their holders',
+    id: 'macro-cost', title: 'What the coins cost their holders', book: 'macro',
     blocks: [
-      { t: 'p', text: 'Every Bitcoin last moved on some day, at that day\'s price. **Coins\' cost** ([[C]]) draws all of them behind the candles, by that price: **teal** where they were in profit at the day\'s close, **purple** where they were at a loss, stronger where there are more. A price at which very many coins last moved shows as a band that runs on through the years, and fades as its coins move on.' },
+      { t: 'p', text: 'Every Bitcoin last moved on some day, at that day\'s price. **Coins\' cost** ([[C]]) draws all of them behind the candles, by that price: **teal** where they were in profit at the day\'s close, **purple** where they were at a loss, stronger where there are more. A price at which very many coins last moved shows as a band that runs on through the years, and fades as its coins move on.', show: 'coins' },
       { t: 'list', items: [
         '**The column at the right** adds up the coins at each price on the day you point at, and says how much of all there is stands in profit.',
         '**Point at a price** in that column, or on the price scale: a card says how far it is from the last close, how many coins would be in profit there, on how many days the price closed under it and when it first closed above. The days on which the coins at that price last moved light up on the chart, and the card names the largest.',
@@ -585,10 +615,10 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'macro-dials', title: 'Indicators and their dials',
+    id: 'macro-dials', title: 'Indicators and their dials', book: 'macro',
     blocks: [
       { t: 'p', text: 'The indicators are grouped by the question they answer: where the price is against its own past, what the coins cost their holders, who is moving coins, what miners earn, and where a long-run curve would put the price. Each has a **dial**. Its needle shows where the reading of the day you point at stands among all the days before it: far left is as low as it has been, far right as high.' },
-      { t: 'list', items: [
+      { t: 'list', show: { 0: 'dial' }, items: [
         '**Press** a dial to draw its indicator: a line over the price, or a strip of its own underneath. **Right-click** it (or press the **?** beside its name on the chart) for its card: how it is made, who published it, its past, and what it read on the great highs and lows.',
         'A line is **faint** and a needle **hollow** before the day the rule was published. Up to that day its author had seen the outcome; only what came after is a record.',
         '**The panel of lamps** at the end of the bar holds every indicator at a glance: a lamp lights at the top where the price stands high by that measure, at the bottom where it stands low. Press it to see them all, and to choose which ones the bar keeps ([[I]]).',
@@ -599,9 +629,9 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'macro-compass', title: 'The Compass',
+    id: 'macro-compass', title: 'The Compass', book: 'macro',
     blocks: [
-      { t: 'p', text: 'The **Compass** is part of **Plus**, and about Bitcoin alone. It says how far the price is from a *balance* of its own, worked out anew every day: at ×1 the price stands on its balance, at ×0.5 it is half of it, at ×3 it is three times as much. Seven zones, from *Deep value* to *Extreme risk*, give the reading a name.' },
+      { t: 'p', text: 'The **Compass** is part of **Plus**, and about Bitcoin alone. It says how far the price is from a *balance* of its own, worked out anew every day: at ×1 the price stands on its balance, at ×0.5 it is half of it, at ×3 it is three times as much. Seven zones, from *Deep value* to *Extreme risk*, give the reading a name.', show: 'compass' },
       { t: 'fig', id: 'macro-compass', caption: 'An example: a line of readings through the zones, and the dial that goes with it.' },
       { t: 'list', items: [
         '**The dial** in the bar shows the zone of the day you point at. Press it to draw the Compass. A right-click on it, or the key beside it, opens all it says in one card.',
@@ -615,11 +645,12 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'macro-tools', title: 'The drawing toolbox',
+    id: 'macro-tools', title: 'The drawing toolbox', book: 'macro',
     blocks: [
       { t: 'p', text: '**Draw** ([[D]]) brings out the tools down the left side, in families: lines, channels, pitchforks, Fibonacci, Gann, waves, patterns, cycles, forecasts, measures, volume, shapes and notes. Pointing at a tool shows it on the chart before you choose it, and the first button finds one by any name it goes by. A tool that marks highs and lows can also be **placed for you**, on the ones in view.' },
-      { t: 'list', items: [
+      { t: 'list', show: { 0: 'ruler' }, items: [
         '**The magnet** takes your point to the high, low or line it is near, and a turn that stands taller pulls from further away. On monthly candles it still finds the very day, and shows you that day among its neighbours. It also catches prices where many coins last moved, your other drawings, and the direction in which a line would pass through a third turn. Hold [[Alt]] to place a point freely.',
+        '**Measure** ([[Alt]] + [[M]]) is the ruler: from one point to another it says how far, how long and how fast, and how often this coin has gone as far in as many days before.',
         '**A line of growth**: on this chart a straight line is a steady rate of growth, and the same drawing is bent on the Live view\'s scale of dollars to stay true. The magnet\'s settings make new lines straight in dollars instead.',
         '**The card** of a selected drawing gives its figures: how fast a line grows in a year, how many days closed inside a channel, how many coins last moved near a level.',
         'It also **counts**: how often the price has turned on the drawing since its last point, beside how often it would have on the same drawing put elsewhere at random. Where that is no more than chance, the card says so.',
@@ -645,9 +676,9 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'my-data', title: 'My data: take it with you',
+    id: 'my-data', title: 'My data: take it with you', book: 'both',
     blocks: [
-      { t: 'p', text: 'What you make here is yours: your scripts, drawings, layouts, themes and favourite traders. They are kept in this browser and nowhere else, so nobody can lock them away or ask for money to give them back. **My data** is the last button of the Layouts panel, in the toolbar\'s last box in the Macro view, and in Settings on a phone or tablet.' },
+      { t: 'p', text: 'What you make here is yours: your scripts, drawings, layouts, themes and favourite traders. They are kept in this browser and nowhere else, so nobody can lock them away or ask for money to give them back. **My data** is the last button of the Layouts panel, in the toolbar\'s last box in the Macro view, and in Settings on a phone or tablet.', show: 'data' },
       { t: 'list', items: [
         '**Each kind on its own**: *Download* writes all your scripts (or drawings, layouts, themes, traders) to one file, and *Copy* puts the same on the clipboard, to paste into a note or a message. A single script has its own **Export** in the Scripts panel.',
         '**Download everything** writes one file with all of them and your settings. The lamp beside it is green while that copy is up to date, and says what you have changed since.',
@@ -919,6 +950,10 @@ export const figureCaption = (id: FigureId): string => {
   return '';
 };
 export const sectionsShown = (tiers: boolean): readonly Section[] => tiers ? SECTIONS : SECTIONS.filter(s => !s.tiers);
+/** The sections of one view's guide, in their order. */
+export const sectionsOf = (book: Book, tiers: boolean): readonly Section[] => sectionsShown(tiers).filter(s => (s.book ?? 'live') === book || s.book === 'both');
+/** The view whose guide a section stands in; one that stands in both is read in the one that is open. */
+export const bookOf = (id: string, open: Book = 'live'): Book => { const b = SECTIONS.find(s => s.id === id)?.book ?? 'live'; return b === 'both' ? open : b; };
 
 /** Words of readable text in a section (a figure counts as its caption). */
 export function wordsIn(section: Section): number {

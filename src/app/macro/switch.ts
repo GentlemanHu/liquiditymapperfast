@@ -37,7 +37,7 @@ export class ViewSwitch {
   now: ViewName = 'live'; page: MacroPage | null = null;
   #deck: HTMLElement | null = null; readonly #levers = new Set<Lever>(); #busy = false; #loading: Promise<MacroPage | null> | null = null;
   /** Where every lever stands, and whether that view is still on its way: one made meanwhile (the Macro bar's, the first time) joins the others there. */
-  #at: ViewName = 'live'; #coming = false; #wish: { to: ViewName; coin: string | undefined } | null = null;
+  #at: ViewName = 'live'; #coming = false; #wish: { to: ViewName; coin: string | undefined; plain: boolean } | null = null;
   constructor(private host: SwitchHost) { window.addEventListener('resize', () => { if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); }); }
 
   /** The switch in a deck of its own, for a full bar, and by itself for a phone's. */
@@ -52,25 +52,25 @@ export class ViewSwitch {
   #load(): Promise<MacroPage | null> {
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
       if (!m) { this.#loading = null; return null; }
-      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: () => this.host.guide(), members: this.host.members, lever: () => this.lever() });
+      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), members: this.host.members, tours: this.host.tours, lever: () => this.lever() });
       document.body.append(page.root); return page;
     });
   }
 
-  /** Show the other view. `coin`: the live view on that coin (where it is another, the page opens on it). `quick`: without the movement. */
-  async go(to: ViewName, coin?: string, quick = false): Promise<void> {
+  /** Show the other view. `coin`: the live view on that coin (where it is another, the page opens on it). `quick`: without the movement. `plain`: to be shown something there, so its tour does not start by itself. */
+  async go(to: ViewName, coin?: string, quick = false, plain = false): Promise<void> {
     // Thrown again before the page is there, the lever moves all the same, and the page follows it once it can.
-    if (this.#busy) { this.#wish = { to, coin }; this.#throw(to, true); return; }
+    if (this.#busy) { this.#wish = { to, coin, plain }; this.#throw(to, true); return; }
     if (to === this.now) return;
     const held = document.activeElement?.closest('.mc-throw') !== null && document.activeElement !== null; let gone = false;
     this.#busy = true; this.#throw(to, true);
     try {
-      const landed = quick || still() ? null : new Promise(done => window.setTimeout(done, THROW_MS)), page = await this.#load(); await landed;
+      const landed = quick || still() ? null : new Promise(done => window.setTimeout(done, THROW_MS)), page = await this.#load(); if (page && to === 'macro' && !plain) await page.tour.mount(); await landed;
       if (!page) { delete document.documentElement.dataset.view; toast(t('The Macro view could not be loaded. Check the connection and try again.')); return; }
       if (to === 'macro') await this.#enter(page, quick); else gone = await this.#leave(page, coin, quick);
     } finally {
       const wish = this.#wish; this.#busy = false; this.#wish = null;
-      if (!gone && wish && wish.to !== this.now) void this.go(wish.to, wish.coin); else { if (!gone) this.#throw(this.now); if (held) this.#hold(); }
+      if (!gone && wish && wish.to !== this.now) void this.go(wish.to, wish.coin, false, wish.plain); else { if (!gone) this.#throw(this.now); if (held) this.#hold(); }
     }
   }
 
@@ -80,11 +80,11 @@ export class ViewSwitch {
     page.root.style.setProperty('--mc-foot', `${this.host.foot()}px`);
     this.now = 'macro'; this.host.covered(true); if (moves) main.classList.add('mc-shrinking');
     this.#put(true); this.#say(); const ready = page.show(); this.#lineUp(); if (moves) turnOver(page.bar.root, true);
-    if (!moves) { await ready; return; }
+    if (!moves) { await ready; void page.tour.landed(); return; }
     // The live view stays on top while the history loads (a moment, the first time), then shrinks into it.
     await Promise.race([ready, new Promise(done => window.setTimeout(done, 2500))]);
     if (page.chart.days.n && !page.folded) { const whole = page.chart.whole, start = over(page, from); page.chart.view.t0 = start.t0; page.chart.view.t1 = start.t1; page.chart.go(whole.t0, whole.t1, MS); await this.#move(page, from); }
-    this.#settle();
+    this.#settle(); void page.tour.landed();
   }
   /** True where the page itself opens again, on another coin. */
   async #leave(page: MacroPage, coin?: string, quick = false): Promise<boolean> {

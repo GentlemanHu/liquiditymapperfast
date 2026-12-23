@@ -30,14 +30,15 @@ export function mark(rec: TourRecord | null, what: TourEvent, now: number, versi
   return { ...(rec && rec.v === version ? rec : { v: version }), [what]: now };
 }
 
-let memory: TourRecord | null = null;
-export function loadRecord(): TourRecord | null {
-  try { const raw = window.localStorage.getItem(TOUR_KEY); return raw ? readRecord(JSON.parse(raw)) ?? memory : memory; } catch { return memory; }
+const memory = new Map<string, TourRecord>();
+/** The live view's tour, or another one by its key (the Macro view has its own, macro/tour/door.ts). */
+export function loadRecord(key = TOUR_KEY): TourRecord | null {
+  const held = memory.get(key) ?? null; try { const raw = window.localStorage.getItem(key); return raw ? readRecord(JSON.parse(raw)) ?? held : held; } catch { return held; }
 }
 /** Note that `what` happened now, and keep it. */
-export function record(what: TourEvent, now: number = Date.now()): TourRecord {
-  const next = mark(loadRecord(), what, now);
-  memory = next;
-  try { window.localStorage.setItem(TOUR_KEY, JSON.stringify(next)); } catch { /* not kept: the page remembers it until it is reloaded */ }
+export function record(what: TourEvent, now: number = Date.now(), key = TOUR_KEY): TourRecord {
+  const next = mark(loadRecord(key), what, now);
+  memory.set(key, next);
+  try { window.localStorage.setItem(key, JSON.stringify(next)); } catch { /* not kept: the page remembers it until it is reloaded */ }
   return next;
 }

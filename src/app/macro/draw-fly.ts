@@ -65,7 +65,7 @@ export class ToolFly {
         const own = d.entriesOf(f).map(e => { const card = this.#row(e, () => closePanel(), true); cards.push({ e, card, text: `${e.name()} ${e.says()} ${familyName(f)} ${ALIASES[e.id] ?? ''}`.toLowerCase() }); return card; });
         const node = el('section', { class: 'mc-toolgroup' }, el('h4', {}, familyName(f), el('small', { textContent: familySays(f) })), el('div', { class: 'mc-toolgrid' }, ...own)); groups.push({ node, of: own }); body.append(node);
       }
-      body.append(none); window.setTimeout(() => { if (!matchMedia('(pointer: coarse)').matches) find.focus(); }, 0);
+      body.append(none, d.page.inGuide('macro-tools')); window.setTimeout(() => { if (!matchMedia('(pointer: coarse)').matches) find.focus(); }, 0);
     });
     d.beside(panel, at);
   }

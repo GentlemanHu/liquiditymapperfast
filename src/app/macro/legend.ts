@@ -1,8 +1,8 @@
-import { t, tn } from '../i18n.ts';
+import { t } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { compactBar } from '../device.ts';
 import type { ChartLine, MacroChart } from './chart.ts';
-import { barWords, changeText, lengthOf, macroPrice, multipleText } from './dates.ts';
+import { barWords, changeText, lengthWords, macroPrice, multipleText } from './dates.ts';
 import { knownDay } from './math.ts';
 import type { Grain } from './candles.ts';
 
@@ -61,8 +61,7 @@ export class Legend {
   #fromHigh(day: number): HTMLElement[] {
     const { days } = this.chart; let top = 0, at = 0; for (let i = 0; i <= day && i < days.n; i++) if (days.h[i]! > top) { top = days.h[i]!; at = i; }
     if (!top || at === day) return [];
-    const ago = lengthOf(day - at), n = ago.n, when = ago.unit === 'day' ? tn(n, '{n} day', '{n} days') : ago.unit === 'month' ? tn(n, '{n} month', '{n} months') : tn(n, '{n} year', '{n} years');
-    return [el('span', { class: 'mc-part mc-off', tip: t('Below the highest price up to that day, and how long after it') }, el('i', { textContent: t('from the high') }), el('b', { textContent: changeText(days.c[day]! / top - 1) }), el('i', { textContent: when }))];
+    return [el('span', { class: 'mc-part mc-off', tip: t('Below the highest price up to that day, and how long after it') }, el('i', { textContent: t('from the high') }), el('b', { textContent: changeText(days.c[day]! / top - 1) }), el('i', { textContent: lengthWords(day - at) }))];
   }
   #build(lines: readonly LegendLine[], slim: boolean): void {
     this.#values.clear();

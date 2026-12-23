@@ -28,6 +28,11 @@ export class FoldChart {
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this.#size(); this.#soon(); }).observe(this.root);
     sharpens({ resize: () => this.#size(), paint: () => this.#paint() });
   }
+  /** How far along the width the cycle under way is today. */
+  get today(): number { return this.#age; }
+  #age = 0.5;
+  /** Read the cycles at a share of the width, as a pointer there does; null: at today's age again. */
+  readAt(share: number | null): void { this.#x = share === null ? null : share * (this.#w - AXIS - 58); this.#soon(); }
   menu(at: HTMLElement): void {
     const s = this.page.settings.state, btc = this.page.coin === 'BTC';
     openMenu(at, [...(btc ? [{ id: 'halving', label: t('At the halvings'), checked: s.fold === 'halving', tip: t('Known years ahead: the fold that uses nothing of what came later') }] : []), { id: 'top', label: t('At the great tops'), checked: s.fold === 'top', tip: t('Known only once the price had fallen by 60 %') }, { id: 'low', label: t('At the great lows'), checked: s.fold === 'low', tip: t('Known only once a new high had been made') }, ...(this.values ? [{ id: 'value', label: t('At the Compass’s Value signals'), checked: s.fold === 'value', tip: t('How the price went on from each day the reading entered Value') }] : [])], '', { onPreview: () => {}, onSelect: id => this.page.settings.set({ fold: id as FoldBy }) }, 'left', { title: t('Fold') });
@@ -56,7 +61,7 @@ export class FoldChart {
     if (!pieces.length) { g.fillStyle = p.muted; g.font = '12px ui-sans-serif, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(t('This coin has no whole cycle to lay over another yet.'), w / 2, h / 2); return; }
     const pw = w - AXIS, ph = h - FOOT, now = pieces[pieces.length - 1]!, most = Math.max(...pieces.map(q => q.n), 400), span = by === 'halving' ? Math.max(1500, now.n) : most * 1.02;
     let lo = Infinity, hi = -Infinity; for (const q of pieces) for (const v of q.k) { if (v < lo) lo = v; if (v > hi) hi = v; }
-    const x = (d: number): number => d / span * (pw - 58), d = this.#x === null ? now.n - 1 : Math.max(0, Math.min(Math.floor(span), Math.round(this.#x / (pw - 58) * span))); this.#say(d, days.from);
+    this.#age = Math.min(1, (now.n - 1) / span); const x = (d: number): number => d / span * (pw - 58), d = this.#x === null ? now.n - 1 : Math.max(0, Math.min(Math.floor(span), Math.round(this.#x / (pw - 58) * span))); this.#say(d, days.from);
     // On a phone the words over and under the lines take most of its width, so the lines get the room between them.
     const narrow = w < 620, above = narrow ? this.#head.offsetHeight + 14 : 0, low = ph - (narrow ? this.#said.offsetHeight + 6 : 0);
     const room = withRoom(lo, hi, 'log', narrow ? 0.03 : 0.1, 0.06), y = (v: number): number => low - (Math.log(v) - Math.log(room.p0)) / (Math.log(room.p1) - Math.log(room.p0)) * (low - above);

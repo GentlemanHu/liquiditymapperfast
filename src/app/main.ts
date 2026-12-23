@@ -140,7 +140,7 @@ import './liq-band/liq-band.css';
 import './chrome/analytics.css';
 import './chrome/overlays.css';
 import './macro/switch.css';
-import { showGuide } from './help.ts';
+import { setMacroTours, setTourStarter, showGuide } from './help.ts';
 import './my-data.css';
 import { ViewSwitch, asksForMacro } from './macro/switch.ts';
 import './chrome/panels.css';
@@ -272,13 +272,16 @@ async function main(): Promise<void> {
   // The page's second view, Macro (macro/switch.ts): the whole price history over the live view, which stays awake behind it but draws nothing.
   const views = new ViewSwitch({
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
-    covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, guide: () => showGuide('macro'),
+    covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, guide: section => showGuide(section ?? 'macro'), tours: new URLSearchParams(location.search).get('tour') !== '0',
     // The Compass, for a pass of Plus's level alone, from the service that serves the levels; on this computer a file beside the page stands in where that has none.
     members: plusTiers() ? { pass: now => plusPass(now), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: () => loopbackPage(location.hostname) ? 'macro/compass.json' : null, listen: told => { plus().subscribe(told); }, seePlus: at => { togglePlus(at, COMPASS_SECTION); } } : null,
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
   toolbar.hostView(views.deck(), views.lever());
+  // Each view has a tour of its own, played on that view: the guide's keys go over to it first when the other one shows.
+  setTourStarter(() => { if (inMacro()) void views.go('live').then(() => { if (!inMacro()) toolbar.startTour(); }); else toolbar.startTour(); });
+  setMacroTours({ play: (part, back) => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.tour.take(part, back); }); }, can: part => views.page?.tour.can(part) ?? (part === 'coins' ? currentCoin().coin === 'BTC' : part !== 'compass') });
   if (asksForMacro(location.search)) document.documentElement.dataset.view = 'macro';
   if (isLoopbackOrigin()) views.warm();
   // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from. Connect AI
@@ -817,7 +820,7 @@ async function main(): Promise<void> {
     groups: () => { if (!store.state.liqLevels.on) store.set({ liqLevels: { ...store.state.liqLevels, on: true } }); dock.show('liq'); },
     history: () => { store.set({ show: { ...store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
     trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
-    compass: () => { void views.go('macro').then(() => { views.page?.compass.set({ on: true }); }); },
+    compass: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.compass.set({ on: true }); }); },
   });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
@@ -1393,7 +1396,8 @@ async function main(): Promise<void> {
   // Settings sheet open over the page at that moment it asks again every few seconds, for a minute, and records nothing until the offer is on the screen.
   if (new URLSearchParams(location.search).get('tour') !== '0') {
     let asked = 0;
-    const offer = (): void => { if (!toolbar.inviteToTour() && ++asked < 12) window.setTimeout(offer, 5_000); };
+    // While the Macro view shows, nothing is offered: that tour is of the live view, and waits until it is back.
+    const offer = (): void => { if (inMacro() || (!toolbar.inviteToTour() && ++asked < 12)) window.setTimeout(offer, 5_000); };
     window.setTimeout(offer, 2500);
   }
   (window as unknown as { __hlm: unknown }).__hlm = { store, hub, heat, ladder, cvd, candle, sounds, alerts, glass, script, update, notify, draw, views, ...(positions ? { positions } : {}) };

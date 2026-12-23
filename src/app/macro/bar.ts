@@ -3,7 +3,7 @@ import { el, setHidden } from '../dom.ts';
 import { compactBar } from '../device.ts';
 import { glyph } from '../draw/bar.ts';
 import type { Palette } from '../theme.ts';
-import { heading, openPanel, segmented } from '../ui.ts';
+import { closePanel, heading, openPanel, segmented } from '../ui.ts';
 import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, leansOf, type Group, type Indicator } from './catalog.ts';
 import type { Grain } from './candles.ts';
 import type { FoldBy } from './fold.ts';
@@ -39,7 +39,7 @@ export interface BarHost {
   valueFold(): boolean;
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
-  myData(at: HTMLElement): void; guide(): void; picture(): void;
+  myData(at: HTMLElement): void; guide(): void; tour(): void; picture(): void;
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
   compass(): HTMLElement | null; turnCompass(): void; compassCard(at: HTMLElement): void;
 }
@@ -84,6 +84,7 @@ class LampPanel {
     this.root.append(this.#canvas); this.root.onclick = () => { host.sayAll(null, this.root); host.catalogue(this.root); };
     this.root.onpointerenter = e => { if (e.pointerType !== 'touch') { this.#under = true; host.sayAll(this.#says(), this.root); } }; this.root.onpointerleave = () => { this.#under = false; host.sayAll(null, this.root); };
   }
+  get size(): { w: number; h: number } { return { w: this.#w, h: this.#h }; }
   get all(): number { return this.#rows.reduce((n, r) => n + r.length, 0); }
   build(coin: MacroCoin): void {
     const of = (...g: Group[]): Indicator[] => INDICATORS.filter(i => g.includes(i.group) && hasFor(i, coin)), all = of(...GROUPS);
@@ -91,10 +92,19 @@ class LampPanel {
     this.#rows = coin === 'BTC' ? [of('price', 'cost'), of('moves', 'miners', 'curves')] : [all];
     this.#h = compactBar() ? 32 : 48; this.#w = Math.max(...this.#rows.map(r => width(r))); this.#canvas.style.width = `${this.#w}px`; this.#canvas.style.height = `${this.#h}px`; this.paint();
   }
-  paint(): void {
-    const ratio = pixelRatio(), c = this.#canvas, w = Math.round(this.#w * ratio), h = Math.round(this.#h * ratio); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
-    const g = c.getContext('2d')!, p = this.host.palette(), rows = this.#rows, tall = rows.length === 1 ? 24 : Math.floor((this.#h - 6) / 2), part = Math.floor((tall - 2) / 3), gap = rows.length === 1 ? 0 : this.#h - 2 * tall;
-    g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, this.#w, this.#h);
+  paint(): void { this.into(this.#canvas, 1); if (this.#under) this.host.sayAll(this.#says(), this.root); }
+  /** Draw the lamps on a canvas, `k` times as large as they are here. `said`: with "high" and "low" beside their rows, where there is the height for words. */
+  into(c: HTMLCanvasElement, k: number, said = false): void {
+    const rows = this.#rows, tall = rows.length === 1 ? 24 : Math.floor((this.#h - 6) / 2), part = Math.floor((tall - 2) / 3), gap = rows.length === 1 ? 0 : this.#h - 2 * tall, words = said && 2 * (part + 1) * k > 10.5;
+    const ratio = pixelRatio() * k, side = words ? 40 : 0, w = Math.round(this.#w * ratio + side * pixelRatio()), h = Math.round(this.#h * ratio); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+    if (said || k !== 1) { const wide = `${(this.#w * k + side).toFixed(1)}px`; if (c.style.width !== wide) { c.style.width = wide; c.style.height = `${(this.#h * k).toFixed(1)}px`; } }
+    const g = c.getContext('2d')!, p = this.host.palette();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
+    if (words) {
+      g.setTransform(pixelRatio(), 0, 0, pixelRatio(), 0, 0); g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.fillStyle = p.muted; g.textAlign = 'right'; g.textBaseline = 'middle';
+      rows.forEach((_, q) => { const top = rows.length === 1 ? (this.#h - tall) / 2 : q * (tall + gap); g.fillText(t('high'), side - 8, (top + part / 2) * k + 0.5); g.fillText(t('low'), side - 8, (top + 2 * (part + 1) + part / 2) * k + 0.5); });
+    }
+    g.setTransform(ratio, 0, 0, ratio, side * pixelRatio(), 0);
     rows.forEach((row, k) => {
       let x = 0, was = ''; const top = rows.length === 1 ? (this.#h - tall) / 2 : k * (tall + gap);
       for (const i of row) {
@@ -108,7 +118,7 @@ class LampPanel {
         x += 4;
       }
     });
-    g.globalAlpha = 1; if (this.#under) this.host.sayAll(this.#says(), this.root);
+    g.globalAlpha = 1;
   }
   #says(): string[] {
     const n = { high: 0, low: 0, rare: 0, calm: 0, none: 0 }; for (const row of this.#rows) for (const i of row) n[lampOf(i, this.host.reading(i.id))]++;
@@ -128,7 +138,7 @@ export class MacroBar {
   readonly root = el('div', { class: 'toolbar mc-bar' });
   #inst = new Map<string, { button: HTMLButtonElement; gauge: Element }>();
   #coins = new Map<MacroCoin, HTMLButtonElement>(); #coinPick: HTMLSelectElement | null = null; #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
-  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement;
+  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement; #tour?: HTMLButtonElement;
   readonly #lamps: LampPanel;
   /** The instrument under the pointer: what its card says follows the day. */
   #under = '';
@@ -191,7 +201,7 @@ export class MacroBar {
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
       el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#key(t('Guide'), t('What the Macro view shows and how to use it'), () => h.guide())),
-      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()))));
+      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#tour = this.#key(t('Tour'), t('One minute through the Macro view, played on the page itself'), () => h.tour(), 'tour-btn'))));
     this.root.replaceChildren(...decks);
   }
 
@@ -213,7 +223,7 @@ export class MacroBar {
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')], ...(h.valueFold() ? [['value', t('Value')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide())));
+        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Tour'), '', () => { closePanel(); h.tour(); }, 'tour-btn')));
     });
   }
 
@@ -227,6 +237,14 @@ export class MacroBar {
     for (const [id, { button }] of this.#inst) { const on = s.on.includes(id); lamp(button, on); button.setAttribute('aria-pressed', String(on)); }
     this.spans(); this.needles();
   }
+  /** The panel of lamps drawn larger elsewhere (the tour's strip); its size here, in px. */
+  lampsInto(c: HTMLCanvasElement, k: number): void { this.#lamps.into(c, k, true); }
+  get lampsSize(): { w: number; h: number } { return this.#lamps.size; }
+  /** An instrument's dial in the bar, where it has one there. */
+  dialOf(id: string): HTMLElement | null { return this.#inst.get(id)?.button ?? null; }
+  get lampsAt(): HTMLElement { return this.#lamps.root; }
+  /** Where the tour can be had again: its key (a phone's sheet of the rest) rings twice. */
+  hintTour(): void { const at = this.#tour?.getClientRects().length ? this.#tour : this.root.querySelector<HTMLElement>('.mc-more'); at?.classList.add('mc-hint'); window.setTimeout(() => at?.classList.remove('mc-hint'), 2600); }
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }
   /** Turn every needle, and light every lamp, to the day pointed at. */
   needles(): void {

@@ -155,6 +155,7 @@ html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 .mc-spark.big { height: 150px; margin: 4px 0 6px; }
 .mc-spark.mc-tags { height: 92px; }
 .mc-asks { margin: 2px 0 6px; }
+.panel .mc-in-guide { align-self: flex-start; margin-top: 12px; }
 .panel .mc-asks { color: var(--text); }
 .mc-said { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; }
 .mc-said .mc-gauge { width: 34px; height: 20px; }

@@ -1,4 +1,4 @@
-import { language } from '../i18n.ts';
+import { language, tn } from '../i18n.ts';
 import { DAY, type Grain } from './candles.ts';
 
 /**
@@ -60,6 +60,11 @@ export function lengthOf(days: number): { n: number; unit: 'day' | 'month' | 'ye
   if (d < 60) return { n: Math.round(d), unit: 'day' };
   if (d < 1096) return { n: Math.round(d / 30.4375), unit: 'month' };
   return { n: Math.round(d / 36.525) / 10, unit: 'year' };
+}
+
+/** A length of time in words: "5 months". */
+export function lengthWords(days: number): string {
+  const { n, unit } = lengthOf(days); return unit === 'day' ? tn(n, '{n} day', '{n} days') : unit === 'month' ? tn(n, '{n} month', '{n} months') : tn(n, '{n} year', '{n} years');
 }
 
 /** A price written as short as it reads well over sixteen years: $0.07, $294, $3,122, $68,789. */

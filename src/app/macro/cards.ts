@@ -53,7 +53,7 @@ export class Cards {
         record.replaceChildren(...this.#record(r)); return true;
       };
       const s = this.page.settings.state, draw = toggle(t('Draw it'), s.on.includes(id), on => this.page.setOn(id, on)), pin = toggle(t('Keep in the bar'), s.pins.includes(id), on => this.page.setPin(id, on));
-      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), spark, said, el('div', { class: 'mc-choices' }, draw, pin), great, heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record);
+      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), spark, said, el('div', { class: 'mc-choices' }, draw, pin), great, heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record, this.page.inGuide('macro-dials'));
       if (!fill()) { said.textContent = t('Loading its past…'); const wait = window.setInterval(() => { if (!spark.isConnected || fill()) window.clearInterval(wait); }, 120); }
       requestAnimationFrame(() => { fill(); });
     });
@@ -91,6 +91,7 @@ export class Cards {
         body.append(box);
       }
       if (this.page.coin !== 'BTC') body.append(note(t('What the coins cost, who moves them and what miners earn is read from the chain, so far only Bitcoin’s.')));
+      body.append(this.page.inGuide('macro-dials'));
       find.oninput = () => { const q = find.value.trim().toLowerCase(); for (const c of cards) c.root.hidden = !!q && ![c.i.name(), c.i.short(), c.i.asks(), c.i.since.by, c.i.id].some(w => w.toLowerCase().includes(q)); for (const c of cards) c.group.hidden = ![...c.group.querySelectorAll<HTMLElement>('.mc-card')].some(n => !n.hidden); };
       if (matchMedia('(pointer: fine)').matches) window.setTimeout(() => find.focus({ preventScroll: true }), 0);
     });

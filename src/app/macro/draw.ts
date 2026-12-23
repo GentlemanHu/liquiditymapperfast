@@ -47,7 +47,7 @@ export class MacroDraw {
   /** What floats over the chart: the fly-out, the next step and the card. A layer beside the chart, not in it, so its panels are glass where the page's are. */
   readonly root = el('div', { class: 'mc-drawing' });
   /** The tool looked at in the fly-out, where it would go on the chart. */
-  preview: Drawing | null = null;
+  preview: Drawing | null = null; #shown = false;
   /** The selected drawing's hits against luck, once the hand has let go of it. */
   evidence: { of: Drawing; is: Evidence | null } | null = null;
   readonly #fly: ToolFly; readonly #card: DrawCard;
@@ -130,7 +130,7 @@ export class MacroDraw {
   paintOver(ctx: CanvasRenderingContext2D, pr: Projection): void {
     const { draw, page } = this, p = page.palette, s = page.settings.state, at = this.#pointer, held = draw.cursor, snap = held?.snap as MacroTarget | null | undefined, sel = draw.get(draw.selected);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pr.w, pr.h); ctx.clip();
-    if (this.preview) paintDrawing(ctx, this.preview, pr, p, 0.6);
+    if (this.preview) paintDrawing(ctx, this.preview, pr, p, this.#shown ? 1 : 0.6);
     if (sel && !sel.hidden && this.evidence?.of === sel && this.evidence.is) paintHits(ctx, this.evidence.is, page.days, pr, colorOf(sel.style.color, p), p);
     if (at && !at.touch && s.draw.magnet !== 'off' && s.catches.turns && ((draw.tool && !draw.pen) || draw.dragAxis === 'both')) paintReach(ctx, this.scene(), at.q, MAGNET_PX[s.draw.magnet].mouse, p);
     if (snap?.rings.length) paintRings(ctx, snap.rings, pr, p);
@@ -157,9 +157,13 @@ export class MacroDraw {
   spots(e: Entry): readonly Anchor[] | null { const v = this.page.chart.view, at = pointsFor(e, this.env, v.t0, v.t1); return at && e.kind === 'position' ? this.draw.shapePosition(at) : at; }
   put(e: Entry): void { const at = this.spots(e); this.preview = null; if (!at) return; this.page.settings.set({ tools: { ...this.page.settings.state.tools, [e.family]: e.id } }); this.draw.place(e.kind, e.preset, at); }
   look(e: Entry | null): void {
+    this.#shown = false;
     const v = this.page.chart.view, at = e && !this.draw.draft && this.page.days.n ? this.spots(e) ?? (e.family === 'measure' ? placeFor({ auto: 'swing', points: 2 }, this.env, v.t0, v.t1) : null) ?? sampleFor(e, this.page.chart.projection) : null;
     this.preview = e && at ? { ...this.draw.made(e.kind, e.preset, at, 0), ...(e.family === 'notes' ? { text: t('Your words') } : {}) } : null; this.page.chart.invalidateOver();
   }
+
+  /** A drawing shown and not made: what the tour draws, as clear as one that is there. Null takes it away. */
+  show(tool: string | null, points: readonly Anchor[] = []): void { const e = tool ? entryOf(tool) : null; if (!e && !this.#shown) return; this.#shown = e !== null; this.preview = e ? this.draw.made(e.kind, e.preset, points, 0) : null; this.page.chart.invalidateOver(); }
 
   #build(): void {
     this.#all.append(pictureOf(EXTRA.all)); this.#all.onclick = () => this.catalogue(this.#all); this.rail.append(this.#all, el('span', { class: 'draw-sep' }));

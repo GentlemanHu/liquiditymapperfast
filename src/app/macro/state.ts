@@ -90,20 +90,33 @@ export function readMacroSettings(saved: unknown): MacroSettings {
 
 /** The settings in use, kept as they change; every listener hears of a change once, after all of it is made. */
 export class MacroStore {
+  /** The settings as they are drawn with: the person's own, under what is lent. */
   state: MacroSettings;
+  #own: MacroSettings; #lent: Partial<MacroSettings> = {};
   readonly #listeners = new Set<(s: MacroSettings, changed: ReadonlySet<keyof MacroSettings>) => void>();
   readonly #storage: Storage | null;
   constructor(storage: Storage | null = safeStorage()) {
     this.#storage = storage; let saved: unknown = null;
     try { const raw = storage?.getItem(MACRO_KEY); saved = raw ? JSON.parse(raw) : null; } catch { /* kept nothing readable: the defaults */ }
-    this.state = readMacroSettings(saved);
+    this.state = this.#own = readMacroSettings(saved);
   }
   subscribe(f: (s: MacroSettings, changed: ReadonlySet<keyof MacroSettings>) => void): () => void { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
+  /** What the person sets is theirs: it is kept, and stays when a loan ends. */
   set(patch: Partial<MacroSettings>): void {
-    this.state = { ...this.state, ...patch };
-    try { this.#storage?.setItem(MACRO_KEY, JSON.stringify(this.state)); } catch { /* storage full or switched off: they last as long as the page */ }
-    const changed = new Set(Object.keys(patch) as (keyof MacroSettings)[]);
-    for (const f of [...this.#listeners]) f(this.state, changed);
+    // Lines drawn for the tour are not taken over with the one that was pressed.
+    const lines = this.#lent.on, own = this.#own.on, mine = patch.on && lines ? { ...patch, on: patch.on.filter(id => own.includes(id) || !lines.includes(id)) } : patch;
+    this.#own = { ...this.#own, ...mine }; for (const k of Object.keys(patch) as (keyof MacroSettings)[]) if (k in this.#lent) { const { [k]: _, ...rest } = this.#lent; this.#lent = rest; }
+    try { this.#storage?.setItem(MACRO_KEY, JSON.stringify(this.#own)); } catch { /* storage full or switched off: they last as long as the page */ }
+    this.#tell({ ...this.#own, ...this.#lent }, Object.keys(patch) as (keyof MacroSettings)[]);
   }
+  /**
+   * Settings lent for a while, for a scene of the tour: the chart is drawn with them and nothing of them is kept, so a tab closed in the middle opens
+   * again as it was. What the person sets meanwhile takes the place of the loan. Null: all of it is given back.
+   */
+  lend(patch: Partial<MacroSettings> | null): void {
+    const was = this.#lent; this.#lent = patch ? { ...was, ...patch } : {}; const next = { ...this.#own, ...this.#lent };
+    const keys = [...new Set([...Object.keys(was), ...Object.keys(this.#lent)])].filter(k => JSON.stringify(next[k as keyof MacroSettings]) !== JSON.stringify(this.state[k as keyof MacroSettings])) as (keyof MacroSettings)[]; if (keys.length) this.#tell(next, keys);
+  }
+  #tell(next: MacroSettings, keys: readonly (keyof MacroSettings)[]): void { this.state = next; const changed = new Set(keys); for (const f of [...this.#listeners]) f(next, changed); }
 }
 function safeStorage(): Storage | null { try { return window.localStorage; } catch { return null; } }
