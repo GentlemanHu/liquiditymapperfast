@@ -154,6 +154,8 @@ export class MacroPage {
   /** Told when another day is shown or a reading may have changed: what stays open beside the chart and follows it. */
   tell(f: () => void): () => void { this.#told.add(f); return () => { this.#told.delete(f); }; }
   readonly #told = new Set<() => void>();
+  /** Where a word of the page's own stands in the legend (legend.ts `guest`). */
+  get guestLine(): HTMLElement { return this.#legend.guest; }
   /** The card of an indicator, of the Compass, or of all signals together. */
   about(id: string, at: HTMLElement): void { if (id === TOGETHER) openAll(this, at); else if (id !== COMPASS) this.#cards.open(id, at); else if (this.compass.state !== 'locked') openCompass(this.compass, this, at); }
   #inks = new Map<string, Pair>();

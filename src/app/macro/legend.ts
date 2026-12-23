@@ -30,12 +30,14 @@ export class Legend {
   readonly root = el('div', { class: 'mc-legend' });
   #candle = el('div', { class: 'mc-candle' });
   #rows = el('div', { class: 'mc-lines' });
+  /** Room under the lines for a word of the page's own that holds for this chart too (Argus's warning, inner/argus). */
+  readonly guest = el('div', { class: 'mc-guest' });
   #note = el('div', { class: 'mc-note' });
   #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Every line and strip in its own place, the prices following the candles, the time in view as the chart opens. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
   /** The row of an indicator, for what opens beside it. */
   at(id: string): HTMLElement | null { return this.#values.get(id)?.row ?? null; }
-  constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.root.append(this.#candle, this.#rows, this.#note, this.#reset); }
+  constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.root.append(this.#candle, this.#rows, this.guest, this.#note, this.#reset); }
   /** As wide as the chart has room for it (px), or 0: as wide as its style lets it be. */
   fit(room: number): void { const to = room ? `${room}px` : ''; if (this.root.style.maxWidth !== to) this.root.style.maxWidth = to; }
   /** How far down the chart leaves room for it. The key at its foot comes and goes, and the candles do not make way for it. */

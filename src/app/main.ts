@@ -118,6 +118,7 @@ import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
 import { COMPASS_SECTION, PLUS_ENT, PLUS_LEVELS_FROM, loopbackPage, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
+import { innerFeeds } from './inner/feeds.ts';
 import { TraderCard } from './positions/trader/card.ts';
 import { TraderSource } from './positions/trader/source.ts';
 import { FavouriteStore } from './positions/trader/favourites.ts';
@@ -1397,6 +1398,22 @@ async function main(): Promise<void> {
   layouts.seedDefault();
   arrange.setPaneHeight('bars', tableHeight(store.state.barStats, store.state.barStatOptions));
   toolbar.sync(store.state, heat.window, heat.drawnScale);
+  // What the $100 plan adds to Bitcoin's page (inner/live.ts): its code comes with the first pass of that plan, and nobody else sees or loads any of it.
+  const inner = innerFeeds();
+  if (inner) {
+    const told: (() => void)[] = []; let begun = false;
+    const begin = (): void => {
+      if (begun || !inner.open) return; begun = true;
+      void lazy(() => import('./inner/live.ts')).then(m => {
+        if (!m) { begun = false; return; }
+        m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); } });
+        toolbar.syncPositionsAccess(); heat.invalidate();
+      });
+    };
+    toolbar.innerOffered = () => inner.open;
+    plus().subscribe(() => { begin(); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });
+    begin();
+  }
   // The page opens on the coin's Binance perpetual wherever it is read (`defaultMarket`): its series is asked for as the page starts. Giving
   // the store its market started the load of it (the subscription above): this waits for that one rather than reading the candles again.
   await hub.start(instrumentIdFor('binance', choice.coin) ?? '');
@@ -1418,7 +1435,7 @@ async function main(): Promise<void> {
     const offer = (): void => { if (inMacro() || (!toolbar.inviteToTour() && ++asked < 12)) window.setTimeout(offer, 5_000); };
     window.setTimeout(offer, 2500);
   }
-  (window as unknown as { __hlm: unknown }).__hlm = { store, hub, heat, ladder, cvd, candle, sounds, alerts, glass, script, update, notify, draw, views, ...(positions ? { positions } : {}) };
+  (window as unknown as { __hlm: unknown }).__hlm = { store, hub, heat, ladder, cvd, candle, sounds, alerts, glass, script, update, notify, draw, views, ...(positions ? { positions } : {}), ...(inner ? { inner } : {}) };
 }
 
 main().catch(error => {

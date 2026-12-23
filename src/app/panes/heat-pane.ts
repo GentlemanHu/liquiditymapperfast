@@ -159,6 +159,7 @@ import { deviceLength, pixelRatio, screenRatio, sharpens } from '../pixel-ratio.
 import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
 import { paneFrames, type PaneJob } from './pane-frames.ts';
+import type { LegendBlock } from '../positions/legend.ts';
 import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, footScale, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight, type HeadLine } from '../map-top.ts';
 
 /** The colour of a flag on a candle's wick: amber reads on every theme and is neither side's colour. */
@@ -668,7 +669,9 @@ export class HeatPane {
   /** Whether a row's orders are on the map (`FlowLink.row`), said at every drawing of the pointer's layer, before the bar is shaded. */
   onRowLit: ((on: boolean) => void) | null = null;
   /** Their rows in the map's legend, in the legend's room (positions/legend.ts, set with the dots): drawn under the candle's figures. */
-  positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => { width: number; height: number; paint(ctx: CanvasRenderingContext2D, x: number, y: number): void } | null) | null = null;
+  positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null) | null = null;
+  /** More rows of the same kind under them, in this order (inner/live.ts: Skiron's and Argus's); one that has nothing to say gives null. */
+  readonly legendRows: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null)[] = [];
   /**
    * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
    * of their own above the map (left out of a screenshot), and the pointer goes to them first.
@@ -3015,7 +3018,7 @@ export class HeatPane {
     const textH = (detail ? 36 : 22) + (detail2 ? 14 : 0) + (note ? 14 : 0), scriptRows = listed.length + (moreScripts ? 1 : 0);
     // The PnL positions' rows (positions/legend.ts), under the candle's figures and the note, before the scripts; left out of `#legendNeed`
     // like the depth row, so switching the layer never changes the corner tools' look.
-    const positions = this.positionsLegend?.(ctx, room) ?? null, positionsH = positions ? positions.height : 0;
+    const blocks = [this.positionsLegend?.(ctx, room) ?? null, ...this.legendRows.map(row => row(ctx, room))].filter(b => b !== null), positionsH = blocks.reduce((sum, b) => sum + b.height, 0);
     // Where the map's recorded depth begins, while the view starts before it (`depthStartShown`, `#depthRow`): the plate's last row, so nothing
     // above it moves when it comes or goes, with a sample of the dashed line that marks the moment on the map where the scripts have their
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
@@ -3031,7 +3034,7 @@ export class HeatPane {
     const shownTitle = fitText(wide, phone ? `${name}  ${state.timeframe}` : title, Math.max(0, room - tailW - foldW)), titleW = wide(shownTitle);
     // The room the legend wants beside the corner tools, in steps (a candle's figures a pixel wider must not judge the tools again).
     this.#legendNeed = Math.min(LEGEND_NEED_PX, Math.ceil(Math.max(detailNatural, wide(phone ? `${name}  ${state.timeframe}` : title) + tailW + foldW) / 16) * 16);
-    const plateW = Math.max(titleW + tailW + foldW, detailW, noteW, scriptsW, depthW, positions ? positions.width : 0) + 14, plateH = textH + positionsH + namesH + 14 * depthLines.length;
+    const plateW = Math.max(titleW + tailW + foldW, detailW, noteW, scriptsW, depthW, ...blocks.map(b => b.width)) + 14, plateH = textH + positionsH + namesH + 14 * depthLines.length;
     // The tables stand on a plate of their own width joined under it, so they hide no more of the map than they need.
     const tablesW = Math.max(tables.width, moreTables ? wide(moreTables) : 0), tablesH = tables.height + (moreTables ? 14 + (tables.height ? 0 : 4) : 0);
     const tableW = tablesH ? tablesW + 14 : 0, tableH = tablesH ? tablesH + 3 : 0, tablesY = 6 + plateH;
@@ -3058,7 +3061,8 @@ export class HeatPane {
     if (detail) { ctx.fillStyle = candleTone(state.candleColors, up ? 'up' : 'down', p); ctx.fillText(detail, 12, 32); if (detail2) ctx.fillText(detail2, 12, 46); }
     // The note stands under the prices, or under the title where there are none (it stood below the plate then, over what follows).
     if (note) { ctx.fillStyle = p.muted; ctx.fillText(note, 12, detail ? (detail2 ? 60 : 46) : 32); }
-    positions?.paint(ctx, 12, 6 + textH);
+    let blockY = 6 + textH;
+    for (const b of blocks) { b.paint(ctx, 12, blockY); blockY += b.height; }
     const places: { id: string; x: number; y: number }[] = [];
     let y = 6 + textH + positionsH + lineH / 2;
     listed.forEach((s, k) => {

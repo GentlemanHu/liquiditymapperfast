@@ -36,6 +36,9 @@ export const asksForMacro = (search: string): boolean => new URLSearchParams(sea
 
 export class ViewSwitch {
   now: ViewName = 'live'; page: MacroPage | null = null;
+  readonly #told: ((page: MacroPage) => void)[] = [];
+  /** Runs `then` with the Macro view once it is there: at once, or when it is first opened. */
+  whenPage(then: (page: MacroPage) => void): void { if (this.page) then(this.page); else this.#told.push(then); }
   #deck: HTMLElement | null = null; readonly #knobs = new Set<Knob<ViewName>>(); #busy = false; #loading: Promise<MacroPage | null> | null = null;
   /** Where every knob stands, and whether that view is still on its way: one made meanwhile (the Macro bar's, the first time) joins the others there. */
   #at: ViewName = 'live'; #coming = false; #wish: { to: ViewName; coin: string | undefined; plain: boolean } | null = null;
@@ -57,7 +60,7 @@ export class ViewSwitch {
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
       if (!m) { this.#loading = null; return null; }
       const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), appearance: () => this.host.appearance(), members: this.host.members, tours: this.host.tours, knob: () => this.knob(), barsMoved: () => { this.host.barsMoved(); } });
-      document.body.append(page.root); return page;
+      document.body.append(page.root); for (const then of this.#told.splice(0)) then(page); return page;
     });
   }
 
