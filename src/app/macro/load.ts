@@ -1,11 +1,14 @@
-import { DAY, withNewer, type Days } from './candles.ts';
+import { DAY, startOf, withNewer, type Days } from './candles.ts';
+import { INDICATORS, WOKE_SERIES } from './catalog.ts';
 import { joined, readBitview, readChain, readCost, readLeft, readPrices, type ChainSeries, type CostMap, type LeftTable, type PriceFile } from './data.ts';
+import { isoDay } from './dates.ts';
 import type { MacroCoin } from './state.ts';
 
 /**
- * How the Macro view gets its histories: files of the page's own (public/macro/), each fetched once while the page is open and held, then the
- * days since they were made straight from their sources, a price's from Binance's public market data and an on-chain series' from Bitview
- * (bitview.space, free and open). Neither is waited for: the file is drawn as soon as it is there and grows by its newest days when they come.
+ * How the Macro view gets its histories: files of the page's own (public/macro/), which the site's daily run brings to the last finished day
+ * (scripts/macro-files.mts), each fetched once while the page is open and held; then the day under way, and any before it that a file lacks, straight
+ * from their sources, a price's from Binance's public market data and an on-chain series' from Bitview (bitview.space, free and open). Neither is
+ * waited for: the file is drawn as soon as it is there and grows by its newest days when they come.
  */
 const FILES = 'macro/';
 export const KLINES = 'https://data-api.binance.vision/api/v3/klines', BITVIEW = 'https://bitview.space/api';
@@ -49,27 +52,62 @@ export async function newerDays(coin: MacroCoin, days: Days): Promise<Days> {
   } catch { return days; }
 }
 
-/** On-chain series with their newest days laid over what the file holds; those that cannot be reached stay as the file has them. */
-export async function newerChain(series: readonly ChainSeries[]): Promise<ChainSeries[]> {
-  const out = [...series];
-  if (!out.length) return out;
-  const oldest = Math.min(...out.map(s => s.from + s.data.length * DAY)), days = Math.min(400, Math.ceil((Date.now() - oldest) / DAY) + 3);
-  // Thirty series a question (Bitview takes 32): two questions bring the newest days of all there are. A visitor's page asks no more of a free service than it must.
-  const groups: number[][] = []; for (let i = 0; i < out.length; i += 30) groups.push(out.slice(i, i + 30).map((_, k) => i + k));
-  const ask = async (places: readonly number[]): Promise<void> => {
+/** How long an answer about the day under way is gone by (a block comes every ten minutes or so), and where a browser session keeps it. */
+const KEEP_MS = 20 * 60_000, KEPT = 'hlm-macro-bitview-v1';
+/**
+ * Bitview, a free service, asked no more than need be: an answer is kept for a while in this browser session, so that opening the view again or switching a
+ * layer asks nothing. Midnight UTC ends it: another day is under way. Every visitor asks the same questions, because its servers' own copies go by the question;
+ * they last a second for the day under way, which helps only where many open the view at once, and for good where a question ends before today.
+ */
+export class Bitview {
+  #kept: Record<string, { at: number; raw: unknown }> | null = null; readonly #asked = new Map<string, Promise<unknown>>();
+  constructor(private ask: (url: string) => Promise<unknown> = async url => (await get(url)).json(), private storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => window.sessionStorage, readonly now: () => number = Date.now) {}
+
+  /** The answer to a question as `read` reads it: null where it cannot (such an answer is not kept). Throws where there is none. */
+  async answer<T>(question: string, read: (raw: unknown) => T | null): Promise<T | null> {
+    const kept = this.#held()[question]; if (kept && this.#young(kept.at)) return read(kept.raw);
+    let asked = this.#asked.get(question);
+    if (!asked) { asked = this.ask(`${BITVIEW}/${question}`).finally(() => { this.#asked.delete(question); }); this.#asked.set(question, asked); }
+    const raw = await asked, got = read(raw); if (got !== null) this.#keep(question, raw);
+    return got;
+  }
+  #young(at: number): boolean { const now = this.now(); return at <= now && now - at < KEEP_MS && startOf(at, 'day') === startOf(now, 'day'); }
+  #held(): Record<string, { at: number; raw: unknown }> {
+    if (this.#kept) return this.#kept;
+    this.#kept = {}; let was: unknown = null; try { was = JSON.parse(this.storage().getItem(KEPT) ?? 'null'); } catch { /* nothing kept, or nothing may be */ }
+    for (const [question, k] of Object.entries((was ?? {}) as Record<string, { at?: unknown; raw?: unknown } | null>)) if (typeof k?.at === 'number') this.#kept[question] = { at: k.at, raw: k.raw };
+    return this.#kept;
+  }
+  #keep(question: string, raw: unknown): void {
+    const held = this.#held(); held[question] = { at: this.now(), raw }; for (const [q, k] of Object.entries(held)) if (!this.#young(k.at)) delete held[q];
+    try { this.storage().setItem(KEPT, JSON.stringify(held)); } catch { /* kept while the page is open */ }
+  }
+}
+const bitview = new Bitview();
+
+const inThirtyTwos = (ids: readonly string[]): string[][] => { const out: string[][] = []; for (let i = 0; i < ids.length; i += 32) out.push(ids.slice(i, i + 32)); return out; };
+/** All the series the view may draw, 32 a question (the most Bitview takes): asked for together, whichever of them a visitor needs, so that everybody asks the same. */
+const QUESTIONS = inThirtyTwos([...new Set([...INDICATORS.flatMap(i => i.chain), ...WOKE_SERIES])]);
+
+/** On-chain series with the days their files lack, up to the one under way; those that cannot be reached stay as the file has them. */
+export async function newerChain(series: readonly ChainSeries[], from = bitview): Promise<ChainSeries[]> {
+  const out = [...series], today = startOf(from.now(), 'day'), needs = (ids: readonly string[]): number[] => out.flatMap((s, i) => ids.includes(s.id) ? [i] : []);
+  const others = out.map(s => s.id).filter(id => !QUESTIONS.some(ids => ids.includes(id)));
+  await Promise.all([...QUESTIONS, ...inThirtyTwos(others)].map(async ids => {
+    const mine = needs(ids); if (!mine.length) return;
+    // From the first day a file lacks: today, but in the hours before the daily run, or where it failed. No more than 400 days.
+    const start = Math.max(today - 400 * DAY, Math.min(today, ...mine.map(i => out[i]!.from + out[i]!.data.length * DAY)));
     try {
-      const names = places.map(i => out[i]!.id), got = await (await get(`${BITVIEW}/series/bulk?series=${names.join(',')}&index=day1&start=-${days}`)).json() as unknown;
-      const list = Array.isArray(got) ? got : [got];
-      places.forEach((i, k) => { const fresh = readBitview(list[k], names[k]!); if (fresh) out[i] = joined(out[i]!, fresh); });
+      const list = await from.answer(`series/bulk?series=${ids.join(',')}&index=day1&start=${isoDay(start)}`, raw => Array.isArray(raw) && raw.length === ids.length ? raw as unknown[] : null);
+      if (list) for (const i of mine) { const s = out[i]!, fresh = readBitview(list[ids.indexOf(s.id)], s.id); if (fresh) out[i] = joined(s, fresh); }
     } catch { /* the file's own days stand */ }
-  };
-  await Promise.all(groups.map(ask));
+  }));
   return out;
 }
 
 /** One day of the holder map as Bitview has it now, by the map's own rows (coins that last moved in each price step): all of them, and those still for five months. */
-export async function costOf(day: string, map: CostMap): Promise<{ all: Float64Array; old: Float64Array | null; close: number; free: { all: number; old: number | null } } | null> {
-  const column = async (cohort: string): Promise<{ rows: Float64Array; close: number; free: number } | null> => readProfile(await (await get(`${BITVIEW}/urpd/${cohort}/${day}?agg=log100`)).json(), map);
+export async function costOf(day: string, map: CostMap, from = bitview): Promise<{ all: Float64Array; old: Float64Array | null; close: number; free: { all: number; old: number | null } } | null> {
+  const column = (cohort: string): Promise<{ rows: Float64Array; close: number; free: number } | null> => from.answer(`urpd/${cohort}/${day}?agg=log100`, raw => readProfile(raw, map));
   try {
     const [all, old] = await Promise.all([column('all'), column('lth').catch(() => null)]);
     return all ? { all: all.rows, old: old?.rows ?? null, close: all.close, free: { all: all.free, old: old?.free ?? null } } : null;
@@ -84,14 +122,14 @@ export function readProfile(raw: unknown, map: Pick<CostMap, 'rows' | 'rowFrom'>
   return { rows, close: j.close, free };
 }
 
-/** The first block of every day since 1 January 2009, to tell a block's day. */
-const loadHeights = once<'heights', number[]>(async () => {
-  const raw = await (await get(`${BITVIEW}/series/first_height/day1`)).json() as { data?: unknown };
+/** The first block of every day since 1 January 2009, to tell a block's day: of those before `today`, an answer that Bitview's own copies may keep for good. */
+const loadHeights = once<string, number[]>(async today => {
+  const raw = await (await get(`${BITVIEW}/series/first_height/day1?end=${today}`)).json() as { data?: unknown };
   return Array.isArray(raw.data) && raw.data.every(x => typeof x === 'number') ? raw.data as number[] : null;
 });
 /** Where the coins that moved on one day had lain: the days they last moved before, and how many of each. Asked for a day at a time. */
 export const originsOf = once<string, { from: number; coins: number }[]>(async day => {
-  const [first, raw] = await Promise.all([loadHeights('heights'), get(`${BITVIEW}/utxo-set/${day}/diff`).then(r => r.json() as Promise<unknown>)]);
+  const [first, raw] = await Promise.all([loadHeights(isoDay(Date.now())), get(`${BITVIEW}/utxo-set/${day}/diff`).then(r => r.json() as Promise<unknown>)]);
   return first ? readOrigins(raw, first) : null;
 });
 /** The answer's coins spent, by the day of the block each last moved in; those that moved twice within the day itself are left out. */
