@@ -153,18 +153,29 @@ function floor(r: Room, text: string | undefined, tone?: Tone): { top: number; f
   const { g, p } = r, { edge: top, foot } = floorOf(r); g.save(); g.globalAlpha *= 0.94; g.fillStyle = p.panel; g.fillRect(0, top, r.w, r.h - top); g.restore(); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(0, top + 0.5); g.lineTo(r.w, top + 0.5); g.stroke();
   if (text) caption(r, text, 8, top + 11, { tone }); r.taken.push({ x0: 0, y0: top, x1: r.w, y1: r.h }); return floorOf(r);
 }
-/** What stands under the price has nothing to do with dollars, so the price axis ends where it begins: beside the coins at a loss stand their own hundred. */
+type Low = Of<'strip' | 'bars'>;
+const isLow = (m: Mark): m is Low => m.k === 'strip' || m.k === 'bars';
+/** Where a number lies in what stands under the price, and the numbers written beside it: there is nothing down there without something to read it against. */
+function scaleOf(r: Room, m: Low): { readonly y: (v: number) => number; readonly ticks: readonly (readonly [v: number, words: string])[] } {
+  const { top, foot } = floorOf(r), y = (hi: number) => (v: number): number => foot - (foot - top) * v / hi; if (m.k === 'strip') return { y: y(100), ticks: [0, 50, 100].map(n => [n, String(n)]) };
+  const most = Math.max(...m.of.map(q => q[1]), 1e-9); return { y: y(most), ticks: rounds(most).map(v => [v, m.says(v)]) };
+}
+/** Round numbers from nothing up towards the largest, three at most. */
+function rounds(most: number): number[] { const ten = 10 ** Math.floor(Math.log10(most)), step = [0.5, 1, 2, 5].map(k => k * ten).find(v => most / v < 3)!; return [0, step, 2 * step].filter(v => v <= most); }
+/** A hairline at each number of the scale. */
+function rules(r: Room, of: ReturnType<typeof scaleOf>): void { const { g, p } = r; g.save(); g.globalAlpha *= 0.7; g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); for (const [v] of of.ticks) { const y = Math.round(of.y(v)) - 0.5; g.moveTo(0, y); g.lineTo(r.w, y); } g.stroke(); g.restore(); }
+/** What stands under the price has nothing to do with dollars, so the price axis ends where it begins, and the numbers of its own scale stand there. */
 export function beside(r: Room, m: Mark, k: number): void {
-  if (k <= 0 || (m.k !== 'strip' && m.k !== 'bars')) return; const { g, p } = r, { edge, top, foot } = floorOf(r); g.save(); g.globalAlpha = k; g.fillStyle = p.panel; g.fillRect(r.axisX + 1, edge, r.axisW - 1, r.h - edge); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(r.axisX, edge + 0.5); g.lineTo(r.axisX + r.axisW, edge + 0.5); g.stroke();
-  if (m.k === 'strip') { g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const n of [0, 50, 100]) g.fillText(String(n), r.axisX + 6, Math.min(r.h - 7, foot - (foot - top) * n / 100)); } g.restore();
+  if (k <= 0 || !isLow(m)) return; const { g, p } = r, { edge } = floorOf(r), { y, ticks } = scaleOf(r, m); g.save(); g.globalAlpha = k; g.fillStyle = p.panel; g.fillRect(r.axisX + 1, edge, r.axisW - 1, r.h - edge); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(r.axisX, edge + 0.5); g.lineTo(r.axisX + r.axisW, edge + 0.5); g.stroke();
+  g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const [v, text] of ticks) g.fillText(text, r.axisX + 6, Math.min(r.h - 7, y(v))); g.restore();
 }
 function bars(r: Room, m: Of<'bars'>, k: number): void {
-  const { g, p } = r, { top, foot } = floor(r, m.words, m.tone), most = Math.max(...m.of.map(q => q[1]), 1e-9), wide = Math.max(1.5, Math.min(26, (r.x(1) - r.x(0)) * 0.72));
-  for (const [day, value] of m.of) { const x = r.x(day), tall = (foot - top) * value / most * k; if (x < -wide || x > r.w + wide || day > r.last) continue; g.globalAlpha = k * (m.at === undefined || m.at === day ? 1 : 0.45); g.fillStyle = fill(p, m.tone); g.fillRect(x - wide / 2, foot - tall, wide, tall); }
+  const { g, p } = r, { foot } = floor(r, m.words, m.tone), scale = scaleOf(r, m), wide = Math.max(1.5, Math.min(26, (r.x(1) - r.x(0)) * 0.72)); rules(r, scale);
+  for (const [day, value] of m.of) { const x = r.x(day), tall = (foot - scale.y(value)) * k; if (x < -wide || x > r.w + wide || day > r.last) continue; g.globalAlpha = k * (m.at === undefined || m.at === day ? 1 : 0.45); g.fillStyle = fill(p, m.tone); g.fillRect(x - wide / 2, foot - tall, wide, tall); }
 }
 /** The coins at a loss of a hundred, day by day, on a scale from none to all; the number a bell rings at as a line across it. */
 function strip(r: Room, m: Of<'strip'>): void {
-  const { g, p, T } = r, { top, foot } = floor(r, t('coins at a loss, out of 100'), 'loss'), y = (n: number): number => foot - (foot - top) * n / 100, from = Math.max(0, Math.floor(dayAt(r, 0))), to = Math.min(r.last, Math.ceil(dayAt(r, r.w))); g.save(); g.beginPath(); g.rect(0, top - 2, r.w, foot - top + 3); g.clip();
+  const { g, p, T } = r, { top, foot } = floor(r, t('coins at a loss, out of 100'), 'loss'), scale = scaleOf(r, m), { y } = scale, from = Math.max(0, Math.floor(dayAt(r, 0))), to = Math.min(r.last, Math.ceil(dayAt(r, r.w))); rules(r, scale); g.save(); g.beginPath(); g.rect(0, top - 2, r.w, foot - top + 3); g.clip();
   const path = new Path2D(); let first = -1, end = -1; for (let i = from; i <= to; i++) { const n = T.seen[i]!; if (n < 0) continue; if (first < 0) { path.moveTo(r.x(i), y(n)); first = i; } else path.lineTo(r.x(i), y(n)); end = i; }
   if (first >= 0) { const area = new Path2D(path); area.lineTo(r.x(end), foot); area.lineTo(r.x(first), foot); area.closePath(); const whole = g.globalAlpha; g.globalAlpha = whole * 0.2; g.fillStyle = LOSS; g.fill(area); g.globalAlpha = whole; g.strokeStyle = ink(p, 'loss'); g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke(path); }
   g.restore();

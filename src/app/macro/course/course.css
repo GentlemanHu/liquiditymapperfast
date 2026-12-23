@@ -11,6 +11,7 @@
 .mc-course-live { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A part for each chapter along the upper edge: full when it is done, the open one as far as it has come. */
 .mc-course-segs { flex: none; display: flex; gap: 3px; height: 4px; }
+.mc-course-segs > .first:not(:first-child) { margin-left: 5px; }
 .mc-course-segs > i { flex: 1 1 0; background: linear-gradient(to right, var(--ui) calc(var(--k, 0) * 100%), color-mix(in srgb, var(--text) 16%, transparent) 0); transition: --k .3s; }
 .mc-course-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px 0; }
 .mc-course-head > button { height: 28px; min-height: 0; padding: 0 9px; font-size: 13px; color: var(--muted); background: none; border-color: transparent; box-shadow: none; }
@@ -102,11 +103,13 @@
 .mc-course-why { min-height: 4.5em; margin: 8px 0 0; }
 
 /* The first page, the end of a chapter, the last page. */
-.mc-course-list { list-style: none; padding: 0; } .mc-course-text > .mc-course-list { margin: 14px -10px 0; }
+.mc-course-list { list-style: none; padding: 0; } .mc-course-text > .mc-course-list { margin: 2px -10px 0; }
+.mc-course-text > .mc-course-part { margin: 18px 0 0; font-size: 13px; line-height: 1.35; font-weight: 700; color: var(--muted); }
 .mc-course-list button { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: baseline; width: 100%; height: auto; padding: 8px 10px; text-align: left; font-size: 15px; line-height: 1.4; white-space: normal; }
 .mc-course-list > li + li { border-top: 1px solid var(--line); }
 .mc-course-list b { justify-self: center; font-variant-numeric: tabular-nums; color: var(--muted); } .mc-course-list .done b { color: var(--ui); }
 .mc-course-list small { margin-left: 8px; font-size: 12px; color: var(--ui); white-space: nowrap; }
+.mc-course-list em { display: block; margin-top: 1px; font-size: 13px; line-height: 1.38; font-style: normal; color: var(--muted); }
 .mc-course button.mc-course-forget { margin-top: 6px; padding: 4px 0; font-size: 13px; color: var(--muted); background: none; border: 0; box-shadow: none; text-decoration: underline; text-underline-offset: 2px; }
 .mc-course-text .mc-course-was { font-size: 14px; line-height: 1.4; color: var(--muted); } .mc-course-text .mc-course-own { margin: 4px 0 12px; padding-left: 12px; border-left: 3px solid var(--ui); font-size: 18px; line-height: 1.38; font-weight: 650; }
 .mc-course-pairs { padding: 0; list-style: none; } .mc-course-pairs > li + li { margin-top: 13px; } .mc-course-text .mc-course-pairs .mc-course-was { margin: 0; font-size: 13px; } .mc-course-text .mc-course-pairs .mc-course-own { margin: 2px 0 0; font-size: 15px; font-weight: 600; }

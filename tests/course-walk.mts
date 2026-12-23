@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { Days } from '../src/app/macro/candles.ts';
-import { CHAPTERS, NEW, Play } from '../src/app/macro/course/play.ts';
-import { SERIES, Truth } from '../src/app/macro/course/truth.ts';
+import { ORDER, place } from '../src/app/macro/course/order.ts';
+import { NEW, Play } from '../src/app/macro/course/play.ts';
+import { SERIES, Truth, type Needs } from '../src/app/macro/course/truth.ts';
 import type { Answer, Control, Ctx, Memory, Question } from '../src/app/macro/course/types.ts';
 import { readChain, readCost, readLeft, readPrices, type ChainSeries } from '../src/app/macro/data.ts';
 
@@ -20,11 +21,11 @@ function grown(days: Days, chain: ReadonlyMap<string, ChainSeries>, more: number
     const ends = Math.round((days.from - s.from) / DAY) + n, last = s.data[s.data.length - 1]!; return [id, { ...s, data: Float64Array.from({ length: ends }, (_, k) => k < s.data.length ? s.data[k]! : value(id, k - (ends - n), last)) }];
   }))];
 }
-/** The course's numbers, from the files the page itself loads; `more`: that many made-up days later. */
-export async function truth(more = 0): Promise<Truth> {
-  const chain = new Map<string, ChainSeries>(SERIES.map(id => [id, readChain(json(`chain/${id}.json`))!]));
+/** The course's numbers, from the files the page itself loads; `more`: that many made-up days later; `needs`: with nothing but what a chapter says it stands on. */
+export async function truth(more = 0, needs: Needs = { chain: SERIES, cost: true, left: true }): Promise<Truth> {
+  const chain = new Map<string, ChainSeries>((needs.chain ?? []).map(id => [id, readChain(json(`chain/${id}.json`))!]));
   const days = readPrices(json('prices/BTC.json'))!.days, [d, on] = more ? grown(days, chain, more) : [days, chain];
-  return new Truth(d, on, (await readCost(bytes('cost.bin')))!, (await readLeft(bytes('left.bin')))!);
+  return new Truth(d, { chain: on, ...(needs.cost ? { cost: (await readCost(bytes('cost.bin')))! } : {}), ...(needs.left ? { left: (await readLeft(bytes('left.bin')))! } : {}) });
 }
 
 export const DK: Answer = { kind: 'dk' }, NONE: Answer = { kind: 'none' };
@@ -77,9 +78,9 @@ export function met(T: Truth, people: number, seed = 1): Map<string, Ctx[]> {
   const r = rng(seed), out = new Map<string, Ctx[]>(), seen = new Set<string>();
   for (let p = 0; p < people; p++) {
     const play = new Play(T, NEW), shy = r() < 0.25 ? 0.6 : 0.08, keen = p % 5 === 4;
-    for (let n = p % 3 === 2 ? 1 + Math.floor(r() * CHAPTERS.length) : 1; n <= CHAPTERS.length; n++) {
-      play.begin(n); for (let guard = 0; play.question; guard++) {
-        if (guard > 80) throw new Error(`chapter ${n} does not end: ${play.id}`); const key = `${n}.${play.id}`, c = play.ctx, mark = `${key}|${c.tries}|${JSON.stringify(c.m)}`; if (!seen.has(mark)) { seen.add(mark); (out.get(key) ?? out.set(key, []).get(key)!).push(c); }
+    for (const id of ORDER.slice(p % 3 === 2 ? Math.floor(r() * ORDER.length) : 0)) {
+      play.begin(id); for (let guard = 0; play.question; guard++) {
+        if (guard > 80) throw new Error(`chapter ${place(id)} does not end: ${play.id}`); const key = `${id}.${play.id}`, c = play.ctx, mark = `${key}|${c.tries}|${JSON.stringify(c.m)}`; if (!seen.has(mark)) { seen.add(mark); (out.get(key) ?? out.set(key, []).get(key)!).push(c); }
         const q = play.question, no = q.dk?.(c) !== '' && r() < shy && q.control(c).do !== 'words'; let a = no ? DK : guess(q.control(c), r); if (keen) for (let i = 0; i < 40; i++) { const b = guess(q.control(c), r); if (RIGHT.test(q.judge(b, c).tag)) { a = b; break; } } play.answer(a); play.on();
       }
     }

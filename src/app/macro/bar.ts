@@ -200,7 +200,7 @@ export class MacroBar {
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
       el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#guide = this.#key(t('Guide'), t('What the Macro view shows and how to use it, with its tour'), () => h.guide())),
-      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#key(t('Course'), t('Seven sentences many people believe about Bitcoin. You test each of them yourself, on this chart'), () => h.course(), 'tour-btn'))));
+      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#key(t('Course'), t('Sentences many people believe about Bitcoin. You test each of them yourself, on this chart'), () => h.course(), 'tour-btn'))));
     this.root.replaceChildren(...decks);
   }
 

@@ -12,6 +12,9 @@ import { traceOf } from '../here.ts';
  */
 export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h'] as const;
 export type Series = (typeof SERIES)[number];
+/** What a chapter stands on besides the price: series, the coins by their sticker, and what is left of each day's coins. */
+export interface Needs { readonly chain?: readonly Series[]; readonly cost?: true; readonly left?: true }
+export interface Got { readonly chain?: ReadonlyMap<string, ChainSeries>; readonly cost?: CostMap; readonly left?: LeftTable }
 
 /** The day the course stands on: the lowest close of the fall that began in October 2025, so far as was known then. */
 export const TODAY = '2026-12-05';
@@ -30,20 +33,26 @@ export interface Bell { readonly day: number; readonly low: number; readonly fur
 export interface Coin { readonly day: number; readonly price: number; readonly loss: boolean }
 export interface Wall { readonly day: number; readonly price: number; readonly came: boolean; readonly broke: boolean }
 
+/** A chapter that asks for what it hasn't named among its needs is a mistake of ours, not something that can be waited for. */
+function there<X>(v: X | null | undefined, name: string): X { if (v === null || v === undefined) throw new Error(`the course needs ${name}`); return v; }
+
 export class Truth {
   /** 5 December 2026, as a place in the days. */
   readonly x: number;
-  /** Coins of a hundred at a loss, by day. */
-  readonly seen: Int32Array;
-  readonly #chain = new Map<Series, Float64Array>();
+  readonly #chain = new Map<Series, Float64Array>(); #cost: CostMap | null = null; #left: LeftTable | null = null;
   /** The place of day 0 in the table of what is left of each day's coins. */
-  readonly #shift: number;
-  constructor(readonly days: Days, chain: ReadonlyMap<string, ChainSeries>, readonly cost: CostMap, readonly left: LeftTable) {
-    for (const id of SERIES) { const s = chain.get(id); if (!s) throw new Error(`the course needs ${id}`); this.#chain.set(id, onDays(s, days)); }
-    this.x = this.at(TODAY); this.#shift = Math.round((days.from - left.from) / DAY);
-    this.seen = Int32Array.from(this.of('supply_in_profit_share'), v => Number.isFinite(v) ? Math.round(100 - v) : -1);
+  #shift = 0;
+  constructor(readonly days: Days, got: Got = {}) { this.x = this.at(TODAY); this.give(got); }
+  /** What a chapter stands on comes when that chapter is opened, or a little before. */
+  give({ chain, cost, left }: Got): void {
+    for (const id of SERIES) { const s = chain?.get(id); if (s && !this.#chain.has(id)) this.#chain.set(id, onDays(s, this.days)); } if (cost) this.#cost = cost; if (left) { this.#left = left; this.#shift = Math.round((this.days.from - left.from) / DAY); }
   }
-  of(id: Series): Float64Array { return this.#chain.get(id)!; }
+  has(needs: Needs): boolean { return (needs.chain ?? []).every(id => this.#chain.has(id)) && !(needs.cost && !this.#cost) && !(needs.left && !this.#left); }
+  of(id: Series): Float64Array { return there(this.#chain.get(id), id); }
+  get cost(): CostMap { return there(this.#cost, 'cost'); }
+  get left(): LeftTable { return there(this.#left, 'left'); }
+  /** Coins of a hundred at a loss, by day. */
+  get seen(): Int32Array { return this.#keep('seen', () => Int32Array.from(this.of('supply_in_profit_share'), v => Number.isFinite(v) ? Math.round(100 - v) : -1)); }
   /** What has been worked out once is kept: a question asks for the same number again with every pull of a bar. */
   #kept = new Map<string, unknown>();
   #keep<X>(key: string, make: () => X): X { let v = this.#kept.get(key) as X | undefined; if (v === undefined) this.#kept.set(key, v = make()); return v; }

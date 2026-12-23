@@ -1,10 +1,11 @@
-import { t, tn } from '../../i18n.ts';
-import { LOWS_LIT, LAMPS } from './lamps.ts';
-import { about, day, inner, join, list, lowMonth, near, pct, short, times, usd } from './say.ts';
-import { END, type Answer, type Card, type CardId, type Chapter, type Ctx, type Edges, type Scene, type Verdict } from './types.ts';
+import { t, tn } from '../../../i18n.ts';
+import { LOWS_LIT, LAMPS } from '../lamps.ts';
+import { place } from '../order.ts';
+import { about, day, inner, join, list, lowMonth, near, pct, short, times, usd } from '../say.ts';
+import { END, type Answer, type Card, type CardId, type Chapter, type Ctx, type Edges, type Scene, type Verdict } from '../types.ts';
 
 /**
- * 7 · "Looking back, it was obvious." Two days whose readings are the same and whose following years were opposites, first without their dates, then every
+ * "Looking back, it was obvious." Two days whose readings are the same and whose following years were opposites, first without their dates, then every
  * day like them, then the day the course began with. The two were searched for because they are so alike, and the course says so.
  */
 export const FIRST = '2014-11-02', SECOND = '2020-03-15';
@@ -74,8 +75,10 @@ export function since(c: Ctx): string {
 /** The edges somebody has set for that year, for whoever comes back to look; empty: there are none. */
 export const watched = (c: Ctx): string => c.m.now ? join(t('Your edges for the year after {day} are {a} to {b}.', { day: day(c.T, c.T.x), ...dollars(c, c.m.now) }), since(c)) : '';
 
-export const CHAPTER7: Chapter = {
-  n: 7, belief: () => t('Looking back, it was obvious.'), first: 'three',
+export const chapter: Chapter = {
+  id: 'hindsight', belief: () => t('Looking back, it was obvious.'), first: 'three',
+  about: () => t('An unknown day, three questions, and the year that followed.'),
+  needs: { chain: ['supply_in_profit_share', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h'] }, open: true,
   questions: {
     three: {
       lead: () => t('Here is an unknown day from Bitcoin’s past, with no date or dollar price. The scale shows multiples of that day’s price, and everything after is covered.'),
@@ -94,7 +97,7 @@ export const CHAPTER7: Chapter = {
       control: () => ({ do: 'keys', keys: [{ key: 'swap', words: t('Swap one') }, { key: 'keep', words: t('Keep mine') }] }), dk: () => '', scene: c => blind(c, a1(c)),
       judge(a, c) {
         const next = 'range'; if (a.kind === 'key' && a.key === 'swap') { const three = [...(c.m.three ?? DEFAULT).slice(0, 2), 'taken' as const]; return { tag: 'swap', next, keep: { three }, say: t('${a} in losses for every ${b} in gains. That gives you two witnesses, if you count this one on its own.', parts(c, a1(c))) }; }
-        return { tag: 'keep', next, say: c.m.witnesses !== undefined && c.m.witnesses <= 3 ? t('Fair enough. In chapter 6 you put the witnesses among 28 lamps at {n}. Weigh these three the same way.', { n: c.m.witnesses }) : t('Fair enough. Keep in mind that they count as one when you weigh them.') };
+        return { tag: 'keep', next, say: c.m.witnesses !== undefined && c.m.witnesses <= 3 ? t('Fair enough. In chapter {k} you put the witnesses among 28 lamps at {n}. Weigh these three the same way.', { n: c.m.witnesses, k: place('lamps') }) : t('Fair enough. Keep in mind that they count as one when you weigh them.') };
       },
     },
     which: {
@@ -192,30 +195,30 @@ export const CHAPTER7: Chapter = {
     },
     sure3: {
       ask: () => t('And how sure are you now that the low was in on that day?'),
-      control: c => ({ do: 'bar', min: 0, max: 100, says: SURE(), marks: [...(c.m.sure1 === undefined ? [] : [{ at: c.m.sure1, words: t('at first') }]), ...(c.m.sure2 === undefined ? [] : [{ at: c.m.sure2, words: t('after chapter 6') }])] }), scene: c => today(c),
+      control: c => ({ do: 'bar', min: 0, max: 100, says: SURE(), marks: [...(c.m.sure1 === undefined ? [] : [{ at: c.m.sure1, words: t('at first') }]), ...(c.m.sure2 === undefined ? [] : [{ at: c.m.sure2, words: t('after chapter {n}', { n: place('lamps') }) }])] }), scene: c => today(c),
       judge(a, c) {
-        const next = 'since'; if (a.kind !== 'count') return { tag: 'dk', next, say: t('After seven chapters, you’ve earned that answer.') };
-        const s = c.m.sure1, w = { s3: a.n, s1: s ?? 0 }, keep = { sure3: a.n }; if (s === undefined) return { tag: 'for the first time', next, keep, say: t('{s3} of 100. Keep that number, since it appears on the last page.', w) };
+        const next = 'since'; if (a.kind !== 'count') return { tag: 'dk', next, say: t('After all those questions, you’ve earned that answer.') };
+        const s = c.m.sure1, w = { s3: a.n, s1: s ?? 0, k: place('lamps') }, keep = { sure3: a.n }; if (s === undefined) return { tag: 'for the first time', next, keep, say: t('{s3} of 100. Keep that number, since it appears on the last page.', w) };
         if (a.n <= s - 8) return { tag: 'lower', next, keep, say: t('You said {s1} of 100 when you first saw the 28 lamps, and {s3} now. Nothing about that day has changed.', w) };
-        return a.n >= s + 8 ? { tag: 'higher', next, keep, say: t('{s3} of 100, up from {s1} at the start of chapter 6. You’ve seen what followed such days, though remember how few there were.', w) } : { tag: 'the same', next, keep, say: t('{s3} of 100, about where you started chapter 6. Now you know what that number rests on, and what it doesn’t.', w) };
+        return a.n >= s + 8 ? { tag: 'higher', next, keep, say: t('{s3} of 100, up from {s1} at the start of chapter {k}. You’ve seen what followed such days, though remember how few there were.', w) } : { tag: 'the same', next, keep, say: t('{s3} of 100, about where you started chapter {k}. Now you know what that number rests on, and what it doesn’t.', w) };
       },
     },
     since: {
       lead: since, ask: () => t('One last thing. Someone points to a chart and says the low is in. What do you ask first?'),
-      control: () => ({ do: 'keys', keys: [{ key: '1', words: t('Which coins, and how many?') }, { key: '2', words: t('Lowest by which measure?') }, { key: '3', words: t('How often did that sign come too early?') }, { key: '4', words: t('Did someone let go, or did coins just move?') }, { key: '5', words: t('Who are the many?') }, { key: '6', words: t('How many of those signals are one and the same?') }, { key: '7', words: t('What followed all the other days like this one?') }] }),
+      control: () => ({ do: 'keys', keys: [{ key: 'loss', words: t('Which coins, and how many?') }, { key: 'worst', words: t('Lowest by which measure?') }, { key: 'half', words: t('How often did that sign come too early?') }, { key: 'fewer', words: t('Did someone let go, or did coins just move?') }, { key: 'wall', words: t('Who are the many?') }, { key: 'lamps', words: t('How many of those signals are one and the same?') }, { key: 'hindsight', words: t('What followed all the other days like this one?') }] }),
       scene: c => ({ from: c.T.at('2025-06-01'), to: Math.max(c.T.days.n - 1, c.T.x + 365), cut: c.T.days.n - 1, reach: [c.T.now * 0.4], marks: [{ k: 'flag', day: c.T.x, words: `${short(c.T, c.T.x)} · ${usd(c.T.now)}` }, ...(c.m.now ? [{ k: 'band' as const, lo: c.T.now * c.m.now.lo, hi: c.T.now * c.m.now.hi, from: c.T.x, to: c.T.x + 365, tone: 'accent' as const, words: t('your edges') }] : [])] }),
       judge(a, c) {
         const next = 'words'; if (a.kind !== 'key') return { tag: 'dk', next, say: t('Start with the shortest one then. How do you know?') };
         const of: Record<string, () => string> = {
-          1: () => t('First you worked out {n} of 100 coins. The price on a coin’s day decides whether it is at a loss, not its age.', { n: c.T.seen[c.T.x]! }),
-          2: () => c.m.worst ? t('Just like the six lows. You picked {month} as the worst, then had to say by what measure.', { month: lowMonth(c.T, c.m.worst) }) : t('Just like the six lows. Which of them looked worst depended on what you measured.'),
-          3: () => c.m.bell === undefined ? t('Think of the bell at half. It rang six times, and five times the price still dropped by more than a quarter.') : t('Think of your bell set at {n}. Every number rang too early, too late, or not at all.', { n: c.m.bell }),
-          4: () => t('Take December 17, 2026. More losses were taken than on any day before, yet nobody can say who gave up.'),
-          5: () => t('Remember the wall at $84,000. That was one exchange on one Saturday.'),
-          6: () => t('Remember the 28 lamps. When nothing but the price changed, 25 went out.'),
-          7: () => { const q = after(c); return t('Think of those five stretches, from {f} % lower to {k} times as high. Anyone who shows you one day picked it.', { f: pct(1 - q.lo), k: Math.round(q.hi) }); },
+          loss: () => t('First you worked out {n} of 100 coins. The price on a coin’s day decides whether it is at a loss, not its age.', { n: c.T.seen[c.T.x]! }),
+          worst: () => c.m.worst ? t('Just like the six lows. You picked {month} as the worst, then had to say by what measure.', { month: lowMonth(c.T, c.m.worst) }) : t('Just like the six lows. Which of them looked worst depended on what you measured.'),
+          half: () => c.m.bell === undefined ? t('Think of the bell at half. It rang six times, and five times the price still dropped by more than a quarter.') : t('Think of your bell set at {n}. Every number rang too early, too late, or not at all.', { n: c.m.bell }),
+          fewer: () => t('Take December 17, 2026. More losses were taken than on any day before, yet nobody can say who gave up.'),
+          wall: () => t('Remember the wall at $84,000. That was one exchange on one Saturday.'),
+          lamps: () => t('Remember the 28 lamps. When nothing but the price changed, 25 went out.'),
+          hindsight: () => { const q = after(c); return t('Think of those five stretches, from {f} % lower to {k} times as high. Anyone who shows you one day picked it.', { f: pct(1 - q.lo), k: Math.round(q.hi) }); },
         };
-        return { tag: `chapter ${a.key}`, next, say: of[a.key]!() };
+        return { tag: `as in ${a.key}`, next, say: of[a.key]!() };
       },
     },
     words: {
@@ -228,7 +231,7 @@ export const CHAPTER7: Chapter = {
       scene: c => blind(c, a1(c), { open: true }), judge: (): Verdict => ({ tag: 'done', next: END, say: '' }),
     },
   },
-  end: () => t('That brings you to the end of all seven.'),
+  end: () => t('That was the last of the chapters.'),
   own: () => t('Looking back, it seems obvious. On the day itself, nearly the same readings led to opposite years.'),
   names: () => t('Elsewhere, people call this “hindsight bias”.'),
   on: () => '',

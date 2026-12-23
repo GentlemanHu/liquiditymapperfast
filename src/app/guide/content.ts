@@ -565,7 +565,7 @@ export const SECTIONS: readonly Section[] = [
     id: 'macro-tour', title: 'The tour and the course', part: 'The Macro view', book: 'macro',
     blocks: [
       { t: 'p', go: 'tour', text: '**The tour** takes two minutes. Nothing it draws is kept.' },
-      { t: 'p', go: 'course', text: '**The course** lets you test what many people believe, like “When half of all coins are at a loss, the low is in.” Seven chapters of about five minutes.' },
+      { t: 'p', go: 'course', text: '**The course** lets you test what many people believe, like “When half of all coins are at a loss, the low is in.” Each chapter takes about five minutes.' },
     ],
   },
   {

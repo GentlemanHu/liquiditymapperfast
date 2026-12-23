@@ -1,11 +1,11 @@
-import { t, tn } from '../../i18n.ts';
-import { indicator } from '../catalog.ts';
-import { history } from './ch2.ts';
-import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from './lamps.ts';
-import { about, day, join, month, near, pct, short, usd } from './say.ts';
-import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from './types.ts';
+import { t, tn } from '../../../i18n.ts';
+import { indicator } from '../../catalog.ts';
+import { history } from './worst.ts';
+import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from '../lamps.ts';
+import { about, day, join, month, near, pct, short, usd } from '../say.ts';
+import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from '../types.ts';
 
-/** 6 · "28 signals say low. They can't all be wrong." How many of them look at anything but the price, and when they were made. */
+/** "28 signals say low. They can't all be wrong." How many of them look at anything but the price, and when they were made. */
 const at = (c: Ctx, iso: string): number => c.T.at(iso);
 const sceneOf = (c: Ctx, a: string, b: string | number, cut: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => { const i = (v: string | number): number => typeof v === 'string' ? c.T.at(v) : v; return { from: i(a), to: i(b), cut: i(cut), marks, ...more }; };
 const IDS = LAMPS.map(q => q[0]), ALL = IDS.length, COPIES = LAMPS.filter(q => q[1] !== null).length, REST = ALL - COPIES, NOV = '2026-11-30', LOW = '2018-12-15', HIGH = '2025-10-06';
@@ -20,8 +20,10 @@ const then2018 = (c: Ctx, sorted: boolean): Scene => sceneOf(c, '2017-06-01', '2
 const highs = (c: Ctx, all: boolean): Scene => history(c, (Object.keys(HIGHS_LIT) as (keyof typeof HIGHS_LIT)[]).map((d): Mark => ({ k: 'flag', day: at(c, d), words: d !== HIGH || all ? String(HIGHS_LIT[d]) : '?', tone: d === HIGH ? 'accent' : 'plain' })));
 const own = (c: Ctx): readonly { at: number; words: string }[] => c.m.sure1 === undefined ? [] : [{ at: c.m.sure1, words: t('at first') }];
 
-export const CHAPTER6: Chapter = {
-  n: 6, belief: () => t('28 signals say low. They can’t all be wrong.'), first: 'sure',
+export const chapter: Chapter = {
+  id: 'lamps', belief: () => t('28 signals say low. They can’t all be wrong.'), first: 'sure',
+  about: () => t('When 28 readings agree, how many witnesses is that?'),
+  needs: {}, open: true,
   questions: {
     sure: {
       lead: c => t('On {day}, {n} lamps on this page say “low”. Behind each lamp is an indicator that was as low as this on at most 5 of 100 days in its past.', { day: day(c.T, c.T.x), n: ALL }),

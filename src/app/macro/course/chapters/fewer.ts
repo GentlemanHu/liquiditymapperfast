@@ -1,8 +1,8 @@
-import { t } from '../../i18n.ts';
-import { bn, change, day, hundred, join, near, pct, short, usd } from './say.ts';
-import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from './types.ts';
+import { t } from '../../../i18n.ts';
+import { change, day, hundred, join, near, pct, short, tight, usd } from '../say.ts';
+import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from '../types.ts';
 
-/** 4 · "Fewer coins at a loss: people are recovering." The count falls when a coin moves, not when a loss is healed; and a coin may move without anybody letting go. */
+/** "Fewer coins at a loss: people are recovering." The count falls when a coin moves, not when a loss is healed; and a coin may move without anybody letting go. */
 const at = (c: Ctx, iso: string): number => c.T.at(iso);
 const sceneOf = (c: Ctx, a: string, b: string, cut: string, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: at(c, a), to: at(c, b), cut: at(c, cut), marks, ...more });
 const P = '2014-09-17', Q = '2015-12-11', TOP = '2013-12-04', R = '2024-11-19', S = '2025-11-17', D0 = '2026-12-06', D1 = '2026-12-20', MOST = '2026-12-17';
@@ -16,15 +16,17 @@ const counts = (c: Ctx): { a: number; b: number } => ({ a: c.T.seen[at(c, P)]!, 
 const taken = (c: Ctx, from: string, to: string): number => { let sum = 0; for (let i = at(c, from) + 1; i <= at(c, to); i++) sum += c.T.taken(i); return sum; };
 const mirror = (c: Ctx, marks: readonly Mark[] = [], both = false): Scene => sceneOf(c, '2024-09-01', '2025-12-15', S, [level(c, R), flag(c, R), flag(c, S, both), ...marks]);
 const above = (c: Ctx): number => Math.round(100 * c.T.over(at(c, R) + 1, at(c, S) - 1, c.T.close(at(c, R))) / (at(c, S) - at(c, R) - 1));
-const losses = (c: Ctx): Mark => ({ k: 'bars', tone: 'loss', words: t('losses taken each day'), at: at(c, MOST), of: Array.from({ length: at(c, D1) - at(c, D0) + 1 }, (_, i) => [at(c, D0) + i, c.T.taken(at(c, D0) + i)] as const) });
+const losses = (c: Ctx): Mark => ({ k: 'bars', tone: 'loss', words: t('losses taken each day'), says: v => tight(v, '$'), at: at(c, MOST), of: Array.from({ length: at(c, D1) - at(c, D0) + 1 }, (_, i) => [at(c, D0) + i, c.T.taken(at(c, D0) + i)] as const) });
 const december = (c: Ctx, marks: readonly Mark[] = []): Scene => sceneOf(c, '2026-11-20', '2026-12-21', D1, [{ k: 'flag', day: at(c, D0), words: `${near(c.T, at(c, D0))} · ${price(c, D0)}` }, { k: 'flag', day: at(c, D1), words: `${near(c.T, at(c, D1))} · ${price(c, D1)}` }, ...marks]);
 /** 650,000: how many fewer were at a loss, in round tens of thousands. */
 const fewer = (c: Ctx): string => (Math.round((c.T.lost(at(c, D0)) - c.T.lost(at(c, D1))) / 1e4) * 1e4).toLocaleString('en-US');
 /** What is known of those weeks, whichever way somebody comes to it. */
 const known = (): string => t('We know this about those weeks. Upbit moved its own coins on the 10th, and Coinbase had said it would move more of its coins to new wallets from the 16th on.');
 
-export const CHAPTER4: Chapter = {
-  n: 4, belief: () => t('Fewer coins at a loss: people are recovering.'), first: 'same',
+export const chapter: Chapter = {
+  id: 'fewer', belief: () => t('Fewer coins at a loss: people are recovering.'), first: 'same',
+  about: () => t('Where a loss goes when its coin moves.'),
+  needs: { chain: ['supply_in_profit_share', 'circulating_supply', 'realized_loss_sum_24h'], left: true }, open: true,
   questions: {
     same: {
       lead: c => join(c.m.coin === undefined && !c.m.worst && c.m.limit === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. When that sticker is higher than the price now, the coin is at a loss.'), t('A coin costs {price} on {day}, with {n} of 100 coins at a loss.', { day: day(c.T, at(c, P)), price: price(c, P), n: counts(c).a })),
@@ -72,7 +74,7 @@ export const CHAPTER4: Chapter = {
       control: () => ({ do: 'keys', keys: [{ key: 'gone', words: t('Gone') }, { key: 'before', words: t('With the one who let go') }, { key: 'after', words: t('With the one who has the coin') }] }),
       scene: c => pair(c, [sticker(c, movedOn(c), c.T.close(at(c, Q))), { k: 'drop', day: movedOn(c), from: c.T.close(at(c, TOP)), to: c.T.close(movedOn(c)), words: `−${pct(1 - c.T.close(movedOn(c)) / c.T.close(at(c, TOP)))} %`, tone: 'loss' }]),
       judge(a, c) {
-        const w = { high: price(c, TOP), p: usd(c.T.close(movedOn(c))) }, next = 'mirror', shared = t('Between those two dates, {n} of 100 coins got a new sticker, and ${sum} billion in losses were taken this way.', { sum: bn(taken(c, P, Q)), n: Math.round(100 * c.T.moved(at(c, P) + 1, at(c, Q), at(c, Q))) });
+        const w = { high: price(c, TOP), p: usd(c.T.close(movedOn(c))) }, next = 'mirror', shared = t('Between those two dates, {n} of 100 coins got a new sticker, and {sum} in losses were taken this way.', { sum: usd(taken(c, P, Q), 1e9), n: Math.round(100 * c.T.moved(at(c, P) + 1, at(c, Q), at(c, Q))) });
         if (a.kind !== 'key') return { tag: 'dk', next, say: join(t('Trace the coin from {high} down to {p}. That loss stayed with the one who let go. The count sees only the coin.', w), shared) };
         if (a.key === 'gone') return { tag: 'gone', next, say: join(t('The loss looks gone because the count forgot it. Yet someone started at {high} and let go at {p}. The loss was taken, not healed.', w), shared) };
         return a.key === 'before' ? { tag: 'the one who let go', next, say: join(t('Yes, and for good. The coin starts over with a new sticker, while the count watches only the coin.'), shared) } : { tag: 'the one who has it now', next, say: join(t('The new owner starts at {p} and has lost nothing. That loss stayed with the one who let go.', w), shared) };
@@ -103,11 +105,11 @@ export const CHAPTER4: Chapter = {
       ask: c => t('On {a} the price was {pa}, and on {b} it was {pb}, with {n} fewer coins at a loss. Pick the day in between when the most losses were taken.', { a: near(c.T, at(c, D0)), pa: price(c, D0), b: near(c.T, at(c, D1)), pb: price(c, D1), n: fewer(c) }),
       control: c => ({ do: 'day', from: at(c, D0), to: at(c, D1) }), scene: c => december(c),
       judge(a, c) {
-        const most = at(c, MOST), rise = pct(c.T.close(most) / c.T.close(most - 1) - 1), w = { most: near(c.T, most), sum: bn(c.T.taken(most)), rise }, look = december(c, [losses(c)]), next = 'what';
-        if (a.kind !== 'day') return { tag: 'dk', next, look, say: t('Losses taken peaked on {most} at ${sum} billion, more than on any day before. Yet the price rose {rise} % that day.', w) };
-        if (a.day === most) return { tag: 'right', next, look, say: t('Yes, {most}, with ${sum} billion in losses taken, more than on any day before. Yet the price rose {rise} %.', w) };
-        const move = c.T.close(a.day) / c.T.close(a.day - 1) - 1, q = { ...w, day: near(c.T, a.day), x: change(move), y: bn(c.T.taken(a.day)) };
-        return move < -0.01 ? { tag: 'a day of falling prices', next, look, say: t('You looked for a drop. On {day}, the price moved {x}, with ${y} billion in losses taken. The most came on {most} at ${sum} billion, more than on any day before. Yet the price rose {rise} %.', q) } : { tag: 'another day', next, look, say: t('On {day}, losses taken were ${y} billion. The most came on {most} at ${sum} billion, more than on any day before. Yet the price rose {rise} %.', q) };
+        const most = at(c, MOST), rise = pct(c.T.close(most) / c.T.close(most - 1) - 1), w = { most: near(c.T, most), sum: usd(c.T.taken(most), 1e9), rise }, look = december(c, [losses(c)]), next = 'what';
+        if (a.kind !== 'day') return { tag: 'dk', next, look, say: t('Losses taken peaked on {most} at {sum}, more than on any day before. Yet the price rose {rise} % that day.', w) };
+        if (a.day === most) return { tag: 'right', next, look, say: t('Yes, {most}, with {sum} in losses taken, more than on any day before. Yet the price rose {rise} %.', w) };
+        const move = c.T.close(a.day) / c.T.close(a.day - 1) - 1, q = { ...w, day: near(c.T, a.day), x: change(move), y: usd(c.T.taken(a.day), 1e9) };
+        return move < -0.01 ? { tag: 'a day of falling prices', next, look, say: t('You looked for a drop. On {day}, the price moved {x}, with {y} in losses taken. The most came on {most} at {sum}, more than on any day before. Yet the price rose {rise} %.', q) } : { tag: 'another day', next, look, say: t('On {day}, losses taken were {y}. The most came on {most} at {sum}, more than on any day before. Yet the price rose {rise} %.', q) };
       },
     },
     what: {

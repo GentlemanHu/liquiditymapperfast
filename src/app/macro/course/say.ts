@@ -18,16 +18,37 @@ export const brief = (T: Truth, i: number): string => written(T.time(i), { year:
 export const near = (T: Truth, i: number): string => written(T.time(i), { month: 'long', day: 'numeric' });
 
 const plain = (n: number, decimals = 0): string => n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-/** Dollars as they are said: $43,079, $452, $5.13, $61.5 million. */
-export function usd(p: number): string {
-  if (p >= 1e6) return t('${n} million', { n: plain(p / 1e6, p < 1e8 ? 1 : 0) });
-  return `$${plain(p, p >= 100 ? 0 : 2)}`;
+/** No more figures behind the point than it takes: 35.2, 819, 1. */
+const spare = (n: number, most: number): string => n.toLocaleString('en-US', { maximumFractionDigits: most });
+
+/**
+ * What is large is said with the word for its size, and only here: a sentence has one place for the whole of it and never a number with "million" typed
+ * behind it. Most languages count in thousands of thousands, Chinese, Japanese and Korean in ten thousands: 3.6 million is 360万, $819 billion is $8,190億.
+ */
+const MYRIADS: Readonly<Record<string, readonly [ten4: string, ten8: string, ten12: string]>> = { zh: ['万', '亿', '万亿'], ja: ['万', '億', '兆'], ko: ['만', '억', '조'] };
+const myriads = (v: number, [a, b, c]: readonly [string, string, string]): string => v >= 1e12 ? spare(v / 1e12, 2) + c : v >= 1e8 ? spare(v / 1e8, 2) + b : spare(v / 1e4, 0) + a;
+type Unit = 1e6 | 1e9;
+const unitOf = (v: number): Unit => v >= 1e9 ? 1e9 : 1e6;
+/** So many units with one figure behind the point; from a hundred on without. */
+const inUnits = (v: number, unit: Unit, most = 1): number => Number((v / unit).toFixed(v / unit < 100 ? most : 0));
+
+/** Dollars as they are said: $43,079, $452, $5.13, $61.5 million, $819 billion. `unit`: what they are counted in where they stand beside other sums, $0.9 billion. */
+export function usd(p: number, unit?: Unit): string {
+  if (p < 1e6 && !unit) return `$${plain(p, p >= 100 ? 0 : 2)}`; if (!p) return '$0'; const u = unit ?? unitOf(p), n = inUnits(p, u), own = MYRIADS[language()];
+  return own ? `$${myriads(n * u, own)}` : u === 1e9 ? t('${n} billion', { n: spare(n, 1) }) : t('${n} million', { n: spare(n, 1) });
+}
+/** Coins as they are said: 12.2 million, 650,000 in round ten thousands, 1,200. `most`: how many figures behind the point. */
+export function many(v: number, most = 1): string {
+  const own = MYRIADS[language()]; if (v < 1e6) { const n = v < 1e4 ? Math.round(v) : Math.round(v / 1e4) * 1e4; return own && n >= 1e4 ? myriads(n, own) : plain(n); }
+  const n = inUnits(v, 1e6, most); return own ? myriads(n * 1e6, own) : t('{n} million', { n: spare(n, 1) });
+}
+/** The same on the chart, where there is no room for words: 12.2M, and with a sign before it $35B. */
+export function tight(v: number, sign = ''): string {
+  const own = MYRIADS[language()]; if (v < 1e6) return sign + (own && v >= 1e4 ? myriads(v, own) : spare(v, v < 100 ? 2 : 0)); const u = unitOf(v), n = inUnits(v, u);
+  return sign + (own ? myriads(n * u, own) : `${spare(n, 1)}${u === 1e9 ? 'B' : 'M'}`);
 }
 /** A price rounded to so many figures: $51,900. */
 export const about = (p: number, figures = 3): string => usd(Number(p.toPrecision(figures)));
-/** Billions of dollars and millions of coins, with one figure behind the point: 10.1, 12.3. */
-export const bn = (v: number): string => plain(v / 1e9, 1);
-export const mn = (v: number): string => plain(v / 1e6, 1);
 /** A share in whole per cent, without its sign. */
 export const pct = (share: number): string => String(Math.round(Math.abs(share) * 100));
 /** A change with its sign: +2 %, −14 %, 0 %. */

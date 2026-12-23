@@ -1,9 +1,9 @@
-import { t } from '../../i18n.ts';
-import { about, bn, brief, day, join, lowDay, lowMonth, mn, month, pct, short, usd } from './say.ts';
-import { LOW_IDS, type Low } from './truth.ts';
-import { END, type Chapter, type Ctx, type Mark, type Measure, type Pick, type Scene, type Verdict } from './types.ts';
+import { t } from '../../../i18n.ts';
+import { about, brief, day, join, lowDay, lowMonth, many, month, pct, short, tight, usd } from '../say.ts';
+import { LOW_IDS, type Low } from '../truth.ts';
+import { END, type Chapter, type Ctx, type Mark, type Measure, type Pick, type Scene, type Verdict } from '../types.ts';
 
-/** 2 · "More coins at a loss than ever. The worst crash ever." What the count sees and what it doesn't; what "worst" is measured by. */
+/** "More coins at a loss than ever. The worst crash ever." What the count sees and what it doesn't; what "worst" is measured by. */
 export const HISTORY = '2011-01-01';
 export const rings = (c: Ctx, words: (id: Low) => string = id => brief(c.T, lowDay(c.T, id))): Pick[] => LOW_IDS.map(id => ({ id, day: lowDay(c.T, id), words: words(id) }));
 const all = (c: Ctx, marks: readonly Mark[] = [], more: Partial<Scene> = {}): Scene => ({ from: c.T.at(HISTORY), to: c.T.x, cut: c.T.x, marks, ...more });
@@ -17,7 +17,7 @@ const yours = (c: Ctx): number => { const p = c.m.coin === undefined ? 0 : c.T.c
 const valued = (c: Ctx, by: Measure, id: Low): number => { const i = lowDay(c.T, id); return by === 'number' ? c.T.lost(i) : by === 'sticker' ? c.T.underSticker(i) : c.T.under(i); };
 const first = (c: Ctx, by: Measure): Low => LOW_IDS.reduce((a, b) => valued(c, by, b) > valued(c, by, a) ? b : a);
 const place = (c: Ctx, by: Measure, id: Low): number => 1 + LOW_IDS.filter(q => valued(c, by, q) > valued(c, by, id)).length;
-const said = (c: Ctx, by: Measure, id: Low): string => by === 'number' ? t('{n} million coins', { n: mn(valued(c, by, id)) }) : by === 'sticker' ? t('{n} % below the average sticker', { n: pct(valued(c, by, id)) }) : t('{n} % below the high', { n: pct(valued(c, by, id)) });
+const said = (c: Ctx, by: Measure, id: Low): string => by === 'number' ? t('{coins} coins', { coins: many(valued(c, by, id)) }) : by === 'sticker' ? t('{n} % below the average sticker', { n: pct(valued(c, by, id)) }) : t('{n} % below the high', { n: pct(valued(c, by, id)) });
 /** From the price up to the average sticker of its time, at each of the six. */
 const bars = (c: Ctx, named = true): Mark[] => LOW_IDS.map(id => { const i = lowDay(c.T, id); return { k: 'drop', day: i, from: c.T.sticker(i), to: c.T.close(i), ...(named ? { words: `${pct(c.T.underSticker(i))} %` } : {}), tone: 'loss' }; });
 const A = ['2026-01-28', '2026-01-29'] as const, B = ['2026-01-29', '2026-02-05'] as const;
@@ -29,25 +29,27 @@ const stickers = (c: Ctx): Scene => sceneOf(c, '2019-01-01', c.T.x, [now(c)], { 
 const gap = (c: Ctx, more: readonly Mark[] = []): Scene => { const s = c.T.sticker(c.T.x); return sceneOf(c, '2021-01-01', c.T.x, [now(c), ...more, { k: 'line', price: s, tone: 'accent', words: t('average sticker {price}', { price: about(s) }) }, { k: 'drop', day: c.T.x, from: s, to: c.T.now, words: `${pct(c.T.underSticker(c.T.x))} %`, tone: 'loss' }]); };
 const under = (c: Ctx): string => pct(c.T.underSticker(c.T.x));
 
-export const CHAPTER2: Chapter = {
-  n: 2, belief: () => t('More coins at a loss than ever. The worst crash ever.'), first: 'worst',
+export const chapter: Chapter = {
+  id: 'worst', belief: () => t('More coins at a loss than ever. The worst crash ever.'), first: 'worst',
+  about: () => t('Six crashes, and more than one way to measure them.'),
+  needs: { chain: ['supply_in_profit_share', 'circulating_supply', 'realized_price'], cost: true },
   questions: {
     worst: {
-      lead: c => join(c.m.coin === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. When that sticker is higher than the price now, the coin is at a loss.'), t('On {day}, the number of coins at a loss reached {n} million, higher than at any low before.', { n: mn(c.T.lost(c.T.x)), day: day(c.T, c.T.x) })),
+      lead: c => join(c.m.coin === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. When that sticker is higher than the price now, the coin is at a loss.'), t('On {day}, the number of coins at a loss reached {coins}, higher than at any low before.', { coins: many(c.T.lost(c.T.x)), day: day(c.T, c.T.x) })),
       ask: () => t('The chart marks the lows of six major falls. Which one would you call the worst?'),
       control: c => ({ do: 'pick', of: rings(c) }), scene: c => all(c),
       judge(a, c) {
-        const coins = mn(c.T.coins(c.T.x)); if (a.kind !== 'key') return { tag: 'dk', next: 'share15', say: t('Let’s take the sentence at its word. Most coins at a loss would make December 2026 the worst, though there were more coins than on any day before, {coins} million in all.', { coins }) };
-        const id = a.key as Low, i = lowDay(c.T, id), w = { month: lowMonth(c.T, id), lost: mn(c.T.lost(i)), fewer: mn(c.T.lost(c.T.x) - c.T.lost(i)), fall: pct(c.T.under(i)), crash: pct(c.T.close(i) / c.T.close(i - 1) - 1) }, keep = { worst: id };
-        if (id === '2026') return { tag: id, next: 'share15', keep, say: t('Going by the number of coins, yes. Still, there were more coins than on any day before, {coins} million.', { coins }) };
-        const say = id === '2011' ? t('In {month}, the price fell {fall} % below the high. Only {lost} million coins were at a loss, a third as many as in December 2026, so you didn’t go by the number of coins.', w)
-          : id === '2020' ? t('In {month}, the price fell {crash} % in one day, with {lost} million coins at a loss, {fewer} million fewer than in December 2026. You didn’t go by the number of coins.', w)
-          : t('In {month}, {lost} million coins were at a loss, {fewer} million fewer than in December 2026. The number of coins didn’t guide you.', w);
+        const coins = many(c.T.coins(c.T.x)); if (a.kind !== 'key') return { tag: 'dk', next: 'share15', say: t('Let’s take the sentence at its word. Most coins at a loss would make December 2026 the worst, though there were more coins than on any day before, {coins} in all.', { coins }) };
+        const id = a.key as Low, i = lowDay(c.T, id), w = { month: lowMonth(c.T, id), lost: many(c.T.lost(i)), fewer: many(c.T.lost(c.T.x) - c.T.lost(i)), fall: pct(c.T.under(i)), crash: pct(c.T.close(i) / c.T.close(i - 1) - 1) }, keep = { worst: id };
+        if (id === '2026') return { tag: id, next: 'share15', keep, say: t('Going by the number of coins, yes. Still, there were more coins than on any day before, {coins} in all.', { coins }) };
+        const say = id === '2011' ? t('In {month}, the price fell {fall} % below the high. Only {lost} coins were at a loss, a third as many as in December 2026, so you didn’t go by the number of coins.', w)
+          : id === '2020' ? t('In {month}, the price fell {crash} % in one day, with {lost} coins at a loss, {fewer} fewer than in December 2026. You didn’t go by the number of coins.', w)
+          : t('In {month}, {lost} coins were at a loss, {fewer} fewer than in December 2026. The number of coins didn’t guide you.', w);
         return { tag: id, next: 'two', keep, say };
       },
     },
     share15: {
-      ask: c => t('Back in January 2015, there were {coins} million coins. How many of 100 were at a loss?', { coins: mn(c.T.coins(lowDay(c.T, '2015'))) }),
+      ask: c => t('Back in January 2015, there were {coins} coins. How many of 100 were at a loss?', { coins: many(c.T.coins(lowDay(c.T, '2015'))) }),
       control: c => ({ do: 'coins', mark: { at: c.T.seen[c.T.x]!, words: month(c.T, c.T.x) } }),
       scene: c => sceneOf(c, '2013-01-01', lowDay(c.T, '2015'), [{ k: 'flag', day: lowDay(c.T, '2015'), words: short(c.T, lowDay(c.T, '2015')) }], { cut: lowDay(c.T, '2015') }),
       judge(a, c) {
@@ -103,7 +105,7 @@ export const CHAPTER2: Chapter = {
       },
     },
     average: {
-      ask: c => t('We need a measure that sees how far the price fell. Average all 20 million stickers together. Where does that average sit on {day}? Drag the line.', { day: day(c.T, c.T.x) }),
+      ask: c => t('We need a measure that sees how far the price fell. Average all {all} stickers together. Where does that average sit on {day}? Drag the line.', { all: many(c.T.coins(c.T.x), 0), day: day(c.T, c.T.x) }),
       control: () => ({ do: 'price', lo: 10_000, hi: 130_000 }), scene: c => sceneOf(c, '2021-01-01', c.T.x, [now(c)]),
       judge(a, c) {
         const s = c.T.sticker(c.T.x), q = c.T.stickers(), w = { avg: about(s), x: under(c), l: about(q.loss), n: c.T.seen[c.T.x]!, rest: 100 - c.T.seen[c.T.x]! }, next = 'under';
@@ -143,10 +145,10 @@ export const CHAPTER2: Chapter = {
       control: () => ({ do: 'keys', keys: [{ key: 'no', words: t('No') }, { key: 'yes', words: t('Yes') }] }),
       scene: c => all(c, bars(c)),
       judge(a, c) {
-        const i = lowDay(c.T, '2015'), w = { day: day(c.T, i), worth: bn(c.T.worth(i)), lost: bn(c.T.paper(i)), left: usd(c.T.close(i)), gone: usd(1000 - Math.round(c.T.close(i))) }, next = 'again';
+        const i = lowDay(c.T, '2015'), w = { day: day(c.T, i), worth: usd(c.T.worth(i)), lost: usd(c.T.paper(i)), left: usd(c.T.close(i)), gone: usd(1000 - Math.round(c.T.close(i))) }, next = 'again';
         const look = sceneOf(c, '2013-06-01', i, [{ k: 'line', price: 1000, words: t('sticker {price}', { price: '$1,000' }), tone: 'plain' }, { k: 'drop', day: i, from: 1000, to: c.T.close(i), words: t('{lost} lost, {left} left', { lost: w.gone, left: w.left }), tone: 'loss' }], { cut: i, reach: [1000] });
-        if (a.kind !== 'key') return { tag: 'dk', next, look, say: t('Picture one coin with a $1,000 sticker when the price is {left}. It has lost {gone} and is worth {left}. On {day}, all coins together were worth ${worth} billion, while losses reached ${lost} billion.', w) };
-        return a.key === 'yes' ? { tag: 'yes', next, look, say: t('They can, and they did. On {day}, all coins were worth ${worth} billion, while losses reached ${lost} billion. In December 2026, those losses were about half of what all coins were worth.', w) } : { tag: 'no', next, look, say: t('They did on {day}. All coins were worth ${worth} billion, while losses reached ${lost} billion. A coin with a $1,000 sticker had lost {gone} and was worth {left}.', w) };
+        if (a.kind !== 'key') return { tag: 'dk', next, look, say: t('Picture one coin with a $1,000 sticker when the price is {left}. It has lost {gone} and is worth {left}. On {day}, all coins together were worth {worth}, while losses reached {lost}.', w) };
+        return a.key === 'yes' ? { tag: 'yes', next, look, say: t('They can, and they did. On {day}, all coins were worth {worth}, while losses reached {lost}. In December 2026, those losses were about half of what all coins were worth.', w) } : { tag: 'no', next, look, say: t('They did on {day}. All coins were worth {worth}, while losses reached {lost}. A coin with a $1,000 sticker had lost {gone} and was worth {left}.', w) };
       },
     },
     again: {
@@ -168,7 +170,7 @@ export const CHAPTER2: Chapter = {
         const id = c.m.worst2 ?? c.m.worst ?? '2026', next = 'words';
         if (a.kind !== 'key') return { tag: 'dk', next, say: t('Then hold on to that question. Worst by what? The sentence doesn’t say either.') };
         if (a.key === 'else') return { tag: 'something else', next, say: t('That’s fair. How fast the price fell, which exchange failed, or what it cost you are measures too, and the sentence names none of them.') };
-        const by = a.key as Measure, win = first(c, by), look = all(c, LOW_IDS.map((q): Mark => ({ k: 'flag', day: lowDay(c.T, q), words: by === 'number' ? `${mn(valued(c, by, q))}M` : `${pct(valued(c, by, q))} %`, tone: q === win ? 'accent' : 'plain' }))), keep = { by }, w = { month: lowMonth(c.T, id), winner: lowMonth(c.T, win), a: said(c, by, win), b: said(c, by, id) };
+        const by = a.key as Measure, win = first(c, by), look = all(c, LOW_IDS.map((q): Mark => ({ k: 'flag', day: lowDay(c.T, q), words: by === 'number' ? tight(valued(c, by, q)) : `${pct(valued(c, by, q))} %`, tone: q === win ? 'accent' : 'plain' }))), keep = { by }, w = { month: lowMonth(c.T, id), winner: lowMonth(c.T, win), a: said(c, by, win), b: said(c, by, id) };
         if (win !== id) return { tag: 'doesn’t fit', next: 'clash', keep, look, say: t('By that measure, {winner} was the worst at {a}, compared with {b} in {month}.', w) };
         return by === 'number' ? { tag: 'fits, by number', next, keep, look, say: t('By that measure, {month} really was the worst at {b}. By the average sticker, though, it comes fifth of six.', w) } : { tag: 'fits, by depth', next, keep, look, say: t('By that measure, {month} really was the worst at {b}. By the number of coins, though, it comes last.', w) };
       },
@@ -176,7 +178,7 @@ export const CHAPTER2: Chapter = {
     clash: {
       ask: () => t('Only one of the two can stay. Which goes?'),
       control: c => ({ do: 'keys', keys: [{ key: 'day', words: lowMonth(c.T, c.m.worst2 ?? c.m.worst ?? '2026') }, { key: 'measure', words: t('The measure') }] }),
-      scene: c => all(c, LOW_IDS.map((q): Mark => { const by = c.m.by ?? 'number'; return { k: 'flag', day: lowDay(c.T, q), words: by === 'number' ? `${mn(valued(c, by, q))}M` : `${pct(valued(c, by, q))} %`, tone: q === first(c, by) ? 'accent' : 'plain' }; })),
+      scene: c => all(c, LOW_IDS.map((q): Mark => { const by = c.m.by ?? 'number'; return { k: 'flag', day: lowDay(c.T, q), words: by === 'number' ? tight(valued(c, by, q)) : `${pct(valued(c, by, q))} %`, tone: q === first(c, by) ? 'accent' : 'plain' }; })),
       judge(a, c) {
         const next = 'words', w = { month: lowMonth(c.T, c.m.worst2 ?? c.m.worst ?? '2026'), winner: lowMonth(c.T, first(c, c.m.by ?? 'number')) }; if (a.kind !== 'key') return { tag: 'dk', next, say: t('Then let’s leave it open. That measure points to {winner}, and {month} would need a different one.', w) };
         return a.key === 'day' ? { tag: 'the day', next, keep: { worst2: first(c, c.m.by ?? 'number') }, say: t('So {winner} is your pick, with a measure you can name. That’s more than the sentence gives us.', w) } : { tag: 'the measure', next, say: t('That’s fair. How fast the price fell, which exchange failed, or what it cost you are measures too, and the sentence names none of them.') };
@@ -185,7 +187,7 @@ export const CHAPTER2: Chapter = {
     words: {
       ask: () => t('Let’s revisit the sentence. Tap the words that claim too much.'),
       control: c => ({ do: 'words', parts: [
-        { id: 'more', text: t('More coins'), far: 'no', say: t('That part holds up, at {n} million. Still, there were more coins than on any day before, {coins} million.', { n: mn(c.T.lost(c.T.x)), coins: mn(c.T.coins(c.T.x)) }) }, { text: t('at a loss') },
+        { id: 'more', text: t('More coins'), far: 'no', say: t('That part holds up, at {n}. Still, there were more coins than on any day before, {coins} in all.', { n: many(c.T.lost(c.T.x)), coins: many(c.T.coins(c.T.x)) }) }, { text: t('at a loss') },
         { id: 'ever', text: t('than ever.'), far: 'yes', say: t('As a number it’s true, but as a share it’s nearly a tie, {m} of 100 compared with {n} in January 2015.', { m: c.T.seen[c.T.x]!, n: c.T.seen[lowDay(c.T, '2015')]! }) },
         { id: 'worst', text: t('The worst'), far: 'yes', say: t('That claim needs a measure. Going by the average sticker, December 2026 comes fifth of six.') },
         { id: 'crash', text: t('crash'), far: 'yes', say: t('A crash is a fall from the high. Measured that way, this was the mildest of the six at {a} %, compared with {b} % in 2011.', { a: pct(c.T.under(c.T.x)), b: pct(c.T.under(lowDay(c.T, '2011'))) }) }, { text: t('ever.') },

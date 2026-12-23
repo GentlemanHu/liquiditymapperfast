@@ -1,4 +1,5 @@
-import type { Low, Truth } from './truth.ts';
+import type { ChapterId } from './order.ts';
+import type { Low, Needs, Truth } from './truth.ts';
 
 /**
  * What the course is written in. A chapter is a set of questions; each says what the chart shows, what is asked, how it is answered, and what follows
@@ -19,7 +20,7 @@ export type Answer =
 export interface Memory {
   /** How often they said "I don't know". */
   dk: number;
-  /** The day of their own coin (chapter 1). */
+  /** The day of their own coin (loss). */
   coin?: number;
   /** Their first guess of the coins at a loss. */
   g1?: number;
@@ -32,7 +33,7 @@ export interface Memory {
   limit?: number; lent?: boolean; bell?: number; picked?: readonly string[];
   /** The bells they set without knowing the end, in 2012, 2016 and 2024. */
   bells?: readonly number[];
-  /** The day their coin of 2013 moved (chapter 4). */
+  /** The day their coin of 2013 moved (fewer). */
   moved?: number;
   sure1?: number; sure2?: number; sure3?: number; witnesses?: number;
   /** The three questions asked about an unknown day, the one they held on to, whether they knew the day, and the edges they set (as multiples of the day's price). */
@@ -61,8 +62,8 @@ export type Mark =
   | { readonly k: 'paint'; readonly tone: (day: number) => Tone | null }
   /** The way from one price to another on a day. */
   | { readonly k: 'drop'; readonly day: number; readonly from: number; readonly to: number; readonly words?: string; readonly tone?: Tone }
-  /** A bar for each of some days along the chart's foot. */
-  | { readonly k: 'bars'; readonly of: readonly (readonly [day: number, value: number])[]; readonly tone?: Tone; readonly words?: string; readonly at?: number }
+  /** A bar for each of some days along the chart's foot; `says`: how its scale writes a number. */
+  | { readonly k: 'bars'; readonly of: readonly (readonly [day: number, value: number])[]; readonly says: (v: number) => string; readonly tone?: Tone; readonly words?: string; readonly at?: number }
   /** A hundred coins, each on the day it last moved, in profit or at a loss at a price. */
   | { readonly k: 'hundred'; readonly day: number; readonly price?: number }
   /** The coins by the price on their stickers, along the chart's right edge. */
@@ -155,9 +156,14 @@ export interface Question {
 }
 
 export interface Chapter {
-  readonly n: number;
-  /** The sentence many people believe. */
+  readonly id: ChapterId;
+  /** The sentence many people believe, and in a line what the chapter is about. */
   readonly belief: () => string;
+  readonly about: () => string;
+  /** What has to be there before it can begin, besides the price. */
+  readonly needs: Needs;
+  /** Nobody can know what is asked here, so "I don't know" is as good an answer as any. */
+  readonly open?: true;
   readonly first: string;
   readonly questions: Readonly<Record<string, Question>>;
   /** The sentence as it stands at the end, what else is said there, how others call it, and what it leads to. */
