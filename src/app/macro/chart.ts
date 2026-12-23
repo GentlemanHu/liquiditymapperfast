@@ -4,6 +4,7 @@ import type { Palette } from '../theme.ts';
 import { textOn } from '../theme.ts';
 import { CandleBatch, type BatchInk, type CandleKind } from '../candle-paint.ts';
 import { candleMinPx, candleShape, stickMinPx } from '../candle-shape.ts';
+import { compactBar } from '../device.ts';
 import { deviceLength, pixelRatio, screenRatio, sharpens, unsharpen, type Sharpened } from '../pixel-ratio.ts';
 import { paintWatermark } from '../watermark.ts';
 import { TAG_H, paintKeyTags, placeKeyTags, type KeyTag } from '../keylevels/paint.ts';
@@ -384,6 +385,8 @@ export class MacroChart {
     if (held && held.days === days && held.grain === grain) return held.bars;
     const bars = barsOf(days, grain); this.#bars = { days, grain, bars }; return bars;
   }
+  /** The close of a day as the chart draws it (in its measure, where it has one). */
+  closeOn(day: number): number { return this.#measuredDays().out.c[day] ?? NaN; }
   /** The candle under `x`, where one is. */
   barUnder(x: number): { bars: Bars; i: number; x: number } | null {
     const bars = this.bars(), i = barAt(bars, this.view.tOf(x, this.plotW));
@@ -852,7 +855,8 @@ export class MacroChart {
     if (q.region === 'plot') line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5);
     ctx.setLineDash([]); ctx.globalAlpha = 1;
     if (q.region === 'plot') this.#paintPriceTag(ctx, q.y, p); else if (q.region === 'strip' && free) this.#paintLevel(ctx, p, free);
-    const text = under ? barWords(under.bars.t[under.i]!, under.bars.grain) : dayWords(v.tOf(q.x, pw)); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // On a phone the day itself, as the legend and the gauges there go by it.
+    const text = under && !compactBar() ? barWords(under.bars.t[under.i]!, under.bars.grain) : dayWords(under ? this.days.from + this.day * DAY : v.tOf(q.x, pw)); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(text).width + 12, cx = clamp(x, w / 2, pw - w / 2); ctx.fillStyle = p.text; ctx.fillRect(cx - w / 2, this.#h - FOOT_H + 2, w, FOOT_H - 4); ctx.fillStyle = p.bg; ctx.fillText(text, cx, this.#h - FOOT_H / 2 + 0.5); ctx.textAlign = 'left';
     if (this.#aim) this.#paintLoupe(ctx, p, this.#aim);
   }

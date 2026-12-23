@@ -7,6 +7,7 @@ import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
 import { standing } from '../src/app/macro/math.ts';
 import { HIGH, LOW } from '../src/app/macro/meter.ts';
+import { endOf } from '../src/app/macro/together-key.ts';
 
 const file = (path: string): unknown => JSON.parse(readFileSync(`src/app/public/macro/${path}`, 'utf8'));
 const btc = readPrices(file('prices/BTC.json'))!.days, raw = new Map<string, ReturnType<typeof readChain>>();
@@ -65,4 +66,8 @@ test('the ends of its scale are where it is among its highest and lowest twentie
 
 test('the families that stand furthest apart are named', () => {
   const p = flat(10, (id, g) => { const v = { price: 0.8, cost: 0.6, moves: 0.3, miners: 0.7 }[g]!; return leansOf(id) < 0 ? 1 - v : v; }), q = together(10, id => p.get(id))!, s = spanOn(q, 4)!; assert.equal(s.low, 'moves'); assert.equal(s.high, 'price'); near(s.to - s.from, 0.5); assert.equal(spanOn(real, 100), null);
+});
+
+test('the word beside the figure: low in the lowest third, high in the highest, neither between them', () => {
+  assert.deepEqual([0, 0.15, 1 / 3, 0.34, 0.5, 0.66, 2 / 3, 0.9, 1].map(endOf), ['low', 'low', 'low', '', '', '', 'high', 'high', 'high']);
 });

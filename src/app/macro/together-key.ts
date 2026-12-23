@@ -41,17 +41,22 @@ export interface AllHost {
   drawn(): boolean; toggle(): void; about(at: HTMLElement): void; dayWords(day: number): string;
 }
 
+/** Which end of its scale the reading is at, in the lamps' own words: under a third of the way up, over two thirds; between them neither. */
+export const endOf = (read: number): 'low' | 'high' | '' => read <= 1 / 3 ? 'low' : read >= 2 / 3 ? 'high' : '';
+
 export class AllKey {
   readonly button = el('button', { type: 'button', class: 'led-btn mc-all' });
+  // The word is for a phone, where a figure alone stood beside a gauge without a name (Karl, 2026-12-23: "15" of what?). Both keep their place, so the row stands still as the day moves.
+  readonly #word = el('span', { class: 'mc-word', ariaHidden: 'true' }, el('i', { class: 'low', textContent: t('low') }), el('i', { class: 'high', textContent: t('high') }));
   readonly #dial = new AllDial('key'); readonly #read = el('b', {}); #card: HoverCard | null = null; #under = false;
   constructor(private host: AllHost) {
-    const b = this.button; b.append(el('span', { class: 'mc-cname', textContent: ALL_SIGNALS.short() }), this.#dial.root as unknown as Node, this.#read);
+    const b = this.button; b.append(el('span', { class: 'mc-cname', textContent: ALL_SIGNALS.short() }), this.#dial.root as unknown as Node, this.#read, this.#word);
     b.onclick = () => { host.toggle(); this.#hide(); }; b.oncontextmenu = e => { e.preventDefault(); this.#hide(); host.about(b); };
     b.onpointerenter = e => { if (e.pointerType !== 'touch') { this.#under = true; this.#say(); } }; b.onpointerleave = () => this.#hide();
   }
   turn(): void {
     const { host, button: b } = this, look = host.look(), day = host.on(), then = day ? host.ahead?.() ?? null : null, now = then ? { ...day!, ...then, early: false, place: !day!.ends ? NaN : then.read <= day!.ends.low ? 0 : then.read >= day!.ends.high ? 1 : 0.5 } : day, lit = host.drawn() ? 'on' : 'off', text = now ? hundred(now.read) : '···';
-    this.#dial.turn(look, now, then ? day : look.back ? host.on(look.back) : null, then !== null); if (this.#read.textContent !== text) this.#read.textContent = text;
+    this.#dial.turn(look, now, then ? day : look.back ? host.on(look.back) : null, then !== null); if (this.#read.textContent !== text) this.#read.textContent = text; const end = now ? endOf(now.read) : ''; if (this.#word.dataset.end !== end) this.#word.dataset.end = end;
     if (b.dataset.state !== lit) { b.dataset.state = lit; b.setAttribute('aria-pressed', String(lit === 'on')); } if (now) b.removeAttribute('aria-busy'); else b.setAttribute('aria-busy', 'true');
     const said = now ? `${ALL_SIGNALS.name()}: ${text}. ${votesSaid(now.votes)}` : ALL_SIGNALS.name(); if (b.ariaLabel !== said) b.ariaLabel = said; if (this.#under) this.#say();
   }

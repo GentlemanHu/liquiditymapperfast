@@ -2,7 +2,7 @@ import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import { candleInk } from '../candle-colours.ts';
-import { compactBar } from '../device.ts';
+import { compactBar, isHandset } from '../device.ts';
 import { closeMenus, openMenu, type MenuItem } from '../menu.ts';
 import { closePanel, openPanel, rangeRow, segmented, switchRow, type Panel } from '../ui.ts';
 import { dismissToast, toast } from '../toast.ts';
@@ -11,7 +11,7 @@ import type { BatchInk, CandleKind } from '../candle-paint.ts';
 import { DAY, dayAt, emptyDays, firstDays, type Days } from './candles.ts';
 import { GHOST, MacroChart, type Bubble, type ChartLine, type ChartStrip, type Dye, type Region } from './chart.ts';
 import type { Drawing } from '../draw/model.ts';
-import { MacroBar, lampOf, type SpanChoice } from './bar.ts';
+import { MacroBar, lampOf, opensOn, type SpanChoice } from './bar.ts';
 import type { GaugeLook, Reading } from './meter.ts';
 import { Moves, samePlaces, withMultiple, type Moved } from './pull.ts';
 import { Legend, StripTools, type LegendLine } from './legend.ts';
@@ -109,7 +109,7 @@ export class MacroPage {
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: (id, back) => this.reading(id, back), look: () => this.look, dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
-      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, picture: () => this.picture(), appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
+      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, picture: () => this.picture(), appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, compassOwn: () => compass.state !== 'locked', turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
       all: () => this.#coin === 'BTC' ? all.button : null, turnAll: () => { all.turn(); for (const f of this.#told) f(); },
     });
     chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
@@ -245,7 +245,7 @@ export class MacroPage {
     const file = await loadPrices(coin); if (this.#coin !== coin) return;
     if (!file) { toast(t('The price history of {coin} could not be loaded.', { coin })); return; }
     this.#file = file; this.chart.decimals = file.decimals; this.#setDays(file.days);
-    this.chart.fit(0);
+    this.#begin(0);
     this.#want(); this.#restLater(1800);
     this.#fresh = false; void newerDays(coin, file.days).then(newer => { if (this.#coin === coin) { this.#fresh = true; this.#setDays(newer); } });
   }
@@ -444,7 +444,9 @@ export class MacroPage {
 
   // ---- gestures and choices --------------------------------------------------------------------------------------------------------
 
-  span(to: SpanChoice): void { if (to === 'all') this.chart.fit(520); else this.chart.last(to, 520); }
+  /** The stretch of time the view opens on (bar.ts). */
+  #begin(ms: number): void { this.span(opensOn(this.#cut.n, isHandset()), ms); }
+  span(to: SpanChoice, ms = 520): void { if (to === 'all') this.chart.fit(ms); else this.chart.last(to, ms); }
   spanNow(): SpanChoice | null {
     const v = this.chart.view, w = this.chart.whole, span = v.t1 - v.t0, near = (a: number, b: number): boolean => Math.abs(a - b) < span * 0.03;
     if (near(v.t0, w.t0) && near(v.t1, w.t1)) return 'all';
@@ -479,10 +481,10 @@ export class MacroPage {
   sendHome(id: string): void { dismissToast(); this.#glide({ by: withMultiple(this.settings.state.by, id, 1, 1) }); }
   /** Whether a hand has moved something on the chart off its own place: a line, a strip's edge, or the prices. */
   get moved(): boolean { return !this.chart.auto || this.chart.lines.some(l => !l.ghost && l.by !== l.home) || this.chart.strips.some(s => s.id in this.settings.state.tall); }
-  /** The chart as it opens: every line and strip in its own place, the prices following the candles, the whole history in view. What is drawn and what is on stays. */
+  /** The chart as it opens: every line and strip in its own place, the prices following the candles, the stretch of time it opens on. What is drawn and what is on stays. */
   reset(): void {
-    const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide(own); this.span('all');
-    toast(t('Every line is back in its own place, and the whole history is in view. Your drawings are as they were.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
+    const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide(own); this.#begin(520);
+    toast(t('Every line is back in its own place, and the chart is as it opens. Your drawings are as they were.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
   }
   /** Whether Undo would take back a move of a line or a strip, which it does where that came after the last drawing; and doing so. */
   canUnmove(drawn: readonly Drawing[]): boolean { return this.#moves.next(drawn) !== null; }

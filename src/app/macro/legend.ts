@@ -2,9 +2,9 @@ import { t } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { compactBar } from '../device.ts';
 import type { ChartLine, MacroChart } from './chart.ts';
-import { barWords, changeText, lengthWords, macroPrice, multipleText } from './dates.ts';
+import { barWords, changeText, dayWords, lengthWords, macroPrice, multipleText } from './dates.ts';
 import { knownDay } from './math.ts';
-import type { Grain } from './candles.ts';
+import { DAY, type Grain } from './candles.ts';
 
 /**
  * What is written over the chart's top left corner: the candle pointed at, and a line for each curve over the price with what it stands at that
@@ -31,7 +31,7 @@ export class Legend {
   #candle = el('div', { class: 'mc-candle' });
   #rows = el('div', { class: 'mc-lines' });
   #note = el('div', { class: 'mc-note' });
-  #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Every line and strip in its own place, the prices following the candles, the whole history in view. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
+  #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Every line and strip in its own place, the prices following the candles, the time in view as the chart opens. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
   /** The row of an indicator, for what opens beside it. */
   at(id: string): HTMLElement | null { return this.#values.get(id)?.row ?? null; }
@@ -49,9 +49,12 @@ export class Legend {
     const q = chart.pointer, under = q && q.region !== 'ladder' && q.region !== 'axis' ? chart.barUnder(q.x) : null, bars = under?.bars ?? chart.bars(), i = under?.i ?? bars.n - 1;
     const o = bars.o[i]!, h = bars.h[i]!, l = bars.l[i]!, c = bars.c[i]!, flat = chart.flat === 1, say = (v: number): string => flat ? multipleText(v / chart.unit) : macroPrice(v), up = c >= o;
     const part = (label: string, text: string, cls = ''): HTMLElement => el('span', { class: `mc-part ${cls}` }, el('i', { textContent: label }), el('b', { textContent: text }));
-    // A phone has no room for the whole candle: when it was, its close and its change; all of it while a finger rests on one.
-    const slim = compactBar();
-    if (slim) this.#candle.replaceChildren(el('span', { class: 'mc-grain', textContent: barWords(bars.t[i]!, bars.grain) }), ...(under ? [part(t('O'), say(o)), part(t('H'), say(h)), part(t('L'), say(l))] : []), part(under ? t('C') : '', say(c)), part('', changeText(c / o - 1), up ? 'up' : 'down'), ...this.#fromHigh(day));
+    // A phone has no room for the whole candle. First the day, the one every gauge and line is read on, and its price; then what the candle that holds it has
+    // changed, called by its length (Karl, 2026-12-23: a month's name and candle stood over one day's readings). While a finger rests on one, its four prices
+    // are a line under that, bare: the price over them has the dollar.
+    const slim = compactBar(), bare = (label: string, v: number): HTMLElement => part(label, say(v).replace(/^\$/, ''));
+    if (slim) this.#candle.replaceChildren(el('b', { class: 'mc-day', textContent: dayWords(days.from + day * DAY) }), part('', say(chart.closeOn(day))), part(grainName(bars.grain), changeText(c / o - 1), up ? 'up' : 'down'),
+      ...(under ? [el('span', { class: 'mc-whole' }, bare(t('O'), o), bare(t('H'), h), bare(t('L'), l), bare(t('C'), c))] : []), ...this.#fromHigh(day));
     else this.#candle.replaceChildren(el('strong', { textContent: host.coin() }), el('span', { class: 'mc-grain', textContent: `${grainName(bars.grain)} · ${barWords(bars.t[i]!, bars.grain)}` }),
       part(t('O'), say(o)), part(t('H'), say(h)), part(t('L'), say(l)), part(t('C'), say(c)), part('', changeText(c / o - 1), up ? 'up' : 'down'), ...this.#fromHigh(day));
     const key = `${slim}|${lines.map(x => `${x.id}:${x.name}`).join('|')}`;

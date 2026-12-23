@@ -1,6 +1,6 @@
 import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
-import { LANDSCAPE_MAX_HEIGHT, compactBar } from '../device.ts';
+import { LANDSCAPE_MAX_HEIGHT, compactBar, isHandset } from '../device.ts';
 import { glyph } from '../draw/bar.ts';
 import type { Palette } from '../theme.ts';
 import { closePanel, heading, openPanel, segmented } from '../ui.ts';
@@ -9,7 +9,7 @@ import type { Grain } from './candles.ts';
 import type { FoldBy } from './fold.ts';
 import { HIGH, LOW, gauge, lampInks, sameGaugeLook, turnGauge, type GaugeLook, type Reading } from './meter.ts';
 import { viewDeck } from './switch.ts';
-import { MACRO_COINS, type MacroCoin, type MacroSettings } from './state.ts';
+import { MACRO_COINS, PHONE_FIRST, phoneOrder, type MacroCoin, type MacroSettings } from './state.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 
 /**
@@ -19,6 +19,11 @@ import { pixelRatio } from '../pixel-ratio.ts';
  * indicator there is, so the state of all of them is seen at once, on any day the pointer rests on.
  */
 export type SpanChoice = 'all' | 8 | 4 | 1;
+/**
+ * The stretch of time a coin opens on: all it has, and on a phone, where sixteen years leave no candle to be seen, the last eight (Karl, 2026-12-23), as long
+ * as there are more. A tablet has the room.
+ */
+export const opensOn = (days: number, phone: boolean): SpanChoice => phone && days > 8.2 * 365.25 ? 8 : 'all';
 export interface BarHost {
   state(): MacroSettings; set(patch: Partial<MacroSettings>): void; palette(): Palette;
   coin(): MacroCoin; setCoin(coin: MacroCoin): void;
@@ -46,7 +51,8 @@ export interface BarHost {
   /** The page's Design Studio, which has a part of this view's; on a computer its key is in the bar along the foot. */
   appearance(): void;
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
-  compass(): HTMLElement | null; turnCompass(): void; compassCard(at: HTMLElement): void;
+  /** The Compass's key, and whether it is the member's own to use. */
+  compass(): HTMLElement | null; compassOwn(): boolean; turnCompass(): void; compassCard(at: HTMLElement): void;
   /** The gauge of all signals (together-key.ts), beside the panel of lamps; null where the coin has too few of them. */
   all(): HTMLElement | null; turnAll(): void;
 }
@@ -201,16 +207,19 @@ export class MacroBar {
   /**
    * A phone's bar: the coin, the span and a sheet with the rest; under them the instruments, which slide sideways, the switch between the views
    * and the drawing tools' pencil. The switch stands where the live view's does, so it goes back under the same finger (macro.css, switch.ts).
-   * Held sideways, all of that in one row, the panel of lamps in a place of its own.
+   * Of a phone's instruments two are in sight before a finger slides them: the gauge of all signals, which says in a figure and a word what the lamps leave
+   * to be counted, and the coins at a loss (Karl, 2026-12-23: the lamps and a cut-off key stood there). The Compass is second where it is one's own; else
+   * its key, which can do nothing yet, waits behind the first few. The lamps come last. A tablet has the room for the lamps first. Held sideways, all of
+   * that in one row, the panel of lamps in a place of its own.
    */
   #buildCompact(coin: MacroCoin, s: MacroSettings): void {
     const h = this.host, pick = this.#coinPick = el('select', { ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
     // The phone's own list opens on a tap; what is seen is the live view's coin key, its name and its sign in the middle. Each browser sets a list's own letters and arrow where it likes.
     const face = this.#coinFace = el('button', { type: 'button', class: 'coin-btn', textContent: coin, tabIndex: -1, ariaHidden: 'true' });
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
-    const insts = this.#pinned(coin).map(id => this.#instrument(id));
+    const phone = isHandset(), pinned = this.#pinned(coin), insts = (phone ? phoneOrder(pinned) : pinned).map(id => this.#instrument(id)), compass = h.compass(); if (compass) insts.splice(phone && !h.compassOwn() ? PHONE_FIRST.length : 0, 0, compass as HTMLButtonElement);
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
-    const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.all() ? [h.all()!] : []), ...(h.compass() ? [h.compass()!] : []), ...insts);
+    const lamps = this.#lamps.root, panel = this.#one ? [] : [lamps], swipe = el('div', { class: 'mc-swipe' }, ...(phone ? [] : panel), ...(h.all() ? [h.all()!] : []), ...insts, ...(phone ? panel : []));
     this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, el('span', { class: 'mc-coin' }, pick, face), this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
   }
   #sheet(at: HTMLElement): void {
@@ -226,7 +235,7 @@ export class MacroBar {
 
   /** Make the bar say what is set: rebuilt only where its keys changed. */
   sync(): void {
-    const h = this.host, s = h.state(), coin = h.coin(), one = this.#one = oneRow(), key = `${coin}|${s.pins.join()}|${compactBar()}|${one}|${h.compass() !== null}`;
+    const h = this.host, s = h.state(), coin = h.coin(), one = this.#one = oneRow(), key = `${coin}|${s.pins.join()}|${compactBar()}|${one}|${h.compass() !== null}|${h.compassOwn()}|${isHandset()}`;
     if (!sameGaugeLook(this.#look, h.look())) { this.#look = h.look(); for (const [id, k] of this.#inst) { const next = gauge(this.#look, 'key', leansOf(id)); k.gauge.replaceWith(next); k.gauge = next; } }
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
     for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin; if (this.#coinFace && this.#coinFace.textContent !== coin) this.#coinFace.textContent = coin;

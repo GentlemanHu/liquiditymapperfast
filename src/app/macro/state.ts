@@ -73,6 +73,13 @@ export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
 /** What a first visit on a phone finds otherwise: the heat map's 33 rows would take half of its chart. */
 const ON_A_PHONE = { on: MACRO_DEFAULTS.on.filter(id => id !== 'together') };
 
+/**
+ * A phone's bar shows the gauge of all signals and one or two more before it is slid: of those pinned, these stand first there (Karl, 2026-12-23), what
+ * the coins say of their holders before the averages. A computer has them all in sight, each in its group.
+ */
+export const PHONE_FIRST: readonly string[] = ['lossshare', 'realized', 'sma200w'];
+export const phoneOrder = (pins: readonly string[]): string[] => [...PHONE_FIRST.filter(id => pins.includes(id)), ...pins.filter(id => !PHONE_FIRST.includes(id))];
+
 /** The most indicators drawn at once and pinned to the bar: more is a chart nobody reads. */
 export const MOST_ON = 12, MOST_PINS = 24;
 const ID = /^[a-z][a-z0-9-]{1,23}$/;

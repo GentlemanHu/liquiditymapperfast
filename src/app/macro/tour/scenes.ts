@@ -49,7 +49,7 @@ export interface Scene {
   play(k: Take): Promise<void>;
 }
 
-/** A phone's bar: the lamps are in sight, the dials beside them only a few at a time, and most keys are behind its three dots. */
+/** A phone's bar: its row of instruments shows only a few at a time (a scene slides it to the one it is about, the lamps at its end too), and most keys are behind its three dots. */
 const narrow = (page: MacroPage): boolean => page.root.clientWidth < 700;
 /** A phone held either way: a past day's candles need all the room there is, so the lines and their names make way. */
 const cramped = (page: MacroPage): boolean => narrow(page) || page.root.clientHeight <= LANDSCAPE_MAX_HEIGHT;
@@ -68,7 +68,7 @@ export function litDials(page: MacroPage, stage: Stage, day: number, most: numbe
 }
 /** What answers a day: light from it to the dials that stand at an end (on a phone to the lamps), and beside it what all of them together say. */
 export function answering(page: MacroPage, stage: Stage, day: () => number, k: () => number = () => 1, out: () => number = () => 1): Mark {
-  let at = -1, lit: HTMLElement[] = [], n = { high: 0, low: 0 };
+  let at = -1, lit: HTMLElement[] = [], n = { high: 0, low: 0 }; if (narrow(page)) page.bar.slideTo(page.bar.lampsAt);
   return (g, s, now) => {
     const d = day(); if (d !== at) { at = d; n = page.tally(d); lit = !n.high && !n.low ? [] : narrow(page) ? [page.bar.lampsAt] : litDials(page, stage, d, 4); }
     const a = k(), o = out(); draw(wires(() => s.on(d), () => lit.map(b => s.box(b)), () => a * o), g, s, now); for (const b of lit) draw(ring(() => s.box(b), () => Math.max(0, (a - 0.7) / 0.3) * o), g, s, now);
@@ -82,7 +82,7 @@ async function answer({ page, film, stage }: Take, day: number, ms: number): Pro
 /** What one dial says on a day, large beside it: the one that stands highest of those in sight (on a phone, of all in the bar, with its light to the lamps). */
 async function oneDial({ page, film, stage }: Take, day: number): Promise<void> {
   const high = page.settings.state.pins.flatMap(id => { const i = indicator(id), r = page.readingAt(id, day), key = page.bar.dialOf(id) ?? null; return i && lampOf(i, r) === 'high' ? [{ i, r, key, seen: stage.box(key) !== null }] : []; }), one = high.sort((a, b) => Number(b.seen) - Number(a.seen) || b.r.place - a.r.place)[0]; if (!one) return;
-  const said = t('higher than {share} of the days before', { share: shareText(one.r.place) }), dial = gauge(page.look, 'large', leansOf(one.i.id)), card = el('div', { class: 'mc-tour-dial' }, el('b', { textContent: one.i.name() }), dial as unknown as Node, el('span', { textContent: said })), to = one.seen ? one.key : page.bar.lampsAt; turnGauge(dial, back => back ? null : { place: 0.5, early: false, ready: true }); stage.root.append(card);
+  const said = t('higher than {share} of the days before', { share: shareText(one.r.place) }), dial = gauge(page.look, 'large', leansOf(one.i.id)), card = el('div', { class: 'mc-tour-dial' }, el('b', { textContent: one.i.name() }), dial as unknown as Node, el('span', { textContent: said })), to = one.seen ? one.key : page.bar.lampsAt; if (narrow(page) && !one.seen) page.bar.slideTo(to); turnGauge(dial, back => back ? null : { place: 0.5, early: false, ready: true }); stage.root.append(card);
   let k = 0, top = { x: 0, y: 0 }; const off = [stage.add((_g, s) => { const q = s.on(day), p = s.plot, w = card.offsetWidth, h = card.offsetHeight, x = Math.max(p.x + 6, Math.min(p.x + p.w - w - 6, q.x + 26)), y = Math.min(q.y + 34, p.y + p.h - h - 8); card.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; card.style.opacity = k.toFixed(2); top = { x: x + w / 2, y }; }),
     stage.add(wires(() => top, () => [stage.box(to)], () => k)), stage.add(ring(() => stage.box(to), () => k))];
   await film.over(280, v => { k = rest(v); }); turnGauge(dial, back => back ? page.readingAt(one.i.id, day - back) : one.r); await film.over(Math.max(2300, readMs(one.i.name() + said) * 0.8)); await film.over(180, v => { k = 1 - v; }); for (const f of off) f(); card.remove();

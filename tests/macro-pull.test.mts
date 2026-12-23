@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FakeElement, FakePage } from './fake-dom.mts';
+import { startDevice } from '../src/app/device.ts';
 import type { ChartLine, MacroChart } from '../src/app/macro/chart.ts';
 import { Legend, type LegendHost, type LegendLine } from '../src/app/macro/legend.ts';
 import { DETENT, Moves, pulledTo, samePlaces, withMultiple, type Moved } from '../src/app/macro/pull.ts';
 import { MacroView } from '../src/app/macro/scale.ts';
+import { changeText, macroPrice } from '../src/app/macro/dates.ts';
 
 const near = (a: number, b: number, e = 1e-9): void => assert.ok(Math.abs(a - b) <= e * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
 const view = (scale: 'log' | 'linear'): MacroView => { const v = new MacroView({ t0: 0, t1: 1000, p0: 100, p1: 100_000 }); v.scale = scale; return v; };
@@ -96,3 +98,19 @@ test('the key that resets the chart is there while something is off its place, a
   say([line('a', 1)], false); assert.equal(reset.hidden, true); say([line('a', 2)], true); assert.equal(reset.hidden, false); say([], true); assert.equal(reset.hidden, false, 'a strip or the prices were moved');
   (reset as unknown as { onclick(): void }).onclick(); assert.deepEqual(asked, ['reset']); say([], false); assert.equal(reset.hidden, true);
 }));
+
+test('on a phone the legend names the day the gauges are read on, then what the candle that holds it has changed', () => {
+  // A month's candle of the first ninety days, and the pointer on one of its days.
+  legend((_say, root, _asked, _line, chart, l) => {
+    // A phone's screen, for as long as this test runs.
+    const g = globalThis as Record<string, unknown>, media = (q: string): object => ({ matches: q.includes('coarse'), addEventListener() { /* - */ }, removeEventListener() { /* - */ } }), w = g['window'] as Record<string, unknown>;
+    const put: Record<string, unknown> = { innerWidth: 390, innerHeight: 844, screen: {}, matchMedia: media }, had = Object.keys(put).map(k => [k, g[k]] as const); Object.assign(g, put); w['matchMedia'] = media; w['addEventListener'] ??= () => { /* - */ };
+    try {
+      startDevice(); const days = chart.days, months = { n: 2, grain: 'month', t: Float64Array.from([0, 31 * 864e5]), end: Float64Array.from([31 * 864e5, 59 * 864e5]), o: [100, 200], h: [220, 260], l: [90, 180], c: [200, 250] }, c = chart as unknown as Record<string, unknown>;
+      c['bars'] = () => months; c['closeOn'] = (d: number) => days.c[d]; const said = (): string => (root.querySelector('.mc-candle')!.children as FakeElement[]).map(e => e.textContent.trim()).filter(Boolean).join(' · ');
+      l.say([], 3, false); assert.equal(said(), `Jan 4, 1970 · ${macroPrice(103)} · Month${changeText(0.25)}`, 'the day and its own price, not the month\'s name and close');
+      c['pointer'] = { x: 5, y: 5, region: 'plot' }; c['barUnder'] = () => ({ bars: months, i: 0, x: 5 }); l.say([], 2, false); const bare = (v: number): string => macroPrice(v).slice(1);
+      assert.equal(said(), `Jan 3, 1970 · ${macroPrice(102)} · Month${changeText(1)} · O${bare(100)}H${bare(220)}L${bare(90)}C${bare(200)}`);
+    } finally { g['innerWidth'] = 1600; g['innerHeight'] = 900; g['matchMedia'] = w['matchMedia'] = () => ({ matches: false, addEventListener() { /* - */ } }); startDevice(); for (const [k, v] of had) if (v === undefined) delete g[k]; else g[k] = v; }
+  });
+});
