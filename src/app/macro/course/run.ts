@@ -26,6 +26,8 @@ const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(pr
 export class MacroCourse {
   readonly panel: Panel; board: Board | null = null; play: Play | null = null; readonly #off = new AbortController();
   #over = false; #at: 'cover' | 'chapter' | 'last' = 'cover'; #you = ''; #put: Put | null = null;
+  /** Whoever was the chart's guest before, and is again afterwards. */
+  #host: MacroPage['chart']['guest'] = null;
   readonly #before: { t0: number; t1: number; p0: number; p1: number };
 
   constructor(private page: MacroPage, private how: CourseHow, private first?: number) {
@@ -42,7 +44,7 @@ export class MacroCourse {
   async #load(): Promise<void> {
     const panel = this.panel, { page } = this; panel.wait(); const [cost, left, ...chain] = await Promise.all([loadCost('cost'), loadLeft('left'), ...SERIES.map(id => loadChain(id))] as const); if (this.#over) return;
     if (!cost || !left || chain.some(c => c === null)) { panel.failed(() => { void this.#load(); }); return; }
-    const T = new Truth(page.allDays, new Map(SERIES.map((id, i) => [id, chain[i] as ChainSeries])), cost, left), play = this.play = new Play(T, readKept(this.#read(), T.days.n)); this.board = new Board(page, T, still()); page.chart.root.append(this.board.root); page.chart.guest = this.board;
+    const T = new Truth(page.allDays, new Map(SERIES.map((id, i) => [id, chain[i] as ChainSeries])), cost, left), play = this.play = new Play(T, readKept(this.#read(), T.days.n)); this.board = new Board(page, T, still()); page.chart.root.append(this.board.root); this.#host = page.chart.guest; page.chart.guest = this.board;
     if (this.first) this.open(this.first); else this.#show();
   }
 
@@ -87,7 +89,7 @@ export class MacroCourse {
   /** Everything goes back to its place. The answers are kept. */
   end(restore = true): void {
     if (this.#over) return; this.#over = true; this.#off.abort(); const { page } = this, { chart } = page, b = this.#before; if (this.play) this.on(false);
-    this.panel.remove(); this.board?.end(); chart.guest = page.compass; chart.led = chart.plain = false; delete page.root.dataset.course; page.setAsOf(null); page.settings.lend(null); const m = page.settings.state.measure; if (m) page.measure(m); page.refresh();
+    this.panel.remove(); this.board?.end(); if (this.board && chart.guest === this.board) chart.guest = this.#host; chart.led = chart.plain = false; delete page.root.dataset.course; page.setAsOf(null); page.settings.lend(null); const m = page.settings.state.measure; if (m) page.measure(m); page.refresh();
     page.barsMoved(); chart.resize(); if (restore) Object.assign(chart.view, b); chart.invalidate(); if (restore) chart.over.focus({ preventScroll: true }); this.how.ended(restore);
   }
 }
