@@ -1,0 +1,99 @@
+import { DRAW_DEFAULTS, readDrawSettings, type DrawSettings } from '../draw/settings.ts';
+import type { Grain } from './candles.ts';
+import { SCALES, type Scale } from './scale.ts';
+import { FOLDS, type FoldBy } from './fold.ts';
+import type { Holders } from './data.ts';
+
+/**
+ * What the Macro view remembers, in a key of its own beside the page's settings: a layout or a backup of the live view never changes it. Read
+ * field by field, so a setting this page does not know is left out and the rest stand. Pure but for the storage; tests/macro-state.test.mts.
+ */
+export const MACRO_KEY = 'hlm-macro-v1';
+
+/** The coins with a history file, the largest first (Binance's by their dollars traded; Bitcoin and Ether lead whatever the month). */
+export const MACRO_COINS = ['BTC', 'ETH', 'XRP', 'SOL', 'BNB', 'DOGE', 'ADA', 'TRX', 'LINK', 'ZEC'] as const;
+export type MacroCoin = (typeof MACRO_COINS)[number];
+export const isMacroCoin = (coin: string): coin is MacroCoin => (MACRO_COINS as readonly string[]).includes(coin);
+
+/** How new drawings measure price: in growth (equal steps are equal percentages) or in dollars. */
+export type DrawRuler = 'growth' | 'dollars';
+
+export interface MacroSettings {
+  /** The candles: of the length that suits the zoom, or held at one. */
+  grain: Grain | 'auto';
+  scale: Scale;
+  /** The indicators drawn, over the price or in a strip under it, by id. */
+  on: string[];
+  /** The bar's instruments, in the order they stand. */
+  pins: string[];
+  /** The multiple each line over the price is drawn at (left out: 1). */
+  by: Record<string, number>;
+  /** Where the coins there are last moved, drawn behind the candles: every coin, those that lay still for five months, or none. */
+  holders: 'off' | Holders;
+  /** The column at the right that adds the coins up by price for the day pointed at. */
+  ladder: boolean;
+  /** The line the price is measured against ('' : in dollars). */
+  measure: string;
+  /** The history folded on itself ('' : not). */
+  fold: '' | FoldBy;
+  /** Marks on the chart: the great highs and lows named, the halvings, days old coins moved. */
+  turns: boolean; halvings: boolean; woke: boolean;
+  draw: DrawSettings;
+  /** What the magnet catches beside the candles' prices: the highs and lows that mattered, what the coins cost, the lines drawn. */
+  catches: { turns: boolean; cost: boolean; lines: boolean };
+  ruler: DrawRuler;
+  /** The tools kept in the rail, the last used of each family. */
+  tools: Record<string, string>;
+}
+
+export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
+  grain: 'auto', scale: 'log', on: ['sma200w', 'realized'],
+  pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
+  by: {}, holders: 'all', ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false,
+  draw: { ...DRAW_DEFAULTS }, catches: { turns: true, cost: true, lines: true }, ruler: 'growth', tools: {},
+};
+
+/** The most indicators drawn at once and pinned to the bar: more is a chart nobody reads. */
+export const MOST_ON = 12, MOST_PINS = 24;
+const ID = /^[a-z][a-z0-9-]{1,23}$/;
+const ids = (v: unknown, most: number): string[] | null => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && ID.test(x)))].slice(0, most) : null;
+const flag = (v: unknown, fallback: boolean): boolean => typeof v === 'boolean' ? v : fallback;
+const oneOf = <T extends string>(v: unknown, all: readonly T[], fallback: T): T => all.includes(v as T) ? v as T : fallback;
+
+/** Settings from storage: what is missing or not one of the choices is the default. */
+export function readMacroSettings(saved: unknown): MacroSettings {
+  const s = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>, d = MACRO_DEFAULTS;
+  const by: Record<string, number> = {}, tools: Record<string, string> = {}, c = (s.catches && typeof s.catches === 'object' ? s.catches : {}) as Record<string, unknown>;
+  if (s.by && typeof s.by === 'object') for (const [id, k] of Object.entries(s.by)) if (ID.test(id) && typeof k === 'number' && k >= 0.01 && k <= 10_000) by[id] = k;
+  if (s.tools && typeof s.tools === 'object') for (const [family, id] of Object.entries(s.tools)) if (ID.test(family) && typeof id === 'string' && ID.test(id)) tools[family] = id;
+  return {
+    grain: oneOf(s.grain, ['auto', 'day', 'week', 'month'] as const, d.grain), scale: oneOf(s.scale, SCALES, d.scale),
+    on: ids(s.on, MOST_ON) ?? [...d.on], pins: ids(s.pins, MOST_PINS) ?? [...d.pins], by,
+    holders: oneOf(s.holders, ['off', 'all', 'old'] as const, d.holders), ladder: flag(s.ladder, d.ladder),
+    measure: typeof s.measure === 'string' && (s.measure === '' || ID.test(s.measure)) ? s.measure : d.measure,
+    fold: oneOf(s.fold, ['', ...FOLDS] as const, d.fold),
+    turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke),
+    draw: readDrawSettings(s.draw), catches: { turns: flag(c.turns, true), cost: flag(c.cost, true), lines: flag(c.lines, true) },
+    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools,
+  };
+}
+
+/** The settings in use, kept as they change; every listener hears of a change once, after all of it is made. */
+export class MacroStore {
+  state: MacroSettings;
+  readonly #listeners = new Set<(s: MacroSettings, changed: ReadonlySet<keyof MacroSettings>) => void>();
+  readonly #storage: Storage | null;
+  constructor(storage: Storage | null = safeStorage()) {
+    this.#storage = storage; let saved: unknown = null;
+    try { const raw = storage?.getItem(MACRO_KEY); saved = raw ? JSON.parse(raw) : null; } catch { /* kept nothing readable: the defaults */ }
+    this.state = readMacroSettings(saved);
+  }
+  subscribe(f: (s: MacroSettings, changed: ReadonlySet<keyof MacroSettings>) => void): () => void { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
+  set(patch: Partial<MacroSettings>): void {
+    this.state = { ...this.state, ...patch };
+    try { this.#storage?.setItem(MACRO_KEY, JSON.stringify(this.state)); } catch { /* storage full or switched off: they last as long as the page */ }
+    const changed = new Set(Object.keys(patch) as (keyof MacroSettings)[]);
+    for (const f of [...this.#listeners]) f(this.state, changed);
+  }
+}
+function safeStorage(): Storage | null { try { return window.localStorage; } catch { return null; } }

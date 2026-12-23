@@ -95,11 +95,11 @@ export type Holders = 'all' | 'old';
  */
 export class CostMap {
   readonly #sets: Readonly<Record<Holders, Uint16Array>>; readonly #amount: Float64Array;
-  constructor(readonly from: number, readonly every: number, readonly cols: number, readonly rows: number, readonly low: number, readonly per: number, amount: Float64Array, sets: Readonly<Record<Holders, Uint16Array>>, readonly close: Float64Array) { this.#sets = sets; this.#amount = amount; }
+  constructor(readonly from: number, readonly every: number, readonly cols: number, readonly rows: number, readonly low: number, readonly per: number, amount: Float64Array, sets: Readonly<Record<Holders, Uint16Array>>, readonly close: Float64Array, /** When the last column was taken, where it is of a day after the file’s own (NaN: it is one of them). */ readonly tip = NaN) { this.#sets = sets; this.#amount = amount; }
   /** When column `i` was taken: the end of that day. */
   time(i: number): number { return this.from + i * this.every + DAY; }
   /** The newest column taken by `t`, or -1 before the first. */
-  columnAt(t: number): number { return Math.max(-1, Math.min(this.cols - 1, Math.floor((t - this.from - DAY) / this.every))); }
+  columnAt(t: number): number { if (t >= this.tip) return this.cols - 1; return Math.max(-1, Math.min(this.cols - (this.tip ? 2 : 1), Math.floor((t - this.from - DAY) / this.every))); }
   /** The middle price of row `r`, and the row a price falls in (it may lie outside the map). */
   price(r: number): number { return 10 ** (this.low + r / this.per); }
   row(p: number): number { return Math.round((Math.log10(p) - this.low) * this.per); }
@@ -107,11 +107,11 @@ export class CostMap {
   coins(col: number, row: number, who: Holders = 'all'): number { return this.#amount[this.#sets[who][col * this.rows + row]!]!; }
   /** A whole column's coins by row. */
   column(col: number, who: Holders = 'all'): Float64Array { const out = new Float64Array(this.rows); for (let r = 0; r < this.rows; r++) out[r] = this.coins(col, r, who); return out; }
-  /** A newer column added (Bitview's own answer for a day after the last one held), as a new map. */
-  with(column: Float64Array, old: Float64Array | null, close: number): CostMap {
+  /** A newer column added (Bitview's own answer for a day after the last one held, taken at `at`), as a new map. */
+  with(column: Float64Array, old: Float64Array | null, close: number, at = this.time(this.cols)): CostMap {
     const add = (a: Uint16Array, c: Float64Array): Uint16Array => { const b = new Uint16Array(a.length + this.rows); b.set(a); for (let r = 0; r < this.rows; r++) b[a.length + r] = this.#codeOf(c[r]!); return b; };
     const last = new Float64Array(this.cols + 1); last.set(this.close); last[this.cols] = close;
-    return new CostMap(this.from, this.every, this.cols + 1, this.rows, this.low, this.per, this.#amount, { all: add(this.#sets.all, column), old: old ? add(this.#sets.old, old) : new Uint16Array([...this.#sets.old, ...this.#sets.old.subarray(this.#sets.old.length - this.rows)]) }, last);
+    return new CostMap(this.from, this.every, this.cols + 1, this.rows, this.low, this.per, this.#amount, { all: add(this.#sets.all, column), old: old ? add(this.#sets.old, old) : new Uint16Array([...this.#sets.old, ...this.#sets.old.subarray(this.#sets.old.length - this.rows)]) }, last, at);
   }
   #codeOf(v: number): number {
     if (!(v >= this.#amount[1]!)) return 0;

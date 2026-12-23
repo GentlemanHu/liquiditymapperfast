@@ -1,0 +1,696 @@
+import { t } from '../i18n.ts';
+import { el } from '../dom.ts';
+import type { Palette } from '../theme.ts';
+import { textOn } from '../theme.ts';
+import { CandleBatch, type BatchInk, type CandleKind } from '../candle-paint.ts';
+import { candleMinPx, candleShape, stickMinPx } from '../candle-shape.ts';
+import { deviceLength, pixelRatio, screenRatio, sharpens } from '../pixel-ratio.ts';
+import { paintWatermark } from '../watermark.ts';
+import { TAG_H, paintKeyTags, placeKeyTags, type KeyTag } from '../keylevels/paint.ts';
+import type { Projection } from '../draw/geometry.ts';
+import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
+import { MacroView, priceTicks, withRoom, type Scale } from './scale.ts';
+import type { CostMap, Holders } from './data.ts';
+import { HALVINGS } from './fold.ts';
+import type { Turn } from './turns.ts';
+import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
+
+/**
+ * The Macro chart: every day of a coin on one canvas, whole or a month at a time, on a scale where equal steps are equal growth. What it draws is
+ * handed to it (the days, the lines over the price, the strips under it, the coins' cost behind it); it owns the window, the pointer and the
+ * gestures. Two canvases: the chart itself, drawn when the window or the data change, and over it what follows the pointer, so moving the mouse
+ * draws no candle again.
+ */
+export interface ChartLine {
+  readonly id: string; readonly name: string; readonly color: string; readonly width: number; readonly dashed: boolean;
+  /** Dollars by day (already at its multiple), NaN where it has none. */
+  readonly data: Float64Array; readonly by: number;
+  /** The day it was published (its place in the days): before it the line is hindsight and is drawn fainter. */
+  readonly since: number;
+}
+export interface ChartStrip {
+  readonly id: string; readonly name: string; readonly color: string; readonly data: Float64Array; readonly log: boolean;
+  /** Where each day's reading stood among all before it (math.ts `standing`). */
+  readonly place: Float64Array;
+  /** Values worth a line across it. */
+  readonly marks: readonly number[]; readonly since: number; readonly say: (v: number) => string;
+}
+/** A day coins that had lain for years moved: how many, and the years they had lain at the least. */
+export interface Bubble { readonly day: number; readonly coins: number }
+/** A visit of the price to a band: the days it stood there. */
+export interface Span { readonly from: number; readonly to: number }
+/** Lines from where a day's coins had lain to that day. */
+export interface Arcs { readonly day: number; readonly from: readonly { day: number; coins: number }[] }
+
+export interface ChartHost {
+  palette(): Palette;
+  /** The candles as the page draws them: filled, hollow or bars, in the theme's colours or the person's own. */
+  candles(): { kind: CandleKind; ink(up: boolean): BatchInk };
+  title(): string;
+  /** The drawings on the chart (their prices' tags for the axis), and what belongs to editing them over it. */
+  paintDrawings(ctx: CanvasRenderingContext2D, pr: Projection): KeyTag[];
+  paintEditing(ctx: CanvasRenderingContext2D, pr: Projection): void;
+}
+/** Where the pointer is: over the plot, a strip, the ladder, the price axis or the dates; null when it is off the chart. */
+export interface Pointer { readonly x: number; readonly y: number; readonly region: Region; readonly touch: boolean; readonly alt: boolean }
+export type Region = 'plot' | 'strip' | 'ladder' | 'axis' | 'foot';
+
+export const AXIS_W = 66, FOOT_H = 22, LADDER_W = 150;
+const FONT = '11px ui-sans-serif, system-ui, sans-serif', BOLD = '600 11px ui-sans-serif, system-ui, sans-serif', SMALL = '10px ui-sans-serif, system-ui, sans-serif';
+/** The shortest and the longest stretch of time on the chart (days). */
+const SPAN_LEAST = 24, SPAN_MOST = 40 * 365;
+const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+/** The coins' cost in two hues told apart by every eye (checked in both modes): in profit under the price, at a loss above it. */
+export const PROFIT = '#0d9488', LOSS = '#9333ea';
+
+/** What the chart is measured against when it is flattened: the reference's name and its dollars by day. */
+export interface Measure { readonly name: string; readonly ref: Float64Array }
+
+export class MacroChart {
+  readonly root = el('div', { class: 'mc-chart' });
+  readonly base = el('canvas', { class: 'mc-base' });
+  readonly over = el('canvas', { class: 'mc-over', tabIndex: 0, ariaLabel: t('The whole price history: drag to move, scroll to zoom, double-click for all of it') });
+  readonly view = new MacroView({ t0: 0, t1: 1, p0: 1, p1: 2 });
+  days: Days = emptyDays();
+  decimals = 2;
+  lines: readonly ChartLine[] = [];
+  strips: readonly ChartStrip[] = [];
+  cost: CostMap | null = null;
+  holders: 'off' | Holders = 'off';
+  ladder = false;
+  halvings = true;
+  turns: readonly Turn[] = [];
+  bubbles: readonly Bubble[] = [];
+  arcs: Arcs | null = null;
+  band: { lo: number; hi: number; visits: readonly Span[] } | null = null;
+  grain: Grain | 'auto' = 'auto';
+  measure: Measure | null = null;
+  /** How far the chart is turned from dollars (0) to multiples of its measure (1). */
+  flat = 0;
+  /** Whether the prices follow the candles in view; off once a hand has moved them. */
+  auto = true;
+  pointer: Pointer | null = null;
+  /** The legend's foot over the plot (px), which labels and controls keep clear of. */
+  legendBottom = 0;
+  /** Called with the day pointed at, when it changes (the last day when the pointer is off the chart). */
+  onPoint: (day: number) => void = () => {};
+  onView: () => void = () => {};
+  /** The drawing tools first: each says whether the event was theirs. */
+  tools: { down(x: number, y: number, touch: boolean): boolean; move(x: number, y: number, alt: boolean, touch: boolean): boolean; up(): boolean; click(x: number, y: number, alt: boolean, touch: boolean): boolean; cancel(): void; leave(): void; cursor(): string } | null = null;
+  /** A press that did not move, where no tool took it. */
+  onClick: (x: number, y: number, region: Region) => void = () => {};
+  /** A band of prices pulled out on the ladder. */
+  onBand: (lo: number, hi: number, done: boolean) => void = () => {};
+  /** A line pulled to another multiple by its tag. */
+  onPull: (id: string, by: number, done: boolean) => void = () => {};
+  onMenu: (e: MouseEvent, region: Region) => void = () => {};
+
+  #w = 0; #h = 0;
+  #frame = 0; #overFrame = 0;
+  #baseDirty = true;
+  #pointed = -2;
+  #bars: { days: Days; grain: Grain; bars: Bars } | null = null;
+  #measured: { days: Days; ref: Float64Array | null; flat: number; out: Days; k: Float64Array | null } | null = null;
+  #map: { cost: CostMap; who: Holders; dark: boolean; image: HTMLCanvasElement } | null = null;
+  #tags: KeyTag[] = [];
+  #move: { id: number; until: (now: number) => boolean } | null = null;
+  #moving = 0;
+
+  constructor(private host: ChartHost) {
+    this.root.append(this.base, this.over);
+    this.#listen();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this.resize(); this.invalidate(); }).observe(this.root);
+    sharpens({ resize: () => this.resize(), paint: () => { this.#paint(); this.#paintOver(); } });
+  }
+
+  // ---- the room --------------------------------------------------------------------------------------------------------------------
+
+  get width(): number { return this.#w; }
+  get height(): number { return this.#h; }
+  /** The room for the strips: a share of the height that grows with how many there are, never more than half. */
+  get stripH(): number { const n = this.strips.length; return n ? Math.round(clamp(this.#h * Math.min(0.5, 0.14 * n) / n, 34, 92)) : 0; }
+  get ladderW(): number { return this.ladder && this.cost && this.flat === 0 ? Math.min(LADDER_W, Math.round(this.#w * 0.2)) : 0; }
+  get plotW(): number { return Math.max(10, this.#w - AXIS_W - this.ladderW); }
+  get plotH(): number { return Math.max(10, this.#h - FOOT_H - this.stripH * this.strips.length); }
+  regionAt(x: number, y: number): Region {
+    if (y >= this.#h - FOOT_H) return 'foot';
+    if (x >= this.#w - AXIS_W) return 'axis';
+    if (y >= this.plotH) return 'strip';
+    return x >= this.plotW ? 'ladder' : 'plot';
+  }
+  get projection(): Projection {
+    const v = this.view, w = this.plotW, h = this.plotH;
+    return { x: q => v.xOf(q, w), y: p => v.yOf(p, h), t: x => v.tOf(x, w), p: y => v.pOf(y, h), w, h };
+  }
+
+  resize(): void {
+    const box = this.root.getBoundingClientRect(), r = pixelRatio();
+    this.#w = Math.round(box.width); this.#h = Math.round(box.height);
+    const w = deviceLength(box.left, box.width, r), h = deviceLength(box.top, box.height, r);
+    for (const c of [this.base, this.over]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  }
+
+  invalidate(): void { this.#baseDirty = true; if (!this.#frame && this.#w > 0) this.#frame = requestAnimationFrame(now => this.#tick(now)); }
+  invalidateOver(): void { if (!this.#frame && !this.#overFrame) this.#overFrame = requestAnimationFrame(() => { this.#overFrame = 0; this.#paintOver(); }); }
+  #tick(now: number): void {
+    this.#frame = 0;
+    if (this.#move && !this.#move.until(now)) this.#move = null;
+    this.#paint(); this.#paintOver();
+    if (this.#move) this.invalidate();
+  }
+
+  // ---- the window ------------------------------------------------------------------------------------------------------------------
+
+  /** From the first day held to a little past the last. */
+  get whole(): { t0: number; t1: number } {
+    const { from, n } = this.days; if (!n) return { t0: 0, t1: DAY };
+    const span = n * DAY; return { t0: from - span * 0.012, t1: from + span * 1.05 };
+  }
+  /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
+  go(t0: number, t1: number, ms = 420): void {
+    this.auto = true;
+    const v = this.view, a0 = v.t0, a1 = v.t1, spanA = Math.max(DAY, a1 - a0), spanB = Math.max(DAY, t1 - t0);
+    if (ms <= 0 || reducedMotion() || !(a1 > a0) || document.hidden) { v.t0 = t0; v.t1 = t1; this.#move = null; this.#changedView(); return; }
+    const start = performance.now(), id = ++this.#moving;
+    // The place that stands still on the screen while the span changes, so the journey is one zoom and not a slide and a zoom.
+    const grow = Math.abs(spanB - spanA) > spanA * 1e-3, still = grow ? (a0 * spanB - t0 * spanA) / (spanB - spanA) : 0;
+    this.#move = { id, until: now => {
+      const s = clamp((now - start) / ms, 0, 1), e = s < 0.5 ? 4 * s ** 3 : 1 - (-2 * s + 2) ** 3 / 2;
+      if (grow) { const span = spanA * (spanB / spanA) ** e, f = (still - a0) / spanA; v.t0 = still - f * span; v.t1 = v.t0 + span; }
+      else { v.t0 = a0 + (t0 - a0) * e; v.t1 = a1 + (t1 - a1) * e; }
+      if (s >= 1) { v.t0 = t0; v.t1 = t1; }
+      this.onView();
+      return s < 1;
+    } };
+    this.invalidate();
+  }
+  fit(ms = 420): void { const w = this.whole; this.go(w.t0, w.t1, ms); }
+  /** The last `years` up to now. */
+  last(years: number, ms = 420): void { const end = this.days.from + this.days.n * DAY, span = years * 365.25 * DAY; this.go(end - span, end + span * 0.06, ms); }
+  zoom(factor: number, x = this.plotW / 2): void { this.#stop(); this.view.zoomTime(this.#allowed(factor), x, this.plotW); this.#hold(); this.#changedView(); }
+  /** Turn the chart from dollars to multiples of a line and back. */
+  turnTo(measure: Measure | null, ms = 700): void {
+    const to = measure ? 1 : 0, from = this.flat; if (measure) this.measure = measure;
+    this.auto = true;
+    if (reducedMotion() || ms <= 0) { this.flat = to; if (!measure) this.measure = null; this.#changedView(); return; }
+    const start = performance.now(), id = ++this.#moving;
+    this.#move = { id, until: now => {
+      const s = clamp((now - start) / ms, 0, 1), e = 1 - (1 - s) ** 3; this.flat = from + (to - from) * e;
+      if (s >= 1) { this.flat = to; if (!to) this.measure = null; this.onView(); }
+      return s < 1;
+    } };
+    this.invalidate();
+  }
+  #stop(): void { this.#move = null; if (this.flat !== 0 && this.flat !== 1) { this.flat = Math.round(this.flat); if (!this.flat) this.measure = null; } }
+  #allowed(factor: number): number { const days = (this.view.t1 - this.view.t0) / DAY; return clamp(days * factor, SPAN_LEAST, SPAN_MOST) / days; }
+  /** Never so far that no day is left in view: a fifth of the plot at the least keeps some. */
+  #hold(): void {
+    const v = this.view, span = v.t1 - v.t0, first = this.days.from, last = first + this.days.n * DAY; if (!this.days.n) return;
+    const by = v.t0 > last - span * 0.12 ? last - span * 0.12 - v.t0 : v.t1 < first + span * 0.12 ? first + span * 0.12 - v.t1 : 0;
+    v.t0 += by; v.t1 += by;
+  }
+  #changedView(): void { this.onView(); this.invalidate(); }
+
+  // ---- what there is ---------------------------------------------------------------------------------------------------------------
+
+  /** The factor each day's dollars are drawn at: 1, or how the measure stood then against now (as far as the chart is turned). */
+  factor(day: number): number { const k = this.#measuredDays().k; return k ? k[clamp(day, 0, k.length - 1)]! : 1; }
+  #measuredDays(): { out: Days; k: Float64Array | null } {
+    const m = this.#measured, ref = this.flat > 0 ? this.measure?.ref ?? null : null;
+    if (m && m.days === this.days && m.ref === ref && m.flat === this.flat) return m;
+    const d = this.days; let out = d, k: Float64Array | null = null;
+    if (ref && d.n) {
+      let last = NaN; for (let i = Math.min(d.n, ref.length) - 1; i >= 0 && !(last > 0); i--) last = ref[i]!;
+      k = Float64Array.from({ length: d.n }, (_, i) => (last / ref[i]!) ** this.flat);
+      const by = (a: Float64Array): Float64Array => a.map((v, i) => v * k![i]!); let first = 0;
+      while (first < d.n && !Number.isFinite(k[first]!)) first++;
+      const cut = (a: Float64Array): Float64Array => by(a).subarray(first);
+      out = { from: d.from + first * DAY, n: d.n - first, o: cut(d.o), h: cut(d.h), l: cut(d.l), c: cut(d.c), v: d.v.subarray(first) };
+    }
+    this.#measured = { days: d, ref, flat: this.flat, out, k };
+    return this.#measured;
+  }
+  /** What a multiple of 1 is in the chart's dollars: the measure as it stands now. */
+  get unit(): number { const r = this.measure?.ref; if (!r) return 1; for (let i = r.length - 1; i >= 0; i--) if (r[i]! > 0) return r[i]!; return 1; }
+
+  /** The length the candles are drawn at: the shortest with room for a candle, or the one held (longer where that has no room at all). */
+  get drawnGrain(): Grain {
+    const least = candleMinPx(screenRatio()), room = (g: Grain): number => this.plotW * GRAIN_MS[g] / (this.view.t1 - this.view.t0);
+    const fits: Grain = room('day') >= Math.max(least, 4) ? 'day' : room('week') >= Math.max(least, 4) ? 'week' : 'month';
+    if (this.grain === 'auto') return fits;
+    return this.grain === 'day' && room('day') < 1 ? (room('week') < 1 ? 'month' : 'week') : this.grain === 'week' && room('week') < 1 ? 'month' : this.grain;
+  }
+  bars(grain = this.drawnGrain): Bars {
+    const days = this.#measuredDays().out, held = this.#bars;
+    if (held && held.days === days && held.grain === grain) return held.bars;
+    const bars = barsOf(days, grain); this.#bars = { days, grain, bars }; return bars;
+  }
+  /** The candle under `x`, where one is. */
+  barUnder(x: number): { bars: Bars; i: number; x: number } | null {
+    const bars = this.bars(), i = barAt(bars, this.view.tOf(x, this.plotW));
+    return i < 0 ? null : { bars, i, x: this.view.xOf((bars.t[i]! + bars.end[i]!) / 2, this.plotW) };
+  }
+  /** The day the pointer is on, or the last one. */
+  get day(): number { const q = this.pointer; return q && q.region !== 'axis' && q.region !== 'ladder' ? clamp(dayAt(this.days, this.view.tOf(q.x, this.plotW)), 0, this.days.n - 1) : this.days.n - 1; }
+
+  // ---- the chart -------------------------------------------------------------------------------------------------------------------
+
+  #paint(): void {
+    if (!this.#baseDirty || !this.#w) return;
+    this.#baseDirty = false;
+    const ctx = this.base.getContext('2d')!, r = this.base.width / Math.max(1, this.root.getBoundingClientRect().width), p = this.host.palette(), w = this.#w, h = this.#h, pw = this.plotW, ph = this.plotH;
+    ctx.setTransform(r, 0, 0, r, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.fillRect(0, 0, w, h);
+    if (!this.days.n) { ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = 'center'; ctx.fillText(t('Loading the whole history…'), pw / 2, ph / 2); return; }
+    const bars = this.bars(); if (this.auto) this.#fitPrices(bars);
+    const v = this.view, ticks = dateTicks(v.t0, v.t1, pw), prices = priceTicks(v.p0, v.p1, ph, v.scale);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
+    if (this.holders !== 'off' && this.cost) this.#paintHolders(ctx, p, pw, ph);
+    this.#paintBand(ctx, p, pw, ph);
+    // The grid under everything, a year's line a little stronger than a month's.
+    ctx.lineWidth = 1; ctx.strokeStyle = p.line;
+    for (const k of ticks) { ctx.globalAlpha = k.strong ? 0.9 : 0.5; const x = Math.round(v.xOf(k.t, pw)) + 0.5; line(ctx, x, 0, x, ph); }
+    ctx.globalAlpha = 0.6; for (const q of prices) { const y = Math.round(v.yOf(q, ph)) + 0.5; line(ctx, 0, y, pw, y); }
+    ctx.globalAlpha = 1;
+    paintWatermark(ctx, p, pw, ph, this.host.title());
+    if (this.halvings) this.#paintHalvings(ctx, p, pw, ph);
+    this.#paintArcs(ctx, p, pw, ph);
+    this.#paintCandles(ctx, bars, p, pw, ph);
+    for (const l of this.lines) this.#paintLine(ctx, l, pw, ph, v, 0, p);
+    this.#paintBubbles(ctx, p, pw, ph);
+    this.#paintTurns(ctx, p, pw, ph);
+    const drawn = this.flat === 0 ? this.host.paintDrawings(ctx, this.projection) : [];
+    ctx.restore();
+    this.#paintAxis(ctx, p, prices, drawn);
+    this.strips.forEach((s, i) => this.#paintStrip(ctx, s, ph + i * this.stripH, this.stripH, p, ticks));
+    // The dates at the foot, along the whole plot.
+    ctx.fillStyle = p.panel; ctx.fillRect(0, h - FOOT_H, w, FOOT_H); ctx.strokeStyle = p.line; line(ctx, 0, h - FOOT_H + 0.5, w, h - FOOT_H + 0.5);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; let right = -Infinity;
+    for (const k of ticks) {
+      ctx.font = k.strong ? BOLD : FONT; ctx.fillStyle = k.strong ? p.text : p.muted; const x = v.xOf(k.t, pw), half = ctx.measureText(k.text).width / 2;
+      if (x - half < 4 || x + half > pw - 4 || x - half < right + 10) continue;
+      ctx.fillText(k.text, x, h - FOOT_H / 2 + 0.5); right = x + half;
+    }
+    ctx.textAlign = 'left';
+  }
+
+  /** The prices that hold the candles in view, with room for the legend above them. */
+  #fitPrices(bars: Bars): void {
+    const v = this.view; let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < bars.n; i++) { if (bars.end[i]! < v.t0) continue; if (bars.t[i]! > v.t1) break; if (bars.l[i]! < lo) lo = bars.l[i]!; if (bars.h[i]! > hi) hi = bars.h[i]!; }
+    if (!(hi > 0) || !(lo > 0)) return;
+    const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + 10) / this.plotH, 0.07, 0.3), 0.07); v.p0 = p0; v.p1 = p1;
+  }
+
+  #paintCandles(ctx: CanvasRenderingContext2D, bars: Bars, p: Palette, pw: number, ph: number): void {
+    const v = this.view, slot = pw * GRAIN_MS[bars.grain] / (v.t1 - v.t0), look = this.host.candles();
+    let i = 0; while (i < bars.n && bars.end[i]! < v.t0) i++;
+    if (slot < stickMinPx(screenRatio())) {
+      // No room for a mark a candle: the line through the closes.
+      ctx.strokeStyle = p.text; ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.beginPath(); let up = false;
+      for (; i < bars.n && bars.t[i]! <= v.t1; i++) { const x = v.xOf((bars.t[i]! + bars.end[i]!) / 2, pw), y = v.yOf(bars.c[i]!, ph); if (up) ctx.lineTo(x, y); else { ctx.moveTo(x, y); up = true; } }
+      ctx.stroke(); return;
+    }
+    const shape = candleShape(slot, this.base.width / this.#w), kind = shape.body < 3 && look.kind !== 'bars' ? 'filled' : look.kind, batch = new CandleBatch(kind, shape, 0, ph);
+    const inks = [look.ink(false), look.ink(true)].map(k => shape.body < 3 ? { ...k, wick: k.body, tint: k.body, border: k.body, rim: 0 } : k) as [BatchInk, BatchInk];
+    for (; i < bars.n && bars.t[i]! <= v.t1; i++) batch.add(v.xOf((bars.t[i]! + bars.end[i]!) / 2, pw), v.yOf(bars.h[i]!, ph), v.yOf(bars.l[i]!, ph), v.yOf(bars.o[i]!, ph), v.yOf(bars.c[i]!, ph), inks[bars.c[i]! >= bars.o[i]! ? 1 : 0]);
+    batch.paint(ctx, { halo: p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.75)', edge: 1, tint: 0 });
+  }
+
+  /** A line over the price: whole and solid from the day it was published, fainter before it. */
+  #paintLine(ctx: CanvasRenderingContext2D, l: ChartLine, pw: number, ph: number, v: MacroView, top: number, p: Palette): void {
+    const at = (i: number): number => v.yOf(l.data[i]! * this.factor(i), ph) + top;
+    this.#stroke(ctx, l.data, l.since, at, pw, l.color, l.width, l.dashed, p);
+  }
+  #stroke(ctx: CanvasRenderingContext2D, data: Float64Array, since: number, at: (i: number) => number, pw: number, color: string, width: number, dashed: boolean, p: Palette): void {
+    const v = this.view, { from, n } = this.days, perDay = pw * DAY / (v.t1 - v.t0), step = Math.max(1, Math.floor(0.8 / perDay));
+    const a = clamp(Math.floor((v.t0 - from) / DAY) - step, 0, n), b = clamp(Math.ceil((v.t1 - from) / DAY) + step, 0, n);
+    const run = (i0: number, i1: number, alpha: number): void => {
+      if (i1 <= i0) return;
+      const path = new Path2D(); let on = false;
+      const put = (i: number): void => { const y = data[i]!; if (!Number.isFinite(y) || !(Number.isFinite(at(i)))) { on = false; return; } const x = v.xOf(from + (i + 0.5) * DAY, pw), yy = clamp(at(i), -4000, 8000); if (on) path.lineTo(x, yy); else { path.moveTo(x, yy); on = true; } };
+      for (let i = i0; i < i1; i += step) put(i);
+      put(i1 - 1);
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.setLineDash([]); ctx.globalAlpha = 0.75 * alpha; ctx.strokeStyle = p.bg; ctx.lineWidth = width + 2.4; ctx.stroke(path);
+      ctx.setLineDash(dashed ? [6, 5] : []); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(path);
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    };
+    // From the first day in view, on a multiple of the step, so a line does not shimmer as it is dragged.
+    const i0 = a - a % step, turn = clamp(since, i0, b);
+    run(i0, Math.min(b, turn + 1), 0.42); run(turn, b, 1);
+    if (since > a && since < b && Number.isFinite(data[since]!)) {
+      const x = v.xOf(from + (since + 0.5) * DAY, pw), y = at(since);
+      ctx.fillStyle = p.bg; ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  #paintHalvings(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    const v = this.view; ctx.save(); ctx.font = SMALL; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
+    for (const at of HALVINGS) {
+      const x = Math.round(v.xOf(at, pw)) + 0.5; if (x < -2 || x > pw + 2) continue;
+      ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.75; ctx.setLineDash([2, 4]); line(ctx, x, 0, x, ph); ctx.setLineDash([]);
+      ctx.fillStyle = p.muted; ctx.globalAlpha = 1; ctx.fillText(t('Halving {year}', { year: String(new Date(at).getUTCFullYear()) }), x + 4, ph - 5);
+    }
+    ctx.restore();
+  }
+
+  /** The great turns by name: the price, and under a low how far it had fallen from the high before it. The largest in view, none over another. */
+  #paintTurns(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    if (!this.turns.length || this.flat !== 0) return;
+    const v = this.view, { from, h } = this.days, inView = this.turns.filter(q => { const x = v.xOf(from + (q.day + 0.5) * DAY, pw); return x > 8 && x < pw - 8; });
+    const most = Math.max(4, Math.round(pw / 130)), taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    ctx.save(); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const q of [...inView].sort((a, b) => b.size - a.size).slice(0, most * 2)) {
+      if (taken.length >= most) break;
+      const x = v.xOf(from + (q.day + 0.5) * DAY, pw), y = v.yOf(q.p, ph), up = q.side === 'high';
+      let text = macroPrice(q.p);
+      if (!up) { let top = 0; for (let i = 0; i < q.day; i++) if (h[i]! > top) top = h[i]!; if (top > q.p) text += ` ${changeText(q.p / top - 1)}`; }
+      const w = ctx.measureText(text).width + 8, cx = clamp(x, w / 2 + 2, pw - w / 2 - 2), cy = y + (up ? -13 : 13), box = { x0: cx - w / 2 - 3, x1: cx + w / 2 + 3, y0: cy - 9, y1: cy + 9 };
+      if (cy < this.legendBottom || cy > ph - 16 || taken.some(o => o.x0 < box.x1 && o.x1 > box.x0 && o.y0 < box.y1 && o.y1 > box.y0)) continue;
+      taken.push(box);
+      ctx.globalAlpha = 0.78; ctx.fillStyle = p.bg; ctx.fillRect(cx - w / 2, cy - 7.5, w, 15); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(text, cx, cy + 0.5);
+    }
+    ctx.restore();
+  }
+
+  #paintBubbles(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    for (const b of this.bubblesIn()) {
+      ctx.globalAlpha = 0.28; ctx.fillStyle = p.poc; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 2 * Math.PI); ctx.fill();
+      ctx.globalAlpha = 0.95; ctx.strokeStyle = p.poc; ctx.lineWidth = this.arcs?.day === b.day ? 2.5 : 1.2; ctx.stroke();
+    }
+    ctx.globalAlpha = 1; void pw; void ph;
+  }
+  /** The largest of the bubbles in view, as they stand on the chart. */
+  bubblesIn(): { day: number; coins: number; x: number; y: number; r: number }[] {
+    if (!this.bubbles.length || !this.days.n) return [];
+    const v = this.view, pw = this.plotW, ph = this.plotH, { from, h } = this.days, seen: { day: number; coins: number; x: number }[] = [];
+    for (const b of this.bubbles) { const x = v.xOf(from + (b.day + 0.5) * DAY, pw); if (x > -20 && x < pw + 20) seen.push({ day: b.day, coins: b.coins, x }); }
+    seen.sort((a, b) => b.coins - a.coins);
+    const kept = seen.slice(0, Math.round(clamp(pw / 16, 24, 110))), top = kept[0]?.coins ?? 1;
+    return kept.map(b => { const r = 3 + 19 * Math.sqrt(b.coins / top); return { ...b, r, y: v.yOf(h[b.day]! * this.factor(b.day), ph) - r - 4 }; });
+  }
+
+  /** From each day a move's coins had lain since, a line to the day they moved: as thick as they were many. */
+  #paintArcs(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    const a = this.arcs; if (!a) return;
+    const v = this.view, { from, c } = this.days, at = (d: number): [number, number] => [v.xOf(from + (d + 0.5) * DAY, pw), v.yOf((c[clamp(d, 0, this.days.n - 1)] ?? 1) * this.factor(d), ph)];
+    const [x1, y1] = at(a.day), most = Math.max(...a.from.map(q => q.coins), 1);
+    ctx.save(); ctx.strokeStyle = p.poc; ctx.lineCap = 'round';
+    for (const q of a.from) {
+      const [x0, y0] = at(Math.max(0, q.day)), k = q.coins / most, lift = Math.min(y0, y1) - 24 - 0.16 * Math.abs(x1 - x0);
+      ctx.globalAlpha = 0.18 + 0.55 * Math.sqrt(k); ctx.lineWidth = 0.8 + 7 * Math.sqrt(k); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) / 2, lift, x1, y1); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  #paintBand(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    const b = this.band; if (!b || this.flat !== 0) return;
+    const v = this.view, y0 = v.yOf(b.hi, ph), y1 = v.yOf(b.lo, ph), { from } = this.days;
+    ctx.save(); ctx.fillStyle = p.accent; ctx.globalAlpha = 0.1; ctx.fillRect(0, y0, pw, y1 - y0);
+    // Each visit stands out within it, from the first of its days to the last.
+    ctx.globalAlpha = 0.26; for (const s of b.visits) { const x0 = v.xOf(from + s.from * DAY, pw), x1 = v.xOf(from + (s.to + 1) * DAY, pw); ctx.fillRect(x0, y0, Math.max(2, x1 - x0), y1 - y0); }
+    ctx.globalAlpha = 0.7; ctx.strokeStyle = p.accent; ctx.lineWidth = 1; line(ctx, 0, Math.round(y0) + 0.5, pw, Math.round(y0) + 0.5); line(ctx, 0, Math.round(y1) + 0.5, pw, Math.round(y1) + 0.5);
+    ctx.restore();
+  }
+
+  // ---- what the coins cost ---------------------------------------------------------------------------------------------------------
+
+  #paintHolders(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    const cost = this.cost!, who = this.holders as Holders, v = this.view, end = this.days.from + this.days.n * DAY;
+    if (!this.#map || this.#map.cost !== cost || this.#map.who !== who || this.#map.dark !== p.dark) this.#map = { cost, who, dark: p.dark, image: holderImage(cost, who, p.dark) };
+    const image = this.#map.image, x0 = v.xOf(cost.time(0) - cost.every / 2, pw), x1 = v.xOf(cost.time(cost.cols - 1) + cost.every / 2, pw), y = (q: number): number => v.yOf(q, ph);
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (end < cost.time(cost.cols - 1)) { ctx.beginPath(); ctx.rect(-10, -10, v.xOf(end, pw) + 10, ph + 20); ctx.clip(); }
+    const top = 10 ** (cost.low + (cost.rows - 0.5) / cost.per), foot = 10 ** (cost.low - 0.5 / cost.per);
+    if (this.flat === 0 && v.scale === 'log') ctx.drawImage(image, x0, y(top), x1 - x0, y(foot) - y(top));
+    else if (this.flat === 0) {
+      // Dollars evenly spaced: each price step as tall as it is there.
+      const step = 2; for (let r = 0; r < cost.rows; r += step) { const a = y(10 ** (cost.low + (r - 0.5) / cost.per)), b = y(10 ** (cost.low + (r + step - 0.5) / cost.per)); if (a < -2 || b > ph + 2) continue; ctx.drawImage(image, 0, Math.max(0, cost.rows - r - step), cost.cols, step, x0, b, x1 - x0, a - b + 0.5); }
+    } else {
+      // Turned to multiples: each week moves up or down as its measure stood then.
+      const wide = (x1 - x0) / cost.cols; for (let c = 0; c < cost.cols; c++) { const x = x0 + c * wide; if (x > pw || x + wide < 0) continue; const k = this.factor(dayAt(this.days, cost.time(c) - DAY)); if (!Number.isFinite(k)) continue; const a = y(top * k), b = y(foot * k); ctx.drawImage(image, c, 0, 1, cost.rows, x, a, wide + 0.6, b - a); }
+    }
+    ctx.restore();
+  }
+
+  /** The coins there by what they last cost, on the day pointed at: in profit under the price, at a loss above it. */
+  #paintLadder(ctx: CanvasRenderingContext2D, p: Palette): void {
+    const w = this.ladderW, cost = this.cost; if (!w || !cost) return;
+    const x0 = this.plotW, ph = this.plotH, v = this.view, day = this.day, at = this.days.from + (day + 1) * DAY, col = cost.columnAt(at), close = this.days.c[day]!;
+    ctx.fillStyle = p.panel; ctx.globalAlpha = 1; ctx.fillRect(x0, 0, w, ph); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, x0 + 0.5, 0, x0 + 0.5, ph);
+    if (col < 0) return;
+    const who: Holders = this.holders === 'old' ? 'old' : 'all', coins = cost.column(col, who), least = 3, bins: { y0: number; y1: number; n: number; old: number; p: number }[] = [];
+    const old = who === 'all' ? cost.column(col, 'old') : null; let above = 0, below = 0, most = 0, high = 0, low = 0;
+    for (let r = 0; r < cost.rows; r++) {
+      const n = coins[r]!; if (!n) continue;
+      const q = cost.price(r); if (q > close) above += n; else below += n;
+      const y = v.yOf(q, ph); if (y < 0) { high += n; continue; } if (y > ph) { low += n; continue; }
+      const last = bins[bins.length - 1];
+      if (last && last.y1 - y < least && (last.p > close) === (q > close)) { last.n += n; last.old += old?.[r] ?? 0; last.y0 = Math.min(last.y0, y); } else bins.push({ y0: y, y1: y, n, old: old?.[r] ?? 0, p: q });
+    }
+    for (const b of bins) most = Math.max(most, b.n);
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, w, ph); ctx.clip();
+    const full = w - 10;
+    for (let i = 0; i < bins.length; i++) {
+      const b = bins[i]!, next = bins[i + 1], y1 = b.y1 + 0.5, y0 = next ? Math.max(next.y1 + 0.5, y1 - 9) : y1 - least, tall = Math.max(1, y1 - y0 - (y1 - y0 > 2.5 ? 0.8 : 0)), color = b.p > close ? LOSS : PROFIT, wide = full * b.n / most;
+      ctx.globalAlpha = p.dark ? 0.55 : 0.42; ctx.fillStyle = color; ctx.fillRect(x0 + 1, y0, wide, tall);
+      // The part that had lain still for five months, darker inside it.
+      if (old) { ctx.globalAlpha = 1; ctx.fillRect(x0 + 1, y0, full * Math.min(b.n, b.old) / most, tall); }
+    }
+    ctx.globalAlpha = 1;
+    const y = v.yOf(close, ph); if (y > 0 && y < ph) { ctx.strokeStyle = p.text; ctx.setLineDash([3, 3]); line(ctx, x0, Math.round(y) + 0.5, x0 + w, Math.round(y) + 0.5); ctx.setLineDash([]); }
+    // What it adds up to, over the bars: the share at a loss at the top, in profit at the foot, each on its own side of the price.
+    const all = above + below; ctx.font = BOLD; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    const say = (text: string, sub: string, yy: number, color: string): void => {
+      const wide = Math.max(ctx.measureText(text).width, ctx.measureText(sub).width) + 8; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(x0 + w - wide - 3, yy - 9, wide, 31); ctx.globalAlpha = 1;
+      ctx.fillStyle = color; ctx.font = BOLD; ctx.fillText(text, x0 + w - 7, yy); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(sub, x0 + w - 7, yy + 14); ctx.font = BOLD;
+    };
+    const inkOf = (c: string): string => p.dark ? (c === LOSS ? '#c084fc' : '#2dd4bf') : (c === LOSS ? '#7e22ce' : '#0f766e');
+    say(t('{share} at a loss', { share: shareText(above / all) }), t('{n} coins', { n: coinsText(above) }), 14, inkOf(LOSS));
+    say(t('{share} in profit', { share: shareText(below / all) }), t('{n} coins', { n: coinsText(below) }), ph - 28, inkOf(PROFIT));
+    ctx.restore(); ctx.textAlign = 'left'; void high; void low;
+  }
+
+  // ---- axis and strips -------------------------------------------------------------------------------------------------------------
+
+  #paintAxis(ctx: CanvasRenderingContext2D, p: Palette, ticks: readonly number[], drawn: readonly KeyTag[]): void {
+    const v = this.view, ph = this.plotH, x = this.#w - AXIS_W, last = this.days.n - 1, close = this.days.c[last]! * this.factor(last), up = this.days.c[last]! >= this.days.o[last]!;
+    ctx.fillStyle = p.panel; ctx.fillRect(x, 0, AXIS_W, this.#h); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, x + 0.5, 0, x + 0.5, this.#h);
+    const yClose = v.yOf(close, ph), here = yClose > -9 && yClose < ph + 9, wishes: KeyTag[] = [...drawn];
+    this.lines.forEach((l, i) => { const y = this.lineY(l); if (y !== null) wishes.push({ key: `line|${l.id}`, y, rank: i, text: this.#axisText(this.#lineNow(l)), older: false, color: l.color }); });
+    this.#tags = placeKeyTags(wishes, here ? [{ y0: yClose - 9, y1: yClose + 9 }] : [], ph);
+    ctx.font = FONT; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = p.muted;
+    for (const q of ticks) { const y = v.yOf(q, ph); if (y < 8 || y > ph - 8 || (here && Math.abs(y - yClose) < 15) || this.#tags.some(k => Math.abs(k.y - y) < TAG_H / 2 + 6)) continue; ctx.fillText(this.#axisText(q), x + 6, y); }
+    paintKeyTags(ctx, this.#tags, x, AXIS_W, p);
+    if (here) {
+      const color = this.host.candles().ink(up).body; ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([4, 3]); line(ctx, 0, Math.round(yClose) + 0.5, this.plotW, Math.round(yClose) + 0.5); ctx.restore();
+      const y = clamp(yClose, 9, ph - 9); ctx.fillStyle = color; ctx.fillRect(x + 1, y - 9, AXIS_W - 1, 18); ctx.fillStyle = textOn(color, 1, p); ctx.font = BOLD; ctx.fillText(this.flat === 1 ? multipleText(close / this.unit) : macroPrice(close).slice(1), x + 6, y + 0.5);
+    }
+    // The lamp of the axis: the prices follow the candles, or stand where a hand has put them.
+    ctx.font = SMALL; ctx.fillStyle = p.muted; ctx.textAlign = 'center';
+    if (!this.auto) ctx.fillText(t('Auto off'), x + AXIS_W / 2, ph - 8);
+    ctx.textAlign = 'left';
+  }
+  #axisText(q: number): string { return this.flat === 1 ? multipleText(q / this.unit) : axisPrice(q); }
+  #lineNow(l: ChartLine): number { for (let i = l.data.length - 1; i >= 0; i--) if (Number.isFinite(l.data[i]!)) return l.data[i]! * this.factor(i); return NaN; }
+  /** Where a line stands on the axis now, where that is in view. */
+  lineY(l: ChartLine): number | null { const y = this.view.yOf(this.#lineNow(l), this.plotH); return y >= 6 && y <= this.plotH - 6 ? y : null; }
+  /** The line whose tag is under a point of the axis. */
+  tagAt(y: number): ChartLine | null { const k = this.#tags.find(q => q.key.startsWith('line|') && Math.abs(q.y - y) <= TAG_H / 2 + 1); return k ? this.lines.find(l => `line|${l.id}` === k.key) ?? null : null; }
+
+  /** The lowest and highest reading in view, for a strip's own scale. */
+  #range(s: ChartStrip): [number, number] | null {
+    const v = this.view, { from, n } = this.days, a = clamp(Math.floor((v.t0 - from) / DAY), 0, n), b = clamp(Math.ceil((v.t1 - from) / DAY), 0, n); let lo = Infinity, hi = -Infinity;
+    for (let i = a; i < b; i++) { const q = s.data[i]!; if (!Number.isFinite(q) || (s.log && !(q > 0))) continue; if (q < lo) lo = q; if (q > hi) hi = q; }
+    if (!(hi >= lo)) return null;
+    if (hi === lo) { hi += Math.abs(hi) * 0.1 || 1; lo -= Math.abs(lo) * 0.1 || 1; }
+    return [lo, hi];
+  }
+  #stripScale(s: ChartStrip, top: number, h: number): ((q: number) => number) | null {
+    const r = this.#range(s); if (!r) return null;
+    const f = s.log ? Math.log : (x: number): number => x, lo = f(r[0]), hi = f(r[1]), y0 = top + 15, y1 = top + h - 6;
+    return q => y1 - (f(q) - lo) / (hi - lo) * (y1 - y0);
+  }
+  #paintStrip(ctx: CanvasRenderingContext2D, s: ChartStrip, top: number, h: number, p: Palette, ticks: readonly { t: number; strong: boolean }[]): void {
+    const pw = this.plotW + this.ladderW, plot = this.plotW, v = this.view, y = this.#stripScale(s, top, h);
+    ctx.save(); ctx.fillStyle = p.panel; ctx.fillRect(0, top, this.#w, h); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, 0, top + 0.5, this.#w, top + 0.5); line(ctx, this.#w - AXIS_W + 0.5, top, this.#w - AXIS_W + 0.5, top + h);
+    ctx.beginPath(); ctx.rect(0, top + 1, plot, h - 1); ctx.clip();
+    ctx.globalAlpha = 0.5; for (const k of ticks) { if (!k.strong) continue; const x = Math.round(v.xOf(k.t, plot)) + 0.5; line(ctx, x, top, x, top + h); } ctx.globalAlpha = 1;
+    if (y) {
+      for (const q of s.marks) { const yy = Math.round(y(q)) + 0.5; if (yy < top + 8 || yy > top + h - 2) continue; ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.7; ctx.setLineDash([3, 3]); line(ctx, 0, yy, plot, yy); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+      this.#paintRecord(ctx, s, top, h, p, plot);
+      this.#stroke(ctx, s.data, s.since, i => y(s.data[i]!), plot, s.color, 1.5, false, p);
+    }
+    ctx.restore();
+    ctx.font = SMALL; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = p.muted; const r = this.#range(s);
+    if (r && y) for (const q of [r[1], r[0]]) ctx.fillText(s.say(q), this.#w - AXIS_W + 6, clamp(y(q), top + 9, top + h - 8), AXIS_W - 8);
+    void pw;
+  }
+  /**
+   * The days the reading was among the highest or the lowest twentieth of all there had been until then: marked along the strip's top or foot.
+   * Hollow before the day it was published, when nobody was watching it; what is solid is its record.
+   */
+  #paintRecord(ctx: CanvasRenderingContext2D, s: ChartStrip, top: number, h: number, p: Palette, pw: number): void {
+    const v = this.view, { from, n } = this.days, a = clamp(Math.floor((v.t0 - from) / DAY), 0, n), b = clamp(Math.ceil((v.t1 - from) / DAY), 0, n);
+    for (const side of ['high', 'low'] as const) {
+      const hot = (i: number): boolean => side === 'high' ? s.place[i]! >= 0.95 : s.place[i]! <= 0.05, yy = side === 'high' ? top + 2 : top + h - 5;
+      for (let i = a; i < b; i++) {
+        if (!hot(i)) continue;
+        let j = i; while (j + 1 < b && (hot(j + 1) || (j + 2 < b && hot(j + 2))) && (j + 1 < s.since) === (i < s.since)) j++;
+        const x0 = v.xOf(from + i * DAY, pw), x1 = Math.max(x0 + 1.5, v.xOf(from + (j + 1) * DAY, pw));
+        if (i >= s.since) { ctx.fillStyle = p.text; ctx.globalAlpha = 0.75; ctx.fillRect(x0, yy, x1 - x0, 3); } else { ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.8; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, yy + 0.5, Math.max(1, x1 - x0 - 1), 2); }
+        ctx.globalAlpha = 1; i = j;
+      }
+    }
+  }
+  /** The strip under a point, and the one whose name was pressed. */
+  stripAt(y: number): ChartStrip | null { const i = Math.floor((y - this.plotH) / Math.max(1, this.stripH)); return y >= this.plotH ? this.strips[i] ?? null : null; }
+
+  // ---- what follows the pointer ----------------------------------------------------------------------------------------------------
+
+  #paintOver(): void {
+    if (!this.#w) return;
+    const ctx = this.over.getContext('2d')!, r = this.over.width / Math.max(1, this.root.getBoundingClientRect().width), p = this.host.palette(), q = this.pointer, pw = this.plotW, ph = this.plotH, v = this.view;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
+    if (!this.days.n) return;
+    const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
+    this.#paintLadder(ctx, p);
+    this.strips.forEach((s, i) => {
+      const top = ph + i * this.stripH, y = this.#stripScale(s, top, this.stripH), value = s.data[day]!, x = v.xOf(this.days.from + (day + 0.5) * DAY, pw), place = s.place[day]!;
+      ctx.font = BOLD; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; const name = s.name, wide = ctx.measureText(name).width, said = Number.isFinite(value) ? s.say(value) : '–', stands = Number.isFinite(place) ? t('higher than {share} of the days before', { share: shareText(place) }) : '';
+      ctx.globalAlpha = 0.8; ctx.fillStyle = p.panel; ctx.fillRect(4, top + 6, wide + ctx.measureText(said).width + (stands ? ctx.measureText(stands).width + 10 : 0) + 18, 13); ctx.globalAlpha = 1;
+      ctx.fillStyle = s.color; ctx.fillRect(6, top + 9, 7, 7); ctx.fillStyle = p.text; ctx.fillText(name, 17, top + 7); ctx.fillText(said, 25 + wide, top + 7); ctx.font = FONT; ctx.fillStyle = p.muted; ctx.fillText(stands, 33 + wide + ctx.measureText(said).width, top + 7);
+      if (y && Number.isFinite(value) && x >= 0 && x <= pw) { ctx.fillStyle = p.bg; ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y(value), 3, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+    });
+    if (this.flat === 0) this.host.paintEditing(ctx, this.projection);
+    if (!q || q.region === 'axis') { if (q) this.#paintPriceTag(ctx, q.y, p); return; }
+    if (q.region === 'ladder') { ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); line(ctx, 0, Math.round(q.y) + 0.5, this.#w - AXIS_W, Math.round(q.y) + 0.5); ctx.setLineDash([]); this.#paintPriceTag(ctx, q.y, p); return; }
+    const under = this.barUnder(q.x), x = Math.round(under?.x ?? q.x) + 0.5;
+    ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.9; line(ctx, x, 0, x, this.#h - FOOT_H);
+    if (q.region === 'plot') line(ctx, 0, Math.round(q.y) + 0.5, this.#w - AXIS_W, Math.round(q.y) + 0.5);
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (q.region === 'plot') this.#paintPriceTag(ctx, q.y, p);
+    const text = under ? barWords(under.bars.t[under.i]!, under.bars.grain) : dayWords(v.tOf(q.x, pw)); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + 12, cx = clamp(x, w / 2, pw - w / 2); ctx.fillStyle = p.text; ctx.fillRect(cx - w / 2, this.#h - FOOT_H + 2, w, FOOT_H - 4); ctx.fillStyle = p.bg; ctx.fillText(text, cx, this.#h - FOOT_H / 2 + 0.5); ctx.textAlign = 'left';
+  }
+  #paintPriceTag(ctx: CanvasRenderingContext2D, y: number, p: Palette): void {
+    if (y > this.plotH) return;
+    const x = this.#w - AXIS_W, q = this.view.pOf(y, this.plotH); ctx.fillStyle = p.text; ctx.fillRect(x + 1, y - 8, AXIS_W - 1, 16); ctx.fillStyle = p.bg; ctx.font = BOLD; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(this.flat === 1 ? multipleText(q / this.unit) : macroPrice(q).slice(1), x + 6, y + 0.5, AXIS_W - 9);
+  }
+
+  // ---- hands -----------------------------------------------------------------------------------------------------------------------
+
+  #at(e: { clientX: number; clientY: number }): { x: number; y: number } { const b = this.over.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
+  #point(e: PointerEvent): void { const { x, y } = this.#at(e); this.pointer = { x, y, region: this.regionAt(x, y), touch: e.pointerType === 'touch', alt: e.altKey }; }
+
+  #listen(): void {
+    const over = this.over, held = new Map<number, { x: number; y: number }>();
+    type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'none'; region: Region; x: number; y: number; moved: boolean; from: number; line?: ChartLine; by?: number };
+    let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 };
+    const v = this.view;
+    over.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      this.#stop(); this.#point(e); const q = this.pointer!; held.set(e.pointerId, { x: q.x, y: q.y }); try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ }
+      over.focus({ preventScroll: true });
+      if (held.size === 2) {
+        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel();
+        hand = null; pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
+      }
+      const pull = q.region === 'axis' ? this.tagAt(q.y) : null;
+      const mode: Hand['mode'] = q.region === 'axis' ? (pull ? 'pull' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
+      hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}) }; speed = { v: 0, at: performance.now() };
+      this.invalidateOver();
+    });
+    over.addEventListener('pointermove', e => {
+      this.#point(e); const q = this.pointer!, was = held.get(e.pointerId), pw = this.plotW, ph = this.plotH;
+      if (was) held.set(e.pointerId, { x: q.x, y: q.y });
+      if (pinch && held.size >= 2) {
+        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2, span = clamp(pinch.span * pinch.d / Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), SPAN_LEAST * DAY, SPAN_MOST * DAY);
+        v.t0 = pinch.t - x / pw * span; v.t1 = v.t0 + span; this.#hold(); this.#changedView(); return;
+      }
+      if (hand && was) {
+        if (!hand.moved && Math.hypot(q.x - hand.x, q.y - hand.y) < (q.touch ? 8 : 3)) return;
+        hand.moved = true; const dx = q.x - was.x, dy = q.y - was.y;
+        if (hand.mode === 'tool') { this.tools!.move(q.x, q.y, q.alt, q.touch); this.invalidate(); return; }
+        if (hand.mode === 'pan') {
+          v.pan(dx, 0, pw, ph); if (!this.auto) v.pan(0, dy, pw, ph);
+          // A hand that means up or down takes the prices off the candles' lead.
+          else if (Math.abs(q.y - hand.y) > 46 && Math.abs(q.y - hand.y) > 2 * Math.abs(q.x - hand.x)) { this.auto = false; }
+          const now = performance.now(); speed = { v: 0.6 * speed.v + 0.4 * dx / Math.max(1, now - speed.at), at: now };
+        } else if (hand.mode === 'price') { this.auto = false; v.zoomPrice(Math.exp(dy * 0.006), ph / 2, ph); }
+        else if (hand.mode === 'time') v.zoomTime(this.#allowed(Math.exp(-dx * 0.005)), pw, pw);
+        else if (hand.mode === 'band') { const p = v.pOf(clamp(q.y, 0, ph), ph); this.onBand(Math.min(hand.from, p), Math.max(hand.from, p), false); return; }
+        else if (hand.mode === 'pull') { const p = v.pOf(clamp(q.y, 0, ph), ph); this.onPull(hand.line!.id, hand.by! * p / hand.from, false); return; }
+        this.#hold(); this.#changedView(); return;
+      }
+      if (this.flat === 0 && q.region === 'plot') this.tools?.move(q.x, q.y, q.alt, q.touch); else this.tools?.leave();
+      this.#showCursor(); this.invalidateOver();
+    });
+    const end = (e: PointerEvent, taken: boolean): void => {
+      const h = hand; held.delete(e.pointerId); if (held.size < 2) pinch = null; if (held.size) return;
+      hand = null; if (!h) { if (e.pointerType === 'touch') this.pointer = null; this.invalidateOver(); return; }
+      this.#point(e); const q = this.pointer!, p = v.pOf(clamp(q.y, 0, this.plotH), this.plotH);
+      if (taken) { if (h.mode === 'tool') this.tools?.cancel(); }
+      else if (h.mode === 'tool' && h.moved) this.tools?.up();
+      else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
+      else if (h.mode === 'pull' && h.moved) this.onPull(h.line!.id, h.by! * p / h.from, true);
+      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (!mine) this.onClick(q.x, q.y, q.region); }
+      else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
+      this.invalidate();
+    };
+    over.addEventListener('pointerup', e => end(e, false));
+    over.addEventListener('pointercancel', e => end(e, true));
+    over.addEventListener('pointerleave', () => { if (held.size) return; this.pointer = null; this.tools?.leave(); this.invalidateOver(); });
+    over.addEventListener('wheel', e => {
+      e.preventDefault(); this.#stop(); const { x, y } = this.#at(e), region = this.regionAt(x, y), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1, dy = clamp(e.deltaY * unit, -240, 240), dx = clamp(e.deltaX * unit, -240, 240);
+      if (Math.abs(dx) > Math.abs(dy) && !e.shiftKey) v.pan(-dx, 0, this.plotW, this.plotH);
+      else if (region === 'axis' || e.shiftKey) { this.auto = false; v.zoomPrice(Math.exp((dy || dx) * 0.0016), clamp(y, 0, this.plotH), this.plotH); }
+      else v.zoomTime(this.#allowed(Math.exp(dy * 0.0016)), clamp(x, 0, this.plotW), this.plotW);
+      this.#hold(); this.#changedView();
+    }, { passive: false });
+    over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (region === 'axis') { this.auto = true; this.#changedView(); } else if (this.tools?.cursor() !== 'crosshair') this.fit(); });
+    over.addEventListener('contextmenu', e => { const { x, y } = this.#at(e); this.onMenu(e, this.regionAt(x, y)); });
+  }
+  #showCursor(): void {
+    const q = this.pointer; if (!q) return;
+    const c = q.region === 'axis' ? (this.tagAt(q.y) ? 'grab' : 'ns-resize') : q.region === 'foot' ? 'ew-resize' : q.region === 'ladder' ? 'row-resize' : (q.region === 'plot' && this.tools?.cursor()) || 'default';
+    if (this.over.style.cursor !== c) this.over.style.cursor = c;
+  }
+  /** Let go while moving: the chart runs on and comes to rest. */
+  #fling(v0: number): void {
+    let v = clamp(v0, -6, 6), last = performance.now(); const id = ++this.#moving;
+    this.#move = { id, until: now => { const dt = Math.min(40, now - last); last = now; this.view.pan(v * dt, 0, this.plotW, this.plotH); v *= Math.exp(-dt / 220); this.#hold(); this.onView(); return Math.abs(v) > 0.02; } };
+    this.invalidate();
+  }
+}
+
+const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+
+/**
+ * The holder map as a picture: a pixel a week and price step, as strong as the share of all coins then that last moved there (on a scale that
+ * lets a hundredth of the largest still be seen), in one hue under that week's price and another above it.
+ */
+export function holderImage(cost: CostMap, who: Holders, dark: boolean): HTMLCanvasElement {
+  const image = document.createElement('canvas'); image.width = cost.cols; image.height = cost.rows;
+  const g = image.getContext('2d')!, px = g.createImageData(cost.cols, cost.rows), out = px.data;
+  // From nothing to the hue itself at two thirds, then toward the page's far end (light on a dark page, deep on a light one).
+  const ramp = (rgb: readonly [number, number, number], far: readonly [number, number, number]): Uint8ClampedArray => {
+    const a = new Uint8ClampedArray(256 * 4);
+    for (let k = 0; k < 256; k++) { const s = k / 255, m = clamp((s - 0.62) / 0.38, 0, 1); for (let c = 0; c < 3; c++) a[4 * k + c] = rgb[c]! + (far[c]! - rgb[c]!) * m; a[4 * k + 3] = 255 * Math.min(1, s / 0.62) * (dark ? 0.9 : 0.72); }
+    return a;
+  };
+  const profit = ramp([13, 148, 136], dark ? [178, 245, 234] : [4, 66, 60]), loss = ramp([147, 51, 234], dark ? [240, 205, 255] : [66, 10, 110]);
+  for (let c = 0; c < cost.cols; c++) {
+    let all = 0; for (let r = 0; r < cost.rows; r++) all += cost.coins(c, r, who);
+    if (!(all > 0)) continue;
+    const close = cost.close[c]!;
+    for (let r = 0; r < cost.rows; r++) {
+      const share = cost.coins(c, r, who) / all; if (!(share > 1e-5)) continue;
+      const k = Math.min(255, Math.round(255 * Math.min(1, (share / 0.035) ** 0.42))), from = cost.price(r) > close ? loss : profit, o = 4 * ((cost.rows - 1 - r) * cost.cols + c);
+      out[o] = from[4 * k]!; out[o + 1] = from[4 * k + 1]!; out[o + 2] = from[4 * k + 2]!; out[o + 3] = from[4 * k + 3]!;
+    }
+  }
+  g.putImageData(px, 0, 0); return image;
+}

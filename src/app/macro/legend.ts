@@ -1,0 +1,87 @@
+import { t, tn } from '../i18n.ts';
+import { el, setHidden } from '../dom.ts';
+import type { ChartLine, MacroChart } from './chart.ts';
+import { barWords, changeText, lengthOf, macroPrice, multipleText } from './dates.ts';
+import type { Grain } from './candles.ts';
+
+/**
+ * What is written over the chart's top left corner: the candle pointed at, and a line for each curve over the price with what it stands at that
+ * day, the multiple it is drawn at and its keys. Its words change with the pointer; its elements only when the curves do.
+ */
+export interface LegendHost {
+  coin(): string; title(): string;
+  /** The indicator a curve belongs to, its name and how many of its days the price closed above it. */
+  about(at: HTMLElement, id: string): void; remove(id: string): void; measure(id: string): void; multiple(at: HTMLElement, id: string): void;
+  measuring(): string;
+  /** Where the prices and the on-chain figures are from, in a line. */
+  sources(): string;
+  /** The day the chart is cut at, in words; null: today. */
+  asOf(): string | null;
+}
+export interface LegendLine { readonly id: string; readonly name: string; readonly by: number; readonly lines: readonly ChartLine[]; readonly early: boolean }
+
+export class Legend {
+  readonly root = el('div', { class: 'mc-legend' });
+  #candle = el('div', { class: 'mc-candle' });
+  #rows = el('div', { class: 'mc-lines' });
+  #note = el('div', { class: 'mc-note' });
+  #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
+  constructor(private chart: MacroChart, private host: LegendHost) { this.root.append(this.#candle, this.#rows, this.#note); }
+
+  /** The figures of the candle and the curves on the day pointed at. */
+  say(lines: readonly LegendLine[], day: number): void {
+    const { chart, host } = this, days = chart.days; if (!days.n) { this.#candle.textContent = ''; return; }
+    const q = chart.pointer, under = q && q.region !== 'ladder' && q.region !== 'axis' ? chart.barUnder(q.x) : null, bars = under?.bars ?? chart.bars(), i = under?.i ?? bars.n - 1;
+    const o = bars.o[i]!, h = bars.h[i]!, l = bars.l[i]!, c = bars.c[i]!, flat = chart.flat === 1, say = (v: number): string => flat ? multipleText(v / chart.unit) : macroPrice(v), up = c >= o;
+    const part = (label: string, text: string, cls = ''): HTMLElement => el('span', { class: `mc-part ${cls}` }, el('i', { textContent: label }), el('b', { textContent: text }));
+    this.#candle.replaceChildren(el('strong', { textContent: host.coin() }), el('span', { class: 'mc-grain', textContent: `${grainName(bars.grain)} · ${barWords(bars.t[i]!, bars.grain)}` }),
+      part(t('O'), say(o)), part(t('H'), say(h)), part(t('L'), say(l)), part(t('C'), say(c)), part('', changeText(c / o - 1), up ? 'up' : 'down'), ...this.#fromHigh(day));
+    const key = lines.map(x => `${x.id}:${x.name}`).join('|');
+    if (key !== this.#built) { this.#built = key; this.#build(lines); }
+    for (const x of lines) {
+      const at = this.#values.get(x.id); if (!at) continue;
+      const v = x.lines[0]!.data[day], text = v !== undefined && Number.isFinite(v) ? macroPrice(v) : '–', by = x.by === 1 ? '×1' : multipleText(x.by);
+      if (at.value.textContent !== text) at.value.textContent = text;
+      if (at.by.textContent !== by) at.by.textContent = by;
+      at.row.classList.toggle('early', x.early); at.measure.setAttribute('aria-pressed', String(host.measuring() === x.id));
+    }
+    const asOf = host.asOf(), note = [asOf ? t('Cut at {day}: nothing after it was known', { day: asOf }) : '', host.sources()].filter(Boolean).join(' · ');
+    if (this.#note.textContent !== note) this.#note.textContent = note;
+    this.#note.classList.toggle('cut', asOf !== null);
+  }
+  #fromHigh(day: number): HTMLElement[] {
+    const { days } = this.chart; let top = 0, at = 0; for (let i = 0; i <= day && i < days.n; i++) if (days.h[i]! > top) { top = days.h[i]!; at = i; }
+    if (!top || at === day) return [];
+    const ago = lengthOf(day - at), n = ago.n, when = ago.unit === 'day' ? tn(n, '{n} day', '{n} days') : ago.unit === 'month' ? tn(n, '{n} month', '{n} months') : tn(n, '{n} year', '{n} years');
+    return [el('span', { class: 'mc-part mc-off', tip: t('Below the highest price up to that day, and how long after it') }, el('i', { textContent: t('from the high') }), el('b', { textContent: changeText(days.c[day]! / top - 1) }), el('i', { textContent: when }))];
+  }
+  #build(lines: readonly LegendLine[]): void {
+    this.#values.clear();
+    this.#rows.replaceChildren(...lines.map(x => {
+      const l = x.lines[0]!, value = el('span', { class: 'mc-value' }), by = el('button', { type: 'button', class: 'mc-by', tip: t('The multiple it is drawn at. Drag the line, or its tag on the price axis, to any other') });
+      const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${x.name}`, tip: t('What this shows') }), measure = el('button', { type: 'button', class: 'mc-measure', textContent: '÷', tip: t('Measure the price against it: the line lies flat and the axis counts how many times it') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${x.name}`, tip: t('Remove') });
+      by.onclick = () => this.host.multiple(by, x.id); help.onclick = () => this.host.about(help, x.id); measure.onclick = () => this.host.measure(x.id); off.onclick = () => this.host.remove(x.id);
+      const key = el('span', { class: `mc-key${l.dashed ? ' dashed' : ''}` }); key.style.setProperty('--key', l.color);
+      const row = el('div', { class: 'mc-line' }, key, el('span', { class: 'mc-name', textContent: x.name }), by, value, el('span', { class: 'script-row-tool mc-tools' }, help, measure, off));
+      this.#values.set(x.id, { value, by, row, measure }); return row;
+    }));
+    setHidden(this.#rows, !lines.length);
+  }
+}
+
+/** The keys beside a strip's name: what it shows, and putting it away. One set a strip, placed as the chart draws. */
+export class StripTools {
+  readonly root = el('div', { class: 'mc-striptools' });
+  #built = '';
+  constructor(private chart: MacroChart, private host: Pick<LegendHost, 'about' | 'remove'>) {}
+  place(): void {
+    const c = this.chart, key = c.strips.map(s => s.id).join();
+    if (key !== this.#built) {
+      this.#built = key;
+      this.root.replaceChildren(...c.strips.map(s => { const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); return el('span', { class: 'script-row-tool mc-tools' }, help, off); }));
+    }
+    [...this.root.children].forEach((n, i) => { const top = `${c.plotH + i * c.stripH + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style; if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
+  }
+}
+
+const grainName = (g: Grain): string => ({ day: t('Day'), week: t('Week'), month: t('Month') })[g];

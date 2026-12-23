@@ -1,0 +1,119 @@
+/*
+ * The Macro view (macro/): one layer over the whole page but the status bar, with a top bar made of the same decks, lamps and frames as the live
+ * view's. Its own layer sits between the pane pop-ups (55) and the panels (60), which open over it as they do over the map.
+ */
+.macro { position: fixed; inset: 0 0 var(--mc-foot, 26px) 0; z-index: 57; display: flex; flex-direction: column; background: var(--bg); color: var(--text); overflow: hidden; }
+.macro[hidden] { display: none; }
+.macro > .toolbar { flex: none; }
+.mc-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.mc-chart { position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.mc-chart > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mc-chart > .mc-over { touch-action: none; outline: none; }
+.mc-chart.folded { visibility: hidden; }
+
+/* The switch between the two views: two lamps one over the other, the first deck of both bars. */
+.toolbar .deck-view .deck-row > .mc-view { width: 100%; text-align: left; font-weight: 600; }
+
+/* An instrument: its lamp, its name, its dial. */
+.toolbar.cockpit .mc-inst { display: inline-flex; align-items: center; justify-content: space-between; gap: 4px; padding-right: 4px; white-space: nowrap; }
+.toolbar.cockpit .deck-row > .mc-inst { flex: 1 1 auto; }
+.mc-gauge { width: 24px; height: 14px; flex: none; overflow: visible; }
+.mc-gauge path { fill: none; stroke-width: 2.6; stroke: var(--edge, var(--line)); }
+.mc-gauge .mc-end { stroke: var(--muted); }
+.mc-gauge .mc-needle { stroke: var(--text); stroke-width: 1.7; stroke-linecap: round; transform-origin: 12px 12.5px; transform: rotate(var(--turn, 90deg)); transition: transform .16s ease-out; }
+.mc-gauge .mc-hub { fill: var(--text); }
+.mc-gauge[data-state="none"] .mc-needle, .mc-gauge[data-state="none"] .mc-hub { opacity: .18; }
+/* Before the rule was published there was nobody to read it: a thin, pale needle. */
+.mc-gauge[data-state="early"] .mc-needle { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 1.6; }
+.mc-gauge[data-state="early"] .mc-hub { fill: var(--bg); stroke: var(--muted); }
+.mc-gauge[data-state="known"][data-end="low"] .low, .mc-gauge[data-state="known"][data-end="high"] .high { stroke: var(--accent); stroke-width: 4; }
+.mc-gauge[data-state="known"]:is([data-end="low"], [data-end="high"]) .mc-needle { stroke: var(--accent); }
+.toolbar.cockpit .mc-more { min-width: 26px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .mc-gauge .mc-needle { transition: none; } }
+
+/* What is written over the chart. */
+.mc-legend { position: absolute; left: 10px; top: 8px; max-width: calc(100% - 250px); display: flex; flex-direction: column; gap: 3px; font-size: 12px; pointer-events: none; }
+.mc-legend button { pointer-events: auto; }
+.mc-candle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.mc-candle strong { font-size: 15px; }
+.mc-grain { color: var(--muted); }
+.mc-part { display: inline-flex; gap: 4px; align-items: baseline; }
+.mc-part i { font-style: normal; color: var(--muted); }
+.mc-part b { font-weight: 600; }
+.mc-part.up b { color: var(--candle-up); } .mc-part.down b { color: var(--candle-down); }
+.mc-lines { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.mc-lines[hidden] { display: none; }
+.mc-line { display: inline-flex; align-items: center; gap: 6px; padding: 1px 4px 1px 2px; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.mc-line.early { opacity: .62; }
+.mc-key { display: inline-block; width: 12px; height: 0; border-top: 3px solid var(--key); }
+.mc-key.dashed { border-top-style: dashed; }
+.mc-by { min-height: 0; height: 17px; padding: 0 4px; font-size: 11px; font-weight: 600; }
+.mc-value { font-weight: 600; }
+.mc-tools.script-row-tool { position: static; }
+.mc-measure[aria-pressed="true"] { opacity: 1 !important; color: var(--bg); background: var(--text); border-color: var(--text); }
+.mc-note { font-size: 10px; color: var(--muted); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.mc-note.cut { color: var(--text); font-weight: 600; }
+.mc-striptools { position: absolute; inset: 0; pointer-events: none; }
+.mc-striptools > span { position: absolute; pointer-events: auto; }
+
+/* Replay: the live map's own bar, with a slider over the years. */
+.mc-chart .mc-replay { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 11px; color: var(--text); background: var(--face, var(--panel)); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); }
+.mc-chart .mc-replay[hidden] { display: none; }
+.mc-slide { width: clamp(120px, 26vw, 420px); }
+.mc-replay .replay-time { min-width: 7.5em; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* What survived in a band of prices. */
+.mc-survived { position: absolute; z-index: 3; width: 372px; max-width: calc(100% - 24px); padding: 7px 10px 8px; font-size: 12px; background: var(--panel); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }
+.mc-survived[hidden] { display: none; }
+.mc-survived p { margin: 4px 0; line-height: 1.35; }
+.mc-sv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mc-sv-rows { display: flex; flex-direction: column; gap: 1px; margin: 5px 0; }
+.mc-sv-row { display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: 8px; min-height: 0; height: 21px; padding: 0 4px; text-align: left; background: none; border-color: transparent; font-size: 11px; font-weight: 400; }
+.mc-sv-row:hover { border-color: var(--line); }
+.mc-sv-row.now { font-weight: 600; }
+.mc-sv-when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-sv-bar { position: relative; display: block; height: 11px; }
+.mc-sv-bar i { position: absolute; inset: 0 auto 0 0; width: var(--all); min-width: 2px; border: 1px solid var(--muted); box-sizing: border-box; opacity: .8; }
+.mc-sv-bar b { position: absolute; inset: 0 auto 0 0; width: calc(var(--all) * 1); background: linear-gradient(90deg, var(--accent) var(--left), transparent var(--left)); }
+.mc-sv-share { text-align: right; font-variant-numeric: tabular-nums; }
+.mc-sv-total { font-weight: 600; }
+.mc-sv-key { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.mc-sv-key i { width: 14px; height: 9px; box-sizing: border-box; }
+.mc-sv-key i.left { background: var(--accent); } .mc-sv-key i.gone { border: 1px solid var(--muted); margin-left: 8px; }
+
+/* Fold. */
+.mc-fold { position: absolute; inset: 0; background: var(--bg); }
+.mc-fold[hidden] { display: none; }
+.mc-fold > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mc-fold-head { position: absolute; left: 12px; top: 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; pointer-events: none; font-variant-numeric: tabular-nums; }
+.mc-fold-head > b { font-size: 15px; }
+.mc-fold-chip { display: inline-flex; align-items: center; gap: 6px; }
+.mc-fold-said { position: absolute; left: 12px; bottom: 30px; max-width: 70%; font-size: 11px; color: var(--muted); }
+
+/* The pop-ups: an indicator's own card and the catalogue. */
+.mc-spark { display: block; width: 100%; height: 34px; }
+.mc-spark.big { height: 150px; margin: 4px 0 6px; }
+.mc-asks { margin: 2px 0 6px; }
+.panel .mc-asks { color: var(--text); }
+.mc-said { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; }
+.mc-said .mc-gauge { width: 34px; height: 20px; }
+.mc-choices { display: flex; gap: 6px; margin: 6px 0 10px; }
+.mc-case-head { display: flex; justify-content: space-between; margin: 8px 0 2px; }
+.mc-case-head span { color: var(--muted); }
+.mc-cases { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-cases td { padding: 2px 6px 2px 0; border-top: 1px solid var(--line); }
+.mc-cases td:nth-child(n + 2) { text-align: right; }
+.mc-cases tr { cursor: pointer; } .mc-cases tr:hover td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.mc-cases tr.early { color: var(--muted); font-style: italic; }
+.mc-group > h4 { margin: 14px 0 0; }
+.mc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 8px; }
+.mc-card { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 7px; border: 1px solid var(--line); border-radius: var(--radius); }
+.mc-card[hidden] { display: none; }
+.mc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mc-card-name { padding: 0; min-height: 0; background: none; border: 0; box-shadow: none; font-weight: 600; text-align: left; color: var(--text); }
+.mc-card-name:hover { text-decoration: underline; }
+.mc-card > p { margin: 0; flex: 1 1 auto; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.mc-card-foot { display: flex; align-items: center; gap: 5px; }
+.mc-card-foot > button { min-height: 0; height: 22px; padding-top: 0; padding-bottom: 0; }
+.mc-when { margin-left: auto; font-size: 10px; color: var(--muted); }
+.mc-find { width: 100%; }
