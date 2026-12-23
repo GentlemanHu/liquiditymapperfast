@@ -16,8 +16,10 @@ test('a price is as short as it reads well, from a thousandth of a cent to a hun
   assert.deepEqual([0.00001234, 0.0721, 0.98, 2.22, 259.34, 1163, 68_789.6, 126_200].map(macroPrice), ['$0.0000123', '$0.0721', '$0.980', '$2.22', '$259.3', '$1,163', '$68,790', '$126,200']); assert.deepEqual([macroPrice(0), macroPrice(NaN), macroPrice(-4)], ['–', '–', '–']);
   assert.deepEqual([0.05, 5, 500, 5000, 20_000, 1_500_000].map(axisPrice), ['0.05', '5', '500', '5,000', '20K', '1.5M']);
 });
-test('a fall is never said to be the whole of it unless it is', () => { assert.deepEqual([12.4, 0.034, -0.77, -0.9993, -0.9999, -0.996, -1, 0, 0.0002, NaN].map(changeText), ['+1,240 %', '+3.4 %', '−77 %', '−99.9 %', '−99.9 %', '−99.6 %', '−100 %', '0 %', '0 %', '–']); });
+/** A number and its sign are never on two lines: the space between them does not break. */
+const loose = (s: string): string => { assert.ok(!s.includes(' %'), s); return s.replace('\u00a0', ' '); };
+test('a fall is never said to be the whole of it unless it is', () => { assert.deepEqual([12.4, 0.034, -0.77, -0.9993, -0.9999, -0.996, -1, 0, 0.0002, NaN].map(changeText).map(loose), ['+1,240 %', '+3.4 %', '−77 %', '−99.9 %', '−99.9 %', '−99.6 %', '−100 %', '0 %', '0 %', '–']); });
 test('multiples, shares, coins and lengths of time', () => {
-  assert.deepEqual([0.8213, 4, 23.41, 180.4, Infinity].map(multipleText), ['×0.821', '×4', '×23.4', '×180', '–']); assert.deepEqual([0.062, 0.45, 0, NaN].map(shareText), ['6.2 %', '45 %', '0 %', '–']); assert.deepEqual([0.4, 812, 34_910, 1_523_000, 19_940_000].map(coinsText), ['0.4', '812', '34.9K', '1.52M', '19.94M']);
+  assert.deepEqual([0.8213, 4, 23.41, 180.4, Infinity].map(multipleText), ['×0.821', '×4', '×23.4', '×180', '–']); assert.deepEqual([0.062, 0.45, 0, NaN].map(shareText).map(loose), ['6.2 %', '45 %', '0 %', '–']); assert.deepEqual([0.4, 812, 34_910, 1_523_000, 19_940_000].map(coinsText), ['0.4', '812', '34.9K', '1.52M', '19.94M']);
   assert.deepEqual([12, 59, 61, 400, 1461].map(lengthOf), [{ n: 12, unit: 'day' }, { n: 59, unit: 'day' }, { n: 2, unit: 'month' }, { n: 13, unit: 'month' }, { n: 4, unit: 'year' }]);
 });
