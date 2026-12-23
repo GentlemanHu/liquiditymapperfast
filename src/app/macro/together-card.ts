@@ -4,7 +4,7 @@ import { isCoarse } from '../device.ts';
 import { heading, note, openPanel } from '../ui.ts';
 import { OFF_BY, RUNS_ON, TOO_ROUGH, UNTOLD } from './ahead.ts';
 import { DAY } from './candles.ts';
-import { GreatDays, paintSpark, publishedLong, recordOf, toggle } from './cards.ts';
+import { GreatDays, publishedLong, recordOf, toggle } from './cards.ts';
 import { INDICATORS, groupName, indicator, leansOf } from './catalog.ts';
 import { dayWords, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
@@ -59,13 +59,13 @@ class Recipe {
 export function openAll(page: MacroPage, at: HTMLElement): void {
   let off = (): void => {}, wait = 0; page.want(TOGETHER);
   openPanel(at, { title: ALL_SIGNALS.name(), width: 480, align: 'left', stays: true, onClose: () => { off(); window.clearInterval(wait); } }, (_tools, body) => {
-    const recipe = new Recipe(page), dial = new AllDial('card'), said = el('p', { class: 'mc-said' }), words = el('span', {}), spark = el('canvas', { class: 'mc-spark big' }), great = new GreatDays(page), agree = note(''), record = el('div', { class: 'mc-record' }); let seen = '';
+    const recipe = new Recipe(page), dial = new AllDial('card'), said = el('p', { class: 'mc-said' }), words = el('span', {}), spark = el('canvas', { class: 'mc-spark big' }), great = new GreatDays(page, spark), agree = note(''), record = el('div', { class: 'mc-record' }); let seen = '';
     said.append(el('span', { class: 'mc-said-dial' }, dial.root as unknown as Node), words); const votes = { neither: 0, curve: 0, twice: 0, votes: 0 }; for (const i of INDICATORS) votes[voteOf(i)]++;
     const fill = (): boolean => {
       const r = page.make(TOGETHER), now = page.allOn(), { look } = page, key = `${r ? page.days.n : 0}|${now?.day}|${now?.read}|${look.face}|${look.light}|${look.back}|${page.palette.label}`; if (key === seen) return !!r; const first = !seen.startsWith(String(page.days.n)); seen = key;
       recipe.turn(); dial.turn(look, now, look.back ? page.allOn(look.back) : null); if (!r) { words.textContent = t('Loading its past…'); return false; }
       if (!now) { words.textContent = t('On this day not all four had a year behind them.'); agree.textContent = ''; return true; }
-      words.replaceChildren(el('b', { textContent: t('{n} of 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${t('higher than {share} of the days before', { share: shareText(now.place) })}` : ''}`); paintSpark(spark, r, page.days, now.day, page, true);
+      words.replaceChildren(el('b', { textContent: t('{n} of 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${t('higher than {share} of the days before', { share: shareText(now.place) })}` : ''}`);
       const span = spanOn(page.votes!, now.day)!; agree.textContent = `${t('On this day the four lie between {low} ({lowName}) and {high} ({highName}), closer together than on {share} of the days before.', { low: hundred(span.from), lowName: groupName(span.low), high: hundred(span.to), highName: groupName(span.high), share: shareText(span.closer) })} ${t('Four votes are hardly more than one opinion, though: all of them are made with the same price, and they mostly rise and fall together.')}`;
       great.fill(r, now.day); if (first) record.replaceChildren(...recordOf(r, page)); return true;
     };

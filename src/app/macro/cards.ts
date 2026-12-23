@@ -11,7 +11,8 @@ import { casesOf, type Case } from './record.ts';
 import { changeText, dayWords, macroPrice, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
 import type { MacroPage, Ready } from './page.ts';
-import { GREAT, paintTags, tagsOf, tagsSaid } from './tags.ts';
+import { GREAT, paintRuler, paintTurn, rulerOf, tagAt, tagsOf, tagsSaid, type Ruler, type Tag } from './tags.ts';
+import { heatInks } from './together-map.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 
 /**
@@ -55,10 +56,10 @@ export class Cards {
   open(id: string, at: HTMLElement): void {
     const i = indicator(id); if (!i) return; this.#hover?.hide(); this.page.want(id); this.#open = id;
     openPanel(at, { title: i.name(), width: 470, align: 'left', stays: true, onClose: () => { if (this.#open === id) this.#open = null; } }, (_tools, body) => {
-      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = el('span', { class: 'mc-said-dial' }, this.#gauge(id) as unknown as Node), great = new GreatDays(this.page);
+      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = el('span', { class: 'mc-said-dial' }, this.#gauge(id) as unknown as Node), great = new GreatDays(this.page, spark);
       const fill = (): boolean => {
         const r = this.page.make(id); if (!r) return false;
-        const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!; paintSpark(spark, r, this.page.days, day, this.page, true); this.#turn(dial);
+        const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!; this.#turn(dial);
         said.replaceChildren(dial, el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}`);
         great.fill(r, day);
         record.replaceChildren(...recordOf(r, this.page)); return true;
@@ -110,14 +111,31 @@ export class Cards {
   }
 }
 
-/** What a reading was on the great highs and lows, found with hindsight: gone where it knows fewer than two of them. */
+/**
+ * A reading's past (`spark`), and what it was on the great highs and lows, found with hindsight: gone where it knows fewer than two of them. The two
+ * pictures are one: the marks on the ruler are the marks on the line above it, and pointing at one shows its day on both.
+ */
 export class GreatDays {
   readonly #tags = el('canvas', { class: 'mc-spark mc-tags', role: 'img' }); readonly #said = el('p', { class: 'panel-note' });
-  readonly root = el('div', {}, heading(t('On the great highs and lows')), this.#tags, this.#said);
-  constructor(private page: MacroPage) {}
+  readonly root = el('div', {}, heading(t('Where it stood on the great highs and lows')), this.#tags, this.#said);
+  #r: Ready | null = null; #day = 0; #own: readonly Tag[] = []; #ruler: Ruler | null = null; #lit: number | null = null; #card: HoverCard | null = null;
+  constructor(private page: MacroPage, private spark: HTMLCanvasElement) {
+    this.#tags.onpointermove = this.#tags.onpointerdown = e => { const box = this.#tags.getBoundingClientRect(), at = this.#ruler && tagAt(this.#ruler, e.clientX - box.left, e.clientY - box.top, e.pointerType === 'mouse' ? 12 : 18); this.#point(at?.tag ?? null, e.clientX, e.clientY); };
+    this.#tags.onpointerleave = this.#tags.onpointercancel = () => this.#point(null, 0, 0);
+  }
   fill(r: Ready, day: number): void {
-    const { page } = this, { i } = r, v = r.made.read[day]!, own = tagsOf(page.turnsFrom(GREAT), r.made.read, page.days.n); setHidden(this.root, own.length < 2); if (own.length < 2) return;
-    const words = tagsSaid(own, v, i.say); this.#tags.setAttribute('aria-label', words); this.#said.textContent = `${words} ${t('Which days they were is known only now.')}`; paintTags(this.#tags, own, page.days, v, r.since, !!i.log || i.over, page.palette, i.say);
+    const { page } = this, { i } = r, v = r.made.read[day]!, own = tagsOf(page.turnsFrom(GREAT), r.made.read, page.days.n); this.#r = r; this.#day = day; this.#own = own.length < 2 ? [] : own; setHidden(this.root, own.length < 2);
+    if (own.length >= 2) { const words = tagsSaid(own, v, i.say); this.#tags.setAttribute('aria-label', words); this.#said.textContent = `${words} ${t('Which days they were is known only now.')}`; } this.#paint();
+  }
+  #paint(): void {
+    const { page } = this, r = this.#r; if (!r) return; const { i } = r; paintSpark(this.spark, r, page.days, this.#day, page, true, this.#own, this.#lit); if (!this.#own.length) return;
+    const g = this.#tags.getContext('2d')!; g.font = '600 10px ui-sans-serif, system-ui, sans-serif'; this.#ruler = rulerOf(this.#own, page.days.from, r.made.read[this.#day]!, i.over ? [1] : i.marks ?? [], this.#tags.getBoundingClientRect().width, !!i.log || i.over, text => g.measureText(text).width, i.say);
+    if (this.#ruler) paintRuler(this.#tags, this.#ruler, r.since, page.colorOf(i), page.palette, this.#lit);
+  }
+  /** A great day pointed at: its date, the price, what this read, and its place on both pictures. */
+  #point(tag: Tag | null, x: number, y: number): void {
+    const { page } = this, r = this.#r, day = tag?.day ?? null; this.#tags.style.cursor = tag ? 'pointer' : ''; if (day !== this.#lit) { this.#lit = day; this.#paint(); } if (!tag || !r) { this.#card?.hide(); return; }
+    (this.#card ??= new HoverCard()).show([{ text: tag.side === 'high' ? t('Great high') : t('Great low'), bold: true }, { label: dayWords(page.days.from + tag.day * DAY), text: macroPrice(tag.side === 'high' ? page.days.h[tag.day]! : page.days.l[tag.day]!) }, { label: r.i.short(), text: r.i.say(tag.v) }, ...(tag.day < r.since ? [{ text: t('Before its rule was published.'), color: 'muted' as const, wrap: true }] : [])], x, y);
   }
 }
 /** What a reading's extremes were followed by, as the cases they are. */
@@ -160,7 +178,7 @@ export function publishedLong(i: Indicator): string {
 }
 
 /** A reading over all its days: solid from the day it was published, with the lines its author drew and the day pointed at. */
-export function paintSpark(canvas: HTMLCanvasElement, r: Ready, days: Days, day: number, page: MacroPage, big: boolean): void {
+export function paintSpark(canvas: HTMLCanvasElement, r: Ready, days: Days, day: number, page: MacroPage, big: boolean, turns: readonly Tag[] = [], lit: number | null = null): void {
   const box = canvas.getBoundingClientRect(), ratio = pixelRatio(), w = box.width, h = box.height; if (w < 10) return;
   canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
   const g = canvas.getContext('2d')!, p = page.palette, d = r.made.read, n = Math.min(days.n, d.length), log = !!r.i.log || r.i.over; g.scale(ratio, ratio); g.clearRect(0, 0, w, h);
@@ -177,5 +195,7 @@ export function paintSpark(canvas: HTMLCanvasElement, r: Ready, days: Days, day:
   g.strokeStyle = page.colorOf(r.i); g.lineWidth = big ? 1.6 : 1.2; g.lineJoin = 'round'; const since = Math.max(first, Math.min(n, r.since)); run(first, since + 1, 0.4); run(since, n, 1);
   if (big) { g.fillStyle = p.muted; g.textAlign = 'center'; for (let year = new Date(days.from + first * DAY).getUTCFullYear() + 1, last = -99; year < 2100; year++) { const i = (Date.UTC(year, 0, 1) - days.from) / DAY; if (i > n) break; const at = x(i); if (at - last < 40) continue; last = at; g.fillText(String(year), at, h - 6); } g.textAlign = 'left'; }
   if (big && r.since > first && r.since < n) { const at = x(r.since); g.strokeStyle = p.text; g.globalAlpha = 0.5; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(at, top); g.lineTo(at, foot); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; g.fillStyle = p.muted; const text = t('published'), wide = g.measureText(text).width; g.fillText(text, at + 4 + wide > right ? at - 4 - wide : at + 4, top + 4); }
+  // The great highs and lows on the line itself, the ones the ruler under it lays out by what they read.
+  const inks = heatInks(p); for (const q of turns) { if (log && !(q.v > 0)) continue; const at = x(q.day), up = q.side === 'high'; if (q.day === lit) { g.strokeStyle = up ? inks.high : inks.low; g.lineWidth = 1.5; g.beginPath(); g.moveTo(at, top); g.lineTo(at, foot); g.stroke(); } paintTurn(g, at, Math.max(top + 7, Math.min(foot - 7, y(q.v) + (up ? -3 : 3))), q.side, q.day >= r.since, up ? inks.high : inks.low, p, q.day === lit ? 5 : 3.2); }
   const v = d[Math.min(day, n - 1)]!; if (Number.isFinite(v)) { g.fillStyle = p.bg; g.strokeStyle = page.colorOf(r.i); g.lineWidth = 2; g.beginPath(); g.arc(x(Math.min(day, n - 1)), y(v), big ? 4 : 3, 0, 2 * Math.PI); g.fill(); g.stroke(); }
 }
