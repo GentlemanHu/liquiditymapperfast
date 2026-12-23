@@ -86,7 +86,7 @@ export class MacroTour {
 
   async #play(scene: Scene): Promise<void> {
     this.#film.leave(); this.#lead = null; this.#turn = null; this.#asks = this.#shown = false; this.stage.clear(); this.strip.figure(null); this.strip.word(null); this.#borrowed = this.#moved = false; const film = this.#film = new Film(this.#still), { page } = this;
-    page.drawing.show(null); page.foldAt(null); page.bar.slideTo(null); if (!scene.cut && page.replaying) page.toggleReplay();
+    page.drawing.show(null); page.foldAt(null); page.lead(''); page.bar.slideTo(null); if (!scene.cut && page.replaying) page.toggleReplay();
     page.settings.lend(null); page.settings.lend({ ...PLAIN, ...scene.set }); if (page.chart.flat !== 0) page.chart.turnTo(null, 0);
     // A scene that was left at once may have sent the view off to its own window: on its way there it still stands near the whole.
     if (!scene.cut) { const w = page.chart.whole, v = page.chart.view; if (page.chart.moving || Math.abs(v.t0 - w.t0) + Math.abs(v.t1 - w.t1) > (w.t1 - w.t0) * 0.004) page.chart.fit(700); }
@@ -167,7 +167,7 @@ export class MacroTour {
   /** Everything the tour put up comes down, and the page is as it was; what the visitor changed meanwhile stays. */
   end(how: 'done' | 'left', turned = false): void {
     if (this.#over) return; this.#over = true; const { page } = this, had = document.activeElement instanceof Node && this.strip.root.contains(document.activeElement), back = this.#f && (this.#scene.cut || !this.#moved) ? this.#window : null;
-    this.#film.leave(); this.#off.abort(); this.#stopMode(); cancelAnimationFrame(this.#frame); this.stage.clear(); this.stage.root.remove(); this.strip.root.remove(); page.drawing.show(null); page.foldAt(null); page.bar.slideTo(null);
+    this.#film.leave(); this.#off.abort(); this.#stopMode(); cancelAnimationFrame(this.#frame); this.stage.clear(); this.stage.root.remove(); this.strip.root.remove(); page.drawing.show(null); page.foldAt(null); page.lead(''); page.bar.slideTo(null);
     if (this.#f) { if (page.replaying && this.#scene.cut) page.toggleReplay(); page.settings.lend(null); const m = page.settings.state.measure; if (m) page.measure(m); const v = page.chart.view; if (back && !turned && Math.abs(v.t0 - back.t0) + Math.abs(v.t1 - back.t1) > (back.t1 - back.t0) * 0.004) page.chart.go(back.t0, back.t1, 500); }
     if (had) page.chart.over.focus({ preventScroll: true }); this.how.ended(how, this.#took, this.#f !== null, turned && this.#f ? { scene: this.#scene.id, story: this.#story, window: this.#window } : undefined);
   }

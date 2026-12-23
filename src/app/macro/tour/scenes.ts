@@ -10,6 +10,7 @@ import { changeText, dayWords, lengthWords, macroPrice, shareText } from '../dat
 import { weightAt } from '../here.ts';
 import type { MacroPage } from '../page.ts';
 import type { MacroSettings } from '../state.ts';
+import { TOGETHER, VOTERS } from '../together.ts';
 import { FALLING, asks, sinceDay, type Facts } from './facts.ts';
 import { ease, readMs, rest, type Film } from './film.ts';
 import { lowestAfter, pickDay, type LikeDay } from './like.ts';
@@ -22,7 +23,7 @@ import type { Caption, DepthBar, FigureRow, Strip } from './strip.ts';
  * future hidden, so that what the page is for (what could be known then?) is felt before it is explained. Nothing a scene does is kept: it is
  * drawn with settings lent for the time (state.ts `lend`), and the tour takes away what it put up (tour.ts).
  */
-export type SceneId = 'life' | 'yours' | 'coins' | 'then' | 'before' | 'after' | 'now' | 'more' | 'dial' | 'fold' | 'ruler' | 'data' | 'compass';
+export type SceneId = 'life' | 'yours' | 'coins' | 'then' | 'before' | 'after' | 'now' | 'more' | 'dial' | 'signals' | 'fold' | 'ruler' | 'data' | 'compass';
 /** What has happened in this tour so far: the day the visitor took (or the page for them), and the day like today with what they said of it. */
 export interface Story { day: number; pick: LikeDay | null; shown: number[]; said: 'ahead' | 'behind' | null }
 export interface Take {
@@ -261,7 +262,7 @@ const more: Scene = {
   captions: (_f, page, q) => {
     const key = (word: string, run: () => void, cls = ''): HTMLButtonElement => el('button', { type: 'button', class: cls, textContent: word, onclick: run }), look = (id: SceneId, word: string): HTMLButtonElement[] => LOOKS[id]?.can?.(page, _f) === false ? [] : [key(word, () => q.open(id))];
     return [{ id: 'more', title: t('The page is yours'), body: t('Look at one thing more closely, or go on by yourself. The round knob at the top turns back to Live.'),
-      keys: [...(asks(_f.like) ? [key(t('Guess another day'), () => q.open('before'))] : []), ...look('dial', t('Draw one indicator')), ...look('fold', t('Compare the cycles')), ...look('ruler', t('Draw with the magnet')), ...look('compass', t('Compass')), ...look('data', t('My data')), key(t('Guide'), () => q.guide()), key(t('Done'), () => q.end(), 'mc-tour-begin')] }];
+      keys: [...(asks(_f.like) ? [key(t('Guess another day'), () => q.open('before'))] : []), ...look('dial', t('Draw one indicator')), ...look('signals', t('All signals together')), ...look('fold', t('Compare the cycles')), ...look('ruler', t('Draw with the magnet')), ...look('compass', t('Compass')), ...look('data', t('My data')), key(t('Guide'), () => q.guide()), key(t('Done'), () => q.end(), 'mc-tour-begin')] }];
   },
   play: async k => { k.say('more'); await k.film.over(400); },
 };
@@ -274,6 +275,25 @@ const dial: Scene = {
   play: async k => {
     const { page, film, stage, f } = k, id = ['lossshare', 'mvrv', 'rsiw', 'rsim'].find(q => page.ready(q) && page.bar.dialOf(q)) ?? page.settings.state.pins.find(q => page.bar.dialOf(q)) ?? ''; k.say('dial'); const at = page.bar.dialOf(id); if (at) page.bar.slideTo(at); await film.over(400);
     await pressKey(k, () => stage.box(at), () => page.settings.lend({ on: [id] })); stage.at = null; const [a, b] = [famousOf(page, f), f.last]; stage.hand = a; await film.over(700); await glide(k, b, 2600); await k.read();
+  },
+};
+const signals: Scene = {
+  id: 'signals', ms: 17_000, can: page => page.coin === 'BTC', set: { on: [], tall: {}, dyed: false },
+  captions: () => [
+    { id: 'signals', title: t('All signals together'), body: t('One gauge adds up {n} signals. Drawn, each is a row under the price: in the colour of the scale’s top where the price stood high by it, of its foot where low.', { n: VOTERS.length }) },
+    { id: 'signals-row', title: t('What one signal said'), body: t('Point at a row, and the price above turns to its colours. The row is thin until the day the signal was published: before that, nobody could read it.') },
+  ],
+  play: async k => {
+    const { page, film, stage, f } = k, key = page.bar.root.querySelector('.mc-all'); k.say('signals'); page.want(TOGETHER); if (key) page.bar.slideTo(key); await film.over(400);
+    await pressKey(k, () => stage.box(key), () => page.settings.lend({ on: [TOGETHER] })); stage.at = null; let gone = false;
+    // Its parts may still be on their way.
+    try { await film.ask(9000, (async () => { while (!gone && !page.ready(TOGETHER)) await new Promise(done => window.setTimeout(done, 100)); return null; })()); } finally { gone = true; }
+    stage.hand = famousOf(page, f); await film.over(900); await glide(k, f.last, 2400); await k.read(); const rows = ['rsiw', 'mvrvz'].filter(id => page.rowOf(id) !== null); if (!rows.length) return;
+    k.say('signals-row'); let from = stage.on(f.last); stage.hand = null; stage.release();
+    for (const id of rows) {
+      const a = from, b = { x: stage.plot.x + stage.plot.w * 0.42, y: stage.plot.y + page.rowOf(id)! }; await film.over(900, v => { const e = ease(v); stage.at = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }; }); page.lead(id); from = b; await film.over(2400);
+    }
+    await k.read();
   },
 };
 const fold: Scene = {
@@ -314,4 +334,4 @@ const compass: Scene = {
 /** The tour, in its order. */
 export const STORY: readonly Scene[] = [life, yours, coins, then, before, after, now, more];
 /** What can be looked at by itself, from the tour's end or from the guide. */
-export const LOOKS: Partial<Record<SceneId, Scene>> = { dial, fold, ruler, data, compass };
+export const LOOKS: Partial<Record<SceneId, Scene>> = { dial, signals, fold, ruler, data, compass };

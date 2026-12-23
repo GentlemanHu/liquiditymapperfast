@@ -55,37 +55,19 @@ export class Cards {
   open(id: string, at: HTMLElement): void {
     const i = indicator(id); if (!i) return; this.#hover?.hide(); this.page.want(id); this.#open = id;
     openPanel(at, { title: i.name(), width: 470, align: 'left', stays: true, onClose: () => { if (this.#open === id) this.#open = null; } }, (_tools, body) => {
-      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = el('span', { class: 'mc-said-dial' }, this.#gauge(id) as unknown as Node), tags = el('canvas', { class: 'mc-spark mc-tags', role: 'img' }), tagged = el('p', { class: 'panel-note' }), great = el('div', {}, heading(t('On the great highs and lows')), tags, tagged);
+      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = el('span', { class: 'mc-said-dial' }, this.#gauge(id) as unknown as Node), great = new GreatDays(this.page);
       const fill = (): boolean => {
         const r = this.page.make(id); if (!r) return false;
         const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!; paintSpark(spark, r, this.page.days, day, this.page, true); this.#turn(dial);
         said.replaceChildren(dial, el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}`);
-        const own = tagsOf(this.page.turnsFrom(GREAT), r.made.read, this.page.days.n); setHidden(great, own.length < 2); if (own.length >= 2) { const words = tagsSaid(own, v, i.say); tags.setAttribute('aria-label', words); tagged.textContent = `${words} ${t('Which days they were is known only now.')}`; paintTags(tags, own, this.page.days, v, r.since, !!i.log || i.over, this.page.palette, i.say); }
-        record.replaceChildren(...this.#record(r)); return true;
+        great.fill(r, day);
+        record.replaceChildren(...recordOf(r, this.page)); return true;
       };
       const s = this.page.settings.state, draw = toggle(t('Draw it'), s.on.includes(id), on => this.page.setOn(id, on)), pin = toggle(t('Keep in the bar'), s.pins.includes(id), on => this.page.setPin(id, on));
-      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), spark, said, el('div', { class: 'mc-choices' }, draw, pin), great, heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record, this.page.inGuide('macro-dials'));
+      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), spark, said, el('div', { class: 'mc-choices' }, draw, pin), great.root, heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record, this.page.inGuide('macro-dials'));
       if (!fill()) { said.textContent = t('Loading its past…'); const wait = window.setInterval(() => { if (!spark.isConnected || fill()) window.clearInterval(wait); }, 120); }
       requestAnimationFrame(() => { fill(); });
     });
-  }
-
-  /** What its extremes were followed by, as the cases they are. */
-  #record(r: Ready): HTMLElement[] {
-    const { days } = this.page, out: HTMLElement[] = [heading(t('Its record'))], all = (['high', 'low'] as const).map(side => ({ side, cases: casesOf(r.place, days, side, r.since) }));
-    if (all.every(a => !a.cases.length)) return [];
-    for (const { side, cases } of all) {
-      if (!cases.length) continue;
-      const known = cases.filter(c => c.known), shown = cases.slice(-6);
-      const head = side === 'high' ? t('Among its highest twentieth so far') : t('Among its lowest twentieth so far');
-      const count = r.since < 0 ? tn(cases.length, '{n} time', '{n} times') : t('{known} of {n} since it was published', { known: known.length, n: cases.length });
-      out.push(el('p', { class: 'mc-case-head' }, el('b', { textContent: head }), el('span', { textContent: count })), el('table', { class: 'mc-cases' }, el('tbody', {}, ...shown.map(c => this.#case(c, days)))));
-    }
-    out.push(note(t('Each line is one stretch of days, not a rule: with so few of them, what followed says little about what will follow.'))); return out;
-  }
-  #case(c: Case, days: Days): HTMLElement {
-    const row = el('tr', { class: c.known ? '' : 'early', tip: c.known ? '' : t('Before the rule was published') }, el('td', { textContent: dayWords(days.from + c.day * DAY) }), el('td', { textContent: tn(c.days, '{n} day', '{n} days') }), el('td', { textContent: macroPrice(c.price) }), el('td', { textContent: Number.isFinite(c.after) ? t('{change} a year later', { change: changeText(c.after) }) : t('the year is not over') }));
-    row.onclick = () => { const at = days.from + c.day * DAY; this.page.chart.go(at - 400 * DAY, at + 500 * DAY); }; return row;
   }
 
   /** All the indicators by the question they answer: each with its past, its needle, and whether it is drawn and pinned. */
@@ -128,7 +110,35 @@ export class Cards {
   }
 }
 
-function toggle(label: string, on: boolean, set: (on: boolean) => void): HTMLButtonElement {
+/** What a reading was on the great highs and lows, found with hindsight: gone where it knows fewer than two of them. */
+export class GreatDays {
+  readonly #tags = el('canvas', { class: 'mc-spark mc-tags', role: 'img' }); readonly #said = el('p', { class: 'panel-note' });
+  readonly root = el('div', {}, heading(t('On the great highs and lows')), this.#tags, this.#said);
+  constructor(private page: MacroPage) {}
+  fill(r: Ready, day: number): void {
+    const { page } = this, { i } = r, v = r.made.read[day]!, own = tagsOf(page.turnsFrom(GREAT), r.made.read, page.days.n); setHidden(this.root, own.length < 2); if (own.length < 2) return;
+    const words = tagsSaid(own, v, i.say); this.#tags.setAttribute('aria-label', words); this.#said.textContent = `${words} ${t('Which days they were is known only now.')}`; paintTags(this.#tags, own, page.days, v, r.since, !!i.log || i.over, page.palette, i.say);
+  }
+}
+/** What a reading's extremes were followed by, as the cases they are. */
+export function recordOf(r: Ready, page: MacroPage): HTMLElement[] {
+  const { days } = page, out: HTMLElement[] = [heading(t('Its record'))], all = (['high', 'low'] as const).map(side => ({ side, cases: casesOf(r.place, days, side, r.since) }));
+  if (all.every(a => !a.cases.length)) return [];
+  for (const { side, cases } of all) {
+    if (!cases.length) continue;
+    const known = cases.filter(c => c.known), shown = cases.slice(-6);
+    const head = side === 'high' ? t('Among its highest twentieth so far') : t('Among its lowest twentieth so far');
+    const count = r.since < 0 ? tn(cases.length, '{n} time', '{n} times') : t('{known} of {n} since it was published', { known: known.length, n: cases.length });
+    out.push(el('p', { class: 'mc-case-head' }, el('b', { textContent: head }), el('span', { textContent: count })), el('table', { class: 'mc-cases' }, el('tbody', {}, ...shown.map(c => caseRow(c, days, page)))));
+  }
+  out.push(note(t('Each line is one stretch of days, not a rule: with so few of them, what followed says little about what will follow.'))); return out;
+}
+function caseRow(c: Case, days: Days, page: MacroPage): HTMLElement {
+  const row = el('tr', { class: c.known ? '' : 'early', tip: c.known ? '' : t('Before the rule was published') }, el('td', { textContent: dayWords(days.from + c.day * DAY) }), el('td', { textContent: tn(c.days, '{n} day', '{n} days') }), el('td', { textContent: macroPrice(c.price) }), el('td', { textContent: Number.isFinite(c.after) ? t('{change} a year later', { change: changeText(c.after) }) : t('the year is not over') }));
+  row.onclick = () => { const at = days.from + c.day * DAY; page.chart.go(at - 400 * DAY, at + 500 * DAY); }; return row;
+}
+
+export function toggle(label: string, on: boolean, set: (on: boolean) => void): HTMLButtonElement {
   const b = el('button', { type: 'button', class: 'led-btn mc-toggle', textContent: label }), show = (v: boolean): void => { b.dataset.state = v ? 'on' : 'off'; b.setAttribute('aria-pressed', String(v)); }; show(on);
   b.onclick = () => { const v = b.dataset.state !== 'on'; set(v); show(v); }; return b;
 }
@@ -142,7 +152,7 @@ export function published(i: Indicator, short = false): string {
   const when = sure === 'day' ? dayWords(at) : sure === 'year' ? String(new Date(at).getUTCFullYear()) : sure === 'by' ? t('by {month}', { month: monthOf(Date.UTC(new Date(at).getUTCFullYear(), new Date(at).getUTCMonth(), 1)) }) : monthOf(at);
   return short || !by ? when : `${when}, ${by}`;
 }
-function publishedLong(i: Indicator): string {
+export function publishedLong(i: Indicator): string {
   const { sure } = i.since;
   if (sure === 'old') return t('A rule older than Bitcoin itself: nothing on this chart was used to make it.');
   if (sure === 'none') return `${published(i)}. ${t('Without one, nobody can say which part of its past it was made from, so none of it is marked here.')}`;

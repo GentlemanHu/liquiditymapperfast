@@ -646,6 +646,20 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    id: 'macro-all', title: 'All signals together', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'The gauge beside the panel of lamps gives 33 of the 57 indicators a vote. Each is asked the same: where do you stand among all your own days so far? The needle is their answer together, from **0**, as low as ever, to **100**, as high. The other 24 have no vote: they are a second name for one that has, a curve fitted to the past it would judge, or say nothing about high or low.', show: 'signals' },
+      { t: 'list', items: [
+        '**Four groups, four votes**: price, cost, holders and miners. Each group is averaged by itself, and the four averages count the same; otherwise the fourteen signals about what the coins cost would outvote the two about miners. The dots over the scale are the groups: close together, they agree.',
+        '**Press** it to draw it under the price: the reading, and under it a row for every signal. A row has the colour of the scale\'s top where the price stood high by that signal, of its foot where low, and hardly any in between. Where most agree, a stripe runs through them all.',
+        '**A row is thin** until the day its signal was published, and full from then on: before that day nobody could read it. Without a known date it stays thin.',
+        '**Point at a row**, and the price above turns into a line in that signal\'s colours. **Press** it for the signal\'s card; by touch, touch it twice. The first key in the strip\'s corner keeps the price in the colours of all of them.',
+        '**Right-click the gauge** to see how it comes about: a mark for every signal, a ring at each group\'s average, and what the four make together.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'What it is worth was tried once, by a rule fixed before the first number was seen. On the ten great highs and lows from 2013 to 2022 it told high from low better than 27 of the 33 signals it is made of, but not better than the best of them. The four groups are hardly more than one opinion, and a record of its own begins only in December 2026.' },
+    ],
+  },
+  {
     id: 'macro-compass', title: 'The Compass', book: 'macro',
     blocks: [
       { t: 'p', text: 'The **Compass** is part of **Plus**, and about Bitcoin alone. It says how far the price is from a *balance* of its own, worked out anew every day: at ×1 the price stands on its balance, at ×0.5 it is half of it, at ×3 it is three times as much. Seven zones, from *Deep value* to *Extreme risk*, give the reading a name.', show: 'compass' },

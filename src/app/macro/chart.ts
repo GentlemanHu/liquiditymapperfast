@@ -50,7 +50,7 @@ export interface ChartStrip {
 /** Where a strip stands: its plot from the left edge to `plotW`, the free column beside it (under the coins' column) to `axisX`, and its axis to `w`. */
 export interface StripRoom { readonly top: number; readonly h: number; readonly plotW: number; readonly axisX: number; readonly w: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /** A strip that draws itself, on the chart's grid and panel: how tall it stands, its picture, and what follows the pointer over it. */
-export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void }
+export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
 /** The room of a guest on the chart: the plot (`w` by `h`), and where the price axis begins. */
 export interface GuestRoom { readonly w: number; readonly h: number; readonly axisX: number; readonly axisW: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /**
@@ -118,6 +118,9 @@ export function stripHeights(h: number, strips: readonly { id: string; own: numb
   return over > 0 && loose > 0 ? out.map((k, i) => set[i] ? Math.round(least[i]! + (k - least[i]!) * Math.max(0, 1 - over / loose)) : k) : out;
 }
 
+/** What the price is drawn in instead of candles: the average place of a reading from day `a` to before day `b` (0 to 1, NaN: none), and the colour of a place. */
+export interface Dye { over(a: number, b: number): number; ink(place: number): string }
+
 /** What the chart is measured against when it is flattened: the reference's name and its dollars by day. */
 export interface Measure { readonly name: string; readonly ref: Float64Array }
 
@@ -133,6 +136,7 @@ export class MacroChart {
   /** How tall the strips a hand has set stand: their share of the chart, by id. */
   tall: Readonly<Record<string, number>> = {};
   cost: CostMap | null = null;
+  dye: Dye | null = null;
   /** How strongly the coins' cost is drawn (0 to 1), and how much of that is left while something is being drawn over it. */
   tint = 1; #hush = 1; #hushTo = 1; #hushAt = 0; readonly #hushed = new Set<string>();
   holders: 'off' | Holders = 'off';
@@ -156,6 +160,7 @@ export class MacroChart {
   footRoom = 0;
   /** Called with the day pointed at, when it changes (the last day when the pointer is off the chart). */
   onPoint: (day: number) => void = () => {};
+  /** Called when the days or prices in sight change, or the chart's size: what stands over it is put in place anew. */
   onView: () => void = () => {};
   /** The drawing tools first: each says whether the event was theirs. */
   tools: ChartTools | null = null;
@@ -195,7 +200,7 @@ export class MacroChart {
   constructor(private host: ChartHost) {
     this.root.append(this.base, this.over);
     this.#listen();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this.resize(); this.invalidate(); }).observe(this.root);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this.resize(); this.#changedView(); }).observe(this.root);
     sharpens(this.#sharp);
   }
   readonly #sharp: Sharpened = { resize: () => this.resize(), paint: () => { this.#paint(); this.#paintOver(); } };
@@ -423,7 +428,7 @@ export class MacroChart {
   }
 
   #paintCandles(ctx: CanvasRenderingContext2D, bars: Bars, p: Palette, pw: number, ph: number): void {
-    const v = this.view, slot = pw * GRAIN_MS[bars.grain] / (v.t1 - v.t0), look = this.host.candles();
+    const v = this.view, slot = pw * GRAIN_MS[bars.grain] / (v.t1 - v.t0), look = this.host.candles(); if (this.dye) { this.#paintDyed(ctx, this.dye, p, pw, ph); return; }
     let i = 0; while (i < bars.n && bars.end[i]! < v.t0) i++;
     if (slot < stickMinPx(screenRatio())) {
       // No room for a mark a candle: the line through the closes.
@@ -435,6 +440,20 @@ export class MacroChart {
     const inks = [look.ink(false), look.ink(true)].map(k => shape.body < 3 ? { ...k, wick: k.body, tint: k.body, border: k.body, rim: 0 } : k) as [BatchInk, BatchInk];
     for (; i < bars.n && bars.t[i]! <= v.t1; i++) batch.add(v.xOf((bars.t[i]! + bars.end[i]!) / 2, pw), v.yOf(bars.h[i]!, ph), v.yOf(bars.l[i]!, ph), v.yOf(bars.o[i]!, ph), v.yOf(bars.c[i]!, ph), inks[bars.c[i]! >= bars.o[i]! ? 1 : 0]);
     batch.paint(ctx, { halo: p.dark ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.75)', edge: 1, tint: 0 });
+  }
+
+  /**
+   * The price in the colours of a reading, day by day: what it said, there where the price was. One broad line through the closes, for a candle's own
+   * colours say up and down, and in some themes they are the same two. Grey where the reading had no place yet.
+   */
+  #paintDyed(ctx: CanvasRenderingContext2D, dye: Dye, p: Palette, pw: number, ph: number): void {
+    const v = this.view, { from, n, c } = this.days, step = Math.max(1, Math.round((v.t1 - v.t0) / DAY / pw)), a = clamp(Math.floor((v.t0 - from) / DAY) - step, 0, n - 1), b = clamp(Math.ceil((v.t1 - from) / DAY) + step, 0, n - 1), all = new Path2D(), by = new Map<number, Path2D>(); let was = -1, x0 = 0, y0 = 0;
+    const put = (i: number): void => {
+      const x = v.xOf(from + (i + 0.5) * DAY, pw), y = v.yOf(c[i]! * this.factor(i), ph); if (!Number.isFinite(y)) return;
+      if (was >= 0) { const q = dye.over(was + 1, i + 1), k = Number.isFinite(q) ? Math.round(q * 28) : -1; let path = by.get(k); if (!path) by.set(k, path = new Path2D()); for (const one of [path, all]) { one.moveTo(x0, y0); one.lineTo(x, y); } } was = i; x0 = x; y0 = y;
+    };
+    for (let i = a - a % step; i < b; i += step) if (i >= 0) put(i); put(b);
+    ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = p.bg; ctx.globalAlpha = 0.85; ctx.lineWidth = 7.5; ctx.stroke(all); ctx.globalAlpha = 1; ctx.lineWidth = 4.5; for (const [k, path] of by) { ctx.strokeStyle = k < 0 ? p.line : dye.ink(k / 28); ctx.stroke(path); } ctx.restore();
   }
 
   /** Bands over a line, cool at the foot and warm at the top as this chart has always had them, each with its number at its newest end; fainter before the day it was published. */

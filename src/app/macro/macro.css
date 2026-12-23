@@ -75,8 +75,10 @@
 /* The Compass: the same window with its seven zones for a scale, over the reading, as tall as the deck's two rows. */
 .deck-mc-compass > .deck-row { flex: 1 1 auto; align-items: stretch; }
 .deck-mc-compass .split { display: flex; align-items: stretch; } .toolbar .deck-mc-compass .split > .split-cfg { height: auto; }
-.toolbar.mc-bar .mc-compass { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 74px; padding: 2px 4px 2px 17px; line-height: 1.15; }
-.mc-compass > b { font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The lamp stands beside the reading, under the window, which has the key's whole width. */
+.toolbar.mc-bar :is(.mc-compass, .mc-all) { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 64px; padding: 2px 4px; line-height: 1.15; }
+:root:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-all)::before { translate: 0 12px; } .mc-compass.locked::before { display: none; }
+.mc-bar :is(.mc-compass, .mc-all) > b { margin-left: 11px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .mc-compass > .plus-tag { margin-left: 0; } .mc-compass > [hidden] { display: none; }
 /* Without a pass there is nothing to set. */
 .split > .mc-compass.locked + .split-cfg { display: none; }
@@ -90,10 +92,11 @@
 .mc-dial[data-state="supposed"] .mc-cneedle:not(.was) { stroke-dasharray: 4 2; }
 .mc-cname { display: none; }
 /* The bevelled frame gives every key of a bar one height; these two are as tall as their deck. */
-:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-lamps, .mc-compass) { height: auto; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar .mc-compass { padding: 2px 4px 2px 21px; }
-html[data-bar="compact"] .mc-bar .mc-swipe > .mc-compass { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; }
-html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-cname { display: inline; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-lamps, .mc-compass, .mc-all) { height: auto; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-all) { padding: 2px 4px; } :root[data-frame="bevel"]:not([data-bar="compact"]) .mc-bar :is(.mc-compass, .mc-all) > b { margin-left: 16px; }
+/* On a phone the lamp is at the left again. All signals have no name there: their gauge follows the lamps it adds up, in sight beside them. */
+html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 4px 0 16px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }
+html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-cname { display: inline; } html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-all) > b { margin-left: 0; }
 html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-dial { width: 48px; height: 23px; }
 
 /* A touch screen's bar: one row to choose with, one of instruments that slides sideways under it. The switch between the views stands where the
@@ -165,7 +168,10 @@ html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
 .mc-tall::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-tall) center / contain no-repeat; mask: var(--mark-tall) center / contain no-repeat; --mark-tall: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.2 6 1.2l3 3M3 7.8l3 3 3-3M6 1.6v8.8'/%3E%3C/svg%3E"); }
-.script-row-tool > .mc-tall[aria-pressed="true"] { opacity: 1; }
+.script-row-tool > :is(.mc-tall, .mc-dye)[aria-pressed="true"] { opacity: 1; }
+/* A line that goes from hollow to full: the price drawn in the strip's colours. */
+.mc-dye::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-dye) center / contain no-repeat; mask: var(--mark-dye) center / contain no-repeat; --mark-dye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.4 9.6 4.6 6' stroke-width='1.2'/%3E%3Cpath d='M4.6 6 7 7.6' stroke-width='2.1'/%3E%3Cpath d='M7 7.6 10.4 2.6' stroke-width='3'/%3E%3C/svg%3E"); }
+.script-row-tool > .mc-dye[aria-pressed="true"] { color: var(--bg); background: var(--text); border-color: var(--text); }
 
 /* Replay: the live map's own bar, with a slider over the years. */
 .mc-chart .mc-replay { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 11px; color: var(--text); background: var(--face, var(--panel)); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); }
@@ -372,3 +378,28 @@ html[data-bar="compact"] .mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 1
 .mc-zone-row.here > :is(span, .mc-zone-range) { color: var(--text); }
 .mc-signals td:nth-child(2) { width: 74px; } .mc-signals td:nth-child(4) { color: var(--muted); }
 .mc-parts { flex-wrap: wrap; }
+
+/* All signals (together-key.ts), beside the panel of lamps: a bead over the scale for each of the four families. */
+.deck-mc-all > .deck-row { align-items: stretch; gap: 4px; }
+.mc-gauge.mc-alldial.key { width: 54px; height: 26px; } html[data-bar="compact"] .mc-swipe .mc-gauge.mc-alldial { width: 46px; height: 22px; } .mc-gauge.mc-alldial.card { width: 112px; height: 53px; border-radius: 3px; }
+.mc-gauge.mc-alldial :is(.mc-scale, .mc-ticks) { stroke-width: .8; } .mc-gauge.mc-alldial .mc-ends { stroke-width: 2.8; } .mc-gauge.mc-alldial .mc-needle { stroke-width: 1.8; } .mc-gauge.mc-alldial .mc-needle.was { stroke-width: 1.4; }
+.mc-bead { fill: var(--g-hand); stroke: var(--g-face); stroke-width: .5; } .mc-gauge[data-state="none"] .mc-bead, .mc-gauge:not([data-state]) .mc-bead { display: none; } .mc-gauge[data-state="early"] .mc-bead { fill: var(--g-print); }
+
+/* Its pop-up's picture: every signal on a scale from as low as ever to as high as ever, a row for each family, and a line through the average of the four. */
+.mc-recipe { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 2.2em; column-gap: 12px; align-items: center; margin: 8px 0 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-recipe > span { color: var(--text); } .mc-recipe > span > i { margin-left: 5px; color: var(--muted); font-style: normal; font-size: 11px; } .mc-recipe > b { text-align: right; }
+.mc-recipe-row { position: relative; height: 26px; cursor: pointer; touch-action: pan-y; } .mc-recipe-row::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+.mc-recipe-row > :is(i, u) { position: absolute; left: calc(var(--p, .5) * 100%); transition: left .16s ease-out; }
+.mc-recipe-row > i { width: 2px; height: 13px; top: 6.5px; margin-left: -1px; border-radius: 1px; background: var(--muted); opacity: .62; } .mc-recipe-row > i[hidden] { display: none; }
+.mc-recipe-row > i.end { background: var(--ink); opacity: 1; } .mc-recipe-row > i.near { height: 21px; top: 2.5px; width: 4px; margin-left: -2px; opacity: 1; background: var(--accent); }
+.mc-recipe-row > u { box-sizing: border-box; width: 11px; height: 11px; top: 7.5px; margin-left: -5.5px; border: 2px solid var(--text); border-radius: 50%; background: var(--panel); pointer-events: none; }
+.mc-recipe-all { font-weight: 600; } .mc-recipe-row.mc-recipe-all { height: 30px; cursor: default; } .mc-recipe-row.mc-recipe-all > u { width: 15px; height: 15px; top: 7.5px; margin-left: -7.5px; background: var(--text); }
+.mc-recipe-row > s { position: absolute; top: 50%; height: 5px; margin-top: -2px; background: var(--muted); opacity: .75; } .mc-recipe-row > s.low { left: 0; width: calc(var(--p, 0) * 100%); } .mc-recipe-row > s.high { right: 0; width: calc((1 - var(--p, 1)) * 100%); }
+.mc-recipe-ends { grid-column: 2; display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+/* The line lies in the marks' own column, from the middle of the first row to that of the last. */
+.mc-recipe-line { position: absolute; inset: 0; grid-column: 2 / 3; grid-row: 1 / 6; pointer-events: none; } .mc-recipe-line > i { position: absolute; left: calc(var(--p, .5) * 100%); top: 13px; bottom: 15px; width: 2px; margin-left: -1px; background: var(--text); opacity: .42; transition: left .16s ease-out; }
+.mc-recipe.none :is(.mc-recipe-row > *, .mc-recipe-line) { visibility: hidden; }
+.mc-recipe.born .mc-recipe-row > i { transition: left .55s cubic-bezier(.2, .8, .25, 1); } .mc-recipe.born .mc-recipe-row > u { animation: mc-ring .3s .42s ease-out both; } .mc-recipe.born .mc-recipe-line > i { transform-origin: top; animation: mc-run .4s .68s ease-in-out both; } .mc-recipe.born .mc-recipe-row.mc-recipe-all > u { animation-delay: 1.02s; }
+@keyframes mc-ring { from { transform: scale(0); } } @keyframes mc-run { from { transform: scaleY(0); } }
+.panel .mc-recipe + .mc-recipe-said { display: block; width: 100%; min-height: 34px; margin: 4px 0 8px; padding: 0; background: none; border: 0; box-shadow: none; font-size: 12px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; color: var(--muted); opacity: 1; } .panel .mc-recipe + .mc-recipe-said:not(:disabled) { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .mc-recipe-row > :is(i, u), .mc-recipe.born .mc-recipe-row > i, .mc-recipe-line > i { transition: none; } .mc-recipe.born :is(.mc-recipe-row > u, .mc-recipe-line > i) { animation: none; } }

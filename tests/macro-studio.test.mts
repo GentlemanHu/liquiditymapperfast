@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FakeElement, FakePage } from './fake-dom.mts';
 import { BACKS, FACES, GAUGE_LOOK, HIGH, KINDS, LIGHTS, LOW, type GaugeLook } from '../src/app/macro/meter.ts';
+import { MacroChart, type ChartHost } from '../src/app/macro/chart.ts';
 import type { MacroPage } from '../src/app/macro/page.ts';
 import { MacroStore } from '../src/app/macro/state.ts';
 import { MacroStudio, specimen } from '../src/app/macro/studio.ts';
@@ -15,7 +16,7 @@ function open(kept: Partial<GaugeLook> = {}): { studio: MacroStudio; root: FakeE
   const seen = { looks: [] as (GaugeLook | null)[], mirrored: [] as Palette[], fits: 0, catalogue: 0, chosen: [] as boolean[], said: [] as (string | null)[] }, settings = new MacroStore(); settings.set({ gauge: { ...GAUGE_LOOK, ...kept } });
   const page = {
     settings, coin: 'BTC', palette: PALETTES.nightfall, compass: { offered: false }, replaying: false, drawing: { out: false }, bar: { root: document.createElement('div'), fit: () => { seen.fits++; } },
-    spanNow: () => 'all', reading: () => ({ place: 0.5, early: false, ready: true }), tryLook: (look: GaugeLook | null) => { seen.looks.push(look); }, showCatalogue: () => { seen.catalogue++; }, candlesIn: () => null, mirror: (_: unknown, p: Palette) => { seen.mirrored.push(p); },
+    spanNow: () => 'all', reading: () => ({ place: 0.5, early: false, ready: true }), allOn: () => null, tryLook: (look: GaugeLook | null) => { seen.looks.push(look); }, showCatalogue: () => { seen.catalogue++; }, candlesIn: () => null, mirror: (_: unknown, p: Palette) => { seen.mirrored.push(p); },
   } as unknown as MacroPage;
   const studio = new MacroStudio(page), root = studio.build({ changed: chosen => { seen.chosen.push(chosen); }, say: words => { seen.said.push(words); } }) as unknown as FakeElement;
   const row = (name: string): Key => root.querySelectorAll('div').find(d => d.dataset.gauge === name)! as Key;
@@ -89,3 +90,12 @@ test('the readings it shows are made up, one at each state, with a past inside t
   assert.ok(specimen('low')(0).place <= LOW && specimen('high')(0).place >= HIGH); const mid = specimen('mid')(0).place; assert.ok(mid > 0.3 && mid < 0.7);
   for (const at of ['low', 'mid', 'high'] as const) for (let back = 0; back <= 365; back++) { const r = specimen(at)(back); assert.ok(r.ready && !r.early && r.place > 0 && r.place < 1, `${at} ${back}`); if (back === 28 || back === 365) assert.ok(Math.abs(r.place - specimen(at)(0).place) > 0.08, `${at} ${back}`); }
 });
+
+test('a chart that changes its size says so, once it knows the new one: the keys of its strips stand on it', () => withPage(() => {
+  const g = globalThis as Record<string, unknown>, had = g.ResizeObserver; let change = (): void => {}; g.ResizeObserver = class { constructor(f: () => void) { change = f; } observe(): void { /* told by hand */ } };
+  try {
+    const chart = new MacroChart({ palette: () => PALETTES.nightfall } as unknown as ChartHost), seen: number[] = []; chart.onView = () => { seen.push(chart.width, chart.height); };
+    for (const [width, height] of [[1200, 700], [900, 1400]] as const) { (chart.root as unknown as { getBoundingClientRect(): object }).getBoundingClientRect = () => ({ left: 0, top: 0, right: width, bottom: height, width, height }); change(); }
+    assert.deepEqual(seen, [1200, 700, 900, 1400]); chart.done();
+  } finally { if (had === undefined) delete g.ResizeObserver; else g.ResizeObserver = had; }
+}));

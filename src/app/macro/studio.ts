@@ -5,6 +5,8 @@ import type { Palette } from '../theme.ts';
 import { MacroBar } from './bar.ts';
 import { MacroChart } from './chart.ts';
 import { CompassKey } from './compass-key.ts';
+import { AllKey } from './together-key.ts';
+import { TOGETHER } from './together.ts';
 import { BACKS, FACES, GAUGE_LOOK, KINDS, LIGHTS, earlierName, gauge, lampInks, sameGaugeLook, turnGauge, type GaugeBack, type GaugeFace, type GaugeKind, type GaugeLight, type GaugeLook, type GaugeSize, type Reading } from './meter.ts';
 import type { MacroPage } from './page.ts';
 
@@ -116,10 +118,10 @@ export class MiniMacro implements StudioMini {
   #p: Palette; readonly #bar: MacroBar; readonly #chart: MacroChart; readonly #compass: CompassKey | null; readonly #three = el('div', { class: 'mc-three' }); readonly #foot = el('p', {}); #worn = ''; #fitting = 0; #gone = false;
   constructor(private page: MacroPage, private look: () => GaugeLook) {
     const still = (): void => {}, palette = (): Palette => this.#p, s = (): MacroPage['settings']['state'] => page.settings.state; this.#p = page.palette; this.root.inert = true;
-    const compass = this.#compass = page.compass.offered ? new CompassKey(page.compass, palette, look, still) : null;
+    const compass = this.#compass = page.compass.offered ? new CompassKey(page.compass, palette, look, still) : null, all = new AllKey({ look, on: back => page.allOn(back), drawn: () => s().on.includes(TOGETHER), toggle: still, about: still, dayWords: () => '' });
     this.#bar = new MacroBar({
       state: s, set: still, palette, coin: () => page.coin, setCoin: still, knob: () => el('span'), span: still, spanNow: () => page.spanNow(), reading: (id, back) => page.reading(id, back), look, dayWords: () => '', hover: still, sayAll: still, open: still, catalogue: still, toggleReplay: still, replaying: () => page.replaying,
-      valueFold: () => false, foldMenu: still, costMenu: still, marksMenu: still, magnetMenu: still, toggleDraw: still, drawing: () => page.drawing.out, myData: still, guide: still, tour: still, picture: still, appearance: still, compass: () => compass?.button ?? null, turnCompass: () => compass?.turn(), compassCard: still,
+      valueFold: () => false, foldMenu: still, costMenu: still, marksMenu: still, magnetMenu: still, toggleDraw: still, drawing: () => page.drawing.out, myData: still, guide: still, tour: still, picture: still, appearance: still, compass: () => compass?.button ?? null, turnCompass: () => compass?.turn(), compassCard: still, all: () => page.coin === 'BTC' ? all.button : null, turnAll: () => all.turn(),
     });
     this.#chart = new MacroChart({ palette, candles: () => page.candlesIn(this.#p), title: () => `${page.coin}/USD`, paintDrawings: () => [], paintEditing: still });
     const panel = el('div', { class: 'panel mc-mini-card' }, el('div', { class: 'panel-head' }, el('h3', { textContent: t('What a gauge says') })), el('div', { class: 'panel-body' }, this.#three, this.#foot));

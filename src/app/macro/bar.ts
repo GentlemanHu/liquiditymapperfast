@@ -47,6 +47,8 @@ export interface BarHost {
   appearance(): void;
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
   compass(): HTMLElement | null; turnCompass(): void; compassCard(at: HTMLElement): void;
+  /** The gauge of all signals (together-key.ts), beside the panel of lamps; null where the coin has too few of them. */
+  all(): HTMLElement | null; turnAll(): void;
 }
 
 /** What a lamp of the panel says: the price stands high or low by this measure, the reading is rare but says nothing about the price, or neither. */
@@ -188,7 +190,7 @@ export class MacroBar {
       const ids = this.#pinned(coin).filter(id => indicator(id)!.group === g); if (!ids.length) continue;
       const box = el('fieldset', { class: `deck deck-mc-inst deck-mc-${g}` }, el('legend', { textContent: groupName(g), tip: groupAsks(g) }), el('div', { class: 'mc-insts' }, ...ids.map(id => this.#instrument(id)))); box.dataset.deck = `mc-${g}`; decks.push(box);
     }
-    decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root])); const compass = h.compass();
+    const all = h.all(); decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root, ...(all ? [all] : [])])); const compass = h.compass();
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
       el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#key(t('Guide'), t('What the Macro view shows and how to use it'), () => h.guide())),
@@ -206,7 +208,7 @@ export class MacroBar {
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
     const insts = this.#pinned(coin).map(id => this.#instrument(id));
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
-    const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.compass() ? [h.compass()!] : []), ...insts);
+    const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.all() ? [h.all()!] : []), ...(h.compass() ? [h.compass()!] : []), ...insts);
     this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
   }
   #sheet(at: HTMLElement): void {
@@ -248,7 +250,7 @@ export class MacroBar {
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }
   /** Turn every needle, and light every lamp, to the day pointed at. */
   needles(): void {
-    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, back => this.host.reading(id, back)); this.#lamps.paint(); this.host.turnCompass();
+    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, back => this.host.reading(id, back)); this.#lamps.paint(); this.host.turnAll(); this.host.turnCompass();
     const under = this.#under && this.#inst.get(this.#under); if (under) this.host.hover(this.#under, under.button);
   }
 

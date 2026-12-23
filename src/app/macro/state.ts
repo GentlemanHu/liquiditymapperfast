@@ -54,6 +54,8 @@ export interface MacroSettings {
   tools: Record<string, string>;
   /** How tall a strip under the price stands where a hand has set it: a share of the chart, by its id. */
   tall: Record<string, number>;
+  /** Whether the price is a line in the colours of all signals instead of candles, while their strip is drawn. */
+  dyed: boolean;
   /** How the gauges look: their type, the colour of their light, their face, and how far back the faint mark stands (the Design Studio's Macro part). */
   gauge: GaugeLook;
   /** Whether the rail of drawing tools is out (not on a phone, where it covers the chart: there it is asked for each time). */
@@ -64,7 +66,7 @@ export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
   grain: 'auto', scale: 'log', on: ['sma200w', 'realized'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
   by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
-  compass: { on: true, line: true, rails: false, stripes: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, gauge: { ...GAUGE_LOOK }, tray: true,
+  compass: { on: true, line: true, rails: false, stripes: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, gauge: { ...GAUGE_LOOK }, tray: true,
 };
 
 /** The most indicators drawn at once and pinned to the bar: more is a chart nobody reads. */
@@ -90,7 +92,7 @@ export function readMacroSettings(saved: unknown): MacroSettings {
     turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke), stay: flag(s.stay, d.stay),
     compass: { on: flag(q.on, d.compass.on), line: flag(q.line, d.compass.line), rails: flag(q.rails, d.compass.rails), stripes: flag(q.stripes, d.compass.stripes) },
     draw: readDrawSettings(s.draw), catches: Object.fromEntries((Object.keys(CATCHES) as (keyof Catches)[]).map(k => [k, flag(c[k], CATCHES[k])])) as unknown as Catches,
-    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tall, gauge: readGaugeLook(s.gauge), tray: flag(s.tray, d.tray),
+    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tall, dyed: flag(s.dyed, d.dyed), gauge: readGaugeLook(s.gauge), tray: flag(s.tray, d.tray),
   };
 }
 

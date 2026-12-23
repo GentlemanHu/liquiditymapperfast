@@ -40,7 +40,7 @@ export class TourDoor {
     }
   }
   /** Whether a part of it has something to show here. */
-  can(part: SceneId): boolean { const { page } = this; return part === 'compass' ? page.compass.held !== null : part === 'coins' ? page.coin === 'BTC' : part !== 'before' || !page.allDays.n || asks(factsOf(page.coin, page.allDays).like); }
+  can(part: SceneId): boolean { const { page } = this; return part === 'compass' ? page.compass.held !== null : part === 'coins' || part === 'signals' ? page.coin === 'BTC' : part !== 'before' || !page.allDays.n || asks(factsOf(page.coin, page.allDays).like); }
   /**
    * From the Tour key or the guide: all of it, or the part that shows one thing, with a key that leads `back` to where it was asked for. It waits
    * for the coin's history, and a moment longer for the price of today. A part this coin has nothing for is taken by the one all of them have.
