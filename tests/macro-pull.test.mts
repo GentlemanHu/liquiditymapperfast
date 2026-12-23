@@ -56,7 +56,7 @@ test('undo takes back the moves in the order they were made, each only while the
   assert.equal(m.back([a]), null, 'made before that drawing was: the drawing is taken back first'); assert.equal(m.back([]), first); assert.equal(m.back([]), null);
   // The list it was given may change later.
   const list = [a]; m.add(first, list); list.push(b); assert.equal(m.back([a]), first);
-  for (let i = 0; i < 60; i++) m.add({ by: { realized: i }, tall: {} }, []); let n = 0; while (m.back([])) n++; assert.equal(n, 40, 'the last forty');
+  for (let i = 0; i < 60; i++) m.add({ by: { realized: i }, tall: {} }, []); const back: number[] = []; for (let was = m.back([]); was; was = m.back([])) back.push(was.by['realized']!); assert.deepEqual(back, Array.from({ length: 40 }, (_, i) => 59 - i), 'the last forty, the newest first');
 });
 
 /** The legend over a chart of a few days, and what was asked of the page. */
