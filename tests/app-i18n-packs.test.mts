@@ -133,11 +133,13 @@ const MACRO_NAMES = new Set([...INDICATORS.map(i => i.since.by), 'Bitview', 'B /
 const NAME_FILES = ['trader-names.ts:',
   // Words a tool of the drawing toolbox is also found by when someone types them, in the English they are known by everywhere; never shown.
   'draw/kit/aliases.ts:'];
+/** The two bots' names, standing alone: a name is the same in every language. */
+const BOT_NAME = /^\S+  (?:Skiron|Argus)$/;
 /** Words of the scripts' language, the same in every language: the places of table.place. What a person reads of them is said through t(). */
 const SCRIPT_WORDS = / {2}(top|bottom) (left|middle|right)$/;
 
 test('no text a person reads is left outside t() (add a new sentence to the page the way the others are: t(\'...\'))', () => {
-  const left = untranslated().filter(line => !ALLOWED.has(line) && !macroName(line) && !NAME_FILES.some(file => line.startsWith(file)) && !SCRIPT_WORDS.test(line));
+  const left = untranslated().filter(line => !ALLOWED.has(line) && !macroName(line) && !NAME_FILES.some(file => line.startsWith(file)) && !BOT_NAME.test(line) && !SCRIPT_WORDS.test(line));
   assert.deepEqual(left, []);
 });
 
