@@ -17,7 +17,7 @@ const first = (c: Ctx, by: Measure): Low => LOW_IDS.reduce((a, b) => valued(c, b
 const place = (c: Ctx, by: Measure, id: Low): number => 1 + LOW_IDS.filter(q => valued(c, by, q) > valued(c, by, id)).length;
 const said = (c: Ctx, by: Measure, id: Low): string => by === 'number' ? t('{n} million coins', { n: mn(valued(c, by, id)) }) : by === 'sticker' ? t('{n} % under the average sticker', { n: pct(valued(c, by, id)) }) : t('{n} % under the high', { n: pct(valued(c, by, id)) });
 /** From the price up to the average sticker of its time, at each of the six. */
-const bars = (c: Ctx): Mark[] => LOW_IDS.map(id => { const i = lowDay(c.T, id); return { k: 'drop', day: i, from: c.T.sticker(i), to: c.T.close(i), words: `${pct(c.T.underSticker(i))} %`, tone: 'loss' }; });
+const bars = (c: Ctx, named = true): Mark[] => LOW_IDS.map(id => { const i = lowDay(c.T, id); return { k: 'drop', day: i, from: c.T.sticker(i), to: c.T.close(i), ...(named ? { words: `${pct(c.T.underSticker(i))} %` } : {}), tone: 'loss' }; });
 const A = ['2026-01-28', '2026-01-29'] as const, B = ['2026-01-29', '2026-02-05'] as const;
 const january = (c: Ctx): Scene => see(c, '2026-01-10', '2026-02-10', [{ k: 'days', from: c.T.at(A[1]), to: c.T.at(A[1]), words: 'A', tone: 'accent' }, { k: 'days', from: c.T.at(B[0]) + 1, to: c.T.at(B[1]), words: 'B', tone: 'plain' }], { cut: c.T.at('2026-02-10') });
 const counts = (c: Ctx): { n0: number; n1: number; n2: number } => ({ n0: c.T.seen[c.T.at(A[0])]!, n1: c.T.seen[c.T.at(A[1])]!, n2: c.T.seen[c.T.at(B[1])]! });
@@ -150,7 +150,7 @@ export const CHAPTER2: Chapter = {
     again: {
       lead: () => t('You can compare the bars by eye: on this chart the same height is always the same percentage.'),
       ask: () => t('Once more, with all that: which of the six was the worst?'),
-      control: c => ({ do: 'pick', of: rings(c) }), scene: c => all(c, bars(c)),
+      control: c => ({ do: 'pick', of: rings(c, id => `${brief(c.T, lowDay(c.T, id))}: ${pct(c.T.underSticker(lowDay(c.T, id)))} %`) }), scene: c => all(c, bars(c, false)),
       judge(a, c) {
         if (a.kind !== 'key') return { tag: 'dk', next: 'words', say: t('A good place to be: it depends on what you measure, and the sentence doesn’t say what it measures.') };
         const id = a.key as Low, w = { month: lowMonth(c.T, id), before: c.m.worst ? lowMonth(c.T, c.m.worst) : '' }, next = 'why', keep = { worst2: id };

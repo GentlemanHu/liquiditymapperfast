@@ -66,7 +66,7 @@ const today = (c: Ctx, marks: Scene['marks'] = []): Scene => ({ from: c.T.at('20
 export function since(c: Ctx): string {
   const last = c.T.days.n - 1, n = last - c.T.x, e = c.m.now, y = year(c, c.T.x, e ?? { lo: 0, hi: Infinity }), out = Math.min(...[y.under, y.over].filter(i => i >= 0), Infinity), low = y.low < 1;
   const w = { n, day: day(c.T, last), price: usd(c.T.close(last)), out: Number.isFinite(out) ? day(c.T, out) : '', low: usd(c.T.close(y.lowDay)), at: day(c.T, y.lowDay), end: day(c.T, c.T.x + 365) }, over = n > 365;
-  return join(t('{n} days have passed since then: on {day} the price is {price}.', w), e && (Number.isFinite(out) ? t('It left your edges on {out}.', w) : over ? t('For the whole year it stayed within your edges.') : t('So far it has stayed within your edges.')), low ? t('The lowest close since is {low}, on {at}.', w) : t('No close since has been lower.'), e && !over && t('Your edges are kept on this device until {end}: come back and look.', w));
+  return join(t('{n} days have passed since then: on {day} the price is {price}.', w), e && (Number.isFinite(out) ? t('It left your edges on {out}.', w) : over ? t('For the whole year it stayed within your edges.') : t('So far it has stayed within your edges.')), low ? t('The lowest close since is {low}, on {at}.', w) : t('No close since has been lower.'), e && !over && t('This browser remembers your edges. Write them down as well, and look again on {end}.', w));
 }
 
 /** The edges somebody has set for that year, for whoever comes back to look; empty: there are none. */

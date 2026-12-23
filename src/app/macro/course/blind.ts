@@ -58,10 +58,10 @@ function after(r: Room, z: Paper, b: Blind, k: number, price: number): void {
   const e = b.set, outs: number[] = []; if (e) for (const out of [(q: number) => q < e.lo, (q: number) => q > e.hi]) { for (let i = 1; i <= last; i++) if (out(m(i))) { outs.push(i); break; } }
   let low = 1; if (k >= 1) for (let i = 1; i <= end; i++) if (m(i) < m(low)) low = i;
   // The day it left an edge on may be the lowest day of all: one ring and one plate say both.
-  for (const i of outs) { if (k >= 1 && i === low) continue; const x = z.x(i), y = z.y(m(i)); ring(r, x, y, 'accent', 6); if (k >= 1) words(r, short(T, b.day + i), x, y, { tone: 'accent', sides: m(i) < 1 ? ['down', 'left', 'right', 'up'] : ['up', 'left', 'right', 'down'], key: `out ${i}` }); }
+  for (const i of outs) { if (k >= 1 && i === low) continue; const x = z.x(i), y = z.y(m(i)); ring(r, x, y, 'accent', 6); if (k >= 1) words(r, short(T, b.day + i), x, y, { tone: 'accent', sides: m(i) < 1 ? ['down', 'left', 'right', 'up'] : ['up', 'left', 'right', 'down'], key: `out ${i}`, tie: true }); }
   if (k < 1) return;
-  ring(r, z.x(low), z.y(m(low)), 'loss'); words(r, `${short(T, b.day + low)} · ${usd(T.close(b.day + low))} · ${change(m(low) - 1)}`, z.x(low), z.y(m(low)), { tone: 'loss', sides: ['down', 'up'], key: 'lowest' });
-  if (end >= 365) { ring(r, z.x(365), z.y(m(365)), m(365) >= 1 ? 'profit' : 'loss'); words(r, change(m(365) - 1), z.x(365), z.y(m(365)), { tone: m(365) >= 1 ? 'profit' : 'loss', sides: ['up', 'down'], key: 'end' }); }
+  ring(r, z.x(low), z.y(m(low)), 'loss'); words(r, `${short(T, b.day + low)} · ${usd(T.close(b.day + low))} · ${change(m(low) - 1)}`, z.x(low), z.y(m(low)), { tone: 'loss', sides: ['down', 'up'], key: 'lowest', tie: true });
+  if (end >= 365) { ring(r, z.x(365), z.y(m(365)), m(365) >= 1 ? 'profit' : 'loss'); words(r, change(m(365) - 1), z.x(365), z.y(m(365)), { tone: m(365) >= 1 ? 'profit' : 'loss', sides: ['up', 'down'], key: 'end', tie: true }); }
 }
 
 // ---- the years after many days -----------------------------------------------------------------------------------------------------

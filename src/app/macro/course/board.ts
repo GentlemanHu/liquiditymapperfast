@@ -6,7 +6,7 @@ import type { ChartGuest, GuestRoom } from '../chart.ts';
 import type { MacroPage } from '../page.ts';
 import { withRoom } from '../scale.ts';
 import { paintBlind, paper, type Paper } from './blind.ts';
-import { STRIP, behind, beside, disc, over, ring, runOf, swarm, words, type Room, type Run, type Spot } from './marks.ts';
+import { STRIP, behind, beside, disc, ground, over, ring, runOf, swarm, words, type Room, type Run, type Spot } from './marks.ts';
 import { short, usd } from './say.ts';
 import type { Coin, Truth } from './truth.ts';
 import type { Mark, Scene } from './types.ts';
@@ -28,6 +28,7 @@ export interface Hand {
   readonly cursor?: string;
 }
 interface Window4 { t0: number; t1: number; p0: number; p1: number }
+interface Lie { readonly key: string; readonly of: readonly Coin[]; readonly size: number; readonly to: readonly Spot[] }
 /** How long the window moves, a mark takes to come and a year to be uncovered (ms). */
 const MOVE = 760, GROW = 300, OPEN = 3000, HOP = 900;
 const ORDER: readonly Mark['k'][] = ['strip', 'bars', 'stickers', 'days', 'band', 'line', 'paint', 'hundred', 'drop', 'note', 'coin', 'flag', 'lamps'];
@@ -116,8 +117,8 @@ export class Board implements ChartGuest {
   /** All that carries words, in its order: what the lamps leave free, the hand's ground, the marks, and what the hand holds. */
   #words(r: Room, s: Scene, come: (m: Mark) => number): void {
     if (!this.#lamps.hidden) r.taken.push({ x0: 0, y0: 0, x1: r.w, y1: this.#lamps.offsetTop + this.#lamps.offsetHeight }); const k = this.#ready, held = (draw: ((r: Room) => void) | undefined): void => { if (!draw || (k <= 0 && r.g !== this.#scratch)) return; r.g.save(); r.g.globalAlpha *= k; draw(r); r.g.restore(); };
-    for (const m of s.marks ?? []) if (m.k === 'line') { const y = r.y(m.price); r.taken.push({ x0: 0, y0: y - 1.5, x1: r.w, y1: y + 1.5, thin: true }); }
-    held(this.#hand?.under?.bind(this.#hand)); for (const m of [...s.marks ?? []].sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k))) if (m.k === 'hundred') { if (r.g !== this.#scratch) this.#hundred(r, m, come(m)); } else over(r, m, come(m)); held(this.#hand?.draw?.bind(this.#hand));
+    let lie: Lie | null = null; for (const m of s.marks ?? []) { const own = ground(r, m); if (own) r.taken.push(own); if (m.k === 'hundred') { lie = this.#lie(r, m); for (const q of lie.to) r.taken.push({ x0: q.x - lie.size, y0: q.y - lie.size, x1: q.x + lie.size, y1: q.y + lie.size }); } }
+    held(this.#hand?.under?.bind(this.#hand)); for (const m of [...s.marks ?? []].sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k))) if (m.k === 'hundred') { if (r.g !== this.#scratch) this.#hundred(r, lie!, come(m)); } else over(r, m, come(m)); held(this.#hand?.draw?.bind(this.#hand));
   }
   /** How far what the hand can take has come: it waits until the window stands and all its days are there. */
   get #ready(): number { return this.still ? 1 : clamp((this.#t - this.#move - this.#grow) / GROW, 0, 1); }
@@ -130,10 +131,12 @@ export class Board implements ChartGuest {
     if (s.blind) { paintBlind(r, box, s.blind, !s.blind.open ? 0 : this.#open ? ease(clamp(this.#t / this.#open, 0, 1)) : 1); g.save(); g.beginPath(); g.rect(0, 0, box.w, box.h); g.clip(); this.#words(r, s, () => 1); g.restore(); this.#place(); return; }
     g.save(); g.beginPath(); g.rect(0, 0, box.w, box.h); g.clip(); this.#words(r, s, m => this.#come(m)); if (this.#read) this.#paintRead(r, this.#read); g.restore(); for (const m of s.marks ?? []) beside(r, m, this.#come(m)); this.#place();
   }
-  #hundred(r: Room, m: Extract<Mark, { k: 'hundred' }>, k: number): void {
-    if (k <= 0) return; const key = `${m.day}|${m.price ?? ''}`, held = this.#coins;
-    if (held?.key !== key) { const of = this.T.hundred(m.day, m.price), moved = held && of.some((c, i) => c.day !== held.of[i]!.day); this.#coins = { key, of, was: moved && !this.still ? held.of : null, since: this.#t }; if (moved && !this.still) { this.#end = Math.max(this.#end, this.#t + HOP); this.#wake(); } }
-    const { of, was, since } = this.#coins!, size = r.narrow ? 3.6 : Math.min(5.5, 3.2 + r.h / 260), { foot } = r, u = was ? ease(clamp((this.#t - since) / HOP, 0, 1)) : 1, to = swarm(r, of, size, foot), at = was && u < 1 ? swarm(r, was, size, foot) : to;
+  /** The hundred coins of a scene, and where each of them comes to lie. */
+  #lie(r: Room, m: Extract<Mark, { k: 'hundred' }>): Lie { const key = `${m.day}|${m.price ?? ''}`, of = this.#coins?.key === key ? this.#coins.of : this.T.hundred(m.day, m.price), size = r.narrow ? 3.6 : Math.min(5.5, 3.2 + r.h / 260); return { key, of, size, to: swarm(r, of, size, r.foot) }; }
+  #hundred(r: Room, { key, of: next, size, to }: Lie, k: number): void {
+    if (k <= 0) return; const held = this.#coins;
+    if (held?.key !== key) { const moved = held && next.some((c, i) => c.day !== held.of[i]!.day); this.#coins = { key, of: next, was: moved && !this.still ? held.of : null, since: this.#t }; if (moved && !this.still) { this.#end = Math.max(this.#end, this.#t + HOP); this.#wake(); } }
+    const { of, was, since } = this.#coins!, u = was ? ease(clamp((this.#t - since) / HOP, 0, 1)) : 1, at = was && u < 1 ? swarm(r, was, size, r.foot) : to;
     r.g.save(); r.g.globalAlpha *= k; of.forEach((c, i) => { const a = at[i]!, b = to[i]!; disc(r.g, r.p, a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u - (a === b ? 0 : 26 * Math.sin(Math.PI * u) * Math.min(1, Math.abs(b.x - a.x) / 40)), size, c.loss); }); r.g.restore();
   }
   /** The day under a hand that only looks: its date and price, and the coins at a loss where the strip shows them. */

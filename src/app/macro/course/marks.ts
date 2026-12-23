@@ -44,18 +44,19 @@ export const fill = (p: Palette, tone: Tone = 'plain'): string => tone === 'loss
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
 export type Side = 'up' | 'down' | 'right' | 'left';
-/** Words on a plate beside a point (or beside the first of several that will do), on the side where they cover least of other words and of the price; further away where no side is free. */
-export function words(r: Room, text: string, x: number | readonly number[], y: number, o: { readonly tone?: Tone | undefined; readonly off?: number; readonly sides?: readonly Side[]; readonly key?: string } = {}): Box {
+/** Words on a plate beside a point (or beside the first of several that will do), on the side where they cover least of other words and of the price; further away where no side is free, and then with a line to their point (`tie`). `rings`: how far out they may go. */
+export function words(r: Room, text: string, x: number | readonly (number | Spot)[], y: number, o: { readonly tone?: Tone | undefined; readonly off?: number; readonly sides?: readonly Side[]; readonly key?: string; readonly tie?: boolean; readonly rings?: number } = {}): Box {
   const { g } = r, off = o.off ?? 12, sides = o.sides ?? ['up', 'down', 'right', 'left'], key = o.key ?? text; g.save(); g.font = BOLD; const rows = wrapped(g, text, r.w - 24), w = Math.ceil(Math.max(...rows.map(q => g.measureText(q).width))) + 14, h = PLATE + ROW * (rows.length - 1);
-  const places = typeof x === 'number' ? [x] : x, each = sides.length * places.length;
+  const places: readonly Spot[] = typeof x === 'number' ? [{ x, y }] : x.map(q => typeof q === 'number' ? { x: q, y } : q), each = sides.length * places.length, most = each * (o.rings ?? 5);
   const spot = (i: number): Box => {
-    const side = sides[i % sides.length]!, x = places[Math.floor(i % each / sides.length)]!, far = off + Math.floor(i / each) * (h + 3), up = side === 'up' || side === 'down';
+    const side = sides[i % sides.length]!, { x, y } = places[Math.floor(i % each / sides.length)]!, far = off + Math.floor(i / each) * (h + 3), up = side === 'up' || side === 'down';
     const x0 = clamp(up ? x - w / 2 : side === 'right' ? x + far : x - far - w, 3, Math.max(3, r.w - w - 3)), y0 = clamp(up ? (side === 'up' ? y - far - h : y + far) : y - h / 2, 3, Math.max(3, r.h - h - 3)); return { x0, y0, x1: x0 + w, y1: y0 + h };
   };
   const over = (b: Box): number => r.taken.reduce((sum, q) => sum + Math.max(0, Math.min(b.x1, q.x1) - Math.max(b.x0, q.x0)) * Math.max(0, Math.min(b.y1, q.y1) - Math.max(b.y0, q.y0)) * (q.thin ? 0.5 : 4), 0);
   // Another word is never covered while there is any other way; then the price; and of the places that are left the nearest one, in the order of the sides.
   const cost = (i: number): number => { const b = spot(i); let run = 0; for (let c = Math.max(0, Math.floor(b.x0)); c <= Math.min(r.w, b.x1); c++) { const tall = Math.min(r.run.foot[c]!, b.y1) - Math.max(r.run.top[c]!, b.y0); if (tall >= -2) run += 1 + 0.5 * Math.max(0, tall); } return over(b) + run + 45 * Math.floor(i / each) + 20 * Math.floor(i % each / sides.length) + 14 * (i % sides.length); };
-  const was = r.sides.get(key); let best = was ?? 0; if (was === undefined || !r.moving) { let least = was === undefined ? Infinity : cost(was) - 30; for (let i = 0; i < each * 5; i++) { const k = cost(i); if (k < least) { best = i; least = k; } } r.sides.set(key, best); } const b = spot(best); r.taken.push({ x0: b.x0 - 2, y0: b.y0 - 2, x1: b.x1 + 2, y1: b.y1 + 2 });
+  const was = r.sides.get(key); let best = was ?? 0; if (was === undefined || !r.moving) { let least = was === undefined ? Infinity : cost(was) - 30; for (let i = 0; i < most; i++) { const k = cost(i); if (k < least) { best = i; least = k; } } r.sides.set(key, best); } const b = spot(best); r.taken.push({ x0: b.x0 - 2, y0: b.y0 - 2, x1: b.x1 + 2, y1: b.y1 + 2 });
+  if (o.tie && best >= each) { const from = places[Math.floor(best % each / sides.length)]!, to = { x: clamp(from.x, b.x0 + 4, b.x1 - 4), y: clamp(from.y, b.y0, b.y1) }, long = Math.hypot(to.x - from.x, to.y - from.y); if (long > 12) { const whole = g.globalAlpha; g.globalAlpha = whole * 0.7; g.strokeStyle = ink(r.p, o.tone); g.lineWidth = 1; g.beginPath(); g.moveTo(from.x + (to.x - from.x) * 8 / long, from.y + (to.y - from.y) * 8 / long); g.lineTo(to.x, to.y); g.stroke(); g.globalAlpha = whole; } }
   plate(r, b, rows, o.tone); g.restore(); return b;
 }
 /** Words that are longer than the plot is wide, in several rows. */
@@ -87,20 +88,32 @@ const bandBox = (r: Room, m: Of<'band'>): [number, number, number, number] => { 
 
 // ---- over it -----------------------------------------------------------------------------------------------------------------------
 
+/** The ground a mark needs for itself once it stands: known before any words get their place, so that none is written where a later mark will lie. */
+export function ground(r: Room, m: Mark): Box | null {
+  const { T } = r, about = (x: number, y: number, by: number): Box => ({ x0: x - by, y0: y - by, x1: x + by, y1: y + by });
+  switch (m.k) {
+    case 'line': { const y = r.y(m.price); return { x0: 0, y0: y - 1.5, x1: r.w, y1: y + 1.5, thin: true }; }
+    case 'flag': return m.day > r.last ? null : about(r.x(m.day), r.y(T.close(m.day)), 7);
+    case 'coin': return about(r.x(m.day), r.y(T.close(m.day)), r.narrow ? 7 : 8.5);
+    case 'drop': { const x = r.x(m.day), a = r.y(m.from), b = r.y(m.to); return { x0: x - 7, y0: Math.min(a, b) - 1, x1: x + 7, y1: Math.max(a, b) + 1 }; }
+    default: return null;
+  }
+}
+
 export function over(r: Room, m: Mark, k: number): void {
   if (k <= 0) return; const { g, p, T } = r; g.save(); g.globalAlpha = k;
   switch (m.k) {
     case 'line': {
       const y = Math.round(r.y(m.price)) + 0.5; if (y < -20 || y > r.h + 20) break; g.strokeStyle = ink(p, m.tone); g.lineWidth = m.dashed ? 1.4 : 1.8; if (m.dashed) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, y); g.lineTo(r.w * Math.min(1, k * 1.2), y); g.stroke(); g.setLineDash([]);
-      if (m.words) words(r, m.words, [8, r.w * 0.3, r.w * 0.52, r.w * 0.74, r.w - 8], y, { tone: m.tone, off: 4, sides: ['up', 'down'], key: `line ${m.words}` }); break;
+      if (m.words) words(r, m.words, [8, r.w * 0.3, r.w * 0.52, r.w * 0.74, r.w - 8], y, { tone: m.tone, off: 4, sides: ['up', 'down'], key: `line ${m.words}`, rings: 1 }); break;
     }
     case 'flag': {
       if (m.day > r.last) break; const x = r.x(m.day), y = r.y(T.close(m.day)); if (x < -4 || x > r.w + 4) break;
-      ring(r, x, y, m.tone); r.taken.push({ x0: x - 7, y0: y - 7, x1: x + 7, y1: y + 7 }); if (m.words) words(r, m.words, x, y, { tone: m.tone, sides: m.under ? ['down', 'up', 'right', 'left'] : ['up', 'down', 'right', 'left'], key: `flag ${m.day}` }); break;
+      ring(r, x, y, m.tone); if (m.words) words(r, m.words, x, y, { tone: m.tone, sides: m.under ? ['down', 'up', 'right', 'left'] : ['up', 'down', 'right', 'left'], key: `flag ${m.day}`, tie: true }); break;
     }
     case 'coin': {
-      const x = r.x(m.day), y = r.y(T.close(m.day)), size = r.narrow ? 7 : 8.5; disc(g, p, x, y, size * Math.min(1, 0.4 + 0.6 * k), !!m.loss); r.taken.push({ x0: x - size, y0: y - size, x1: x + size, y1: y + size });
-      if (m.words) words(r, m.words, x, y, { tone: m.loss ? 'loss' : 'profit', off: 13, key: `coin ${m.day}` }); break;
+      const x = r.x(m.day), y = r.y(T.close(m.day)), size = r.narrow ? 7 : 8.5; disc(g, p, x, y, size * Math.min(1, 0.4 + 0.6 * k), !!m.loss);
+      if (m.words) words(r, m.words, x, y, { tone: m.loss ? 'loss' : 'profit', off: 13, key: `coin ${m.day}`, tie: true }); break;
     }
     case 'band': {
       const [x0, x1, y0, y1] = bandBox(r, m); g.strokeStyle = ink(p, m.tone); g.globalAlpha = k * 0.9; g.lineWidth = 1.4; g.beginPath(); for (const y of [y0, y1]) { g.moveTo(x0, Math.round(y) + 0.5); g.lineTo(x1, Math.round(y) + 0.5); } g.stroke(); g.globalAlpha = k;
@@ -112,12 +125,13 @@ export function over(r: Room, m: Mark, k: number): void {
     case 'drop': {
       const x = r.x(m.day), y0 = r.y(m.from), y1 = y0 + (r.y(m.to) - y0) * k, way = Math.sign(y1 - y0) || 1; g.strokeStyle = p.bg; g.lineCap = 'round';
       for (const [width, color] of [[5.5, p.bg], [2.2, ink(p, m.tone)]] as const) { g.lineWidth = width; g.strokeStyle = color; g.beginPath(); g.moveTo(x - 7, y0); g.lineTo(x + 7, y0); g.moveTo(x, y0); g.lineTo(x, y1); g.moveTo(x - 5, y1 - way * 7); g.lineTo(x, y1); g.lineTo(x + 5, y1 - way * 7); g.stroke(); }
-      r.taken.push({ x0: x - 6, y0: Math.min(y0, y1), x1: x + 6, y1: Math.max(y0, y1) }); if (m.words) words(r, m.words, x, (y0 + r.y(m.to)) / 2, { tone: m.tone, sides: ['right', 'left', 'up', 'down'], key: `drop ${m.day}` }); break;
+      if (m.words) words(r, m.words, x, (y0 + r.y(m.to)) / 2, { tone: m.tone, sides: ['right', 'left', 'up', 'down'], key: `drop ${m.day}`, tie: true }); break;
     }
     case 'bars': bars(r, m, k); break;
     case 'strip': strip(r, m); break;
     case 'stickers': stickers(r, m, k); break;
-    case 'note': words(r, m.words, 8, 8, { off: 0, sides: ['down'], key: 'note' }); break;
+    // In a corner that is free: over the price, or under it.
+    case 'note': words(r, m.words, [{ x: 8, y: 8 }, { x: r.w - 8, y: r.foot - 8 }, { x: r.w - 8, y: 8 }], 0, { off: 0, sides: ['down', 'up'], key: 'note', rings: 1 }); break;
     case 'hundred': case 'lamps': break;
   }
   g.restore();

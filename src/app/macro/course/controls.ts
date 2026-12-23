@@ -68,12 +68,12 @@ function coins(k: Of<'coins'>, h: Host): Asked {
   const paint = (loss: number | null, guess: number | null): void => dots.forEach((d, i) => { const is = loss === null ? (i < lost ? 'loss held' : i >= 100 - won ? 'profit held' : '') : `${i < loss ? 'loss' : 'profit'}${i < lost || i >= 100 - won ? ' held' : ''}`, cls = guess !== null && i >= Math.min(guess, loss!) && i < Math.max(guess, loss!) ? `${is} off` : is; if (d.className !== cls) d.className = cls; });
   const flags = (...of: readonly { at: number; words: string; cls?: string }[]): void => rail.replaceChildren(...of.map(q => { const f = el('span', { class: `mc-coins-flag ${q.cls ?? ''}`, textContent: q.words }); f.style.setProperty('--at', String(clamp(Math.ceil(q.at / ROWS), 0, COLS) / COLS)); return f; }));
   const set = (to: number): void => {
-    n = clamp(Math.round(to), lo, hi); paint(n, null); value.textContent = says(n); grid.ariaValueNow = String(n); grid.ariaValueText = value.textContent; h.draft(taking({ kind: 'count', n }, t('{n} of 100', { n })));
+    n = clamp(Math.round(to), lo, hi); paint(n, null); value.classList.remove('asks'); value.textContent = says(n); grid.ariaValueNow = String(n); grid.ariaValueText = value.textContent; h.draft(taking({ kind: 'count', n }, t('{n} of 100', { n })));
   };
   const at = (e: PointerEvent): number => { const b = grid.getBoundingClientRect(), col = Math.floor((e.clientX - b.left) / b.width * COLS), row = clamp(Math.floor((e.clientY - b.top) / b.height * ROWS), 0, ROWS - 1); return col < 0 ? 0 : col >= COLS ? 100 : col * ROWS + row + 1; };
   let held = false; grid.onpointerdown = e => { if (e.button > 0) return; held = true; try { grid.setPointerCapture(e.pointerId); } catch { /* gone already */ } set(at(e)); }; grid.onpointermove = e => { if (held) set(at(e)); }; grid.onpointerup = grid.onpointercancel = () => { held = false; };
   grid.onkeydown = e => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key]; if (by === undefined && e.key !== 'Home' && e.key !== 'End') return; e.preventDefault(); set(e.key === 'Home' ? lo : e.key === 'End' ? hi : (n ?? (by! > 0 ? lo : hi)) + by! * (e.shiftKey ? ROWS : 1)); };
-  grid.ariaValueMin = String(lo); grid.ariaValueMax = String(hi); value.textContent = isCoarse() ? t('Drag across the coins') : t('Drag across the coins, or click one'); value.classList.add('asks'); paint(null, null); if (k.mark) flags({ at: k.mark.at, words: `${k.mark.words}: ${k.mark.at}` });
+  grid.ariaValueMin = String(lo); grid.ariaValueMax = String(hi); value.textContent = isCoarse() ? t('Drag across the coins') : t('Drag across the coins, or click one'); value.classList.add('asks'); paint(null, null); h.draft(null); if (k.mark) flags({ at: k.mark.at, words: `${k.mark.words}: ${k.mark.at}` });
   const root = el('div', { class: 'mc-course-coins' }, grid, rail, steps);
   return {
     root, first: grid, end: () => {}, show: (a, v) => {
@@ -91,7 +91,7 @@ function bar(k: Of<'bar'>, h: Host): Asked {
   const say = (): void => { const v = n ?? Math.round((k.min + k.max) / 2); if (input.valueAsNumber !== v) input.value = String(v); input.style.setProperty('--at', share(v)); input.classList.toggle('untouched', n === null); value.classList.toggle('asks', n === null); value.textContent = n === null ? t('Drag the bar') : k.says(n); input.ariaValueText = value.textContent; h.draft(n === null ? null : { a: { kind: 'count', n }, said: k.says(n), words: t('Take it') }); };
   const set = (to: number): void => { n = clamp(to, k.min, k.max); say(); if (k.live) h.board.live(k.live(n, h.c)); };
   input.oninput = () => set(input.valueAsNumber); input.onpointerdown = () => { if (n === null) window.setTimeout(() => set(input.valueAsNumber)); }; input.onkeydown = e => { const by = { PageUp: 10, PageDown: -10 }[e.key]; if (by !== undefined) { e.preventDefault(); set((n ?? Math.round((k.min + k.max) / 2)) + by); } };
-  const rail = el('div', { class: 'mc-course-ticks' }, ...(k.marks ?? []).map(m => tick(m.at, `${m.words} ${m.at}`))); say(); if (k.start !== undefined && k.live) h.board.live(k.live(k.start, h.c));
+  input.setAttribute('aria-labelledby', 'mc-course-ask'); const rail = el('div', { class: 'mc-course-ticks' }, ...(k.marks ?? []).map(m => tick(m.at, `${m.words} ${m.at}`))); say(); if (k.start !== undefined && k.live) h.board.live(k.live(k.start, h.c));
   return {
     root: el('div', { class: 'mc-course-bar' }, track, rail, steps), first: input, end: () => {}, show: (a, v) => {
       input.disabled = true; steps.hidden = true; const guess = a.kind === 'count' ? a.n : null, is = v.truth, at = is ?? guess; if (at !== null) { input.value = String(at); input.style.setProperty('--at', share(at)); input.classList.remove('untouched'); }
@@ -154,7 +154,7 @@ function pick(k: Of<'pick'>, h: Host): Asked {
     const chip = key(q.words, () => press(q.id), 'mc-course-chip'), spot = key('', () => press(q.id), 'mc-course-spot', q.words); chips.set(q.id, [chip, spot]); away.push(b.pin(spot, () => b.on(q.day)));
     for (const n of [chip, spot]) { n.onpointerenter = () => { lit = q.id; b.repaint(); }; n.onpointerleave = () => { lit = ''; b.repaint(); }; }
   }
-  let lit = ''; b.hand = { draw: r => { for (const q of k.of) { const x = r.x(q.day), y = r.y(T.close(q.day)), mine = on.has(q.id) || lit === q.id; ring(r, x, y, mine ? 'accent' : q.tone ?? 'plain', mine ? 8 : 6.5); r.taken.push({ x0: x - 8, y0: y - 8, x1: x + 8, y1: y + 8 }); } for (const q of k.of) plate(r, q.words, r.x(q.day), r.y(T.close(q.day)), { tone: on.has(q.id) || lit === q.id ? 'accent' : q.tone, off: 13, sides: ['down', 'up', 'right', 'left'], key: `pick ${q.id}` }); } };
+  let lit = ''; b.hand = { draw: r => { for (const q of k.of) { const x = r.x(q.day), y = r.y(T.close(q.day)), mine = on.has(q.id) || lit === q.id; ring(r, x, y, mine ? 'accent' : q.tone ?? 'plain', mine ? 8 : 6.5); r.taken.push({ x0: x - 8, y0: y - 8, x1: x + 8, y1: y + 8 }); } for (const q of k.of) plate(r, q.words, r.x(q.day), r.y(T.close(q.day)), { tone: on.has(q.id) || lit === q.id ? 'accent' : q.tone, off: 13, sides: ['down', 'up', 'right', 'left'], key: `pick ${q.id}`, tie: true }); } };
   say(); return { root: el('div', { class: 'mc-course-chips' }, ...k.of.map(q => chips.get(q.id)![0]!)), first: chips.get(k.of[0]!.id)![0]!, end: () => { b.hand = null; for (const f of away) f(); } };
 }
 
@@ -201,7 +201,7 @@ function edges(k: Of<'edges'>, h: Host): Asked {
     const g = el('div', { class: `mc-course-grip ${q}`, tabIndex: 0, role: 'slider', ariaLabel: q === 'lo' ? t('The lower edge') : t('The upper edge') }); g.ariaValueMin = String(q === 'lo' ? k.from : 1); g.ariaValueMax = String(q === 'lo' ? 1 : k.to);
     g.onkeydown = e => { const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 5, PageDown: -5 }[e.key]; if (by === undefined) return; e.preventDefault(); let m = at(q) * 1.03 ** by; if (tidy(q, m) === set[q]) m = at(q) * 1.08 ** Math.sign(by); put(q, m); };
     g.onpointerdown = e => { if (e.button > 0) return; e.preventDefault(); held = q; try { g.setPointerCapture(e.pointerId); } catch { /* gone already */ } g.focus({ preventScroll: true }); }; g.onpointermove = e => { if (held === q) { const z = b.multiples; if (z) put(q, z.at(e.clientY - b.glass.getBoundingClientRect().top)); } }; g.onpointerup = g.onpointercancel = () => { held = null; };
-    away.push(b.pin(g, () => { const z = b.multiples; return z ? { x: z.from + (z.to - z.from) * (q === 'lo' ? 0.42 : 0.58), y: z.y(at(q)) } : null; })); return [q, g] as const;
+    away.push(b.pin(g, () => { const z = b.multiples; return z ? { x: (z.from + z.to) / 2 + Math.max(32, (z.to - z.from) * 0.08) * (q === 'lo' ? -1 : 1), y: z.y(at(q)) } : null; })); return [q, g] as const;
   }));
   const nearest = (y: number): 'lo' | 'hi' => { if (wants.length === 1) return wants[0]!; const z = b.multiples!, one = z.y(1); return set.lo !== null && set.hi !== null ? (Math.abs(z.y(set.lo) - y) < Math.abs(z.y(set.hi) - y) ? 'lo' : 'hi') : y > one ? 'lo' : 'hi'; }; let own: 'lo' | 'hi' = 'lo';
   b.hand = {

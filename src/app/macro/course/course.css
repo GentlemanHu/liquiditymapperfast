@@ -6,7 +6,7 @@
 .macro[data-course] { flex-direction: row; --c-loss: #9333ea; --c-profit: #0d9488; }
 .macro[data-course] > :not(.mc-stage, .mc-course), .macro[data-course] .mc-rail, .macro[data-course] .mc-chart > :not(canvas, .mc-board) { display: none; }
 .macro > section.mc-course.tour-card { position: relative; z-index: 41; flex: none; box-sizing: border-box; width: clamp(310px, 38vw, 400px); max-height: none; margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; font-size: 15px; line-height: 1.5; animation: none; }
-@media (max-aspect-ratio: 1/1) { .macro[data-course] { flex-direction: column; } .macro > section.mc-course.tour-card { width: auto; height: 55%; } }
+@media (max-aspect-ratio: 1/1) { .macro[data-course] { flex-direction: column; } .macro > section.mc-course.tour-card { width: auto; height: min(57%, max(45%, 480px)); } }
 
 .mc-course-live { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A part for each chapter along the upper edge: full when it is done, the open one as far as it has come. */
@@ -40,6 +40,8 @@
 .mc-course-slot, .mc-course-text > :is(.mc-course-coins, .mc-course-bar) { margin-top: 14px; } .mc-course-slot[hidden] { display: none; }
 .mc-course-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 -20px; padding: 14px 20px 16px; }
 .mc-course-page.more > .mc-course-foot { background: linear-gradient(to top, var(--panel) calc(100% - 12px), transparent); }
+.mc-course-page > .mc-course-foot.free { position: static; background: none; }
+.mc-course-page.below:has(> .free)::after { content: ""; position: sticky; bottom: 0; display: block; height: 30px; margin-top: -30px; background: linear-gradient(to top, var(--panel), transparent); pointer-events: none; }
 .mc-course-foot > button { min-height: 36px; padding: 0 14px; font-size: 14px; white-space: normal; }
 .mc-course.tour-card .mc-course-foot > .mc-course-go { flex: 1 1 auto; }
 .mc-course.tour-card .mc-course-foot > .mc-course-go:disabled { opacity: .4; cursor: default; }
@@ -135,7 +137,7 @@
 :root .macro[data-course] .mc-course-word.now { background: color-mix(in srgb, var(--ui) 16%, transparent); }
 
 /* Under a finger: running text at the size the person chose, keys as high as a finger needs. */
-html[data-bar="compact"] .mc-course-page { padding-inline: 16px; } html[data-bar="compact"] .mc-course-foot { margin-inline: -16px; padding: 12px 16px 12px; }
+html[data-bar="compact"] .mc-course-page { padding-inline: 16px; } html[data-bar="compact"] .mc-course-foot { flex-wrap: nowrap; margin-inline: -16px; padding: 12px 16px 12px; }
 html[data-bar="compact"] :is(.mc-course-said, .mc-course-lead, .mc-course-why) { font-size: var(--read); line-height: 1.45; }
 html[data-bar="compact"] .mc-course-text .mc-course-ask { font-size: calc(var(--read) * 1.06); }
 html[data-bar="compact"] .mc-course-head { padding: 3px 6px 0; } html[data-bar="compact"] .mc-course-head > button { height: 38px; min-width: 44px; font-size: 14px; }
@@ -144,6 +146,9 @@ html[data-bar="compact"] :is(.mc-course-keys, .mc-course-cards) > button { min-h
 html[data-bar="compact"] .mc-course-range { height: 44px; } html[data-bar="compact"] .mc-course-range::-webkit-slider-thumb { width: 30px; height: 30px; margin-top: -11px; }
 /* A phone has room for the words that count: the sentence stands at the start of its chapter alone, the lamps go without their names. */
 html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-text .mc-course-thread { display: none; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-text .mc-course-belief { margin: 2px 0 8px; font-size: 18px; }
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-head { padding-top: 0; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-page { padding-top: 3px; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-foot { padding-block: 10px; }
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-talk { padding: 7px 11px 8px; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-text :is(.mc-course-lead, .mc-course-ask) { margin-top: 9px; } html:not([data-layout="desktop"])[data-bar="compact"] :is(.mc-course-slot, .mc-course-text > :is(.mc-course-coins, .mc-course-bar)) { margin-top: 10px; }
+html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-stepper { margin-top: 5px; } html:not([data-layout="desktop"])[data-bar="compact"] :is(.mc-course-keys, .mc-course-cards) { gap: 6px; }
 html:not([data-layout="desktop"])[data-bar="compact"] .mc-board-lamps { right: 60px; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-board-lamps > .mc-course-lamp { width: 17px; height: 17px; padding: 0; justify-content: center; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-lamp > span { display: none; }
-@media (max-height: 520px) { html[data-bar="compact"] .mc-course-head { padding-top: 0; } html[data-bar="compact"] .mc-course-page { padding-inline: 12px; } html[data-bar="compact"] .mc-course-foot { margin-inline: -12px; padding: 8px 12px; } }
+@media (max-height: 520px) { html[data-bar="compact"] .mc-course-head > button { height: 34px; } html[data-bar="compact"] .mc-course-page { padding: 2px 12px 0; } html:not([data-layout="desktop"])[data-bar="compact"] .mc-course-foot { margin-inline: -12px; padding: 7px 12px; } html[data-bar="compact"] .mc-course-foot > button { padding-inline: 9px; font-size: 14px; line-height: 1.15; } }
 @media (prefers-reduced-motion: reduce) { .mc-course-text > *, .mc-course-grip.asks::before { animation: none; } .mc-coins > i { transition: none; } }

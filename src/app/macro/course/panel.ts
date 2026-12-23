@@ -30,14 +30,16 @@ export class Panel {
   readonly #go = el('button', { type: 'button', class: 'tour-next mc-course-go' });
   readonly #foot = el('div', { class: 'mc-course-foot' }, this.#less, this.#none, this.#go);
   readonly #page = el('div', { class: 'mc-course-page' }, this.#text, this.#foot);
-  #asked: Asked | null = null; #draft: Draft | null = null; #press: (() => void) | null = null;
+  #asked: Asked | null = null; #draft: Draft | null = null; #press: (() => void) | null = null; /** A question is being put: what its control starts with is nobody's choice yet. */ #untouched = false;
 
   constructor(private host: PanelHost) {
     this.#back.onclick = () => host.back(); this.#where.onclick = () => host.list(); this.#leave.onclick = () => host.leave(); this.#go.onclick = () => this.#press?.();
     this.root.append(this.#live, this.#segs, el('header', { class: 'mc-course-head' }, this.#back, this.#where, this.#leave), this.#page);
     // Only where there is more to read than fits do the keys lie over the words, on a ground of their own.
-    const size = new ResizeObserver(() => { this.#page.classList.toggle('more', this.#page.scrollHeight > this.#page.clientHeight + 1); }); size.observe(this.#page); size.observe(this.#text);
+    const size = new ResizeObserver(() => this.#fits()); size.observe(this.#page); size.observe(this.#text); this.#page.addEventListener('scroll', () => this.#fits(), { passive: true });
   }
+  /** Whether there is more than fits, and whether some of it lies further down. */
+  #fits(): void { const q = this.#page; q.classList.toggle('more', q.scrollHeight > q.clientHeight + 1); q.classList.toggle('below', q.scrollTop + q.clientHeight < q.scrollHeight - 6); }
 
   /** The seven parts along the upper edge: those done, and how far the open one has come. */
   progress(done: Readonly<Record<number, string>>, open: number, share: number): void { CHAPTERS.forEach((c, i) => { (this.#segs.children[i] as HTMLElement).style.setProperty('--k', String(c.n === open ? share : c.n in done ? 1 : 0)); }); }
@@ -50,7 +52,8 @@ export class Panel {
     for (const [b, k] of [[this.#less, keys.less], [this.#none, keys.none]] as const) { setHidden(b, !k); if (k) { b.textContent = k[0]; b.onclick = k[1]; } }
     this.#key(keys.go ?? null); this.#page.scrollTop = 0; this.#live.textContent = say;
   }
-  #key(go: [string, () => void] | null, ready = true): void { setHidden(this.#go, !go); if (!go) { this.#press = null; return; } if (this.#go.textContent !== go[0]) this.#go.textContent = go[0]; this.#press = go[1]; this.#go.disabled = !ready; }
+  /** Once somebody has set something to take, the keys are always in sight. Until then they come after the answers and never lie over them. */
+  #key(go: [string, () => void] | null, ready = true): void { setHidden(this.#go, !go); this.#foot.classList.toggle('free', !go || !ready || this.#untouched); if (!go) { this.#press = null; return; } if (this.#go.textContent !== go[0]) this.#go.textContent = go[0]; this.#press = go[1]; this.#go.disabled = !ready; }
 
   wait(): void { this.#turn('wait', '', false, para('mc-course-said', t('One moment: the chart’s past is on its way.')), {}); }
   failed(again: () => void): void { this.#turn('wait', '', false, para('mc-course-said', t('Part of the chart’s past could not be loaded, and the course needs all of it.')), { go: [t('Try again'), again] }); this.#go.focus({ preventScroll: true }); }
@@ -76,7 +79,7 @@ export class Panel {
     this.#turn('ask', t('{n} of {all}', { n: c.n, all: CHAPTERS.length }), play.canBack, [
       ...(put.opening ? [el('p', { class: 'mc-course-belief', textContent: quoted(c.belief()) })] : [el('p', { class: 'mc-course-thread', textContent: quoted(c.belief()) })]), ...this.#said(put.you, put.reply), ...para('mc-course-lead', put.lead), el('h2', { class: 'mc-course-ask', id, textContent: one(put.ask) }), slot,
     ], { less: put.dk ? [put.dk, () => this.host.take({ kind: 'dk' }, put.dk)] : null }, [put.reply, put.lead, put.ask].filter(Boolean).join(' '));
-    const asked = this.#asked = make(); slot.append(asked.root); if (asked.none) { const words = asked.none; setHidden(this.#none, false); this.#none.textContent = words; this.#none.onclick = () => this.host.take({ kind: 'none' }, words); }
+    this.#untouched = true; const asked = this.#asked = make(); this.#untouched = false; slot.append(asked.root); if (asked.none) { const words = asked.none; setHidden(this.#none, false); this.#none.textContent = words; this.#none.onclick = () => this.host.take({ kind: 'none' }, words); }
     asked.first?.focus({ preventScroll: true });
   }
   /** What was answered, and the page's reply. */

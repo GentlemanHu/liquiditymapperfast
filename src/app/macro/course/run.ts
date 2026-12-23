@@ -36,14 +36,14 @@ export class MacroCourse {
   begin(): void {
     const { page } = this, { chart } = page; page.quiet(); if (page.replaying) page.toggleReplay();
     page.settings.lend(PLAIN); if (chart.flat !== 0) chart.turnTo(null, 0); chart.led = chart.plain = true; chart.pointer = null;
-    page.root.dataset.course = ''; page.root.append(this.panel.root); chart.resize(); chart.invalidate(); this.#listen(); void this.#load();
+    page.root.dataset.course = ''; page.root.append(this.panel.root); page.barsMoved(); chart.resize(); chart.invalidate(); this.#listen(); void this.#load();
   }
 
   async #load(): Promise<void> {
     const panel = this.panel, { page } = this; panel.wait(); const [cost, left, ...chain] = await Promise.all([loadCost('cost'), loadLeft('left'), ...SERIES.map(id => loadChain(id))] as const); if (this.#over) return;
     if (!cost || !left || chain.some(c => c === null)) { panel.failed(() => { void this.#load(); }); return; }
     const T = new Truth(page.allDays, new Map(SERIES.map((id, i) => [id, chain[i] as ChainSeries])), cost, left), play = this.play = new Play(T, readKept(this.#read(), T.days.n)); this.board = new Board(page, T, still()); page.chart.root.append(this.board.root); page.chart.guest = this.board;
-    if (this.first) this.open(this.first); else { if (play.chapter && play.id === END) this.#at = 'chapter'; this.#show(); }
+    if (this.first) this.open(this.first); else this.#show();
   }
 
   // ---- the dialogue ----------------------------------------------------------------------------------------------------------------
@@ -88,6 +88,6 @@ export class MacroCourse {
   end(restore = true): void {
     if (this.#over) return; this.#over = true; this.#off.abort(); const { page } = this, { chart } = page, b = this.#before; if (this.play) this.on(false);
     this.panel.remove(); this.board?.end(); chart.guest = page.compass; chart.led = chart.plain = false; delete page.root.dataset.course; page.setAsOf(null); page.settings.lend(null); const m = page.settings.state.measure; if (m) page.measure(m); page.refresh();
-    chart.resize(); if (restore) Object.assign(chart.view, b); chart.invalidate(); if (restore) chart.over.focus({ preventScroll: true }); this.how.ended(restore);
+    page.barsMoved(); chart.resize(); if (restore) Object.assign(chart.view, b); chart.invalidate(); if (restore) chart.over.focus({ preventScroll: true }); this.how.ended(restore);
   }
 }

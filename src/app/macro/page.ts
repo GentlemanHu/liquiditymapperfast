@@ -46,6 +46,8 @@ export interface MacroDeps {
   readonly members: Members | null;
   /** Whether this view's tour may start by itself the first time the view is opened. */
   readonly tours: boolean;
+  /** A bar has come or gone at once: the glass drawn over it is to follow with the next frame. */
+  barsMoved(): void;
 }
 /** An indicator made for the days on the chart: its lines and reading, where each day's reading stood, and the day it was published. */
 export interface Ready { readonly i: Indicator; readonly made: Made; readonly place: Float64Array; readonly since: number }
@@ -167,6 +169,7 @@ export class MacroPage {
     this.#picked = false; await this.setCoin(isMacroCoin(coin) ? coin : 'BTC');
     if (!isMacroCoin(coin)) toast(t('{coin} has no long price history here yet, so this is Bitcoin.', { coin }), { ms: 6000 });
   }
+  barsMoved(): void { this.deps.barsMoved(); }
   /** Let go of what is open over the chart, before the live view comes back. */
   quiet(): void { this.#cards.close(); this.compass.quiet(); this.drawing.quiet(); closeMenus(); closePanel(); }
   hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.#cards.close(); this.compass.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
