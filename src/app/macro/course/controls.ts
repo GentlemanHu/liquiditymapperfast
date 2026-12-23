@@ -14,7 +14,7 @@ import type { Answer, Control, Ctx, Edges, Verdict } from './types.ts';
  */
 /** What would be answered, the words on the key that takes it, and how it stands over the reply. */
 export interface Draft { readonly a: Answer; readonly words: string; readonly said: string }
-const taking = (a: Answer, said: string): Draft => ({ a, said, words: t('Take {what}', { what: said }) });
+const taking = (a: Answer, said: string): Draft => ({ a, said, words: t('Go with {what}', { what: said }) });
 export interface Host {
   readonly c: Ctx; readonly board: Board;
   /** What would be answered now; null: nothing has been chosen yet. */
@@ -88,7 +88,7 @@ function coins(k: Of<'coins'>, h: Host): Asked {
 function bar(k: Of<'bar'>, h: Host): Asked {
   let n: number | null = k.start ?? null; const input = el('input', { type: 'range', min: String(k.min), max: String(k.max), step: '1', class: 'mc-course-range' }), track = el('div', { class: 'mc-course-track' }, input), share = (v: number): string => String((v - k.min) / (k.max - k.min));
   const { root: steps, value } = stepper(t('One less'), t('One more'), by => set((n ?? Math.round((k.min + k.max) / 2)) + by)), tick = (at: number, words: string, cls = ''): HTMLElement => { const m = el('span', { class: `mc-course-tick ${cls}`, textContent: words }); m.style.setProperty('--at', share(at)); return m; };
-  const say = (): void => { const v = n ?? Math.round((k.min + k.max) / 2); if (input.valueAsNumber !== v) input.value = String(v); input.style.setProperty('--at', share(v)); input.classList.toggle('untouched', n === null); value.classList.toggle('asks', n === null); value.textContent = n === null ? t('Drag the bar') : k.says(n); input.ariaValueText = value.textContent; h.draft(n === null ? null : { a: { kind: 'count', n }, said: k.says(n), words: t('Take it') }); };
+  const say = (): void => { const v = n ?? Math.round((k.min + k.max) / 2); if (input.valueAsNumber !== v) input.value = String(v); input.style.setProperty('--at', share(v)); input.classList.toggle('untouched', n === null); value.classList.toggle('asks', n === null); value.textContent = n === null ? t('Drag the bar') : k.says(n); input.ariaValueText = value.textContent; h.draft(n === null ? null : { a: { kind: 'count', n }, said: k.says(n), words: t('Go with this') }); };
   const set = (to: number): void => { n = clamp(to, k.min, k.max); say(); if (k.live) h.board.live(k.live(n, h.c)); };
   input.oninput = () => set(input.valueAsNumber); input.onpointerdown = () => { if (n === null) window.setTimeout(() => set(input.valueAsNumber)); }; input.onkeydown = e => { const by = { PageUp: 10, PageDown: -10 }[e.key]; if (by !== undefined) { e.preventDefault(); set((n ?? Math.round((k.min + k.max) / 2)) + by); } };
   input.setAttribute('aria-labelledby', 'mc-course-ask'); const rail = el('div', { class: 'mc-course-ticks' }, ...(k.marks ?? []).map(m => tick(m.at, `${m.words} ${m.at}`))); say(); if (k.start !== undefined && k.live) h.board.live(k.live(k.start, h.c));
@@ -123,7 +123,7 @@ function day(k: Of<'day'>, h: Host): Asked {
       plate(r, says(d), x, y, { tone: 'accent', off: touch ? 48 : 14, sides: ['up', 'right', 'left', 'down'], key: 'asked' });
     },
   };
-  b.hand = hand; tell(); return { root, first: b.glass, none: k.none ? t('There is none') : undefined, end: free };
+  b.hand = hand; tell(); return { root, first: b.glass, none: k.none ? t('No such day') : undefined, end: free };
 }
 
 /** A price: a line pulled up or down. Where the chart answers to every pull, the line has to be taken hold of; where it only stands for a guess, a mouse carries it along. */
@@ -131,7 +131,7 @@ function price(k: Of<'price'>, h: Host): Asked {
   const b = h.board, own = k.live !== undefined; let at: number | null = k.start ?? null, near: number | null = null; const says = k.says ?? ((p: number): string => usd(p)), tidy = (p: number): number => own ? p : Number(clamp(p, k.lo, k.hi).toPrecision(3)), ends = clamp;
   const set = (p: number): void => { at = ends(tidy(p), k.lo, k.hi); if (k.live) b.live(k.live(at, h.c)); tell(); if (k.until?.(at) && !b.glass.dataset.done) { b.glass.dataset.done = '1'; const a: Answer = { kind: 'price', price: at }, said = usd(Math.round(at)); window.setTimeout(() => { delete b.glass.dataset.done; h.take(a, said); }, own ? 420 : 0); } };
   const move = (by: number): void => set((at ?? near ?? Math.sqrt(k.lo * k.hi)) * by), { root, value } = stepper(t('A lower price'), t('A higher price'), by => move(1 + 0.01 * by)), free = slider(b, t('A price on the chart'));
-  const tell = (): void => { const p = at ?? near; value.classList.toggle('asks', p === null); value.textContent = p === null ? (isCoarse() ? t('Drag on the chart to a price') : t('Click a price on the chart')) : says(p); b.glass.ariaValueText = value.textContent; h.draft(at === null || k.until ? null : taking({ kind: 'price', price: at }, says(at))); b.repaint(); };
+  const tell = (): void => { const p = at ?? near; value.classList.toggle('asks', p === null); value.textContent = p === null ? (isCoarse() ? t('Drag to a price on the chart') : t('Click a price on the chart')) : says(p); b.glass.ariaValueText = value.textContent; h.draft(at === null || k.until ? null : taking({ kind: 'price', price: at }, says(at))); b.repaint(); };
   const hand: Hand = {
     cursor: own ? 'ns-resize' : 'crosshair', ...(own ? {} : { over: (q: Point | null): void => { near = q ? tidy(q.price) : null; if (q) at = null; tell(); } }), down: q => { if (own || q.touch) set(q.price); else { near = tidy(q.price); tell(); } }, pull: q => { if (own || q.touch) set(q.price); else { near = tidy(q.price); tell(); } },
     up: q => { if (own) return; const p = ends(tidy(q.price), k.lo, k.hi); if (q.touch) set(q.price); else h.take({ kind: 'price', price: p }, says(p)); },
@@ -149,7 +149,7 @@ function grip(r: Room, x: number, y: number): void { const { g, p } = r; g.save(
 /** Days ringed on the chart, to choose one from or several; the same words are keys beside it. */
 function pick(k: Of<'pick'>, h: Host): Asked {
   const b = h.board, { T } = h.c, on = new Set<string>(), chips = new Map<string, HTMLButtonElement[]>(), away: (() => void)[] = [];
-  const named = (id: string): string => k.of.find(q => q.id === id)!.words, press = (id: string): void => { if (!k.many) { h.take({ kind: 'key', key: id }, named(id)); return; } if (!on.delete(id)) on.add(id); say(); }, say = (): void => { for (const [id, of] of chips) for (const c of of) { c.classList.toggle('on', on.has(id)); if (k.many) c.ariaPressed = String(on.has(id)); } if (k.many) h.draft({ a: { kind: 'set', ids: [...on] }, words: on.size ? tn(on.size, 'Take this one', 'Take these {n}') : t('None of them'), said: on.size ? list([...on].map(named)) : t('None of them') }); b.repaint(); };
+  const named = (id: string): string => k.of.find(q => q.id === id)!.words, press = (id: string): void => { if (!k.many) { h.take({ kind: 'key', key: id }, named(id)); return; } if (!on.delete(id)) on.add(id); say(); }, say = (): void => { for (const [id, of] of chips) for (const c of of) { c.classList.toggle('on', on.has(id)); if (k.many) c.ariaPressed = String(on.has(id)); } if (k.many) h.draft({ a: { kind: 'set', ids: [...on] }, words: on.size ? tn(on.size, 'Go with this one', 'Go with these {n}') : t('None of them'), said: on.size ? list([...on].map(named)) : t('None of them') }); b.repaint(); };
   for (const q of k.of) {
     const chip = key(q.words, () => press(q.id), 'mc-course-chip'), spot = key('', () => press(q.id), 'mc-course-spot', q.words); chips.set(q.id, [chip, spot]); away.push(b.pin(spot, () => b.on(q.day)));
     for (const n of [chip, spot]) { n.onpointerenter = () => { lit = q.id; b.repaint(); }; n.onpointerleave = () => { lit = ''; b.repaint(); }; }
@@ -161,7 +161,7 @@ function pick(k: Of<'pick'>, h: Host): Asked {
 /** Years to colour: keys here, and the same years as columns on the chart. */
 function years(k: Of<'years'>, h: Host): Asked {
   const b = h.board, { T } = h.c, on = new Set<string>(), keysOf = new Map<string, HTMLButtonElement>(); let under = ''; const press = (id: string): void => { if (!on.delete(id)) on.add(id); say(); };
-  const say = (): void => { const ids = k.years.map(String).filter(id => on.has(id)); for (const [id, q] of keysOf) { q.classList.toggle('on', on.has(id)); q.ariaPressed = String(on.has(id)); } h.draft(ids.length ? { a: { kind: 'set', ids }, words: tn(ids.length, 'Take this year', 'Take these {n} years'), said: list(ids) } : null); b.live(k.live(ids, h.c)); };
+  const say = (): void => { const ids = k.years.map(String).filter(id => on.has(id)); for (const [id, q] of keysOf) { q.classList.toggle('on', on.has(id)); q.ariaPressed = String(on.has(id)); } h.draft(ids.length ? { a: { kind: 'set', ids }, words: tn(ids.length, 'Go with this year', 'Go with these {n} years'), said: list(ids) } : null); b.live(k.live(ids, h.c)); };
   for (const y of k.years) keysOf.set(String(y), key(String(y), () => press(String(y)), 'mc-course-chip')); const yearOf = (q: Point): string => String(T.year(q.day));
   b.hand = {
     cursor: 'pointer', over: q => { const now = q ? yearOf(q) : ''; if (now !== under) { under = now; b.repaint(); } }, down: q => press(yearOf(q)), up: () => {}, pull: () => {},
@@ -183,7 +183,7 @@ function keys(k: Of<'keys'>, h: Host): Asked { const root = el('div', { class: `
 
 /** Questions to ask of a day, so many of them; where both answers are known they stand under each. */
 function cards(k: Of<'cards'>, h: Host): Asked {
-  const on: string[] = [], of = new Map<string, HTMLButtonElement>(); const say = (): void => { for (const [id, b] of of) { b.classList.toggle('on', on.includes(id)); b.ariaPressed = String(on.includes(id)); } const left = k.choose - on.length; h.draft(left ? null : { a: { kind: 'set', ids: [...on] }, words: tn(k.choose, 'Take this one', 'Ask these {n}'), said: k.choose === 1 ? k.cards.find(c => c.id === on[0])!.asks : '' }); };
+  const on: string[] = [], of = new Map<string, HTMLButtonElement>(); const say = (): void => { for (const [id, b] of of) { b.classList.toggle('on', on.includes(id)); b.ariaPressed = String(on.includes(id)); } const left = k.choose - on.length; h.draft(left ? null : { a: { kind: 'set', ids: [...on] }, words: tn(k.choose, 'Go with this one', 'Ask these {n}'), said: k.choose === 1 ? k.cards.find(c => c.id === on[0])!.asks : '' }); };
   for (const c of k.cards) { const b = key('', () => { const i = on.indexOf(c.id); if (i >= 0) on.splice(i, 1); else { if (on.length >= k.choose) on.shift(); on.push(c.id); } say(); }, 'mc-course-card'); b.append(el('span', { textContent: c.asks })); if (c.second !== undefined) b.append(el('span', { class: 'mc-course-both' }, el('span', { textContent: c.says! }), el('span', { textContent: c.second }))); of.set(c.id, b); }
   say(); return { root: el('div', { class: 'mc-course-cards' }, ...(k.heads ? [el('div', { class: 'mc-course-both mc-course-heads' }, ...k.heads.map(textContent => el('span', { textContent })))] : []), ...of.values()), first: [...of.values()][0]!, none: k.none, end: () => {} };
 }
@@ -195,7 +195,7 @@ function edges(k: Of<'edges'>, h: Host): Asked {
   const b = h.board, set: { lo: number | null; hi: number | null } = { lo: null, hi: null }, wants = (['lo', 'hi'] as const).filter(q => !k.only || k.only === q), rest = { lo: 0.94, hi: 1.065 }, at = (q: 'lo' | 'hi'): number => set[q] ?? rest[q];
   const brief = (m: number): string => k.dollars ? usd(Number((k.dollars * m).toPrecision(2))) : `×${times2(m)}`, says = (q: 'lo' | 'hi'): string => { const m = at(q); return k.dollars ? `${usd(Number((k.dollars * m).toPrecision(2)))} · ${change(m - 1)}` : `×${times2(m)} · ${change(m - 1)}`; }, tidy = (q: 'lo' | 'hi', m: number): number => clamp(Number(m.toPrecision(m < 1 ? 2 : m < 10 ? 2 : 2)), q === 'lo' ? k.from : 1.01, q === 'lo' ? 0.99 : k.to);
   const out = el('div', { class: 'mc-course-edges' }), rows = new Map(wants.map(q => { const name = q === 'lo' ? t('Lowest') : t('Highest'), value = el('b'); out.append(el('span', { class: 'mc-course-edge' }, el('span', { textContent: name }), value)); return [q, value] as const; }));
-  const say = (): void => { for (const [q, v] of rows) { v.textContent = set[q] === null ? t('pull the line') : says(q); v.classList.toggle('asks', set[q] === null); } for (const [q, g] of grips) { g.ariaValueText = set[q] === null ? '' : says(q); g.ariaValueNow = at(q).toFixed(2); g.classList.toggle('asks', set[q] === null); } h.draft(wants.every(q => set[q] !== null) ? { a: { kind: 'edges', lo: set.lo ?? k.from, hi: set.hi ?? k.to }, words: wants.length > 1 ? t('Take these edges') : t('Take this edge'), said: wants.length > 1 ? t('{a} to {b}', { a: brief(at('lo')), b: brief(at('hi')) }) : brief(at(wants[0]!)) } : null); b.repaint(); };
+  const say = (): void => { for (const [q, v] of rows) { v.textContent = set[q] === null ? t('drag the line') : says(q); v.classList.toggle('asks', set[q] === null); } for (const [q, g] of grips) { g.ariaValueText = set[q] === null ? '' : says(q); g.ariaValueNow = at(q).toFixed(2); g.classList.toggle('asks', set[q] === null); } h.draft(wants.every(q => set[q] !== null) ? { a: { kind: 'edges', lo: set.lo ?? k.from, hi: set.hi ?? k.to }, words: wants.length > 1 ? t('Go with these edges') : t('Go with this edge'), said: wants.length > 1 ? t('{a} to {b}', { a: brief(at('lo')), b: brief(at('hi')) }) : brief(at(wants[0]!)) } : null); b.repaint(); };
   const put = (q: 'lo' | 'hi', m: number): void => { set[q] = tidy(q, m); say(); }, away: (() => void)[] = []; let held: 'lo' | 'hi' | null = null;
   const grips = new Map(wants.map(q => {
     const g = el('div', { class: `mc-course-grip ${q}`, tabIndex: 0, role: 'slider', ariaLabel: q === 'lo' ? t('The lower edge') : t('The upper edge') }); g.ariaValueMin = String(q === 'lo' ? k.from : 1); g.ariaValueMax = String(q === 'lo' ? 1 : k.to);
@@ -224,7 +224,7 @@ const times2 = (m: number): string => m < 1 ? String(Number(m.toFixed(2))) : tim
 /** The sentence a chapter is about, word by word: those that can be tapped are keys, and what there is to say to one stands under it. */
 function sentence(k: Of<'words'>, h: Host): Asked {
   const says = el('p', { class: 'mc-course-why', ariaLive: 'polite' }), of = new Map<string, HTMLButtonElement>(), tapped = new Set(h.sentence.tapped); let passed = false;
-  const mark = (id: string): void => { const p = k.parts.find(q => q.id === id)!; of.get(id)?.classList.add(p.far === 'yes' ? 'far' : 'fits'); }, line = el('p', { class: 'mc-course-sentence' }), done = (): void => h.draft({ a: { kind: 'none' }, words: passed ? t('Go on') : t('Done'), said: '' });
+  const mark = (id: string): void => { const p = k.parts.find(q => q.id === id)!; of.get(id)?.classList.add(p.far === 'yes' ? 'far' : 'fits'); }, line = el('p', { class: 'mc-course-sentence' }), done = (): void => h.draft({ a: { kind: 'none' }, words: passed ? t('Continue') : t('Done'), said: '' });
   k.parts.forEach((p, i) => { if (i) line.append(' '); if (!p.id) { line.append(p.text); return; } const id = p.id, b = key(p.text, () => { tapped.add(id); mark(id); says.textContent = h.sentence.tap(id); for (const q of of.values()) q.classList.remove('now'); b.classList.add('now'); done(); }, 'mc-course-word'); of.set(id, b); line.append(b); }); for (const id of tapped) mark(id);
   done(); return { root: el('div', {}, line, says), first: [...of.values()][0] ?? null, end: () => {}, last: () => { if (passed) return false; const more = h.sentence.passed(); passed = true; if (!more) return false; says.textContent = more; done(); return true; } } as Asked & { last(): boolean };
 }

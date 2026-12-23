@@ -22,7 +22,7 @@ export class CourseDoor {
   async take(chapter?: number): Promise<void> {
     if (this.run) { if (chapter) this.run.open(chapter); return; } const { page } = this, coin = page.coin; page.tour.stop(); if (coin !== 'BTC') await page.setCoin('BTC'); const asked = ++this.#asked, since = performance.now(), back = (): void => { if (coin !== 'BTC') void page.setCoin(coin); };
     // On a slow line the press is answered before the course is there.
-    let said = false; const late = window.setTimeout(() => { said = true; toast(t('One moment: the course is on its way.'), { ms: 30_000 }); }, 700);
+    let said = false; const late = window.setTimeout(() => { said = true; toast(t('One moment while the course loads.'), { ms: 30_000 }); }, 700);
     const file = lazy(() => import('./run.ts')); for (let waited = 0; (!page.allDays.n && waited < 20_000) || (!page.fresh && waited < 2500); waited = performance.now() - since) await new Promise(done => window.setTimeout(done, 80));
     const m = await file; window.clearTimeout(late); if (said) dismissToast(); if (asked !== this.#asked) return; if (!m || !page.allDays.n || !page.shown) { if (page.shown) back(); return; }
     this.run = new m.MacroCourse(page, { ended: restore => { this.run = null; if (restore) back(); } }, chapter); this.run.begin();

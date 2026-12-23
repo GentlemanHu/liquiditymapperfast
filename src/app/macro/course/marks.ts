@@ -164,7 +164,7 @@ function bars(r: Room, m: Of<'bars'>, k: number): void {
 }
 /** The coins at a loss of a hundred, day by day, on a scale from none to all; the number a bell rings at as a line across it. */
 function strip(r: Room, m: Of<'strip'>): void {
-  const { g, p, T } = r, { top, foot } = floor(r, t('coins at a loss, of 100'), 'loss'), y = (n: number): number => foot - (foot - top) * n / 100, from = Math.max(0, Math.floor(dayAt(r, 0))), to = Math.min(r.last, Math.ceil(dayAt(r, r.w))); g.save(); g.beginPath(); g.rect(0, top - 2, r.w, foot - top + 3); g.clip();
+  const { g, p, T } = r, { top, foot } = floor(r, t('coins at a loss, out of 100'), 'loss'), y = (n: number): number => foot - (foot - top) * n / 100, from = Math.max(0, Math.floor(dayAt(r, 0))), to = Math.min(r.last, Math.ceil(dayAt(r, r.w))); g.save(); g.beginPath(); g.rect(0, top - 2, r.w, foot - top + 3); g.clip();
   const path = new Path2D(); let first = -1, end = -1; for (let i = from; i <= to; i++) { const n = T.seen[i]!; if (n < 0) continue; if (first < 0) { path.moveTo(r.x(i), y(n)); first = i; } else path.lineTo(r.x(i), y(n)); end = i; }
   if (first >= 0) { const area = new Path2D(path); area.lineTo(r.x(end), foot); area.lineTo(r.x(first), foot); area.closePath(); const whole = g.globalAlpha; g.globalAlpha = whole * 0.2; g.fillStyle = LOSS; g.fill(area); g.globalAlpha = whole; g.strokeStyle = ink(p, 'loss'); g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke(path); }
   g.restore();
@@ -179,7 +179,7 @@ function stickers(r: Room, m: Of<'stickers'>, k: number): void {
   }
   const most = Math.max(0, ...all.map(b => b.n)); if (!most) return;
   for (const b of all) { const on = m.lo === undefined || (b.hi > m.lo * 1.002 && b.lo < m.hi! * 0.998), wide = room * b.n / most * k; g.globalAlpha = k * (on ? 0.95 : 0.4); g.fillStyle = m.lo !== undefined && on ? p.ui : Math.sqrt(b.lo * b.hi) > price ? LOSS : PROFIT; g.fillRect(r.w - wide, b.y0 + 0.4, wide, Math.max(1, b.y1 - b.y0 - 0.8)); }
-  g.globalAlpha = k; words(r, t('coins, by the price on their sticker'), r.w - 6, 6, { off: 0, sides: ['down'], key: 'stickers' });
+  g.globalAlpha = k; words(r, t('coins by their sticker price'), r.w - 6, 6, { off: 0, sides: ['down'], key: 'stickers' });
 }
 
 // ---- a hundred coins ---------------------------------------------------------------------------------------------------------------

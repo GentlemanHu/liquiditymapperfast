@@ -38,7 +38,7 @@ export function paintBlind(r: Room, box: GuestRoom, b: Blind, k: number): void {
   if (b.bare) caption(r, t('no chart this time'), (z.x(-365) + z.from) / 2, z.y(1) - 16, { align: 'center', muted: true });
   if (b.pale) edges(r, z, b.pale, true); if (b.set) edges(r, z, b.set, false);
   if (b.open && k > 0) after(r, z, b, k, price);
-  if (!b.years) { ring(r, z.from, z.y(1), 'plain'); if (!b.open && !b.after) caption(r, t('the price of the day'), z.from - 12, z.y(1) + 14, { align: 'right' }); }
+  if (!b.years) { ring(r, z.from, z.y(1), 'plain'); if (!b.open && !b.after) caption(r, t('that day’s price'), z.from - 12, z.y(1) + 14, { align: 'right' }); }
   g.restore();
 }
 const short$ = (p: number): string => usd(Number(p.toPrecision(2))).slice(1).replace(/^(\d\d+)\.00$/, '$1');

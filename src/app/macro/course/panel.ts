@@ -20,9 +20,9 @@ const quoted = (text: string): string => t('“{sentence}”', { sentence: text 
 export class Panel {
   readonly root = el('section', { class: 'mc-course tour-card', ariaLabel: t('Course') });
   readonly #segs = el('div', { class: 'mc-course-segs', ariaHidden: 'true' }, ...CHAPTERS.map(() => el('i')));
-  readonly #back = el('button', { type: 'button', class: 'mc-course-icon', ariaLabel: t('Back to the question before'), tip: t('Back to the question before') });
+  readonly #back = el('button', { type: 'button', class: 'mc-course-icon', ariaLabel: t('Back to the previous question'), tip: t('Back to the previous question') });
   readonly #where = el('button', { type: 'button', class: 'mc-course-where', tip: t('All seven chapters') });
-  readonly #leave = el('button', { type: 'button', class: 'mc-course-leave', textContent: t('Leave'), tip: t('Back to your own chart. The course keeps your place.') });
+  readonly #leave = el('button', { type: 'button', class: 'mc-course-leave', textContent: t('Leave'), tip: t('Go back to your own chart. Your place is saved.') });
   readonly #text = el('div', { class: 'mc-course-text' });
   /** What is read out as it comes: the reply and the next question. */
   readonly #live = el('p', { class: 'mc-course-live', ariaLive: 'polite' });
@@ -55,8 +55,8 @@ export class Panel {
   /** Once somebody has set something to take, the keys are always in sight. Until then they come after the answers and never lie over them. */
   #key(go: [string, () => void] | null, ready = true): void { setHidden(this.#go, !go); this.#foot.classList.toggle('free', !go || !ready || this.#untouched); if (!go) { this.#press = null; return; } if (this.#go.textContent !== go[0]) this.#go.textContent = go[0]; this.#press = go[1]; this.#go.disabled = !ready; }
 
-  wait(): void { this.#turn('wait', '', false, para('mc-course-said', t('One moment: the chart’s past is on its way.')), {}); }
-  failed(again: () => void): void { this.#turn('wait', '', false, para('mc-course-said', t('Part of the chart’s past could not be loaded, and the course needs all of it.')), { go: [t('Try again'), again] }); this.#go.focus({ preventScroll: true }); }
+  wait(): void { this.#turn('wait', '', false, para('mc-course-said', t('One moment while the chart history loads.')), {}); }
+  failed(again: () => void): void { this.#turn('wait', '', false, para('mc-course-said', t('Part of the chart history didn’t load, and the course needs all of it.')), { go: [t('Try again'), again] }); this.#go.focus({ preventScroll: true }); }
 
   /** The first page: what this is, and the seven sentences. */
   cover(play: Play): void {
@@ -64,12 +64,12 @@ export class Panel {
     const list = el('ol', { class: 'mc-course-list' }, ...CHAPTERS.map(c => {
       const own = play.done[c.n], open = going && n === c.n, b = el('button', { type: 'button', class: own ? 'done' : open ? 'open' : '', onclick: () => this.host.open(c.n) }, el('b', { textContent: own ? '✓' : String(c.n), ariaHidden: 'true' }), el('span', {}, own ?? quoted(c.belief()), ...(open ? [el('small', { textContent: t('you are here') })] : []))); return el('li', {}, b);
     }));
-    let sure = false; const forget = el('button', { type: 'button', class: 'mc-course-forget', textContent: t('Forget my answers and begin anew'), onclick: () => { if (sure) { this.host.forget(); return; } sure = true; forget.textContent = t('Press once more to forget them all'); } });
+    let sure = false; const forget = el('button', { type: 'button', class: 'mc-course-forget', textContent: t('Clear your answers and start over'), onclick: () => { if (sure) { this.host.forget(); return; } sure = true; forget.textContent = t('Press once more to clear them all'); } });
     this.#turn('cover', '', false, [
-      el('h2', { class: 'mc-course-title', textContent: t('Seven sentences, tested') }),
-      ...(begun ? [] : para('mc-course-lead', t('Each chapter takes a sentence many people believe and follows it until the chart disagrees. You answer on the chart, and your answer picks the next question. Nothing is graded.'))), list,
-      ...para('mc-course-small', begun ? t('Your answers are kept in this browser alone.') : t('A chapter takes about five minutes. You can leave at any time and go on later; your answers are kept in this browser alone.')), ...(begun ? [forget] : []),
-    ], { less: any && !next ? [t('Leave'), () => this.host.leave()] : play.done[CHAPTERS.length] ? [t('Your seven sentences'), () => this.host.last()] : null, go: next ? [!begun ? t('Start') : t('Go on with chapter {n}', { n: next }), () => this.host.open(next)] : [t('Your seven sentences'), () => this.host.last()] });
+      el('h2', { class: 'mc-course-title', textContent: t('Putting seven sentences to the test') }),
+      ...(begun ? [] : para('mc-course-lead', t('Each chapter starts with a sentence many people believe and follows where it leads until the chart disagrees. You answer right on the chart, and what you pick decides the next question. There are no grades.'))), list,
+      ...para('mc-course-small', begun ? t('Your answers are saved only in this browser.') : t('A chapter takes about five minutes. You can pause whenever you like and come back later. Your answers are saved only in this browser.')), ...(begun ? [forget] : []),
+    ], { less: any && !next ? [t('Leave'), () => this.host.leave()] : play.done[CHAPTERS.length] ? [t('Your seven sentences'), () => this.host.last()] : null, go: next ? [!begun ? t('Start') : t('Continue with chapter {n}', { n: next }), () => this.host.open(next)] : [t('Your seven sentences'), () => this.host.last()] });
     this.#go.focus({ preventScroll: true });
   }
 
@@ -86,14 +86,14 @@ export class Panel {
   #said(you: string, reply: string): Node[] { return reply ? [el('div', { class: 'mc-course-talk' }, ...(you ? [el('p', { class: 'mc-course-you' }, el('span', { textContent: t('You') }), ' ', one(you))] : []), ...para('mc-course-said', reply))] : []; }
   /** What would be answered now, on the key that takes it. */
   draft(d: Draft | null): void {
-    this.#draft = d; this.#key([d?.words ?? t('Take it'), () => this.#take()], d !== null);
+    this.#draft = d; this.#key([d?.words ?? t('Go with this'), () => this.#take()], d !== null);
   }
   #take(): void { const d = this.#draft; if (d && !(this.#asked && lastWord(this.#asked))) this.host.take(d.a, d.said); }
 
   /** What came of an answer, while there is something to look at: the guess beside what it is, and a key to go on. */
   held(play: Play, put: Pick<Put, 'ask' | 'you'>, a: Answer, v: Verdict): void {
     const asked = this.#asked; this.#asked = null; const c = play.chapter!; asked?.end(); asked?.show?.(a, v);
-    this.#turn('held', t('{n} of {all}', { n: c.n, all: CHAPTERS.length }), true, [...para('mc-course-asked', put.ask), ...this.#said(put.you, v.say), ...(asked?.show ? [asked.root] : [])], { go: [t('Go on'), () => this.host.on()] }, v.say); this.#go.focus({ preventScroll: true });
+    this.#turn('held', t('{n} of {all}', { n: c.n, all: CHAPTERS.length }), true, [...para('mc-course-asked', put.ask), ...this.#said(put.you, v.say), ...(asked?.show ? [asked.root] : [])], { go: [t('Continue'), () => this.host.on()] }, v.say); this.#go.focus({ preventScroll: true });
   }
 
   /** The end of a chapter: the sentence as it began and as it stands, how others call it, and what it leads to. */
@@ -110,9 +110,9 @@ export class Panel {
     this.#turn('last', '', false, [
       el('h2', { class: 'mc-course-title', textContent: t('Your seven sentences') }),
       el('ol', { class: 'mc-course-pairs' }, ...CHAPTERS.map(c => el('li', {}, el('p', { class: 'mc-course-was', textContent: quoted(c.belief()) }), el('p', { class: 'mc-course-own', textContent: play.done[c.n] ?? t('Not tested yet.') })))),
-      ...(sure.length ? [el('p', { class: 'mc-course-lead', textContent: t('How sure you were that the low was in on December 5, 2026, of 100:') }), el('dl', { class: 'mc-course-sure' }, ...sure.flatMap(([when, n]) => { const bar = el('i'); bar.style.setProperty('--k', String(n / 100)); return [el('dt', { textContent: when }), el('dd', {}, bar, el('b', { textContent: String(n) }))]; }))] : []),
-      ...para('mc-course-small', dk ? tn(dk, 'You said “I don’t know” once. On the chart, that’s often the best answer there is.', 'You said “I don’t know” {n} times. On the chart, that’s often the best answer there is.') : ''),
-      ...para('mc-course-lead', watched), ...para('mc-course-lead', t('All of it is in the Macro view: the stickers are the coloured map behind the price, and every count is an indicator in its bar.')),
+      ...(sure.length ? [el('p', { class: 'mc-course-lead', textContent: t('How sure you were, out of 100, that the low was in on December 5, 2026:') }), el('dl', { class: 'mc-course-sure' }, ...sure.flatMap(([when, n]) => { const bar = el('i'); bar.style.setProperty('--k', String(n / 100)); return [el('dt', { textContent: when }), el('dd', {}, bar, el('b', { textContent: String(n) }))]; }))] : []),
+      ...para('mc-course-small', dk ? tn(dk, 'You said “I don’t know” once. When you look at a chart, that’s often the best answer.', 'You said “I don’t know” {n} times. When you look at a chart, that’s often the best answer.') : ''),
+      ...para('mc-course-lead', watched), ...para('mc-course-lead', t('Everything from the course is in the Macro view. The coloured map behind the price shows the stickers, and every count is in the indicator bar.')),
     ], { less: [t('All seven chapters'), () => this.host.list()], go: [t('Back to the chart'), () => this.host.leave()] }); this.#go.focus({ preventScroll: true });
   }
 

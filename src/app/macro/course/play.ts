@@ -21,7 +21,7 @@ interface Step { readonly id: string; readonly tries: number; readonly m: Memory
 /** What is kept on the device. */
 export interface Kept {
   readonly v: 1;
-  /** The chapters that are finished, each with the sentence as it stood at the end. */
+  /** The chapters that are finished, each with its sentence. Read back, only which ones they are counts: the sentence is said anew. */
   readonly done: Readonly<Record<number, string>>;
   /** The chapter somebody is in, and how they came to its open question. */
   readonly at: { readonly n: number; readonly trail: readonly Step[] } | null;
@@ -32,7 +32,8 @@ export const NEW: Kept = { v: 1, done: {}, at: null, m: { dk: 0 } };
 export class Play {
   m: Memory; done: Record<number, string>;
   #n = 0; #trail: Step[] = []; #held: Verdict | null = null; #words: string[] = []; #row = 0;
-  constructor(readonly T: Truth, kept: Kept = NEW) { this.m = { ...kept.m }; this.done = { ...kept.done }; const of = CHAPTERS[(kept.at?.n ?? 0) - 1]?.questions; if (kept.at?.trail.length && of && kept.at.trail.every((s, i) => of[s.id] || (s.id === END && i === kept.at!.trail.length - 1))) { this.#n = kept.at.n; this.#trail = [...kept.at.trail]; this.#words = [...(this.#step!.words ?? [])]; } }
+  /** The sentences of finished chapters are said anew: in today's words, and in the language the page has now. */
+  constructor(readonly T: Truth, kept: Kept = NEW) { this.m = { ...kept.m }; this.done = Object.fromEntries(CHAPTERS.filter(c => c.n in kept.done).map(c => [c.n, c.own(this.ctx)])); const of = CHAPTERS[(kept.at?.n ?? 0) - 1]?.questions; if (kept.at?.trail.length && of && kept.at.trail.every((s, i) => of[s.id] || (s.id === END && i === kept.at!.trail.length - 1))) { this.#n = kept.at.n; this.#trail = [...kept.at.trail]; this.#words = [...(this.#step!.words ?? [])]; } }
   /** An answer that is still being looked at counts as gone on from: whoever comes back finds its reply over the next question. */
   get kept(): Kept { const { done, trail } = this.#held ? this.#led(this.#held) : { done: this.done, trail: this.#trail.map((s, i) => i === this.#trail.length - 1 && this.#words.length ? { ...s, words: this.#words } : s) }; return { v: 1, done, at: this.#n && trail.length ? { n: this.#n, trail } : null, m: this.m }; }
 
@@ -66,7 +67,7 @@ export class Play {
   }
   /** Whoever says "I don't know" three times running hears what a guess is good for. Not in the chapters where nobody can know. */
   #nudge(a: Answer, v: Verdict): Verdict {
-    this.#row = a.kind === 'dk' ? this.#row + 1 : 0; if (this.#row !== 3 || this.#n === 4 || this.#n > 5) return v; const say = t('By the way: a wrong guess is worth something here. It picks what you see next.'); return { ...v, say: v.say ? `${v.say} ${say}` : say };
+    this.#row = a.kind === 'dk' ? this.#row + 1 : 0; if (this.#row !== 3 || this.#n === 4 || this.#n > 5) return v; const say = t('By the way, even a wrong guess helps here. Your answer decides what you see next.'); return { ...v, say: v.say ? `${v.say} ${say}` : say };
   }
   /** On to what the last answer led to. */
   on(): void { const v = this.#held; if (v) { this.#held = null; this.#go(v); } }
@@ -84,7 +85,7 @@ export class Play {
   /** One of the words that go too far and weren't tapped, with what there is to say to it. */
   passed(): string {
     const p = this.#parts.find(z => z.far === 'yes' && z.id && !this.#words.includes(z.id)); if (!p) return ''; const word = { word: p.text.replace(/[.,:]$/, '') };
-    return join(this.#words.length ? t('You let one pass: “{word}”.', word) : t('You let them all pass. Take “{word}”.', word), p.say);
+    return join(this.#words.length ? t('What about “{word}”?', word) : t('You left the sentence as it is. What about “{word}”?', word), p.say);
   }
   /** What the page says to a tapped word. */
   word(id: string): string { const p = this.#parts.find(z => z.id === id); return p ? join(p.far === 'yes' && t('Yes.'), p.say) : ''; }
