@@ -576,10 +576,10 @@ export class MacroChart {
     ctx.fillStyle = p.panel; ctx.globalAlpha = 1; ctx.fillRect(x0, 0, w, ph); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, x0 + 0.5, 0, x0 + 0.5, ph);
     if (col < 0) return;
     const who: Holders = this.holders === 'old' ? 'old' : 'all', coins = cost.column(col, who), least = 3, bins: { y0: number; y1: number; n: number; old: number; p: number }[] = [];
-    const old = who === 'all' ? cost.column(col, 'old') : null; let above = 0, below = 0, most = 0, high = 0, low = 0;
+    const old = who === 'all' ? cost.column(col, 'old') : null; let above = 0, below = cost.freeAt(col, who), most = 0, high = 0, low = 0;
     for (let r = 0; r < cost.rows; r++) {
       const n = coins[r]!; if (!n) continue;
-      const q = cost.price(r); if (q > close) above += n; else below += n;
+      const q = cost.price(r), won = n * cost.under(r, close); below += won; above += n - won;
       const y = v.yOf(q, ph); if (y < 0) { high += n; continue; } if (y > ph) { low += n; continue; }
       const last = bins[bins.length - 1];
       if (last && last.y1 - y < least && (last.p > close) === (q > close)) { last.n += n; last.old += old?.[r] ?? 0; last.y0 = Math.min(last.y0, y); } else bins.push({ y0: y, y1: y, n, old: old?.[r] ?? 0, p: q });

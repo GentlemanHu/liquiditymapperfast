@@ -53,7 +53,7 @@ export function countOf(d: Drawing, env: KitEnv): Evidence | null {
 
 /** The coins that had last moved between two prices by `at`, and their share of all there were. */
 export function coinsIn(cost: CostMap, lo: number, hi: number, at: number): { n: number; share: number } {
-  const col = cost.columnAt(at); let n = 0, all = 0; if (col >= 0) for (let r = 0; r < cost.rows; r++) { const v = cost.coins(col, r), p = cost.price(r); all += v; if (p >= lo && p <= hi) n += v; } return { n, share: all ? n / all : 0 };
+  const col = cost.columnAt(at); let n = 0, all = col >= 0 ? cost.freeAt(col) : 0; if (col >= 0) for (let r = 0; r < cost.rows; r++) { const v = cost.coins(col, r), p = cost.price(r); all += v; if (p >= lo && p <= hi) n += v; } return { n, share: all ? n / all : 0 };
 }
 /** Separate stays of the closes between two prices: days no more than ten apart are one. */
 function stays(days: Days, lo: number, hi: number, from = 0): { days: number; visits: number } {

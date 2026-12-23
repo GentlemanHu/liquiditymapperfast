@@ -91,11 +91,12 @@ export async function unpack(file: ArrayBuffer): Promise<{ head: Record<string, 
 export type Holders = 'all' | 'old';
 /**
  * What the coins there are last cost: one column a week, one row a price step (`per` steps to a tenfold, evenly on a log scale), each cell the
- * coins that last moved at that price and had not moved since. A move is not a sale: coins sent to one's own next wallet count as moved.
+ * coins that last moved at that price and had not moved since. A move is not a sale: coins sent to one's own next wallet count as moved. The coins
+ * mined before Bitcoin had a price and never moved since (`free`, some 1.6 million) have no place on it, but are coins there are, and in profit.
  */
 export class CostMap {
   readonly #sets: Readonly<Record<Holders, Uint16Array>>; readonly #amount: Float64Array;
-  constructor(readonly from: number, readonly every: number, readonly cols: number, readonly rows: number, readonly low: number, readonly per: number, amount: Float64Array, sets: Readonly<Record<Holders, Uint16Array>>, readonly close: Float64Array, /** When the last column was taken, where it is of a day after the file’s own (NaN: it is one of them). */ readonly tip = NaN) { this.#sets = sets; this.#amount = amount; }
+  constructor(readonly from: number, readonly every: number, readonly cols: number, readonly rows: number, readonly low: number, readonly per: number, amount: Float64Array, sets: Readonly<Record<Holders, Uint16Array>>, readonly close: Float64Array, /** When the last column was taken, where it is of a day after the file’s own (NaN: it is one of them). */ readonly tip = NaN, /** By column, the coins that never had a price. */ private readonly free: Readonly<Record<Holders, Float64Array>> | null = null) { this.#sets = sets; this.#amount = amount; }
   /** When column `i` was taken: the end of that day. */
   time(i: number): number { return this.from + i * this.every + DAY; }
   /** The newest column taken by `t`, or -1 before the first. */
@@ -103,15 +104,21 @@ export class CostMap {
   /** The middle price of row `r`, and the row a price falls in (it may lie outside the map). */
   price(r: number): number { return 10 ** (this.low + r / this.per); }
   row(p: number): number { return Math.round((Math.log10(p) - this.low) * this.per); }
+  /** The row of a price step that is named by its lower edge, as Bitview names them. */
+  rowFrom(edge: number): number { return Math.round((Math.log10(edge) - this.low) * this.per + 0.5); }
+  /** How much of row `r` lies under the price `p`: 1 all of it, 0 none, between them for the row the price is in. */
+  under(r: number, p: number): number { return Math.max(0, Math.min(1, (Math.log10(p) - this.low) * this.per - r + 0.5)); }
   code(col: number, row: number, who: Holders = 'all'): number { return this.#sets[who][col * this.rows + row]!; }
   coins(col: number, row: number, who: Holders = 'all'): number { return this.#amount[this.#sets[who][col * this.rows + row]!]!; }
+  /** The coins of a column that never had a price: in profit at any. */
+  freeAt(col: number, who: Holders = 'all'): number { return this.free?.[who][col] ?? 0; }
   /** A whole column's coins by row. */
   column(col: number, who: Holders = 'all'): Float64Array { const out = new Float64Array(this.rows); for (let r = 0; r < this.rows; r++) out[r] = this.coins(col, r, who); return out; }
   /** A newer column added (Bitview's own answer for a day after the last one held, taken at `at`), as a new map. */
-  with(column: Float64Array, old: Float64Array | null, close: number, at = this.time(this.cols)): CostMap {
+  with(column: Float64Array, old: Float64Array | null, close: number, at = this.time(this.cols), free: { all: number; old: number | null } | null = null): CostMap {
     const add = (a: Uint16Array, c: Float64Array): Uint16Array => { const b = new Uint16Array(a.length + this.rows); b.set(a); for (let r = 0; r < this.rows; r++) b[a.length + r] = this.#codeOf(c[r]!); return b; };
-    const last = new Float64Array(this.cols + 1); last.set(this.close); last[this.cols] = close;
-    return new CostMap(this.from, this.every, this.cols + 1, this.rows, this.low, this.per, this.#amount, { all: add(this.#sets.all, column), old: old ? add(this.#sets.old, old) : new Uint16Array([...this.#sets.old, ...this.#sets.old.subarray(this.#sets.old.length - this.rows)]) }, last, at);
+    const last = new Float64Array(this.cols + 1); last.set(this.close); last[this.cols] = close; const longer = (who: Holders, v: number | null | undefined): Float64Array => { const b = new Float64Array(this.cols + 1); b.set(this.free![who]); b[this.cols] = v ?? this.freeAt(this.cols - 1, who); return b; };
+    return new CostMap(this.from, this.every, this.cols + 1, this.rows, this.low, this.per, this.#amount, { all: add(this.#sets.all, column), old: old ? add(this.#sets.old, old) : new Uint16Array([...this.#sets.old, ...this.#sets.old.subarray(this.#sets.old.length - this.rows)]) }, last, at, this.free && { all: longer('all', free?.all), old: longer('old', free?.old) });
   }
   #codeOf(v: number): number {
     if (!(v >= this.#amount[1]!)) return 0;
@@ -128,7 +135,8 @@ export async function readCost(file: ArrayBuffer): Promise<CostMap | null> {
   // Each column was written as its difference from the one before it.
   const size = cols * rows, sum = (a: Uint16Array): boolean => { for (let i = rows; i < size; i++) a[i]! += a[i - rows]!; return a.every(k => k < amount.length); };
   const all = cells.slice(0, size), old = cells.slice(size);
-  return sum(all) && sum(old) ? new CostMap(from, days * DAY, cols, rows, low, per, amount, { all, old }, Float64Array.from(close)) : null;
+  const f = h.free, free = isObject(f) && numbers(f.all) && numbers(f.old) && f.all.length === cols && f.old.length === cols ? { all: Float64Array.from(f.all), old: Float64Array.from(f.old) } : null;
+  return sum(all) && sum(old) ? new CostMap(from, days * DAY, cols, rows, low, per, amount, { all, old }, Float64Array.from(close), NaN, free) : null;
 }
 
 /**

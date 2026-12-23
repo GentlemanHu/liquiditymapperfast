@@ -4,9 +4,9 @@ import { readOrigins, readProfile } from '../src/app/macro/load.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 
 /** The on-chain service's own answers, laid on what the page holds: checked field by field, since they come from outside. */
-const map = { rows: 10, row: (p: number): number => Math.round(Math.log10(p) * 2) };
+const map = { rows: 10, rowFrom: (p: number): number => Math.round(Math.log10(p) * 2) };
 test('a day of the coins’ cost is laid on the map’s own rows; coins with no price and prices past its ends are not lost to the wrong place', () => {
-  const r = readProfile({ close: 47_000, buckets: { price: [0, 1, 10, 10.4, 1e9], supply: [5, 1, 2, 3, 4] } }, map)!; assert.equal(r.close, 47_000); assert.deepEqual([...r.rows], [1, 0, 5, 0, 0, 0, 0, 0, 0, 4]);
+  const r = readProfile({ close: 47_000, buckets: { price: [0, 1, 10, 10.4, 1e9], supply: [5, 1, 2, 3, 4] } }, map)!; assert.equal(r.close, 47_000); assert.deepEqual([...r.rows], [1, 0, 5, 0, 0, 0, 0, 0, 0, 4]); assert.equal(r.free, 5, 'the coins with no price are counted apart');
   for (const bad of [null, {}, { close: 'x', buckets: { price: [], supply: [] } }, { close: 1, buckets: { price: [1], supply: [1, 2] } }, { close: 1, buckets: null }, [], 'text']) assert.equal(readProfile(bad, map), null);
   assert.deepEqual([...readProfile({ close: 1, buckets: { price: ['1', -3, NaN, 1], supply: [9, 9, 9, 'x'] } }, map)!.rows], new Array(10).fill(0), 'a price or an amount that is none is left out');
 });

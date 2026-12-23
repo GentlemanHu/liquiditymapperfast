@@ -9,7 +9,7 @@ import { loadLeft } from './load.ts';
 import type { MacroPage } from './page.ts';
 
 /** A coin counts as held long once it has lain still for this many days (the split the coins' cost is drawn by). */
-const LONG = 155;
+const LONG = 150;
 /**
  * Resting on a price, on the axis or on the column of what the coins cost: how many coins would be in profit there, how often it closed under it,
  * and the coins that last moved there, with the days they did lit up on the chart.

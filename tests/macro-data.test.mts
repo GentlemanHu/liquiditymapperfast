@@ -40,10 +40,14 @@ test('the cost map holds what Bitview says, and its totals are the coins there a
   assert.ok(m.cols > 850 && m.rows === 670); assert.equal(new Date(m.time(0)).toISOString().slice(0, 10), '2010-08-23', 'the end of 22 August');
   const last = m.column(m.cols - 1), sum = last.reduce((a, b) => a + b, 0), old = m.column(m.cols - 1, 'old').reduce((a, b) => a + b, 0);
   assert.ok(sum > 18.2e6 && sum < 18.7e6, `${sum} coins with a price`); assert.ok(old > 12e6 && old < sum);
-  // 20 December 2026: 1,021 thousand coins at the step around $83,176 (Bitview's profile of that day).
-  assert.ok(Math.abs(m.coins(m.cols - 1, m.row(83176)) / 1_021_000 - 1) < 0.01); assert.ok(Math.abs(m.price(m.row(83176)) / 83176 - 1) < 0.012);
+  // 20 December 2026: 1,021 thousand coins on the step from $83,176.38 to $85,113.80, which Bitview names by its lower edge (its profile of that day).
+  const r = m.rowFrom(83176.38); assert.ok(Math.abs(m.coins(m.cols - 1, r) / 1_021_000 - 1) < 0.01); assert.deepEqual([m.row(83_200), m.row(85_100), m.row(85_200), m.row(83_100)], [r, r, r + 1, r - 1]);
+  assert.ok(Math.abs(m.price(r - 0.5) - 83176.38) < 0.01 && Math.abs(m.price(r + 0.5) - 85113.80) < 0.01 && Math.abs(m.price(r) - Math.sqrt(83176.38 * 85113.80)) < 0.01, 'a row goes by its middle');
+  assert.deepEqual([m.under(r, 83_000), m.under(r, 86_000)], [0, 1]); assert.ok(Math.abs(m.under(r, Math.sqrt(83176.38 * 85113.80)) - 0.5) < 1e-6);
+  // With the 1.64 million coins that never had a price it is all the coins there were.
+  assert.ok(Math.abs(m.freeAt(m.cols - 1) - 1_635_689) < 2); assert.ok(Math.abs((sum + m.freeAt(m.cols - 1)) / 20_127_879 - 1) < 0.001); assert.ok(m.freeAt(m.cols - 1, 'old') > 1.6e6);
   assert.equal(m.columnAt(m.time(5)), 5); assert.equal(m.columnAt(m.time(5) - 1), 4); assert.equal(m.columnAt(Date.UTC(2009, 0, 1)), -1);
-  const more = m.with(last, null, 48_000); assert.equal(more.cols, m.cols + 1); assert.ok(Math.abs(more.column(m.cols).reduce((a, b) => a + b, 0) / sum - 1) < 0.002); assert.equal(more.coins(m.cols, 300, 'old'), m.coins(m.cols - 1, 300, 'old'));
+  const more = m.with(last, null, 48_000); assert.equal(more.cols, m.cols + 1); assert.ok(Math.abs(more.column(m.cols).reduce((a, b) => a + b, 0) / sum - 1) < 0.002); assert.equal(more.coins(m.cols, 300, 'old'), m.coins(m.cols - 1, 300, 'old')); assert.equal(more.freeAt(m.cols), m.freeAt(m.cols - 1), 'coins that never had a price stay as they were'); assert.equal(m.with(last, null, 48_000, undefined, { all: 7, old: 5 }).freeAt(m.cols, 'old'), 5);
   assert.equal(await readCost(new ArrayBuffer(3)), null); assert.equal(await unpack(new ArrayBuffer(64)), null);
 });
 

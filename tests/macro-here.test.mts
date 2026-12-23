@@ -56,6 +56,12 @@ test('visits to a band are told apart by more than ten days away, and count what
   const { left } = planted((d, r) => (r === 5 ? d + 1 : 0), () => 5, () => 5), s = survivorsOf(days, left, 250, 350); assert.equal(s.length, 2); assert.equal(s[1]!.left, Array.from({ length: 10 }, (_, i) => 61 + i).reduce((a, b) => a + b, 0)); assert.equal(s[1]!.largest, 70); assert.ok(s[0]!.moved >= s[0]!.left);
 });
 
+test('on Bitcoin: the share at a loss is what Bitview counts coin by coin', async () => {
+  const cost = (await readCost(bytes('cost.bin')))!, share = (day: string, close: number): number => { const w = weightAt(cost, 0, 0, Date.parse(`${day}T00:00:00Z`) + DAY, close); return 1 - w.under / w.all; };
+  // Its own supply_in_loss over all coins, on Sundays the map holds, at the close it used.
+  for (const [day, close, says] of [['2015-01-18', 0, 0.572], ['2018-12-16', 3235.05, 0.596], ['2022-11-20', 0, 0.549], ['2026-12-20', 46235.56, 0.545]] as const) { const col = cost.columnAt(Date.parse(`${day}T00:00:00Z`) + DAY), got = share(day, close || cost.close[col]!); assert.ok(Math.abs(got - says) < 0.004, `${day}: ${got.toFixed(4)} against ${says}`); }
+});
+
 test('on Bitcoin: the wall of 22 November 2025 is found on its day', async () => {
   const days = readPrices(JSON.parse(readFileSync('src/app/public/macro/prices/BTC.json', 'utf8')))!.days, cost = (await readCost(bytes('cost.bin')))!, left = (await readLeft(bytes('left.bin')))!, tr = traceOf(days, left, cost)!; assert.ok(tr.off < 0.05, `the days are off by ${(tr.off * 100).toFixed(1)} %`);
   const [a, b] = rowsIn(cost, 82_500, 86_000), top = mostOf(tr.days(a, b))!; assert.equal(top.from, dayAt(days, Date.UTC(2025, 10, 22))); assert.equal(top.from, top.to); assert.ok(top.share > 0.35 && top.share < 0.6, `${top.share}`);

@@ -246,7 +246,7 @@ export class MacroPage {
     const cost = this.#cost, days = this.#days; if (!cost || !days.n || this.#coin !== 'BTC') return;
     const day = isoDay(days.from + (days.n - 1) * DAY); if (this.#todayAsked === day) return; this.#todayAsked = day;
     const got = await costOf(day, cost); if (!got || this.#cost !== cost) return;
-    this.#cost = cost.with(got.all, got.old, got.close, days.from + (days.n - 1) * DAY); this.refresh();
+    this.#cost = cost.with(got.all, got.old, got.close, days.from + (days.n - 1) * DAY, got.free); this.refresh();
   }
 
   #input(): Input {

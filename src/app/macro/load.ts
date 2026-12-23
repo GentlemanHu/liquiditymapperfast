@@ -69,20 +69,20 @@ export async function newerChain(series: readonly ChainSeries[]): Promise<ChainS
 }
 
 /** One day of the holder map as Bitview has it now, by the map's own rows (coins that last moved in each price step): all of them, and those still for five months. */
-export async function costOf(day: string, map: CostMap): Promise<{ all: Float64Array; old: Float64Array | null; close: number } | null> {
-  const column = async (cohort: string): Promise<{ rows: Float64Array; close: number } | null> => readProfile(await (await get(`${BITVIEW}/urpd/${cohort}/${day}?agg=log100`)).json(), map);
+export async function costOf(day: string, map: CostMap): Promise<{ all: Float64Array; old: Float64Array | null; close: number; free: { all: number; old: number | null } } | null> {
+  const column = async (cohort: string): Promise<{ rows: Float64Array; close: number; free: number } | null> => readProfile(await (await get(`${BITVIEW}/urpd/${cohort}/${day}?agg=log100`)).json(), map);
   try {
     const [all, old] = await Promise.all([column('all'), column('lth').catch(() => null)]);
-    return all ? { all: all.rows, old: old?.rows ?? null, close: all.close } : null;
+    return all ? { all: all.rows, old: old?.rows ?? null, close: all.close, free: { all: all.free, old: old?.free ?? null } } : null;
   } catch { return null; }
 }
-/** That answer checked and laid on the map's rows. Coins mined before Bitcoin had a price stand at nothing and are left out, as in the file. */
-export function readProfile(raw: unknown, map: Pick<CostMap, 'rows' | 'row'>): { rows: Float64Array; close: number } | null {
+/** That answer checked and laid on the map's rows: each of its steps is named by its lower edge. Coins mined before Bitcoin had a price stand at nothing and are counted apart (`free`), as in the file. */
+export function readProfile(raw: unknown, map: Pick<CostMap, 'rows' | 'rowFrom'>): { rows: Float64Array; close: number; free: number } | null {
   const j = raw as { close?: unknown; buckets?: { price?: unknown; supply?: unknown } } | null, price = j?.buckets?.price, supply = j?.buckets?.supply;
   if (typeof j?.close !== 'number' || !Array.isArray(price) || !Array.isArray(supply) || price.length !== supply.length) return null;
-  const rows = new Float64Array(map.rows);
-  price.forEach((p: unknown, k: number) => { const n = Number(supply[k]); if (typeof p === 'number' && p > 0 && n > 0) rows[Math.max(0, Math.min(map.rows - 1, map.row(p)))]! += n; });
-  return { rows, close: j.close };
+  const rows = new Float64Array(map.rows); let free = 0;
+  price.forEach((p: unknown, k: number) => { const n = Number(supply[k]); if (typeof p !== 'number' || !(n > 0)) return; if (p > 0) rows[Math.max(0, Math.min(map.rows - 1, map.rowFrom(p)))]! += n; else if (p === 0) free += n; });
+  return { rows, close: j.close, free };
 }
 
 /** The first block of every day since 1 January 2009, to tell a block's day. */

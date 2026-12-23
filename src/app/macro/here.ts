@@ -15,10 +15,10 @@ export interface OnDay { readonly day: number; readonly coins: number }
 export function rowsIn(cost: CostMap, lo: number, hi: number): [number, number] {
   const a = Math.max(0, Math.min(cost.rows - 1, Math.round(cost.row(lo)))), b = Math.max(a, Math.min(cost.rows - 1, Math.round(cost.row(hi)))); return [a, b];
 }
-/** The coins that had last moved in the rows `a` to `b` by `t`, all there were, and those in rows under the price `p`. */
+/** The coins that had last moved in the rows `a` to `b` by `t`, all there were, and those that cost less than the price `p`, among them the ones that never had a price. */
 export function weightAt(cost: CostMap, a: number, b: number, t: number, p: number, who: 'all' | 'old' = 'all'): { here: number; all: number; under: number } {
   const col = cost.columnAt(t); let here = 0, all = 0, under = 0; if (col < 0) return { here, all, under };
-  for (let r = 0; r < cost.rows; r++) { const n = cost.coins(col, r, who); all += n; if (r >= a && r <= b) here += n; if (cost.price(r) < p) under += n; } return { here, all, under };
+  all = under = cost.freeAt(col, who); for (let r = 0; r < cost.rows; r++) { const n = cost.coins(col, r, who); all += n; if (r >= a && r <= b) here += n; under += n * cost.under(r, p); } return { here, all, under };
 }
 
 /** The coins of each day that have not moved since, split over the rows of the map: cells by row, each a day and its coins there. */
