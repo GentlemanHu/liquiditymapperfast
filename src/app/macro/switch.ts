@@ -44,7 +44,7 @@ export class ViewSwitch {
   deck(): HTMLElement { return this.#deck = viewDeck(this.lever()); }
   lever(): HTMLElement {
     const l = viewLever(this.#at, { live: { word: t('Live'), tip: t('The Live view: the order books, trades and liquidations of the last hours and days') }, macro: { word: t('Macro'), tip: MACRO_TIP() } }, to => { if (to === 'live' && this.page) this.page.toLive(); else void this.go(to); });
-    l.root.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); l.set(this.#at, this.#coming); this.#levers.add(l); return l.root;
+    l.root.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); l.set(this.#at, this.#coming); this.#levers.add(l); if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); return l.root;
   }
   /** Fetch what the Macro view needs ahead of time (macro.ts). */
   warm(): void { void import('./macro.ts').then(m => m.warm(this.host.coin())).catch(() => { /* said when it is asked for */ }); }
@@ -63,7 +63,7 @@ export class ViewSwitch {
     if (this.#busy) { this.#wish = { to, coin, plain }; this.#throw(to, true); return; }
     if (to === this.now) return;
     const held = document.activeElement?.closest('.mc-throw') !== null && document.activeElement !== null; let gone = false;
-    this.#busy = true; this.#throw(to, true);
+    this.#busy = true; this.#throw(to, to === 'macro');
     try {
       const landed = quick || still() ? null : new Promise(done => window.setTimeout(done, THROW_MS)), page = await this.#load(); if (page && to === 'macro' && !plain) await page.tour.mount(); await landed;
       if (!page) { delete document.documentElement.dataset.view; toast(t('The Macro view could not be loaded. Check the connection and try again.')); return; }
@@ -82,7 +82,7 @@ export class ViewSwitch {
     this.#put(true); this.#say(); const ready = page.show(); this.#lineUp(); if (moves) turnOver(page.bar.root, true);
     if (!moves) { await ready; void page.tour.landed(); return; }
     // The live view stays on top while the history loads (a moment, the first time), then shrinks into it.
-    await Promise.race([ready, new Promise(done => window.setTimeout(done, 2500))]);
+    await Promise.race([ready, new Promise(done => window.setTimeout(done, 2500))]); if (page.chart.days.n && !this.#wish) this.#throw('macro');
     if (page.chart.days.n && !page.folded) { const whole = page.chart.whole, start = over(page, from); page.chart.view.t0 = start.t0; page.chart.view.t1 = start.t1; page.chart.go(whole.t0, whole.t1, MS); await this.#move(page, from); }
     this.#settle(); void page.tour.landed();
   }

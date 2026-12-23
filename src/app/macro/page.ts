@@ -292,7 +292,7 @@ export class MacroPage {
     const m = s.measure ? this.ready(s.measure) : null; if (m && chart.measure) chart.measure = { name: m.i.name(), ref: times(m.made.lines[0]!.data, this.by(s.measure)).subarray(0, n) };
     chart.hush('bands', lines.some(l => l.bands)); chart.stay = btc && s.stay ? this.#here.everyDay() : [];
     this.#fold.refresh(); this.#survived.refresh(); this.#here.refresh(); this.drawing.refresh();
-    this.#place(); this.#say(); this.bar.sync(); chart.invalidate(); this.compass.refresh();
+    this.#say(); this.#place(); this.bar.sync(); chart.invalidate(); this.compass.refresh();
     if (s.measure === COMPASS && chart.measure && !m) this.measure('');
   }
   /** The highest price so far and the lowest since: where the price is now lies between them, so they are named before all other turns. */

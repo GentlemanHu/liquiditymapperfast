@@ -1,6 +1,6 @@
 import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
-import { compactBar } from '../device.ts';
+import { LANDSCAPE_MAX_HEIGHT, compactBar } from '../device.ts';
 import { glyph } from '../draw/bar.ts';
 import type { Palette } from '../theme.ts';
 import { closePanel, heading, openPanel, segmented } from '../ui.ts';
@@ -128,6 +128,9 @@ class LampPanel {
 }
 const width = (row: readonly Indicator[]): number => row.length * 4 - 1 + 3 * (new Set(row.map(i => i.group)).size - 1);
 
+/** Whether the window is a phone's held sideways, with height for one row of keys and width for all of them. */
+const oneRow = (): boolean => compactBar() && innerHeight <= LANDSCAPE_MAX_HEIGHT && innerWidth >= 720;
+
 const lamp = (b: HTMLElement | undefined, on: boolean): void => { if (!b) return; const s = on ? 'on' : 'off'; if (b.dataset.state !== s) b.dataset.state = s; };
 const deck = (id: string, title: string, ...rows: HTMLElement[][]): HTMLElement => {
   const box = el('fieldset', { class: `deck deck-mc-${id}` }, el('legend', { textContent: title }), ...rows.filter(r => r.length).map(r => el('div', { class: 'deck-row' }, ...r)));
@@ -142,11 +145,13 @@ export class MacroBar {
   readonly #lamps: LampPanel;
   /** The instrument under the pointer: what its card says follows the day. */
   #under = '';
-  #built = '';
+  #built = ''; #one = false;
+  /** Where a phone's row of instruments stood before the tour slid it, and where it was put. */
+  #slid: { was: number; put: number } | null = null;
 
   constructor(private host: BarHost) {
     this.#lamps = new LampPanel(host);
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.fit()).observe(this.root);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (this.#one !== oneRow()) this.sync(); this.fit(); }).observe(this.root);
     this.sync();
   }
 
@@ -208,13 +213,15 @@ export class MacroBar {
   /**
    * A phone's bar: the coin, the span and a sheet with the rest; under them the instruments, which slide sideways, the switch between the views
    * and the drawing tools' pencil. The switch stands where the live view's does, so it goes back under the same finger (macro.css, switch.ts).
+   * Held sideways, all of that in one row, the panel of lamps in a place of its own.
    */
   #buildCompact(coin: MacroCoin, s: MacroSettings): void {
     const h = this.host, pick = this.#coinPick = el('select', { class: 'mc-coin', ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
     const insts = this.#pinned(coin).map(id => this.#instrument(id));
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
-    this.root.replaceChildren(el('div', { class: 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, el('div', { class: 'mc-swipe' }, this.#lamps.root, ...(h.compass() ? [h.compass()!] : []), ...insts), h.lever(), pen));
+    const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.compass() ? [h.compass()!] : []), ...insts);
+    this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.lever(), pen));
   }
   #sheet(at: HTMLElement): void {
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
@@ -229,7 +236,7 @@ export class MacroBar {
 
   /** Make the bar say what is set: rebuilt only where its keys changed. */
   sync(): void {
-    const h = this.host, s = h.state(), coin = h.coin(), key = `${coin}|${s.pins.join()}|${compactBar()}|${h.compass() !== null}`;
+    const h = this.host, s = h.state(), coin = h.coin(), one = this.#one = oneRow(), key = `${coin}|${s.pins.join()}|${compactBar()}|${one}|${h.compass() !== null}`;
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
     for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin;
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
@@ -243,6 +250,12 @@ export class MacroBar {
   /** An instrument's dial in the bar, where it has one there. */
   dialOf(id: string): HTMLElement | null { return this.#inst.get(id)?.button ?? null; }
   get lampsAt(): HTMLElement { return this.#lamps.root; }
+  /** Slide a phone's row until an instrument is in sight; null: back to where it stood, unless a finger has moved it since. */
+  slideTo(node: Element | null): void {
+    const row = this.root.querySelector<HTMLElement>('.mc-swipe'), slid = this.#slid; if (!row) return;
+    if (!node) { if (slid && Math.abs(row.scrollLeft - slid.put) < 2) row.scrollLeft = slid.was; this.#slid = null; return; }
+    if (!row.contains(node)) return; const was = slid?.was ?? row.scrollLeft; node.scrollIntoView({ block: 'nearest', inline: 'center' }); this.#slid = { was, put: row.scrollLeft };
+  }
   /** Where the tour can be had again: its key (a phone's sheet of the rest) rings twice. */
   hintTour(): void { const at = this.#tour?.getClientRects().length ? this.#tour : this.root.querySelector<HTMLElement>('.mc-more'); at?.classList.add('mc-hint'); window.setTimeout(() => at?.classList.remove('mc-hint'), 2600); }
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }

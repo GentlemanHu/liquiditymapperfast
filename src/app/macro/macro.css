@@ -3,7 +3,8 @@
  * view's. It makes no stacking level of its own, so its bar is lit by the glass (chrome.css, 50) as the live view's is, its chart lies under that
  * light, and panels and menus open over it as they do over the map.
  */
-.macro { position: absolute; inset: 0 0 var(--mc-foot, 26px) 0; display: flex; flex-direction: column; color: var(--text); overflow: hidden; }
+/* Clear of a phone's notch and of the bar at its foot, as the live view is (its top is the toolbar's own, mobile.css). */
+.macro { position: absolute; inset: 0 0 var(--mc-foot, 26px) 0; box-sizing: border-box; padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); display: flex; flex-direction: column; color: var(--text); overflow: hidden; }
 .macro[hidden] { display: none; }
 .macro > .toolbar { flex: none; }
 /* As tall as the live view's decks, so nothing under the bar moves when the view changes. */
@@ -80,6 +81,10 @@ html[data-bar="compact"] .mc-swipe { grid-area: swipe; align-self: start; displa
   html[data-layout="phone"][data-bar="compact"] .mc-rows > :is(.mc-throw, .mc-pen) { align-self: start; margin-left: 0; }
   html[data-layout="phone"][data-bar="compact"] .mc-swipe { margin-right: 0; padding-right: 0; }
 }
+/* A phone held sideways has little height: all of it in one row, the panel of lamps before the switch and the instruments after it. */
+html[data-bar="compact"] .mc-bar .mc-rows.mc-one { grid-template: "coin spans lamps lever swipe pen more" 46px / auto 176px auto auto minmax(0, 1fr) 44px 44px; }
+html[data-bar="compact"] .mc-bar .mc-one > .mc-lamps { grid-area: lamps; height: 38px; padding: 0; }
+html[data-bar="compact"] .mc-one > .mc-swipe { align-self: center; margin: 0; padding: 0 14px 0 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
 html[data-bar="compact"] .mc-swipe::-webkit-scrollbar { display: none; }
 html[data-bar="compact"] .mc-swipe > button { flex: none; }
 html[data-bar="compact"] .mc-swipe > .mc-inst { padding: 0 8px 0 22px; gap: 7px; }
@@ -113,6 +118,8 @@ html[data-bar="compact"] .mc-swipe > .mc-lamps { padding: 0 8px; }
 html[data-bar="compact"] .mc-legend { left: 6px; top: 6px; max-width: calc(100% - 156px); font-size: 11px; }
 html[data-bar="compact"] .mc-legend .mc-name { min-height: 0; height: 24px; padding: 0 6px; background: none; border-color: transparent; font: inherit; color: var(--text); }
 html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
+/* A phone held sideways: the lines' names beside one another, not under one another. */
+@media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
 
@@ -120,7 +127,15 @@ html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 .mc-chart .mc-replay { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 11px; color: var(--text); background: var(--face, var(--panel)); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); }
 .mc-chart .mc-replay[hidden] { display: none; }
 .mc-slide { width: clamp(120px, 26vw, 420px); }
-.mc-replay .replay-time { min-width: 7.5em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mc-replay .replay-time { min-width: 7.5em; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Under a finger: as wide as the chart, its keys as high as a finger needs; on an upright phone in two rows, Play, the slider and the day first. */
+html[data-bar="compact"] .mc-chart .mc-replay { left: 6px; right: 6px; transform: none; gap: 6px; padding: 5px 6px; font-size: 12px; }
+html[data-bar="compact"] .mc-replay > :is(button, select) { flex: none; height: 38px; min-height: 38px; min-width: 44px; } html[data-bar="compact"] .mc-replay > .replay-play { width: 44px; }
+html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; min-width: 60px; height: 38px; margin: 0; } html[data-bar="compact"] .mc-replay > .replay-time { min-width: 0; text-align: center; }
+@media (max-width: 680px) {
+  html[data-bar="compact"] .mc-chart .mc-replay { flex-wrap: wrap; } html[data-bar="compact"] .mc-replay > .replay-play { order: -3; }
+  html[data-bar="compact"] .mc-replay > .mc-slide { order: -2; flex: 1 1 calc(100% - 160px); } html[data-bar="compact"] .mc-replay > .replay-time { order: -1; } html[data-bar="compact"] .mc-replay > select { flex: 1 1 0; min-width: 0; text-overflow: ellipsis; }
+}
 
 /* What survived in a band of prices. */
 .mc-survived { position: absolute; z-index: 3; width: 372px; max-width: calc(100% - 24px); padding: 7px 10px 8px; font-size: 12px; background: var(--panel); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }

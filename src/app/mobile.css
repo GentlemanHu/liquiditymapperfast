@@ -495,6 +495,13 @@ html[data-bar="compact"] .guide-head > .text-size button { min-height: 42px; }
   html[data-bar="compact"] .guide-head > .text-size button { min-height: 44px; }
   html[data-bar="compact"] .guide-head > .guide-jump { order: 3; flex: 1 1 calc(100% - 114px); width: auto; }
 }
+/* A phone held sideways has little height: the guide's head in one row, the section picker between its name and its keys. */
+@media (max-height: 520px) and (min-width: 640px) {
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head { flex-wrap: nowrap; padding: 6px 14px; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > div:first-child { flex: none; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head .sub { display: none; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-jump { order: 1; flex: 1 1 0; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .text-size { order: 2; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-tour { order: 3; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-x { order: 4; }
+}
 /* The Classic frame's windows: the keys as high as its title bar's own, and in the guide's grid at the end of the picker's row. */
 html[data-frame="bevel"][data-bar="compact"] .panel-head > .text-size button { min-height: 30px; height: 30px; }
 html[data-frame="bevel"][data-bar="compact"] .guide-head > .text-size { display: flex; grid-column: 2; grid-row: 3; justify-self: end; margin: 4px 0 0 6px; }
