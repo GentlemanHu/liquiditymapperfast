@@ -436,7 +436,7 @@
  "On average over the box's {n} snapshots.": {
   "other": "方框内 {n} 次快照的平均值。"
  },
- "Layer, in the Heatmap menu, switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: its Looks and level styles, shown as small pictures of one made-up map, Contrast and Opacity, and under Fine-tuning the Shading, what each level is compared with over time, one scale or two for longs and shorts, and the Colour range.": "热力图菜单中的“图层”可将地图切换为“强平”（BTC）：绘制强平价位随时间的分布，空头的在价格上方、用上涨色，多头的在下方、用下跌色。它的面板设定绘制内容（“与强平栏相同”，或自选种类、交易者和买卖双方）以及深浅方式：以虚构地图的小图展示的样式和价位样式、对比度和不透明度；“微调”中有深浅、按时间比较、多空同一或各自刻度，以及颜色范围。",
+ "Layer, in the Heatmap menu (on a phone, the Liq heatmap key at the foot of the map), switches the map to Liquidations (BTC): the liquidation levels as they stood over time, the shorts' above the price in the rising colour and the longs' below in the falling one. Its panel sets what it draws (Same as the levels column, or its own kinds, traders and sides) and how it is shaded: its Looks and level styles, shown as small pictures of one made-up map, Contrast and Opacity, and under Fine-tuning the Shading, what each level is compared with over time, one scale or two for longs and shorts, and the Colour range.": "热力图菜单中的“图层”（手机上是地图底部的“强平热力图”按钮）可将地图切换为“强平”（BTC）：绘制强平价位随时间的分布，空头的在价格上方、用上涨色，多头的在下方、用下跌色。它的面板设定绘制内容（“与强平栏相同”，或自选种类、交易者和买卖双方）以及深浅方式：以虚构地图的小图展示的样式和价位样式、对比度和不透明度；“微调”中有深浅、按时间比较、多空同一或各自刻度，以及颜色范围。",
  "Looks set the shading in one click: Standard, Size steps, Largest only, Stand-outs and Quiet times too; Save look keeps your own, up to six, in this browser and never in a layout. Pointing at the map reads the levels at that price on the snapshot then in force; Cell details pins that reading. Where nothing was recorded the map says so, as the Depth pane does.": "样式一键设定深浅：标准、规模阶梯、仅最大、突出和平静时段也显示；“保存样式”可在此浏览器中保存最多六个自己的样式，不会进入布局。指向地图可读取该价格在当时生效快照中的价位；“单元格详情”可固定这次读数。没有记录的区间，地图会像深度面板一样说明。",
  "Liquidation levels are recorded from {time}.": "强平价位自 {time} 起记录。",
  "The liquidation levels at this price and moment, pinned: how far from that snapshot's mark, each side's amount there, and both PnL groups where comparing": "固定显示此价格与时刻的强平价位：距该快照现价多远、各方向在此的金额，比较时显示两个 PnL 组",
@@ -2160,6 +2160,7 @@
  "Short liquidations": "空头强平",
  "Isolated / cross margin": "逐仓 / 全仓保证金",
  "Liq levels": "强平价位",
+ "Liq heatmap": "强平热力图",
  "Layer drawn on the map: the order book, or the liquidation levels as they stood over time (HyperTracker's snapshots of Hyperliquid's BTC positions), with the kinds, traders and Scales chosen for the liquidation levels.": "地图上绘制的图层：订单簿，或强平价位随时间的分布（HyperTracker 对 Hyperliquid 上 BTC 持仓的快照），按为强平价位所选的种类、交易者和刻度显示。",
  "Liquidation levels are out of date: the newest are from {time}.": "强平价位已过时：最新的来自 {time}。",
  "Hyperliquid's candles could not be read, so a level price has passed may still show.": "无法读取 Hyperliquid 的K线，价格已越过的价位可能仍会显示。",

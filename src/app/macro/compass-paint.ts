@@ -1,4 +1,5 @@
 import type { Palette } from '../theme.ts';
+import { words } from './ahead-paint.ts';
 import { DAY } from './candles.ts';
 import type { GuestRoom, StripRoom } from './chart.ts';
 import { ENTERS, SIGNALS, zoneOf, type Compass, type Crest, type Signal, type Standing, type Step } from './compass-file.ts';
@@ -27,14 +28,14 @@ export const readingText = (m: number): string => !(m > 0) ? '–' : `×${m.toFi
 const FONT = '11px ui-sans-serif, system-ui, sans-serif', BOLD = '600 11px ui-sans-serif, system-ui, sans-serif', SMALL = '10px ui-sans-serif, system-ui, sans-serif', SMALL_BOLD = '600 10px ui-sans-serif, system-ui, sans-serif';
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
-/** Words over a picture, on a rim of the page's own colour so that a line under them does not cut them. */
-function words(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ink: string, rim: string): void { ctx.lineJoin = 'round'; ctx.strokeStyle = rim; ctx.lineWidth = 3; ctx.globalAlpha = 0.85; ctx.strokeText(text, x, y); ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.fillText(text, x, y); }
 
 /** The levels a signal is given at, by its place among the six. */
 export const DOOR: Readonly<Record<Signal, number>> = { deep: 0, value: 1, risk: 4, extreme: 5 };
 const HEAD = 20, FOOT = 6;
 /** The strip's own scale. */
 export function stripY(r: Pick<StripRoom, 'top' | 'h'>, levels: readonly number[]): (m: number) => number { const head = r.top + HEAD, foot = r.top + r.h - FOOT; return m => foot - placeOf(m, levels) * (foot - head); }
+/** The reading a height in the strip stands for. */
+export function stripM(r: Pick<StripRoom, 'top' | 'h'>, levels: readonly number[]): (y: number) => number { const head = r.top + HEAD, foot = r.top + r.h - FOOT, [lo, hi] = rulerEnds(levels); return y => lo * (hi / lo) ** clamp((foot - y) / (foot - head), 0, 1); }
 const dayX = (r: StripRoom, d: number): number => r.view.xOf(r.days.from + (d + 0.5) * DAY, r.plotW);
 
 /** Draw a line in the colour of the zone it is in, changing exactly where the zones meet; only the zones between its lowest and its highest reading. */
@@ -161,25 +162,6 @@ export function paintRuler(ctx: CanvasRenderingContext2D, r: GuestRoom, edges: r
   const even = y(balance); ctx.fillStyle = p.text; ctx.fillRect(x - 4, even - 0.75, w + 4, 1.5);
   if (supposed) { ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.setLineDash([2, 2]); ctx.strokeRect(x - 1.5, top - 1.5, w + 2.5, foot - top + 3); }
   ctx.restore();
-}
-
-/** The way to a price of a day to come over the chart, in the colours of the zones it would go through, a tick where one ends; at its end a ring to take hold of, and what it would read. */
-export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, c: Compass, way: readonly Step[], said: readonly [string, string], kept: boolean, touch: boolean): { x: number; y: number; box: { x: number; y: number; w: number; h: number } } {
-  const { p, view: v, w: pw, h: ph } = r, { levels } = c.file, inks = zoneInks(p), at = way.map(s => ({ x: v.xOf(c.file.asOf + (s.days + 0.5) * DAY, pw), y: v.yOf(s.price, ph), z: zoneOf(s.m, levels) })), end = at[at.length - 1]!;
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.lineJoin = ctx.lineCap = 'round';
-  if (at.length > 1) {
-    const all = new Path2D(); at.forEach((q, i) => { if (i) all.lineTo(q.x, q.y); else all.moveTo(q.x, q.y); }); ctx.globalAlpha = 0.85; ctx.strokeStyle = p.bg; ctx.lineWidth = 5.4; ctx.stroke(all); ctx.globalAlpha = 1; ctx.lineWidth = 2.6;
-    for (let i = 1; i < at.length; i++) { ctx.strokeStyle = inks[at[i]!.z]!; line(ctx, at[i - 1]!.x, at[i - 1]!.y, at[i]!.x, at[i]!.y); }
-    const dx = end.x - at[0]!.x, dy = end.y - at[0]!.y, len = Math.max(1, Math.hypot(dx, dy)); ctx.strokeStyle = p.text; ctx.lineWidth = 1.5;
-    for (let i = 1; i < at.length; i++) if (at[i]!.z !== at[i - 1]!.z) { const x = (at[i]!.x + at[i - 1]!.x) / 2, y = (at[i]!.y + at[i - 1]!.y) / 2; line(ctx, x - dy / len * 5, y + dx / len * 5, x + dy / len * 5, y - dx / len * 5); }
-  }
-  ctx.restore();
-  const R = kept ? touch ? 9 : 6 : 4.5; ctx.fillStyle = p.bg; ctx.strokeStyle = inks[end.z]!; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(end.x, end.y, R, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
-  // What it would read there, beside its end: on the left of it where the axis is near, as it mostly is.
-  ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const a = ctx.measureText(said[0]).width; ctx.font = SMALL; const wide = Math.max(a, ctx.measureText(said[1]).width) + 20 + (kept ? 16 : 0), tall = 34, x = clamp(end.x + 14 + wide < pw ? end.x + 14 : end.x - 14 - wide, 4, Math.max(4, pw - wide - 4)), y = clamp(end.y - tall - 10 > 4 ? end.y - tall - 10 : end.y + 14, 4, ph - tall - 4);
-  ctx.globalAlpha = 0.96; ctx.fillStyle = p.panel; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(wide), tall, 3); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = inks[end.z]!; ctx.fillRect(x + 1, y + 1, 4, tall - 1);
-  ctx.fillStyle = p.text; ctx.font = BOLD; ctx.fillText(said[0], x + 12, y + 11.5); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(said[1], x + 12, y + 24.5); if (kept) { ctx.fillStyle = p.muted; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.fillText('×', x + wide - 10, y + 11.5); ctx.textAlign = 'left'; }
-  return { x: end.x, y: end.y, box: { x, y, w: wide, h: tall } };
 }
 
 /** A price a row beside the strip speaks of, across the chart: where a close tonight would do it. */

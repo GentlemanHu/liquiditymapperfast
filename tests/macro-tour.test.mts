@@ -83,6 +83,9 @@ test('what the tour draws with is lent: nothing of it is kept, and the visitor h
   const kept = new Map<string, string>(), s = new MacroStore({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } } as unknown as Storage);
   s.set({ scale: 'linear', on: ['puell'] }); const was = kept.get(MACRO_KEY), state = JSON.stringify(s.state); s.lend({ scale: 'log', on: ['lossshare'], fold: 'halving' }); assert.deepEqual([s.state.scale, s.state.on, s.state.fold], ['log', ['lossshare'], 'halving']); assert.equal(kept.get(MACRO_KEY), was);
   s.lend(null); assert.equal(JSON.stringify(s.state), state); assert.equal(kept.get(MACRO_KEY), was);
+  // The heat map waits for its own scene: a line pressed on meanwhile is taken over, and the heat map is not lost by it.
+  s.set({ on: ['puell', 'together'] }); s.lend({ on: ['puell'] }); s.set({ on: ['puell', 'mayer'] }); s.lend(null); assert.deepEqual(s.state.on, ['puell', 'together', 'mayer']);
+  s.lend({ on: ['puell', 'mayer'] }); s.set({ on: ['mayer'] }); s.lend(null); assert.deepEqual(s.state.on, ['together', 'mayer'], 'and one switched off is off');
 });
 
 test('each view remembers its own tour, and neither is taken for the other', () => {

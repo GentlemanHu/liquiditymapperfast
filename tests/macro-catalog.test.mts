@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, inksOf, sinceDay, type Input } from '../src/app/macro/catalog.ts';
 import { MACRO_DEFAULTS } from '../src/app/macro/state.ts';
+import { TOGETHER } from '../src/app/macro/together.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
 
@@ -22,7 +23,7 @@ test('every indicator has a name, a question, a recipe and a group of its own ki
     if (i.since.sure === 'none') assert.equal(i.since.at, null); else assert.ok(typeof i.since.at === 'number');
   }
   for (const g of GROUPS) { assert.ok(groupName(g)); assert.match(groupAsks(g), /\?$/); }
-  for (const id of [...MACRO_DEFAULTS.on, ...MACRO_DEFAULTS.pins]) assert.ok(indicator(id), `${id} exists`);
+  for (const id of [...MACRO_DEFAULTS.on.filter(id => id !== TOGETHER), ...MACRO_DEFAULTS.pins]) assert.ok(indicator(id), `${id} exists`);
 });
 
 test('what an indicator says of a day never changes with what came after', () => {

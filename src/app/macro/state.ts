@@ -62,12 +62,16 @@ export interface MacroSettings {
   tray: boolean;
 }
 
+/** What a first visit finds. Under the price stands the heat map of all signals (Karl, 2026-12-23); the Compass's strip opens from its gauge in the bar. */
 export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
-  grain: 'auto', scale: 'log', on: ['sma200w', 'realized'],
+  grain: 'auto', scale: 'log', on: ['sma200w', 'realized', 'together'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
   by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
-  compass: { on: true, line: true, rails: false, stripes: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, gauge: { ...GAUGE_LOOK }, tray: true,
+  compass: { on: false, line: true, rails: false, stripes: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, gauge: { ...GAUGE_LOOK }, tray: true,
 };
+
+/** What a first visit on a phone finds otherwise: the heat map's 33 rows would take half of its chart. */
+const ON_A_PHONE = { on: MACRO_DEFAULTS.on.filter(id => id !== 'together') };
 
 /** The most indicators drawn at once and pinned to the bar: more is a chart nobody reads. */
 export const MOST_ON = 12, MOST_PINS = 24;
@@ -103,16 +107,17 @@ export class MacroStore {
   #own: MacroSettings; #lent: Partial<MacroSettings> = {};
   readonly #listeners = new Set<(s: MacroSettings, changed: ReadonlySet<keyof MacroSettings>) => void>();
   readonly #storage: Storage | null;
-  constructor(storage: Storage | null = safeStorage()) {
+  /** `small`: on a phone, where a first visit starts with less (`ON_A_PHONE`). */
+  constructor(storage: Storage | null = safeStorage(), small = false) {
     this.#storage = storage; let saved: unknown = null;
     try { const raw = storage?.getItem(MACRO_KEY); saved = raw ? JSON.parse(raw) : null; } catch { /* kept nothing readable: the defaults */ }
-    this.state = this.#own = readMacroSettings(saved);
+    this.state = this.#own = readMacroSettings(saved ?? (small ? ON_A_PHONE : null));
   }
   subscribe(f: (s: MacroSettings, changed: ReadonlySet<keyof MacroSettings>) => void): () => void { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
   /** What the person sets is theirs: it is kept, and stays when a loan ends. */
   set(patch: Partial<MacroSettings>): void {
-    // Lines drawn for the tour are not taken over with the one that was pressed.
-    const lines = this.#lent.on, own = this.#own.on, mine = patch.on && lines ? { ...patch, on: patch.on.filter(id => own.includes(id) || !lines.includes(id)) } : patch;
+    // Lines drawn for the tour are not taken over with the one that was pressed, and those of one's own that it hid are not lost.
+    const lines = this.#lent.on, own = this.#own.on, { on } = patch, mine = on && lines ? { ...patch, on: [...own.filter(id => on.includes(id) || !lines.includes(id)), ...on.filter(id => !own.includes(id) && !lines.includes(id))] } : patch;
     this.#own = { ...this.#own, ...mine }; for (const k of Object.keys(patch) as (keyof MacroSettings)[]) if (k in this.#lent) { const { [k]: _, ...rest } = this.#lent; this.#lent = rest; }
     try { this.#storage?.setItem(MACRO_KEY, JSON.stringify(this.#own)); } catch { /* storage full or switched off: they last as long as the page */ }
     this.#tell({ ...this.#own, ...this.#lent }, Object.keys(patch) as (keyof MacroSettings)[]);

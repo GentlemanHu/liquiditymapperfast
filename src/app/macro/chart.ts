@@ -8,6 +8,7 @@ import { deviceLength, pixelRatio, screenRatio, sharpens, unsharpen, type Sharpe
 import { paintWatermark } from '../watermark.ts';
 import { TAG_H, paintKeyTags, placeKeyTags, type KeyTag } from '../keylevels/paint.ts';
 import { distToSegment, type Projection } from '../draw/geometry.ts';
+import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 import { macMenuClick, macPointer, travelled } from '../heatmap/cell-menu.ts';
 import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
 import { LOSS, MacroView, PROFIT, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress, type Scale, type ZoomPress } from './scale.ts';
@@ -17,6 +18,7 @@ import { HALVINGS } from './fold.ts';
 import { knownDay } from './math.ts';
 import type { Turn } from './turns.ts';
 import type { OnDay } from './here.ts';
+import { paintLevel, restAt, type Level } from './ahead-paint.ts';
 import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
 
 /**
@@ -50,7 +52,7 @@ export interface ChartStrip {
 /** Where a strip stands: its plot from the left edge to `plotW`, the free column beside it (under the coins' column) to `axisX`, and its axis to `w`. */
 export interface StripRoom { readonly top: number; readonly h: number; readonly plotW: number; readonly axisX: number; readonly w: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /** A strip that draws itself, on the chart's grid and panel: how tall it stands, its picture, and what follows the pointer over it. */
-export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
+export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The line across it at the pointer's height, where it has one scale there. */ level?(r: StripRoom, q: Pointer): Level | null; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
 /** The room of a guest on the chart: the plot (`w` by `h`), and where the price axis begins. */
 export interface GuestRoom { readonly w: number; readonly h: number; readonly axisX: number; readonly axisW: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /**
@@ -60,6 +62,8 @@ export interface GuestRoom { readonly w: number; readonly h: number; readonly ax
 export interface ChartGuest {
   /** The days of room it wants after today, and the pixels it stands on beside the price axis. */
   readonly ahead: number; readonly edge: number;
+  /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
+  heed?(q: Pointer | null): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   /** The pointer goes down, along and up again: whether the first was on something of its own. */
@@ -91,8 +95,8 @@ export interface Pointer { readonly x: number; readonly y: number; readonly regi
 export type Region = 'plot' | 'strip' | 'ladder' | 'axis' | 'foot';
 
 export const AXIS_W = 66, FOOT_H = 22, LADDER_W = 150;
-/** A chart narrower than this (px) is a phone's: its columns take less. */
-const NARROW = 560;
+/** A chart narrower than this (px) is a phone's: its columns take less. The coins' is a stripe there, as wide as those beside a phone's map (heat-pane.ts `PROFILE_STRIP_W`), its two shares written upright beside it. */
+const NARROW = 560, STRIPE_W = 16, STRIPE_WORDS = 17;
 const FONT = '11px ui-sans-serif, system-ui, sans-serif', BOLD = '600 11px ui-sans-serif, system-ui, sans-serif', SMALL = '10px ui-sans-serif, system-ui, sans-serif';
 /** The shortest and the longest stretch of time on the chart (days). */
 const SPAN_LEAST = 24, SPAN_MOST = 40 * 365;
@@ -232,16 +236,25 @@ export class MacroChart {
   }
   /** The price axis is as wide as its longest price needs, and no wider on a phone. */
   get axisW(): number { return this.#w < NARROW ? 52 : AXIS_W; }
-  get ladderW(): number { return this.ladder && this.cost && this.flat === 0 ? Math.min(LADDER_W, Math.round(this.#w * (this.#w < NARROW ? 0.17 : 0.2))) : 0; }
+  /** The coins' column: bars, or on a phone a stripe, which leaves a guest's own edge beside it free. */
+  get ladderW(): number { return !this.ladder || !this.cost || this.flat !== 0 ? 0 : this.#w < NARROW ? STRIPE_W + (this.#guest?.edge ?? 0) : Math.min(LADDER_W, Math.round(this.#w * 0.2)); }
+  /** As narrow as a phone's. */
+  get narrow(): boolean { return this.#w < NARROW; }
+  /** Whether the coins' column is a phone's stripe. */
+  get striped(): boolean { return this.narrow && this.ladderW > 0; }
   get plotW(): number { return Math.max(10, this.#w - this.axisW - this.ladderW); }
   get plotH(): number { const at = this.#stripsAt; return Math.max(10, this.#h - FOOT_H - at[at.length - 1]!); }
-  regionAt(x: number, y: number): Region {
+  regionAt(x: number, y: number, touch = false): Region {
     if (y >= this.#h - FOOT_H) return 'foot';
+    // A stripe is narrower than a finger: it answers to one from a little beside it, more on the side of the prices, where nothing else is that small.
+    if (touch && y < this.plotH && this.striped && x >= this.plotW - 6 && x < this.#w - this.axisW + 10) return 'ladder';
     if (x >= this.#w - this.axisW) return 'axis';
     if (y >= this.plotH) return 'strip';
     return x >= this.plotW ? 'ladder' : 'plot';
   }
   #stripRoom(i: number, p: Palette): StripRoom { return { top: this.stripTop(i), h: this.stripTall(i), plotW: this.plotW, axisX: this.#w - this.axisW, w: this.#w, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
+  /** Where a strip stands, by its id. */
+  roomOf(id: string): StripRoom | null { const i = this.strips.findIndex(s => s.id === id); return i < 0 ? null : this.#stripRoom(i, this.host.palette()); }
   #guestRoom(p: Palette): GuestRoom { return { w: this.plotW, h: this.plotH, axisX: this.#w - this.axisW, axisW: this.axisW, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
   /** The guest, where there is one and the chart shows dollars (turned to multiples there is no price for it to stand at). */
   get #guest(): ChartGuest | null { return this.flat === 0 && this.days.n ? this.guest : null; }
@@ -302,7 +315,7 @@ export class MacroChart {
   /** Whether the window is on its way somewhere. */
   get moving(): boolean { return this.#move !== null; }
   /** A finger's touch leaves its day pointed at: this lets go of it. */
-  letGo(): void { if (this.pointer) { this.pointer = null; this.invalidateOver(); } }
+  letGo(): void { if (this.pointer) { this.#tellPrice(false); this.pointer = null; this.invalidateOver(); } }
   fit(ms = 420): void { const w = this.whole; this.go(w.t0, w.t1, ms); }
   /** The last `years` up to now. */
   last(years: number, ms = 420): void { const end = this.days.from + this.days.n * DAY, span = years * 365.25 * DAY; this.go(end - span, end + this.after(span), ms); }
@@ -569,7 +582,7 @@ export class MacroChart {
       const x = v.xOf(from + (q.day + 0.5) * DAY, pw), y = v.yOf(q.p, ph), up = q.side === 'high';
       let text = macroPrice(q.p);
       if (!up) { let top = 0; for (let i = 0; i < q.day; i++) if (h[i]! > top) top = h[i]!; if (top > q.p) text += ` ${changeText(q.p / top - 1)}`; }
-      const w = ctx.measureText(text).width + 8, cx = clamp(x, w / 2 + 2, pw - w / 2 - 2), cy = y + (up ? -13 : 13), box = { x0: cx - w / 2 - 3, x1: cx + w / 2 + 3, y0: cy - 9, y1: cy + 9 };
+      const w = ctx.measureText(text).width + 8, cx = clamp(x, w / 2 + 2, pw - w / 2 - (this.striped ? STRIPE_WORDS : 2)), cy = y + (up ? -13 : 13), box = { x0: cx - w / 2 - 3, x1: cx + w / 2 + 3, y0: cy - 9, y1: cy + 9 };
       if (cy < 9 || (cy < this.legendBottom && box.x0 < this.legendRight) || cy > ph - 16 || taken.some(o => o.x0 < box.x1 && o.x1 > box.x0 && o.y0 < box.y1 && o.y1 > box.y0)) continue;
       taken.push(box);
       ctx.globalAlpha = 0.78; ctx.fillStyle = p.bg; ctx.fillRect(cx - w / 2, cy - 7.5, w, 15); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(text, cx, cy + 0.5);
@@ -660,24 +673,40 @@ export class MacroChart {
     }
   }
 
-  /** The coins there by what they last cost, on the day pointed at: in profit under the price, at a loss above it. */
+  /** The coins there by what they last cost, on the day pointed at: in profit under the price, at a loss above it. Bars, or on a phone a stripe. */
   #paintLadder(ctx: CanvasRenderingContext2D, p: Palette): void {
     const w = this.ladderW, cost = this.cost; if (!w || !cost) return;
     const x0 = this.plotW, ph = this.plotH, v = this.view, day = this.day, at = this.days.from + (day + 1) * DAY, col = cost.columnAt(at), close = this.days.c[day]!;
     ctx.fillStyle = p.panel; ctx.globalAlpha = 1; ctx.fillRect(x0, 0, w, ph); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, x0 + 0.5, 0, x0 + 0.5, ph);
     if (col < 0) return;
-    const who: Holders = this.holders === 'old' ? 'old' : 'all', coins = cost.column(col, who), least = 3, bins: { y0: number; y1: number; n: number; old: number; p: number }[] = [];
-    const old = who === 'all' ? cost.column(col, 'old') : null; let above = 0, below = cost.freeAt(col, who), most = 0, high = 0, low = 0;
+    const who: Holders = this.holders === 'old' ? 'old' : 'all', coins = cost.column(col, who), least = 3, bins: { y0: number; y1: number; n: number; old: number; p: number; r0: number; r1: number }[] = [];
+    const old = who === 'all' ? cost.column(col, 'old') : null; let above = 0, below = cost.freeAt(col, who), most = 0;
+    // A stripe is filled to its ends: the row that is cut there counts too.
+    const reach = this.striped ? 0.5 : 0;
     for (let r = 0; r < cost.rows; r++) {
       const n = coins[r]!; if (!n) continue;
       const q = cost.price(r), won = n * cost.under(r, close); below += won; above += n - won;
-      const y = v.yOf(q, ph); if (y < 0) { high += n; continue; } if (y > ph) { low += n; continue; }
+      const y = v.yOf(q, ph); if (v.yOf(cost.price(r - reach), ph) < 0 || v.yOf(cost.price(r + reach), ph) > ph) continue;
       const last = bins[bins.length - 1];
-      if (last && last.y1 - y < least && (last.p > close) === (q > close)) { last.n += n; last.old += old?.[r] ?? 0; last.y0 = Math.min(last.y0, y); } else bins.push({ y0: y, y1: y, n, old: old?.[r] ?? 0, p: q });
+      if (last && last.y1 - y < least && (last.p > close) === (q > close)) { last.n += n; last.old += old?.[r] ?? 0; last.y0 = Math.min(last.y0, y); last.r1 = r; } else bins.push({ y0: y, y1: y, n, old: old?.[r] ?? 0, p: q, r0: r, r1: r });
     }
     for (const b of bins) most = Math.max(most, b.n);
     ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, w, ph); ctx.clip();
-    const keep = this.#guest?.edge ?? 0, full = w - 10 - keep, end = x0 + w - keep;
+    const keep = this.#guest?.edge ?? 0, full = w - 10 - keep, end = x0 + w - keep, y = v.yOf(close, ph);
+    const inkOf = (loss: boolean): string => p.dark ? (loss ? '#c084fc' : '#2dd4bf') : (loss ? '#7e22ce' : '#0f766e'), all = above + below;
+    if (this.striped) {
+      // Each price's coins as the strength of their side's colour, in the inks they have behind the candles; a hair of the ground parts two prices, as in the map's stripes.
+      const wide = w - 1 - keep, row = (top: number, foot: number, loss: boolean, k: number): void => { if (foot <= top) return; const ramp = coinRamp(loss, p.dark); ctx.globalAlpha = ramp[k + 3]! / 255; ctx.fillStyle = `rgb(${ramp[k]!},${ramp[k + 1]!},${ramp[k + 2]!})`; ctx.fillRect(x0 + 1, top, wide, foot - top); };
+      bins.forEach((b, i) => {
+        const foot = Math.min(v.yOf(cost.price(b.r0 - 0.5), ph), i ? v.yOf(cost.price(bins[i - 1]!.r1 + 0.5), ph) : Infinity), top = v.yOf(cost.price(b.r1 + 0.5), ph), gap = foot - top > 2.2 ? 0.6 : 0, k = 4 * Math.round(255 * (b.n / most) ** 0.42);
+        // The price stands inside its own row: what is over it there is at a loss, what is under it in profit.
+        row(top + gap, Math.min(foot, y), true, k); row(Math.max(top + gap, y), foot, false, k);
+      });
+      ctx.globalAlpha = 1; if (y > 0 && y < ph) { ctx.fillStyle = p.text; ctx.fillRect(x0, Math.round(y) - 0.5, wide + 1, 1.5); } ctx.restore();
+      // A low chart has room for one of the two: the larger share.
+      const lost = t('{share} at a loss', { share: shareText(above / all) }), won = t('{share} in profit', { share: shareText(below / all) }), both = 6 + this.#uprightLong(ctx, lost) + 8 + this.#uprightLong(ctx, won) + 20 <= ph;
+      if (both || above > below) this.#sayUpright(ctx, p, lost, inkOf(true), 6, false); if (both || above <= below) this.#sayUpright(ctx, p, won, inkOf(false), ph - 20, true); return;
+    }
     for (let i = 0; i < bins.length; i++) {
       const b = bins[i]!, next = bins[i + 1], y1 = b.y1 + 0.5, y0 = next ? Math.max(next.y1 + 0.5, y1 - 9) : y1 - least, tall = Math.max(1, y1 - y0 - (y1 - y0 > 2.5 ? 0.8 : 0)), color = b.p > close ? LOSS : PROFIT, wide = full * b.n / most;
       ctx.globalAlpha = p.dark ? 0.55 : 0.42; ctx.fillStyle = color; ctx.fillRect(x0 + 1, y0, wide, tall);
@@ -685,19 +714,24 @@ export class MacroChart {
       if (old) { ctx.globalAlpha = 1; ctx.fillRect(x0 + 1, y0, full * Math.min(b.n, b.old) / most, tall); }
     }
     ctx.globalAlpha = 1;
-    const y = v.yOf(close, ph); if (y > 0 && y < ph) { ctx.strokeStyle = p.text; ctx.setLineDash([3, 3]); line(ctx, x0, Math.round(y) + 0.5, x0 + w, Math.round(y) + 0.5); ctx.setLineDash([]); }
+    if (y > 0 && y < ph) { ctx.strokeStyle = p.text; ctx.setLineDash([3, 3]); line(ctx, x0, Math.round(y) + 0.5, x0 + w, Math.round(y) + 0.5); ctx.setLineDash([]); }
     // What it adds up to, over the bars: the share at a loss at the top, in profit at the foot, each on its own side of the price.
-    const all = above + below; ctx.font = BOLD; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.font = BOLD; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     const say = (text: string, sub: string, yy: number, color: string): void => {
       const wide = Math.max(ctx.measureText(text).width, ctx.measureText(sub).width) + 8; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(end - wide - 3, yy - 9, wide, 31); ctx.globalAlpha = 1;
       ctx.fillStyle = color; ctx.font = BOLD; ctx.fillText(text, end - 7, yy); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(sub, end - 7, yy + 14); ctx.font = BOLD;
     };
-    const inkOf = (c: string): string => p.dark ? (c === LOSS ? '#c084fc' : '#2dd4bf') : (c === LOSS ? '#7e22ce' : '#0f766e');
-    // A phone's column is narrower than the sentence: the share, and under it which side it is.
-    const slim = this.#w < NARROW, lost = shareText(above / all), won = shareText(below / all);
-    say(slim ? lost : t('{share} at a loss', { share: lost }), slim ? t('at a loss') : t('{n} coins', { n: coinsText(above) }), 14, inkOf(LOSS));
-    say(slim ? won : t('{share} in profit', { share: won }), slim ? t('in profit') : t('{n} coins', { n: coinsText(below) }), ph - 28, inkOf(PROFIT));
-    ctx.restore(); ctx.textAlign = 'left'; void high; void low;
+    say(t('{share} at a loss', { share: shareText(above / all) }), t('{n} coins', { n: coinsText(above) }), 14, inkOf(true));
+    say(t('{share} in profit', { share: shareText(below / all) }), t('{n} coins', { n: coinsText(below) }), ph - 28, inkOf(false));
+    ctx.restore(); ctx.textAlign = 'left';
+  }
+  /** How long those words are upright, their ground included. */
+  #uprightLong(ctx: CanvasRenderingContext2D, text: string): number { ctx.save(); ctx.font = BOLD; const long = textRunsDown() ? downLength(ctx, text, 13) : ctx.measureText(text).width; ctx.restore(); return long + 8; }
+  /** Words upright at the plot's right end, beside the stripe they are about, in the room the chart leaves after today: from `at` down, or with `foot` up to it. */
+  #sayUpright(ctx: CanvasRenderingContext2D, p: Palette, text: string, color: string, at: number, foot: boolean): void {
+    const long = this.#uprightLong(ctx, text), top = foot ? at - long : at, x = this.plotW - STRIPE_WORDS / 2; ctx.save(); ctx.font = BOLD;
+    ctx.globalAlpha = 0.82; ctx.fillStyle = p.bg; ctx.fillRect(x - 7.5, top, 15, long); ctx.globalAlpha = 1; ctx.fillStyle = color;
+    if (textRunsDown()) paintDown(ctx, text, x, top + 4, 13); else { ctx.translate(x, top + long - 4); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, 0, 0.5); } ctx.restore();
   }
 
   // ---- axis and strips -------------------------------------------------------------------------------------------------------------
@@ -796,7 +830,7 @@ export class MacroChart {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
     if (!this.days.n) return;
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
-    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q;
+    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free);
     this.strips.forEach((s, i) => {
       if (s.art) { ctx.save(); s.art.follow(ctx, this.#stripRoom(i, p), free); ctx.restore(); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
@@ -817,10 +851,20 @@ export class MacroChart {
     ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.9; line(ctx, x, 0, x, this.#h - FOOT_H);
     if (q.region === 'plot') line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5);
     ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (q.region === 'plot') this.#paintPriceTag(ctx, q.y, p);
+    if (q.region === 'plot') this.#paintPriceTag(ctx, q.y, p); else if (q.region === 'strip' && free) this.#paintLevel(ctx, p, free);
     const text = under ? barWords(under.bars.t[under.i]!, under.bars.grain) : dayWords(v.tOf(q.x, pw)); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(text).width + 12, cx = clamp(x, w / 2, pw - w / 2); ctx.fillStyle = p.text; ctx.fillRect(cx - w / 2, this.#h - FOOT_H + 2, w, FOOT_H - 4); ctx.fillStyle = p.bg; ctx.fillText(text, cx, this.#h - FOOT_H / 2 + 0.5); ctx.textAlign = 'left';
     if (this.#aim) this.#paintLoupe(ctx, p, this.#aim);
+  }
+  /** The line across the pane under the pointer. */
+  #paintLevel(ctx: CanvasRenderingContext2D, p: Palette, q: Pointer): void {
+    const i = this.strips.findIndex(s => s === this.stripAt(q.y)), s = this.strips[i]; if (!s) return; const r = this.#stripRoom(i, p), l = s.art ? s.art.level?.(r, q) ?? null : this.#levelOf(s, r, q); if (l) paintLevel(ctx, p, l, r);
+  }
+  /** That of a strip the chart draws itself: from under its heading to its foot, resting on the day's own reading where the pointer is beside it. */
+  #levelOf(s: ChartStrip, r: StripRoom, q: Pointer): Level | null {
+    const y = this.#stripScale(s, r.top, r.h), range = this.#range(s); if (!y || !range) return null; const head = y(range[1]), foot = y(range[0]); if (q.y < head - 6 || q.y > foot + 5) return null;
+    const known = knownDay(s.data, this.day), at = Math.max(head, Math.min(foot, restAt(q.y, y(s.data[known]!)))), share = (foot - at) / (foot - head), v = s.log ? Math.exp(Math.log(range[0]) + share * Math.log(range[1] / range[0])) : range[0] + share * (range[1] - range[0]);
+    return { y: at, text: s.say(v), middle: (head + foot) / 2, ...traceOf(r, d => s.data[d]!, y) };
   }
   #paintPriceTag(ctx: CanvasRenderingContext2D, y: number, p: Palette): void {
     if (y > this.plotH) return;
@@ -847,7 +891,7 @@ export class MacroChart {
   #at(e: { clientX: number; clientY: number }): { x: number; y: number } { const b = this.over.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
   #priced = false;
   #tellPrice(on: boolean): void { const q = this.pointer, at = on && q && this.flat === 0 && this.days.n > 0 && (q.region === 'ladder' || q.region === 'axis') && q.y > 0 && q.y < this.plotH ? q.y : null; if (at === null && !this.#priced) return; this.#priced = at !== null; this.onPrice(at === null ? null : this.view.pOf(at, this.plotH), at ?? 0); }
-  #point(e: PointerEvent): void { const { x, y } = this.#at(e); this.pointer = { x, y, region: this.regionAt(x, y), touch: e.pointerType === 'touch', alt: e.altKey }; }
+  #point(e: PointerEvent): void { const { x, y } = this.#at(e), touch = e.pointerType === 'touch'; this.pointer = { x, y, region: this.regionAt(x, y, touch && !this.tools?.cursor()), touch, alt: e.altKey }; }
 
   #listen(): void {
     const over = this.over, held = new Map<number, { x: number; y: number }>();
@@ -868,13 +912,15 @@ export class MacroChart {
       over.focus({ preventScroll: true });
       if (held.size === 2) {
         const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel();
-        hand = null; unaim(); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
+        hand = null; unaim(); this.#tellPrice(false); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
       }
       const edge = this.tools?.cursor() ? -1 : this.edgeAt(q.x, q.y, q.touch);
       if (edge >= 0) { const top = this.stripTop(edge); this.#edge = edge; hand = { mode: 'edge', region: q.region, x: q.x, y: q.y, moved: false, from: 0, edge: { id: this.strips[edge]!.id, off: q.y - top, end: top + this.stripTall(edge), share: 0 } }; this.#showCursor(); this.invalidateOver(); return; }
       const under = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() ? this.lineUnder(q.x, q.y) : null, pull = under?.ghost ? null : under;
       const mode: Hand['mode'] = !this.tools?.cursor() && this.#guest?.grab(q.x, q.y, q.touch) ? 'guest' : q.region === 'axis' ? (pull ? 'pull' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
       hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}) }; speed = { v: 0, at: performance.now() };
+      // A finger on the coins' column is told of the price there, as a mouse is; one that goes along it pulls out a band.
+      if (q.touch && mode === 'band') this.#tellPrice(true);
       // A finger held still with a tool in hand aims; one that moves on moves the chart, one that lifts places the point where it was.
       if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'aim'; h.moved = true; this.#aimAt(h.x, h.y); } }, 240); }
       // Without a tool a finger held still takes hold of the days: it leads through them, as a mouse does, where one that moves at once moves the chart.
@@ -938,6 +984,11 @@ export class MacroChart {
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
       else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) { this.onClick(q.x, q.y, q.region); if (q.touch && h.mode === 'pan' && !(before && Math.hypot(before.x - q.x, before.y - q.y) < 28)) kept = { x: q.x, y: q.y }; } }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
+      // What a finger was told of a price stays until the next touch, wherever that is.
+      if (q.touch && h.mode === 'band') {
+        if (h.moved || taken) this.#tellPrice(false);
+        else { kept = { x: q.x, y: q.y }; document.addEventListener('pointerdown', () => { kept = null; this.letGo(); }, { capture: true, once: true }); }
+      }
       this.invalidate();
     };
     over.addEventListener('pointerup', e => end(e, false));
@@ -972,6 +1023,23 @@ export class MacroChart {
 }
 
 const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+/** A reading by day as its places in a strip: of the days in view and one beyond each side, no more of them than the screen can show. */
+export function traceOf(r: StripRoom, read: (day: number) => number, y: (v: number) => number): { xs: number[]; ys: number[] } {
+  const { view: v, days, plotW: pw } = r, step = Math.max(1, Math.floor(0.8 * (v.t1 - v.t0) / DAY / pw)), a = clamp(Math.floor((v.t0 - days.from) / DAY) - step, 0, days.n), b = clamp(Math.ceil((v.t1 - days.from) / DAY) + step, 0, days.n), xs: number[] = [], ys: number[] = [];
+  for (let d = a - a % step; d < b; d += step) { const q = y(read(d)); if (Number.isFinite(q)) { xs.push(v.xOf(days.from + (d + 0.5) * DAY, pw)); ys.push(q); } } return { xs, ys };
+}
+
+const RAMPS = new Map<string, Uint8ClampedArray>();
+/**
+ * The coins' colour in profit or at a loss, by strength (0 to 255): from nothing to the hue itself at two thirds, then toward the page's far end
+ * (light on a dark page, deep on a light one).
+ */
+function coinRamp(loss: boolean, dark: boolean): Uint8ClampedArray {
+  const key = `${loss}|${dark}`, had = RAMPS.get(key); if (had) return had;
+  const [rgb, far] = (loss ? [[147, 51, 234], dark ? [240, 205, 255] : [82, 6, 158]] : [[13, 148, 136], dark ? [178, 245, 234] : [0, 84, 77]]) as [number[], number[]], ramp = new Uint8ClampedArray(256 * 4);
+  for (let k = 0; k < 256; k++) { const s = k / 255, m = clamp((s - 0.62) / 0.38, 0, 1); for (let c = 0; c < 3; c++) ramp[4 * k + c] = rgb[c]! + (far[c]! - rgb[c]!) * m; ramp[4 * k + 3] = 255 * Math.min(1, s / 0.62) * (dark ? 0.9 : 0.72 + 0.22 * m); }
+  RAMPS.set(key, ramp); return ramp;
+}
 
 /**
  * The holder map as two pictures, one in the hue of a profit and one in that of a loss: a pixel a week and price step, as strong as the share of
@@ -983,13 +1051,11 @@ export function holderImages(cost: CostMap, who: Holders, dark: boolean): { prof
     let all = 0; for (let r = 0; r < rows; r++) all += cost.coins(c, r, who);
     if (all > 0) for (let r = 0; r < rows; r++) { const share = cost.coins(c, r, who) / all; if (share > 1e-5) level[(rows - 1 - r) * cols + c] = Math.min(255, Math.round(255 * Math.min(1, (share / 0.035) ** 0.42))); }
   }
-  const picture = (rgb: readonly [number, number, number], far: readonly [number, number, number]): HTMLCanvasElement => {
-    const image = document.createElement('canvas'); image.width = cols; image.height = rows; const g = image.getContext('2d')!, px = g.createImageData(cols, rows), out = px.data, ramp = new Uint8ClampedArray(256 * 4);
-    // From nothing to the hue itself at two thirds, then toward the page's far end (light on a dark page, deep on a light one).
-    for (let k = 0; k < 256; k++) { const s = k / 255, m = clamp((s - 0.62) / 0.38, 0, 1); for (let c = 0; c < 3; c++) ramp[4 * k + c] = rgb[c]! + (far[c]! - rgb[c]!) * m; ramp[4 * k + 3] = 255 * Math.min(1, s / 0.62) * (dark ? 0.9 : 0.72 + 0.22 * m); }
+  const picture = (loss: boolean): HTMLCanvasElement => {
+    const image = document.createElement('canvas'); image.width = cols; image.height = rows; const g = image.getContext('2d')!, px = g.createImageData(cols, rows), out = px.data, ramp = coinRamp(loss, dark);
     // An empty step keeps the hue without its strength, so that smoothing never pulls black into an edge.
     for (let i = 0; i < level.length; i++) { const k = 4 * level[i]!; out[4 * i] = ramp[k]!; out[4 * i + 1] = ramp[k + 1]!; out[4 * i + 2] = ramp[k + 2]!; out[4 * i + 3] = ramp[k + 3]!; }
     g.putImageData(px, 0, 0); return image;
   };
-  return { profit: picture([13, 148, 136], dark ? [178, 245, 234] : [0, 84, 77]), loss: picture([147, 51, 234], dark ? [240, 205, 255] : [82, 6, 158]) };
+  return { profit: picture(false), loss: picture(true) };
 }

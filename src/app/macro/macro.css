@@ -103,7 +103,10 @@ html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-dial { width: 48px; heigh
    live view's bar has it: on an upright phone in the second row before the last key, which is there the same 44 px wide (mobile.css .tb-time);
    where the live bar is one row, in the first, moved along to the very place (switch.ts #lineUp). */
 html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin spans views . pen more" 46px "swipe swipe swipe swipe swipe swipe" 44px / auto minmax(0, 320px) auto minmax(0, 1fr) 44px 44px; gap: 0 8px; align-items: center; padding: 0 10px; }
-html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; min-width: 68px; font-size: 16px; font-weight: 600; }
+/* The coin: the phone's own list, unseen, over a key like the live view's. As wide for every coin, so that no other key moves when one is chosen. */
+html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; position: relative; display: grid; min-width: 76px; }
+html[data-bar="compact"] .mc-coin > select { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; font-size: 16px; opacity: 0; }
+html[data-bar="compact"] .mc-coin > select:focus-visible + .coin-btn { outline: 2px solid var(--ui); outline-offset: 2px; }
 html[data-bar="compact"] .mc-rows > .seg { grid-area: spans; display: flex; min-width: 0; }
 html[data-bar="compact"] .mc-rows > .seg > button { flex: 1 1 0; min-width: 0; padding: 0; }
 html[data-bar="compact"] .mc-rows > .mc-views { grid-area: views; margin-left: var(--mc-views-on, 0px); }
@@ -164,6 +167,12 @@ html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 html[data-bar="compact"] .mc-legend .mc-home { width: 30px; height: 24px; }
 html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 /* A phone held sideways: the lines' names beside one another, not under one another. */
+/* Upright, the ground behind the candle's words ends with them: how far it is from the high has a line of its own. */
+@media (max-width: 680px) {
+  html[data-layout="phone"][data-bar="compact"] .mc-candle { display: block; line-height: 1.5; }
+  html[data-layout="phone"][data-bar="compact"] .mc-candle > * { margin-right: 10px; }
+  html[data-layout="phone"][data-bar="compact"] .mc-candle > .mc-off { display: flex; margin-right: 0; }
+}
 @media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
@@ -188,7 +197,7 @@ html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; m
 }
 
 /* What survived in a band of prices. */
-.mc-survived { position: absolute; z-index: 3; width: 372px; max-width: calc(100% - 24px); padding: 7px 10px 8px; font-size: 12px; background: var(--panel); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }
+.mc-survived { position: absolute; z-index: 3; width: 372px; padding: 7px 10px 8px; font-size: 12px; background: var(--panel); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); box-shadow: 0 6px 22px rgba(0, 0, 0, .18); }
 .mc-survived[hidden] { display: none; }
 .mc-survived p { margin: 4px 0; line-height: 1.35; }
 .mc-sv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -382,7 +391,7 @@ html[data-bar="compact"] .mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 1
 /* All signals (together-key.ts), beside the panel of lamps: a bead over the scale for each of the four families. */
 .deck-mc-all > .deck-row { align-items: stretch; gap: 4px; }
 .mc-gauge.mc-alldial.key { width: 54px; height: 26px; } html[data-bar="compact"] .mc-swipe .mc-gauge.mc-alldial { width: 46px; height: 22px; } .mc-gauge.mc-alldial.card { width: 112px; height: 53px; border-radius: 3px; }
-.mc-gauge.mc-alldial :is(.mc-scale, .mc-ticks) { stroke-width: .8; } .mc-gauge.mc-alldial .mc-ends { stroke-width: 2.8; } .mc-gauge.mc-alldial .mc-needle { stroke-width: 1.8; } .mc-gauge.mc-alldial .mc-needle.was { stroke-width: 1.4; }
+.mc-gauge.mc-alldial :is(.mc-scale, .mc-ticks) { stroke-width: .8; } .mc-gauge.mc-alldial .mc-ends { stroke-width: 2.8; } .mc-gauge.mc-alldial .mc-needle { stroke-width: 1.8; } .mc-gauge.mc-alldial .mc-needle.was { stroke-width: 1.4; } .mc-gauge.mc-alldial[data-supposed] .mc-needle:not(.was) { stroke-dasharray: 4 2; }
 .mc-bead { fill: var(--g-hand); stroke: var(--g-face); stroke-width: .5; } .mc-gauge[data-state="none"] .mc-bead, .mc-gauge:not([data-state]) .mc-bead { display: none; } .mc-gauge[data-state="early"] .mc-bead { fill: var(--g-print); }
 
 /* Its pop-up's picture: every signal on a scale from as low as ever to as high as ever, a row for each family, and a line through the average of the four. */
