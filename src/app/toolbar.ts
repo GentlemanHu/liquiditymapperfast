@@ -2201,7 +2201,7 @@ export class Toolbar {
     body.replaceChildren(
       ...own,
       section('tools', t('Tools'), [tiles(this.#tour, this.#flipTile, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
-      section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') }),
+      section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats are under More in the bar. Switched on here, each has a tab of its own.') }),
         ...(isPhone() ? [field(t('Tape'), el('label', { class: 'switch', tip: t('A tab with every order as it arrives.') }, this.#tapeTab, el('i')))] : [])]),
       // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
       ...(isPhone() ? [] : [section('layouts', t('Layouts'), [tiles(button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),

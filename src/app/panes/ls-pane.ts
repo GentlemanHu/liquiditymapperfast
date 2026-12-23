@@ -1,6 +1,7 @@
 import { TIMEFRAMES, type Hub } from '../hub.ts';
 import { oiMarketIds } from '../market-choice.ts';
 import type { Store, AppState } from '../store.ts';
+import { paneOn } from '../pane-on.ts';
 import type { View } from '../view.ts';
 import { helpButton } from '../help.ts';
 import { setTip } from '../tip.ts';
@@ -636,7 +637,7 @@ export class LsPane extends TimePane {
    */
   #warm(ids: readonly string[], state: AppState, from: number, to: number, periods: ReadonlyMap<string, number>): void {
     // Not for a pane that is off or a page that is away.
-    if (this.root.hidden || !state.show.ls || document.hidden) return;
+    if (this.root.hidden || !paneOn(state, 'ls') || document.hidden) return;
     // Keyed by each venue's period asked (`lsViewPeriod`): a zoom into another is another series of the cache, warmed again; a window whose
     // end only moved on by minutes is the same.
     const chosen = ids.filter(id => LS_CHOSEN_VENUES.includes(id.slice(0, id.indexOf(':'))));

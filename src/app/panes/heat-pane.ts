@@ -28,6 +28,7 @@ import { anchorDate, anchorDay, clock, clockYear, price as fmtPrice, priceDecima
 import { besideKey, momentCentre, timeAxis } from '../time-axis.ts';
 export { timeTicks } from '../time-axis.ts';
 import type { Store, AppState, CandleRow } from '../store.ts';
+import { paneOn } from '../pane-on.ts';
 import { MAX_BINS, cumulative, groupLevels, groupSpan, type Grouped } from './levels-data.ts';
 import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthHereLine, depthToHere, depthRow, depthRowLines, liqCardLines, liqCardRow, seamCardLines, seamSpan, type DepthRow } from '../hover-rows.ts';
 import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from '../scope.ts';
@@ -1385,7 +1386,7 @@ export class HeatPane {
    * reads `#statSums` alone and no row is loaded for it.
    */
   statsReadRows(state: AppState): boolean {
-    if (!state.show.stats) return false;
+    if (!paneOn(state, 'stats')) return false;
     const totals = this.#statSums.totals, coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
     return enabledStats(state.barStats).some(def => readsRows(def, totals, coinRun));
   }
@@ -2050,7 +2051,7 @@ export class HeatPane {
     const state = this.store.state, { heat } = state;
     if (state.layer !== 'liquidity') {
       // Order-book raster and scale warming are skipped while another layer is shown; keep depth columns loading only when a Depth pane uses them.
-      if (state.show.depth) void this.hub.loadColumns(v, this.plotW).catch(error => console.error('column load failed', error));
+      if (paneOn(state, 'depth')) void this.hub.loadColumns(v, this.plotW).catch(error => console.error('column load failed', error));
       return;
     }
     const ids = this.#enabledIds();
@@ -2329,7 +2330,7 @@ export class HeatPane {
     // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins from a source whose bars
     // without rows carry no coins): the row statistics read the view alone.
     const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
-    const dayRows = state.show.stats && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
+    const dayRows = paneOn(state, 'stats') && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
     const from = dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0;
     const cuts = dayRows && coinRun ? linesToAsk([state.barStatOptions.retailUsd, state.barStatOptions.whaleUsd], scaledUsd) : [];
     // A map zoomed out past drawing its rows reads none of a membership's older history for them (weeks of files, for nothing seen).
@@ -2406,7 +2407,7 @@ export class HeatPane {
         if (!markets.length) this.#sizes.clear();
         else this.#sizes.ensure(markets.join(','), state.timeframe, window, 0, this.#footprintLoad, () => this.invalidate(), [], this.hub.sourceNow());
       }
-      if (state.show.stats) {
+      if (paneOn(state, 'stats')) {
         const { markets, window, cuts } = this.#statSumsAsk(state);
         if (!markets.length) this.#statSums.clear();
         else {

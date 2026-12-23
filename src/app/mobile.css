@@ -602,10 +602,27 @@ html[data-layout="phone-landscape"] .dock-ink.slide { transition: transform .26s
 /* A tab under a finger answers at once: its icon gives a little. */
 .dock-tab svg { transition: transform .12s ease-out; }
 .dock-tab:active svg { transform: scale(.86); }
+/* More (dock.ts): the tabs the bar has no button for, in a tray that rises from the bar, where the thumb is; held sideways it stands beside the rail.
+   `--dock-at` is how far the bar's inner edge is from the screen's. Over everything of the page but its sheets. */
+.dock-tray, .dock-veil { display: none; }
+html[data-layout^="phone"] .dock-veil:not([hidden]) { display: block; position: fixed; z-index: 50; inset: 0 0 var(--dock-at, 60px); background: rgba(8, 10, 14, .34); animation: pane-in .16s ease-out; }
+html[data-layout^="phone"] .dock-tray:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; position: fixed; z-index: 51; left: 0; right: 0; bottom: var(--dock-at, 60px);
+  padding: 10px; background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -8px 28px rgba(0, 0, 0, .26); animation: tray-in .18s cubic-bezier(.2, .85, .2, 1); }
+@keyframes tray-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (min-width: 560px) { html[data-layout="phone"] .dock-tray:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+html[data-layout="phone-landscape"] .dock-veil:not([hidden]) { inset: 0 var(--dock-at, 60px) 0 0; }
+html[data-layout="phone-landscape"] .dock-tray:not([hidden]) { left: auto; right: var(--dock-at, 60px); bottom: 0; width: min(440px, calc(100vw - var(--dock-at, 60px))); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); border-left: 1px solid var(--line); }
+.dock-tray > .dock-tile { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 58px; padding: 7px 11px; white-space: normal; text-align: left; line-height: 1.25; }
+.dock-tray > .dock-tile[hidden] { display: none; }
+.dock-tile svg { flex: none; width: 24px; height: 24px; color: var(--muted); }
+.dock-tile.on svg { color: var(--ui); }
+.dock-tile > span { flex: 1 1 0; min-width: 0; }
+.dock-tile b { display: block; font-size: 14.5px; font-weight: 650; }
+.dock-tile small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; color: var(--muted); }
 /* A pane that comes up (a tab chosen) fades in rather than appearing: the animation starts when its box does. */
 @keyframes pane-in { from { opacity: 0; } to { opacity: 1; } }
 html[data-layout^="phone"] main > .pane:not([hidden]), html[data-layout^="phone"] main :is(.chart-col, .side-col, .flow-col) > .pane:not([hidden]) { animation: pane-in .18s ease-out; }
-/* Ten tabs share the width: a longer word than English has ("Глубина", "Profundidade") shrinks a little more instead of running into its neighbour's. */
+/* Up to eleven tabs share the width: a longer word than English has ("Глубина", "Profundidade") shrinks a little more instead of running into its neighbour's. */
 html[data-layout^="phone"] .dock-tab { font-size: min(11.5px, 2.55vw); }
 html[data-layout="phone"] .dock { padding: 0 0 var(--safe-b); }
 
@@ -1125,6 +1142,7 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dock-tray, .dock-veil { animation: none !important; }
   .sheet, .sheet-scrim, .dock-tab svg, .sheet .glass-tune > summary::before { transition: none; }
   .dock-ink.slide { transition: none !important; }
   html[data-layout^="phone"] main .pane { animation: none !important; }

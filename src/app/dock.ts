@@ -2,13 +2,16 @@ import { el } from './dom.ts';
 import { layoutMode, onLayoutMode, type LayoutMode } from './device.ts';
 import type { AppState } from './store.ts';
 import { t } from './i18n.ts';
+import type { MorePane } from './pane-on.ts';
 
 /**
  * The phone's tab bar. Most tabs keep the map on screen and pick which one other pane sits beside it (below in portrait, to the right
  * in landscape), or none ("Map" gives the map the whole screen, but for LT, Funding and Flow history, which stand under it there when
  * switched on). The panes themselves are the same elements the desktop arranges as a column; the choice is only a `data-tab` attribute on
  * `<main>` that the phone stylesheet reads, so nothing is rebuilt when it changes.
- * A tab exists only while its pane is switched on in Settings.
+ * The bar's tabs are the four anyone needs and **More** (Karl, 2026-12-23), a tray over the bar with the others: Depth, OI, Delta, L/S, Stats and the
+ * Tape, open in two taps. They were off until switched on in Settings, which took four or five and was how nobody found them. Switched on there, a
+ * pane has a tab of its own as it always had, and is not under More; any other tab exists only while its pane is switched on.
  * A handle between the map and the pane resizes it, and the size is remembered per tab and orientation. A tab with no share in the
  * orientation (`DEFAULT_SHARE`) has no map beside it: it fills the area, so it has no handle. The Tape and the Flow view fill it both
  * ways, and so do the Book and Liq held upright (twice the price rows for the Book, Karl 2026-10-26); held sideways they stay beside the
@@ -17,7 +20,7 @@ import { t } from './i18n.ts';
  * The order is the order of the bar, and the tab a phone opens on is the leftmost (Karl, 2026-10-26): the Map since 2026-12-22 (Karl: "I'm
  * starting to like the map layout on mobile ... the leftmost view, the view that first visitors see"; Liq from 2026-11-29), then what would be
  * forced out (Liq), what has been traded (Flow), what rests in the book (Book, Depth), then the figures worked out from both (OI, Delta, L/S,
- * Stats). The Tape is there only for who switches it on. The Liquidity Tracker has no tab on a phone: Liq took its place (Karl, 2026-11-01).
+ * Stats), the Tape last. The Liquidity Tracker has no tab on a phone: Liq took its place (Karl, 2026-11-01).
  */
 export type DockTab = 'map' | 'candle' | 'flow' | 'book' | 'liq' | 'depth' | 'oi' | 'delta' | 'ls' | 'stats' | 'script';
 
@@ -26,7 +29,13 @@ export type DockTab = 'map' | 'candle' | 'flow' | 'book' | 'liq' | 'depth' | 'oi
  * only for now) and `tape` (the Tape's own switch, `phoneTapeTab`).
  */
 export type TabNeeds = AppState['show'] & { liq?: boolean; tape?: boolean };
-interface TabSpec { id: DockTab; label: string; tip: string; icon: string; /** The switch that must be on; absent when the pane is always available. */ needs?: keyof TabNeeds }
+interface TabSpec {
+  id: DockTab; label: string; tip: string; icon: string;
+  /** The switch that must be on; absent when the pane is always available. */
+  needs?: keyof TabNeeds;
+  /** Under More while that switch is off: its name in full, and what it shows in a few words (a phone has no tips to read). */
+  more?: { name: string; what: string };
+}
 const svg = (body: string): string => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const DOCK_TABS: readonly TabSpec[] = [
   // The tab a phone opens on (Karl, 2026-12-22).
@@ -40,22 +49,22 @@ export const DOCK_TABS: readonly TabSpec[] = [
     icon: svg('<path d="M3.5 17c3-1 4-8 7-8s3 5 5 5 3-8 5-8"/><path d="M3.5 20h17"/>') },
   { id: 'book', label: t('Book'), tip: t('The order book ladder: every price level, with the size resting at each venue.'), needs: 'book',
     icon: svg('<path d="M4 6.5h9M4 11h13M4 15.5h7M4 20h11"/>') },
-  { id: 'depth', label: t('Depth'), tip: t('Total bid and ask liquidity near the price, over time.'), needs: 'depth',
+  { id: 'depth', label: t('Depth'), tip: t('Total bid and ask liquidity near the price, over time.'), needs: 'depth', more: { name: t('Depth'), what: t('Orders near the price, over time') },
     icon: svg('<path d="M3.5 20V15h5V10.5h5V7h7"/><path d="M3.5 20h17"/>') },
-  { id: 'oi', label: 'OI', tip: t('Open interest and how it changes with each candle.'), needs: 'oi',
+  { id: 'oi', label: 'OI', tip: t('Open interest and how it changes with each candle.'), needs: 'oi', more: { name: t('Open interest'), what: t('Open positions, candle by candle') },
     icon: svg('<path d="M5 20v-4M10 20v-7M15 20v-5M20 20v-9"/><path d="M4 9l5-3 5 2 6-4"/>') },
-  { id: 'delta', label: t('Delta'), tip: t('What taker buys outweighed sells by in each candle, and the cumulative delta.'), needs: 'delta',
+  { id: 'delta', label: t('Delta'), tip: t('What taker buys outweighed sells by in each candle, and the cumulative delta.'), needs: 'delta', more: { name: t('Delta'), what: t('Buying minus selling') },
     icon: svg('<path d="M5 20V12M9.7 20V8M14.3 20v-6M19 20V5"/><path d="M3.5 12h17" stroke-dasharray="2 2.5"/>') },
-  { id: 'ls', label: t('L/S'), tip: t('The share of each exchange\'s accounts that is net long, as the exchange publishes it, and of Hyperliquid\'s wallets by group.'), needs: 'ls',
+  { id: 'ls', label: t('L/S'), tip: t('The share of each exchange\'s accounts that is net long, as the exchange publishes it, and of Hyperliquid\'s wallets by group.'), needs: 'ls', more: { name: t('Long/Short'), what: t('How many accounts are long') },
     icon: svg('<path d="M3.5 12h17" stroke-dasharray="2 2.5"/><path d="M3.5 9h5v-2h5v3h7"/><path d="M3.5 16h6v1.5h4v-2h7"/>') },
-  { id: 'stats', label: t('Stats'), tip: t('The Bar stats table: a row of numbers per statistic, a cell per candle.'), needs: 'stats',
+  { id: 'stats', label: t('Stats'), tip: t('The Bar stats table: a row of numbers per statistic, a cell per candle.'), needs: 'stats', more: { name: t('Bar stats'), what: t('A table of numbers per candle') },
     icon: svg('<path d="M5 20V11M12 20V5M19 20V13"/>') },
   { id: 'script', label: t('Scripts'), tip: t('Your own indicators, written as scripts over the candles and the taker flow.'), needs: 'script',
     icon: svg('<path d="M8.5 7 4 12l4.5 5M15.5 7 20 12l-4.5 5M13.5 5l-3 14"/>') },
-  // Off the bar until it is switched on in Settings (`phoneTapeTab`; Karl, 2026-12-22: the flow is what gives context on a phone). The Tape
+  // Under More until it is switched on in Settings (`phoneTapeTab`; Karl, 2026-12-22: the flow is what gives context on a phone). The Tape
   // takes the whole area instead of sitting beside the map: the flow column's list of every order, or the chart of the tape
   // (panes/candle-pane.ts), chosen by the top bar's switch (Karl, 2026-11-14: the list is the default).
-  { id: 'candle', label: t('Tape'), tip: t('Every order as it arrives, newest on top, made for a phone. The wave button in the top bar shows the tape as a chart.'), needs: 'tape',
+  { id: 'candle', label: t('Tape'), tip: t('Every order as it arrives, newest on top, made for a phone. The wave button in the top bar shows the tape as a chart.'), needs: 'tape', more: { name: t('Tape'), what: t('Every order as it arrives') },
     icon: svg('<path d="M12 3v4M12 17v4"/><rect x="8" y="7" width="8" height="10" rx="1"/><path d="M9.5 10h2M12.5 12.5h2M9.5 15h2" stroke-width="1.5"/>') },
 ];
 
@@ -89,13 +98,18 @@ export function keepOldTab(storage: Pick<Storage, 'getItem' | 'setItem'>, return
   } catch { return false; }
 }
 
-/** The tabs available for these pane switches, in order. */
+/** The mark on the More tab. */
+const MORE_ICON = svg('<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g>');
+
+/** The tabs in the bar for these pane switches, in order. */
 export const tabsFor = (show: TabNeeds): DockTab[] => DOCK_TABS.filter(t => !t.needs || show[t.needs]).map(t => t.id);
+/** The tabs under More for these pane switches, in order: those with no tab of their own in the bar. */
+export const moreFor = (show: TabNeeds): DockTab[] => DOCK_TABS.filter(t => t.more && !show[t.needs!]).map(t => t.id);
 /**
- * The tab to show: the wanted one when it exists, otherwise the map. On another coin than BTC there is no Liq tab, so a phone left on it opens on the
+ * The tab to show: the wanted one when the bar or More has it, otherwise the map. On another coin than BTC there is no Liq tab, so a phone left on it opens on the
  * Map there; what was tapped stays saved, and BTC opens on Liq again.
  */
-export const resolveTab = (wanted: DockTab, show: TabNeeds): DockTab => tabsFor(show).includes(wanted) ? wanted : 'map';
+export const resolveTab = (wanted: DockTab, show: TabNeeds): DockTab => tabsFor(show).includes(wanted) || moreFor(show).includes(wanted) ? wanted : 'map';
 
 /**
  * How big the pane beside the map is: a share of the map area by default (a book needs more rows than a strip of statistics),
@@ -117,6 +131,13 @@ export class Dock {
   readonly grip = el('div', { class: 'dock-grip', role: 'separator', ariaLabel: t('Resize the panel'), tip: t('Drag to resize the panel. Double-tap to reset it.') }, el('i'));
   /** The mark under the open tab (the top of its button upright, its edge on the rail): it slides to the tab chosen instead of jumping. */
   readonly ink = el('i', { class: 'dock-ink', ariaHidden: 'true' });
+  /** More: the tray of the tabs the bar has no button for, over the bar (beside the rail held sideways), and what dims the page behind it. */
+  readonly tray = el('div', { class: 'dock-tray', role: 'group', ariaLabel: t('More'), hidden: true });
+  readonly veil = el('div', { class: 'dock-veil', hidden: true });
+  #more = el('button', { type: 'button', class: 'dock-tab dock-more', ariaHasPopup: 'true', ariaExpanded: 'false', tip: t('More views: depth, open interest, delta, long/short, statistics and the tape.'), onclick: () => this.#openMore(this.tray.hidden) });
+  #tiles = new Map<DockTab, HTMLButtonElement>();
+  /** The tabs with a button of their own in the bar, as last told (`sync`). */
+  #own: ReadonlySet<DockTab> = new Set();
   #wanted: DockTab | null = read();
   #tab: DockTab = 'map';
   #buttons = new Map<DockTab, HTMLButtonElement>();
@@ -133,28 +154,69 @@ export class Dock {
       button.insertAdjacentHTML('afterbegin', spec.icon); button.append(label);
       button.dataset.tab = spec.id;
       this.#buttons.set(spec.id, button); this.root.append(button);
+      if (!spec.more) continue;
+      const tile = el('button', { type: 'button', class: 'dock-tile', onclick: () => this.select(spec.id) });
+      tile.insertAdjacentHTML('afterbegin', spec.icon);
+      tile.append(el('span', {}, el('b', { textContent: spec.more.name }), el('small', { textContent: spec.more.what })));
+      this.#tiles.set(spec.id, tile); this.tray.append(tile);
     }
-    this.root.append(this.ink);
+    this.#more.insertAdjacentHTML('afterbegin', MORE_ICON); this.#more.append(el('span', { textContent: t('More') }));
+    this.root.append(this.#more, this.ink);
     main.append(this.grip);
-    this.#bindGrip();
-    onLayoutMode(() => { this.#size(); this.#moveInk(false); });
+    this.#bindGrip(); this.#bindMore();
+    onLayoutMode(() => { this.#openMore(false); this.#size(); this.#moveInk(false); });
     // The bar's own size changes with the window, the tabs shown and the language (a longer word), and the mark follows the button it is under.
     new ResizeObserver(() => this.#moveInk(false)).observe(this.root);
   }
 
   get tab(): DockTab { return this.#tab; }
+  /** The pane under the map open from More, by its switch: the page has it there for as long as its tab is open (store.ts `morePane`). */
+  get borrowed(): MorePane | null { return this.#fromMore(this.#tab) && this.#tab !== 'candle' ? this.#tab as MorePane : null; }
+  /** Whether a tab is one of More's, with no button of its own in the bar. */
+  #fromMore(tab: DockTab): boolean { return this.#tiles.has(tab) && !this.#own.has(tab); }
 
-  /** Show or hide tabs to match the pane switches; a tab whose pane was switched off falls back to the map. */
+  /** The bar's tabs and More's to match the pane switches; a tab neither has any more falls back to the map. */
   sync(show: TabNeeds): void {
-    const available = new Set(tabsFor(show));
-    for (const [id, button] of this.#buttons) button.hidden = !available.has(id);
+    this.#own = new Set(tabsFor(show));
+    const more = new Set(moreFor(show));
+    for (const [id, button] of this.#buttons) button.hidden = !this.#own.has(id);
+    for (const [id, tile] of this.#tiles) tile.hidden = !more.has(id);
+    this.#more.hidden = !more.size;
     this.#apply(resolveTab(this.#wanted ?? DEFAULT_TAB, show));
   }
 
+  /** Open More's tray, or put it away. It stands on the bar's edge: over it upright, beside the rail held sideways. */
+  #openMore(open: boolean): void {
+    if (this.tray.hidden !== open) return;
+    if (open) {
+      const bar = this.root.getBoundingClientRect(), at = `${this.#axis() === 'landscape' ? window.innerWidth - bar.left : window.innerHeight - bar.top}px`;
+      this.tray.style.setProperty('--dock-at', at); this.veil.style.setProperty('--dock-at', at);
+    }
+    this.tray.hidden = this.veil.hidden = !open;
+    this.#more.setAttribute('aria-expanded', String(open)); this.#more.classList.toggle('open', open);
+  }
+  /**
+   * The tray goes with a choice, a tap on More again, a press anywhere else, and Escape. What it dims goes on the click, not the press: taken away on the
+   * press, the tap's own click would land on the map under it.
+   */
+  #bindMore(): void {
+    this.veil.addEventListener('click', () => this.#openMore(false));
+    document.addEventListener('pointerdown', event => {
+      if (this.tray.hidden || !(event.target instanceof Node)) return;
+      if (!this.tray.contains(event.target) && !this.#more.contains(event.target) && event.target !== this.veil) this.#openMore(false);
+    }, true);
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || this.tray.hidden) return;
+      // Used here: what listens later (the drawing tools' Esc) leaves it alone.
+      event.preventDefault(); this.#openMore(false); this.#more.focus();
+    }, true);
+  }
+
   /** Open `tab` for this visit, as the page decides (a pane switched on that sits there), without saving it as the tab a phone opens on. */
-  show(tab: DockTab): void { this.#wanted = tab; this.#apply(tab); }
+  show(tab: DockTab): void { this.#openMore(false); this.#wanted = tab; this.#apply(tab); }
 
   select(tab: DockTab): void {
+    this.#openMore(false);
     // Tapping the tab that is already open closes the pane: the quickest way back to a full-screen map.
     const next = tab === this.#tab && tab !== 'map' ? 'map' : tab;
     this.#wanted = next;
@@ -164,6 +226,8 @@ export class Dock {
 
   #apply(tab: DockTab): void {
     for (const [id, button] of this.#buttons) { const on = id === tab; button.classList.toggle('on', on); button.setAttribute('aria-selected', String(on)); }
+    for (const [id, tile] of this.#tiles) { const on = id === tab; tile.classList.toggle('on', on); tile.setAttribute('aria-pressed', String(on)); }
+    this.#more.classList.toggle('on', this.#fromMore(tab));
     this.main.dataset.tab = tab;
     this.#size();
     const changed = tab !== this.#tab;
@@ -176,7 +240,7 @@ export class Dock {
    * sideways). `slide`: only a tab that was chosen moves it with the transition; a new window size, tab list or the first showing just places it.
    */
   #moveInk(slide: boolean): void {
-    const on = this.#buttons.get(this.#tab);
+    const on = this.#fromMore(this.#tab) ? this.#more : this.#buttons.get(this.#tab);
     // A desktop does not show the bar at all (no layout, no box): nothing to place, and the first look when it does comes with the next size change.
     if (!on || on.hidden || !on.offsetParent) return;
     const sideways = this.#axis() === 'landscape';

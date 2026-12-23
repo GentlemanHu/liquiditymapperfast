@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { DEFAULT_SHARE, DEFAULT_TAB, DOCK_TABS, axisOf, clampSize, fillsArea, keepOldTab, resolveTab, tabsFor } from '../src/app/dock.ts';
+import { DEFAULT_SHARE, DEFAULT_TAB, DOCK_TABS, axisOf, clampSize, fillsArea, keepOldTab, moreFor, resolveTab, tabsFor } from '../src/app/dock.ts';
+import { paneOn } from '../src/app/pane-on.ts';
 import { DEFAULT_SHOW } from '../src/app/store.ts';
 import { starterScripts } from '../src/app/script/starter.ts';
 
@@ -51,12 +52,42 @@ test('another coin than BTC has no Liq tab: a phone left on it opens on the Map 
   assert.doesNotMatch(sync, /localStorage/);
 });
 
-test('the Tape is off a phone\'s bar until its switch in Settings is on (Karl, 2026-12-22), and comes last', () => {
-  assert.ok(!tabsFor({ ...DEFAULT_SHOW, liq: true }).includes('candle'));
-  assert.equal(resolveTab('candle', DEFAULT_SHOW), 'map', 'switched off while it is open: the Map');
-  assert.equal(tabsFor({ ...DEFAULT_SHOW, liq: true, script: true, tape: true }).at(-1), 'candle');
+test('More holds every view the bar has no button for, two taps away; one switched on in Settings has a tab of its own (Karl, 2026-12-23)', () => {
+  const start = { ...DEFAULT_SHOW, liq: true, script: false };
+  assert.deepEqual(moreFor(start), ['depth', 'oi', 'delta', 'ls', 'stats', 'candle']);
+  assert.deepEqual(moreFor({ ...start, oi: true, tape: true }), ['depth', 'delta', 'ls', 'stats'], 'not twice');
+  assert.deepEqual(tabsFor({ ...start, oi: true }), ['map', 'liq', 'flow', 'book', 'oi']);
+  // What More has open is a tab like any other: kept over a reload, and over its switch in Settings going off.
+  for (const tab of moreFor(start)) assert.equal(resolveTab(tab, start), tab);
+  assert.equal(resolveTab('script', { ...start, script: false }), 'map', 'the Scripts tab is there only for scripts drawn in rows');
+  // Each says what it shows: a phone has no tips to read. Its switch is what the tray reads.
+  for (const tab of DOCK_TABS.filter(t => t.more)) { assert.ok(tab.needs, tab.id); assert.ok(tab.more!.name && tab.more!.what.length <= 34, tab.id); }
+});
+
+test('a view opened from More is drawn while its tab is open and leaves no switch on behind it', () => {
+  const off = { show: { ...DEFAULT_SHOW }, morePane: null }, oi = { ...off, morePane: 'oi' as const };
+  assert.equal(paneOn(off, 'oi'), false); assert.equal(paneOn(oi, 'oi'), true); assert.equal(paneOn(oi, 'delta'), false);
+  assert.equal(paneOn({ show: { ...DEFAULT_SHOW, delta: true } }, 'delta'), true, 'switched on, wherever');
+  const main = fs.readFileSync('src/app/main.ts', 'utf8'), store = fs.readFileSync('src/app/store.ts', 'utf8');
+  assert.match(main, /p\.root\.hidden = !paneOn\(s, key\)/);
+  assert.match(main, /const morePane = isPhone\(\) \? dock\.borrowed : null; if \(store\.state\.morePane !== morePane\) store\.set\(\{ morePane, show: \{ \.\.\.store\.state\.show \} \}\);/);
+  assert.match(main, /tape: s\.phoneTapeTab \}\);\n    syncMore\(\);/, 'told as the tabs are laid out');
+  assert.match(main, /dock\.onChange = \(\) => \{ syncMore\(\);/, 'and as a tab is chosen');
+  assert.doesNotMatch(/const PERSISTED: \(keyof AppState\)\[\] = \[[^\]]*\]/.exec(store)![0], /morePane/, 'the tab is what is saved');
+  // Nothing that asks whether one of these panes is wanted reads its switch alone.
+  for (const file of ['src/app/panes/heat-pane.ts', 'src/app/panes/ls-pane.ts', 'src/app/oi-fine.ts']) {
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /state\.show\.(?:oi|delta|ls|stats)\b/, file);
+  }
+});
+
+test('the Tape is under More until its switch in Settings is on, which gives it a tab of its own, the last (Karl, 2026-12-22 and 2026-12-23)', () => {
+  const start = { ...DEFAULT_SHOW, liq: true, script: false };
+  assert.ok(!tabsFor(start).includes('candle') && moreFor(start).includes('candle'));
+  assert.equal(tabsFor({ ...start, script: true, tape: true }).at(-1), 'candle', 'after the Scripts');
+  assert.ok(!moreFor({ ...start, tape: true }).includes('candle'));
+  assert.equal(resolveTab('candle', { ...start, tape: false }), 'candle', 'open from More, or left open there');
   assert.match(fs.readFileSync('src/app/toolbar.ts', 'utf8'), /phoneTapeTab: /);
-  // A chosen tab whose pane was switched off falls back to the map.
+  // A chosen tab that neither the bar nor More has any more falls back to the map.
   assert.equal(resolveTab('flow', { ...DEFAULT_SHOW, cvd: false }), 'map');
 });
 

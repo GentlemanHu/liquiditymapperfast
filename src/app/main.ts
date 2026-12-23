@@ -13,6 +13,7 @@ import { ANCHOR_BAR_MS, PROFILE_ANCHOR_REACH_MS, anchorAt } from './traded/ancho
 import type { DataSource } from './source.ts';
 import { loadKernels } from './kernels.ts';
 import { Store, autoTheme, initialState, knownHere, slotsFor, themeChange, type AppState } from './store.ts';
+import { paneOn } from './pane-on.ts';
 import { paletteOf, resolveThemeId } from './theme.ts';
 import { applyLook, type LookSettings } from './look.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
@@ -270,7 +271,7 @@ async function main(): Promise<void> {
   const dock = new Dock(main);
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);
-  app.append(toolbar.root, main, dock.root, statusbar.root);
+  app.append(toolbar.root, main, dock.veil, dock.tray, dock.root, statusbar.root);
   // The page's second view, Macro (macro/switch.ts): the whole price history over the live view, which stays awake behind it but draws nothing.
   const views = new ViewSwitch({
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
@@ -710,26 +711,26 @@ async function main(): Promise<void> {
   // A drag in the Delta pane sums up its own candles (range/delta-lines.ts): what it drew, in its own terms.
   const deltaSummary = new DeltaRangeSummary();
   range.useProvider({
-    pane: 'delta', title: () => t('Delta'), shown: () => store.state.show.delta, barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
+    pane: 'delta', title: () => t('Delta'), shown: () => paneOn(store.state, 'delta'), barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
     lines: (sel, shown) => deltaSummary.lines(sel, delta.rangeHeld, shown, deltaHeldKey(store.state, deltaIds(store.state, hub.flow)), pageNow(), store.state.timeZone),
   });
   // A drag in the OI pane sums up its own bars (range/oi-lines.ts): what it drew, and the liquidations the map holds on its markets.
   const oiSummary = new OiRangeSummary();
   range.useProvider({
     // Its bars: the map's longer candles where the pane draws them zoomed out (oi-group.ts), so a drag holds whole drawn candles.
-    pane: 'oi', title: () => t('Open interest'), shown: () => store.state.show.oi, barMs: () => oi.rangeHeld?.tfMs ?? TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
+    pane: 'oi', title: () => t('Open interest'), shown: () => paneOn(store.state, 'oi'), barMs: () => oi.rangeHeld?.tfMs ?? TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
     lines: (sel, shown) => oiSummary.lines(sel, oi.rangeHeld, shown, store.state.liquidations.on ? { items: hub.liquidations.items, version: hub.liquidations.version, min: scaledUsd(store.state.liquidations.minUsd), held: hub.liquidationsHeld } : null, oiHeldKey(store.state), pageNow(), store.state.timeZone),
   });
   // A drag in the Bar stats pane sums up its chosen statistics over the candles (range/bars-lines.ts), each by its own rule.
   const barsSummary = new BarsRangeSummary();
   range.useProvider({
-    pane: 'bars', title: () => t('Bar stats'), shown: () => store.state.show.stats, barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
+    pane: 'bars', title: () => t('Bar stats'), shown: () => paneOn(store.state, 'stats'), barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
     lines: (sel, shown) => barsSummary.lines(sel, bars.rangeHeld, shown, barStatsHeldKey(store.state, heat.footprintMarkets(store.state)), pageNow(), store.state.timeZone, !enabledStats(store.state.barStats).length),
   });
   // A drag in the Long/Short pane sums up each venue's readings over the stretch (range/ls-lines.ts), as the pane draws them.
   const lsSummary = new LsRangeSummary();
   range.useProvider({
-    pane: 'ls', title: () => t('Long/Short'), shown: () => store.state.show.ls, barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
+    pane: 'ls', title: () => t('Long/Short'), shown: () => paneOn(store.state, 'ls'), barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
     lines: (sel, shown) => { const off = !store.state.lsExchanges, ids = off ? [] : lsIds(store.state, hub); return lsSummary.lines(sel, ls.rangeHeld, shown, lsHeldKey(store.state, ids), pageNow(), store.state.timeZone, !ids.length, off, ls.netDrawn); },
   });
   // A drag in the Funding pane sums up the venue it shows over the stretch (range/funding-lines.ts): settled funding by the time each
@@ -822,7 +823,7 @@ async function main(): Promise<void> {
   // before the free last 24. All are BTC's, so on another coin the lines are words.
   setPlusDoors(() => !isPhone() || currentCoin().coin !== BTC.coin ? null : {
     groups: () => { if (!store.state.liqLevels.on) store.set({ liqLevels: { ...store.state.liqLevels, on: true } }); dock.show('liq'); },
-    history: () => { store.set({ show: { ...store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
+    history: () => { store.set({ depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
     trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
     compass: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.compass.set({ on: true }); }); },
   });
@@ -961,7 +962,7 @@ async function main(): Promise<void> {
     return [];
   }, () => toolbar.quote.refresh());
   toolbar.quote.dayAgo = now => dayAgo.at(store.state.marketId, now);
-  dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
+  dock.onChange = () => { syncMore(); liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
   if (asksForMacro(location.search)) void views.go('macro', undefined, true);
@@ -1188,7 +1189,7 @@ async function main(): Promise<void> {
     gutters();
     // Every pane under the map follows its switch, by the layouts' own map of them: the Funding pane, left out of a list written out by
     // hand here, showed for everyone whatever its switch said (2026-11-07). The Scripts pane is there only for scripts drawn in rows.
-    for (const p of strip) { const key = PANE_SHOW_KEY[p.id]; if (key && p.id !== 'script') p.root.hidden = !s.show[key]; }
+    for (const p of strip) { const key = PANE_SHOW_KEY[p.id]; if (key && p.id !== 'script') p.root.hidden = !paneOn(s, key); }
     // The Depth panes (depth-copies.ts): all follow the Depth switch; the first, shown by it above, is left out once closed while copies are left,
     // and on a phone, whose Depth tab shows one pane, only the first is there.
     const depthIds = depthPanes(s.depthFirst, s.depthCopies);
@@ -1209,7 +1210,10 @@ async function main(): Promise<void> {
     // left opens only where they are there for the coin on screen (BTC only for now), else the Map does.
     const liqOn = s.liqLevels.on && !!liqLevelsUrl();
     dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn && currentCoin().coin === BTC.coin, tape: s.phoneTapeTab });
+    syncMore();
   };
+  // The pane a phone has open from its More tab is there while that tab is (store.ts `morePane`): told with the switches, whose listeners it is news to.
+  const syncMore = (): void => { const morePane = isPhone() ? dock.borrowed : null; if (store.state.morePane !== morePane) store.set({ morePane, show: { ...store.state.show } }); };
   script.onRowsChanged = () => layout();
 
   /** A Range selection is being dragged (the `range` subscription below). */
