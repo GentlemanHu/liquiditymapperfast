@@ -1,4 +1,5 @@
 import './macro.css';
+import './studio.css';
 import { INDICATORS, indicator } from './catalog.ts';
 import { loadChain, loadCost, loadPrices } from './load.ts';
 import { MacroStore, isMacroCoin } from './state.ts';

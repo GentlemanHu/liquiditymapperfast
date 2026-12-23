@@ -25,6 +25,8 @@ import { Replay } from './replay.ts';
 import { FoldChart } from './fold-chart.ts';
 import { Survived } from './survived.ts';
 import { openMyData } from '../backup-panel.ts';
+import type { StudioView } from '../look-view.ts';
+import { MacroStudio } from './studio.ts';
 import { HereCard } from './here-card.ts';
 import { COMPASS, CompassView, type Members } from './compass-view.ts';
 import { CompassKey } from './compass-key.ts';
@@ -42,6 +44,8 @@ export interface MacroDeps {
   knob(): HTMLElement;
   /** Open the page's guide at this view's part of it, or at one of its chapters. */
   guide(section?: string): void;
+  /** Open the page's Design Studio. */
+  appearance(): void;
   /** What Plus opens here (the Compass); null on a page that offers no membership. */
   readonly members: Members | null;
   /** Whether this view's tour may start by itself the first time the view is opened. */
@@ -90,7 +94,7 @@ export class MacroPage {
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: (id, back) => this.reading(id, back), look: () => this.look, dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
-      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), tour: () => { void this.tour.take(); }, picture: () => this.picture(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
+      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), tour: () => { void this.tour.take(); }, picture: () => this.picture(), appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
     });
     chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
     this.#stage.append(this.drawing.rail, chart.root, this.#fold.root); this.root.append(this.bar.root, this.#stage, this.drawing.root);
@@ -152,6 +156,8 @@ export class MacroPage {
   #tried: GaugeLook | null = null;
   tryLook(look: GaugeLook | null): void { this.#tried = look; this.#dress(); }
   #dress(): void { this.bar.sync(); this.#cards.dress(); }
+  /** This view's part of the page's Design Studio, for one time it opens. */
+  studio(): StudioView { return new MacroStudio(this); }
 
   /** How many of the indicators known on a day say the price stands high, how many low, as the lamps show it. */
   tally(day: number): { high: number; low: number; of: number } {
@@ -277,8 +283,9 @@ export class MacroPage {
 
   // ---- what is drawn ---------------------------------------------------------------------------------------------------------------
 
-  #candles(): { kind: CandleKind; ink(up: boolean): BatchInk } {
-    const s = this.deps.store.state, p = this.#palette, filled = s.chartType === 'candles';
+  #candles(): { kind: CandleKind; ink(up: boolean): BatchInk } { return this.candlesIn(this.#palette); }
+  candlesIn(p: Palette): { kind: CandleKind; ink(up: boolean): BatchInk } {
+    const s = this.deps.store.state, filled = s.chartType === 'candles';
     return { kind: filled ? 'filled' : s.chartType === 'bars' ? 'bars' : s.chartType === 'outline' ? 'outline' : 'filled', ink: up => { const dir = up ? 'up' : 'down', own = s.candleColors[dir], ink = candleInk(s.candleColors, dir, p, filled || s.chartType === 'line'), tint = own.wick ?? ink.body; return { ...ink, tint, rim: 0, sheer: false } as BatchInk; } };
   }
 
@@ -302,6 +309,13 @@ export class MacroPage {
     this.#fold.refresh(); this.#survived.refresh(); this.#here.refresh(); this.drawing.refresh();
     this.#say(); this.#place(); this.bar.sync(); chart.invalidate(); this.compass.refresh();
     if (s.measure === COMPASS && chart.measure && !m) this.measure('');
+  }
+  /** Have another chart show what this one shows, in a theme's colours: the Design Studio's picture of the view. What draws itself (the Compass) keeps to this one, whose room it has measured. */
+  mirror(chart: MacroChart, p: Palette): void {
+    const own = this.chart, v = own.view, ink = (id: string, or: string): string => { const i = this.ready(id)?.i; return i ? (this.#inks.get(i.id) ?? i.color)[p.dark ? 1 : 0] : or; };
+    chart.days = own.days; chart.decimals = own.decimals; chart.grain = own.grain; chart.cost = own.cost; chart.holders = own.holders; chart.tint = own.tint; chart.halvings = own.halvings; chart.turns = own.turns; chart.bubbles = own.bubbles; chart.stay = own.stay; chart.measure = own.measure; chart.flat = own.flat; chart.auto = own.auto;
+    chart.lines = own.lines.map(l => ({ ...l, color: ink(this.#lineOwner.get(l.id) ?? '', l.color) })); chart.strips = own.strips.filter(s => !s.art).map(s => ({ ...s, color: ink(s.id, s.color) }));
+    chart.view.scale = v.scale; chart.view.t0 = v.t0; chart.view.t1 = v.t1; chart.view.p0 = v.p0; chart.view.p1 = v.p1; chart.invalidate();
   }
   /** The highest price so far and the lowest since: where the price is now lies between them, so they are named before all other turns. */
   #range(): Turn[] {

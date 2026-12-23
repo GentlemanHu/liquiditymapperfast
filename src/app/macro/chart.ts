@@ -4,7 +4,7 @@ import type { Palette } from '../theme.ts';
 import { textOn } from '../theme.ts';
 import { CandleBatch, type BatchInk, type CandleKind } from '../candle-paint.ts';
 import { candleMinPx, candleShape, stickMinPx } from '../candle-shape.ts';
-import { deviceLength, pixelRatio, screenRatio, sharpens } from '../pixel-ratio.ts';
+import { deviceLength, pixelRatio, screenRatio, sharpens, unsharpen, type Sharpened } from '../pixel-ratio.ts';
 import { paintWatermark } from '../watermark.ts';
 import { TAG_H, paintKeyTags, placeKeyTags, type KeyTag } from '../keylevels/paint.ts';
 import { distToSegment, type Projection } from '../draw/geometry.ts';
@@ -189,8 +189,11 @@ export class MacroChart {
     this.root.append(this.base, this.over);
     this.#listen();
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this.resize(); this.invalidate(); }).observe(this.root);
-    sharpens({ resize: () => this.resize(), paint: () => { this.#paint(); this.#paintOver(); } });
+    sharpens(this.#sharp);
   }
+  readonly #sharp: Sharpened = { resize: () => this.resize(), paint: () => { this.#paint(); this.#paintOver(); } };
+  /** Taken off the page for good: no picture draws it any more. */
+  done(): void { unsharpen(this.#sharp); cancelAnimationFrame(this.#frame); cancelAnimationFrame(this.#overFrame); this.#move = null; }
 
   // ---- the room --------------------------------------------------------------------------------------------------------------------
 

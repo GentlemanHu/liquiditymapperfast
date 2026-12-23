@@ -43,6 +43,8 @@ export interface BarHost {
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
   myData(at: HTMLElement): void; guide(): void; tour(): void; picture(): void;
+  /** The page's Design Studio, which has a part of this view's; on a computer its key is in the bar along the foot. */
+  appearance(): void;
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
   compass(): HTMLElement | null; turnCompass(): void; compassCard(at: HTMLElement): void;
 }
@@ -214,7 +216,7 @@ export class MacroBar {
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')], ...(h.valueFold() ? [['value', t('Value')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Tour'), '', () => { closePanel(); h.tour(); }, 'tour-btn')));
+        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Tour'), '', () => { closePanel(); h.tour(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
     });
   }
 
@@ -257,7 +259,7 @@ export class MacroBar {
   fit(): void {
     const root = this.root; if (!root.clientWidth || compactBar()) { root.style.removeProperty('--bar-zoom'); return; }
     const keys = this.#pinned(this.host.coin()).reverse().flatMap(id => { const k = this.#inst.get(id); return k ? [k.button] : []; });
-    const decks = [...root.children] as HTMLElement[], one = (): boolean => { const a = decks[0], b = decks[decks.length - 1]; return !a || !b || Math.abs(a.offsetTop - b.offsetTop) < 12; };
+    const decks = [...root.children] as HTMLElement[], one = (): boolean => { const seen = decks.filter(d => d.offsetWidth > 0), a = seen[0], b = seen[seen.length - 1]; return !a || !b || Math.abs(a.offsetTop - b.offsetTop) < 12; };
     const show = (away: number): void => { keys.forEach((k, i) => setHidden(k, i < away)); for (const d of decks) { const own = d.querySelectorAll<HTMLElement>('.mc-inst'); if (own.length) setHidden(d, [...own].every(k => k.hidden)); } };
     let zoom = 1, away = 0; root.style.setProperty('--bar-zoom', '1'); show(0);
     while (!one() && zoom > 0.91) { zoom -= 0.03; root.style.setProperty('--bar-zoom', zoom.toFixed(2)); }

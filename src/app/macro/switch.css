@@ -47,3 +47,5 @@ html[data-view="macro"] #app > main.mc-shrinking { visibility: visible; position
 @media (prefers-reduced-motion: reduce) { .mc-views .mc-kn-turns, .mc-views.held .mc-kn-turns { transition: none; } .mc-views .mc-kn-stop.on > circle, .mc-views.knock .mc-kn-turns { animation: none; } }
 /* The foot's price is the live view's coin; the history has its own on its axis, and may show another coin. */
 html[data-view="macro"] .statusbar > .status-mark { display: none; }
+/* And its Bar key, and what that bar leaves out: they arrange the live view's bar. The history's is arranged in its catalogue. */
+html[data-view="macro"] .statusbar :is(.bar-customize-btn, .offbar-btn) { display: none; }
