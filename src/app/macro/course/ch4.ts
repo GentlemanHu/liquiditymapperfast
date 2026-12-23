@@ -41,7 +41,7 @@ export const CHAPTER4: Chapter = {
       ask: c => t('Perhaps the price was higher in between and let them out. Pick a day between the two on which it closed above {price}.', { price: price(c, Q) }),
       control: c => ({ do: 'day', from: at(c, P) + 1, to: at(c, Q) - 1, none: true }), scene: c => pair(c),
       judge(a, c) {
-        const none = t('There is none: on none of the {n} days in between did it close higher. So no coin got out because of the price.', { n: at(c, Q) - at(c, P) - 1 });
+        const none = t('There is none: on none of the {n} days in between did it close higher. So it can’t be the price that made the count fall.', { n: at(c, Q) - at(c, P) - 1 });
         if (a.kind === 'day' && !c.tries) return { tag: 'a day', next: 'helped', say: t('{day}: {price}. Lower.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }) };
         return { tag: a.kind === 'none' ? 'there-is-none' : a.kind === 'day' ? 'a-second-one' : 'dk', next: 'move', say: a.kind === 'day' ? join(t('{day}: {price}. Lower again.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }), none) : none };
       },
@@ -61,8 +61,9 @@ export const CHAPTER4: Chapter = {
       judge(a, c) {
         const goal = c.T.close(at(c, Q)), dk = at(c, '2015-01-14'), to = a.kind === 'day' ? a.day : dk, p = c.T.close(to), w = { day: day(c.T, to), p: usd(p), b: day(c.T, at(c, Q)), now: usd(goal) }, look = pair(c, [sticker(c, to, goal)]);
         if (a.kind !== 'day') return { tag: 'dk', next: 'gone', look, keep: { moved: dk }, say: t('Only a move gives it a new sticker. Say it moves on {day}, at {p}. On {b} it counts as a coin in profit.', w) };
-        if (p < goal) return { tag: 'lower', next: 'gone', look, keep: { moved: to }, say: t('It moves on {day} and gets a new sticker: {p}. On {b} it counts as a coin in profit.', w) };
-        if (c.tries >= 2) { const d = { ...w, day: day(c.T, dk), p: usd(c.T.close(dk)) }; return { tag: 'higher, a third time', next: 'gone', look: pair(c, [sticker(c, dk, goal)]), keep: { moved: dk }, say: t('Too high again. Say it moves on {day}, at {p}. On {b} it counts as a coin in profit.', d) }; }
+        if (p < goal && to > at(c, P)) return { tag: 'lower', next: 'gone', look, keep: { moved: to }, say: t('It moves on {day} and gets a new sticker: {p}. On {b} it counts as a coin in profit.', w) };
+        if (c.tries >= 2) { const d = { ...w, day: day(c.T, dk), p: usd(c.T.close(dk)) }; return { tag: 'a third time', next: 'gone', look: pair(c, [sticker(c, dk, goal)]), keep: { moved: dk }, say: t('Not that one either. Say it moves on {day}, at {p}. On {b} it counts as a coin in profit.', d) }; }
+        if (p < goal) return { tag: 'lower, but too early', next: 'move', say: t('{day}: {p}, low enough. But then the coin was in profit on {a} already, and the count has fallen since. Pick a day after {a}.', { ...w, a: day(c.T, at(c, P)) }) };
         return { tag: 'higher', next: 'move', say: t('It moves on {day} and gets a new sticker: {p}. That isn’t under {now}, so it doesn’t count as a coin in profit. Look for a lower day.', w) };
       },
     },

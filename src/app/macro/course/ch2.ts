@@ -12,6 +12,8 @@ const now = (c: Ctx): Mark => ({ k: 'line', price: c.T.now, words: `${short(c.T,
 const coin = (c: Ctx, i: number): Mark => ({ k: 'coin', day: i, loss: c.T.close(i) > c.T.now, words: `${short(c.T, i)} · ${usd(c.T.close(i))}` });
 /** What a coin has lost, of a hundred dollars. */
 const lost = (c: Ctx, price: number): number => 100 * (1 - c.T.now / price);
+/** The price on the person's own coin; 0 where there is none, or where its loss would read as $0 of every $100. */
+const yours = (c: Ctx): number => { const p = c.m.coin === undefined ? 0 : c.T.close(c.m.coin); return p > c.T.now && lost(c, p) < 0.5 ? 0 : p; };
 const valued = (c: Ctx, by: Measure, id: Low): number => { const i = lowDay(c.T, id); return by === 'number' ? c.T.lost(i) : by === 'sticker' ? c.T.underSticker(i) : c.T.under(i); };
 const first = (c: Ctx, by: Measure): Low => LOW_IDS.reduce((a, b) => valued(c, by, b) > valued(c, by, a) ? b : a);
 const place = (c: Ctx, by: Measure, id: Low): number => 1 + LOW_IDS.filter(q => valued(c, by, q) > valued(c, by, id)).length;
@@ -57,14 +59,14 @@ export const CHAPTER2: Chapter = {
     },
     two: {
       ask: c => {
-        const p = c.m.coin === undefined ? 0 : c.T.close(c.m.coin), gone = Math.round(lost(c, p));
+        const p = yours(c), gone = Math.round(lost(c, p));
         if (p <= c.T.now) return t('Pick a day whose coin is at a loss on {day}, but by less than $10 of every $100.', { day: day(c.T, c.T.x) });
         return gone > 50 ? t('Your coin has lost ${gone} of every $100. Pick a day whose coin is at a loss too, but by less than $10 of every $100.', { gone }) : t('Your coin has lost ${gone} of every $100. Pick a day whose coin has lost more than $50 of every $100.', { gone });
       },
       control: c => ({ do: 'day', from: c.T.at('2021-01-01'), to: c.T.x - 1 }),
-      scene: c => { const p = c.m.coin === undefined ? 0 : c.T.close(c.m.coin), big = p > c.T.now && lost(c, p) <= 50.5; return see(c, '2021-01-01', c.T.x, [now(c), ...(p > c.T.now ? [coin(c, c.m.coin!)] : []), ...(c.tries ? [{ k: 'band', tone: 'accent', lo: big ? c.T.now * 2 : c.T.now, hi: big ? 130_000 : c.T.now / 0.9 } as Mark] : [])]); },
+      scene: c => { const p = yours(c), big = p > c.T.now && lost(c, p) <= 50.5; return see(c, '2021-01-01', c.T.x, [now(c), ...(p > c.T.now ? [coin(c, c.m.coin!)] : []), ...(c.tries ? [{ k: 'band', tone: 'accent', lo: big ? c.T.now * 2 : c.T.now, hi: big ? 130_000 : c.T.now / 0.9 } as Mark] : [])]); },
       judge(a, c) {
-        const p = c.m.coin === undefined ? 0 : c.T.close(c.m.coin), own = p > c.T.now, big = own && Math.round(lost(c, p)) <= 50, next = 'january';
+        const p = yours(c), own = p > c.T.now, big = own && Math.round(lost(c, p)) <= 50, next = 'january';
         const small = c.T.x - 1, high = c.T.at('2025-10-06'), shown = (i: number, j: number): Scene => see(c, '2021-01-01', c.T.x, [now(c), coin(c, i), coin(c, j)]);
         const given = { a: day(c.T, small), pa: usd(c.T.close(small)), x: Math.round(lost(c, c.T.close(small))), b: day(c.T, high), pb: usd(c.T.close(high)), y: Math.round(lost(c, c.T.close(high))) };
         const gone = Math.round(lost(c, p)), alike = t('The count takes both the same way: one coin at a loss.');
@@ -165,7 +167,7 @@ export const CHAPTER2: Chapter = {
       judge(a, c) {
         const id = c.m.worst2 ?? c.m.worst ?? '2026', next = 'words';
         if (a.kind !== 'key') return { tag: 'dk', next, say: t('Then keep the question: by what? The sentence doesn’t answer it either.') };
-        if (a.key === 'else') return { tag: 'something else', next, say: t('Fair. How fast it went, which exchange broke, what it cost you: those are measures too, and the chart knows none of them.') };
+        if (a.key === 'else') return { tag: 'something else', next, say: t('Fair. How fast it went, which exchange broke, what it cost you: those are measures too, and the sentence names none of them.') };
         const by = a.key as Measure, win = first(c, by), look = all(c, LOW_IDS.map((q): Mark => ({ k: 'flag', day: lowDay(c.T, q), words: by === 'number' ? `${mn(valued(c, by, q))}M` : `${pct(valued(c, by, q))} %`, tone: q === win ? 'accent' : 'plain' }))), keep = { by }, w = { month: lowMonth(c.T, id), winner: lowMonth(c.T, win), a: said(c, by, win), b: said(c, by, id) };
         if (win !== id) return { tag: 'doesn’t fit', next: 'clash', keep, look, say: t('By that measure {winner} comes first: {a}. {month}: {b}.', w) };
         return by === 'number' ? { tag: 'fits, by number', next, keep, look, say: t('By that measure {month} comes first: {b}. By the average sticker it comes fifth of six.', w) } : { tag: 'fits, by depth', next, keep, look, say: t('By that measure {month} comes first: {b}. By the number of coins it comes last.', w) };
@@ -176,8 +178,8 @@ export const CHAPTER2: Chapter = {
       control: c => ({ do: 'keys', keys: [{ key: 'day', words: lowMonth(c.T, c.m.worst2 ?? c.m.worst ?? '2026') }, { key: 'measure', words: t('The measure') }] }),
       scene: c => all(c, LOW_IDS.map((q): Mark => { const by = c.m.by ?? 'number'; return { k: 'flag', day: lowDay(c.T, q), words: by === 'number' ? `${mn(valued(c, by, q))}M` : `${pct(valued(c, by, q))} %`, tone: q === first(c, by) ? 'accent' : 'plain' }; })),
       judge(a, c) {
-        const next = 'words'; if (a.kind !== 'key') return { tag: 'dk', next, say: t('Both can stay, as long as you say what you measure.') };
-        return a.key === 'day' ? { tag: 'the day', next, keep: { worst2: first(c, c.m.by ?? 'number') }, say: t('Then it’s {winner}, by a measure you can name. That’s more than the sentence can do.', { winner: lowMonth(c.T, first(c, c.m.by ?? 'number')) }) } : { tag: 'the measure', next, say: t('Fair. How fast it went, which exchange broke, what it cost you: those are measures too, and the chart knows none of them.') };
+        const next = 'words', w = { month: lowMonth(c.T, c.m.worst2 ?? c.m.worst ?? '2026'), winner: lowMonth(c.T, first(c, c.m.by ?? 'number')) }; if (a.kind !== 'key') return { tag: 'dk', next, say: t('Then leave it open. By that measure it’s {winner}, and for {month} you’d need another one.', w) };
+        return a.key === 'day' ? { tag: 'the day', next, keep: { worst2: first(c, c.m.by ?? 'number') }, say: t('Then it’s {winner}, by a measure you can name. That’s more than the sentence can do.', w) } : { tag: 'the measure', next, say: t('Fair. How fast it went, which exchange broke, what it cost you: those are measures too, and the sentence names none of them.') };
       },
     },
     words: {
@@ -186,14 +188,14 @@ export const CHAPTER2: Chapter = {
         { id: 'more', text: t('More coins'), far: 'no', say: t('That part stands: {n} million. There are also more coins than ever, {coins} million.', { n: mn(c.T.lost(c.T.x)), coins: mn(c.T.coins(c.T.x)) }) }, { text: t('at a loss') },
         { id: 'ever', text: t('than ever.'), far: 'yes', say: t('As a number it’s true. As a share it’s as good as a tie: {m} of 100, and {n} in January 2015.', { m: c.T.seen[c.T.x]!, n: c.T.seen[lowDay(c.T, '2015')]! }) },
         { id: 'worst', text: t('The worst'), far: 'yes', say: t('A word that needs a measure. By the average sticker December 2026 comes fifth of six.') },
-        { id: 'crash', text: t('crash'), far: 'yes', say: t('By the fall from the high it was the mildest of the six: {a} %. In 2011 it was {b}.', { a: pct(c.T.under(c.T.x)), b: pct(c.T.under(lowDay(c.T, '2011'))) }) }, { text: t('ever.') },
+        { id: 'crash', text: t('crash'), far: 'yes', say: t('A crash is a fall from the high, and by that it was the mildest of the six: {a} %. In 2011 it was {b}.', { a: pct(c.T.under(c.T.x)), b: pct(c.T.under(lowDay(c.T, '2011'))) }) }, { text: t('ever.') },
       ] }),
       scene: c => all(c, bars(c)), judge: (): Verdict => ({ tag: 'done', next: END, say: '' }),
     },
   },
-  end: c => { const a = c.m.worst, b = c.m.worst2; return !a && !b ? t('You left it open which was the worst. That depends on the measure.') : a && b && a !== b ? t('You called {a} the worst at first, and {b} at the end.', { a: lowMonth(c.T, a), b: lowMonth(c.T, b) }) : t('You called {a} the worst, and now you can say by what.', { a: lowMonth(c.T, (a ?? b)!) }); },
+  end: c => { const a = c.m.worst, b = c.m.worst2, named = c.m.by !== undefined && first(c, c.m.by) === (b ?? a); return !a && !b ? t('You left it open which was the worst. That depends on the measure.') : a && b && a !== b ? t('You called {a} the worst at first, and {b} at the end.', { a: lowMonth(c.T, a), b: lowMonth(c.T, b) }) : named ? t('You called {a} the worst, and now you can say by what.', { a: lowMonth(c.T, (a ?? b)!) }) : t('You called {a} the worst. By what, that’s still open.', { a: lowMonth(c.T, (a ?? b)!) }); },
   own: () => t('More coins at a loss than at any low before, but 2011, 2015, 2018 and 2022 went deeper.'),
-  names: c => t('Elsewhere the average sticker is called “realized price”, and the price divided by it “MVRV”: {x} on that day.', { x: (c.T.now / c.T.sticker(c.T.x)).toFixed(2) }),
+  names: c => t('Elsewhere the average sticker is called “realized price”, and the price divided by it “MVRV”. On {day} that was {x}.', { x: (c.T.now / c.T.sticker(c.T.x)).toFixed(2), day: day(c.T, c.T.x) }),
   on: () => t('Still: at each of these six lows more than half of all coins were at a loss. Isn’t that a sign worth having?'),
 };
 export { all as history, place as rank };

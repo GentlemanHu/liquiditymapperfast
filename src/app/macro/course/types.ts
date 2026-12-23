@@ -28,8 +28,8 @@ export interface Memory {
   worst?: Low; worst2?: Low; by?: Measure;
   /** They placed the average sticker about right. */
   near?: boolean;
-  /** How much further the price may fall after a good sign, in per cent; the number their own bell rings at. */
-  limit?: number; bell?: number; picked?: readonly string[];
+  /** How much further the price may fall after a good sign, in per cent (`lent`: that was given to them, for want of a limit of their own); the number their own bell rings at. */
+  limit?: number; lent?: boolean; bell?: number; picked?: readonly string[];
   /** The bells they set without knowing the end, in 2012, 2016 and 2024. */
   bells?: readonly number[];
   /** The day their coin of 2013 moved (chapter 4). */

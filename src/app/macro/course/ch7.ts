@@ -18,6 +18,8 @@ function bell(c: Ctx, i: number): string {
   const ago = i - b.day, k = times(c.T.close(b.day) / c.T.close(i)); if (!ago) return t('on this very day');
   return k === '1' ? tn(ago, '{n} day ago, at about this price', '{n} days ago, at about this price') : tn(ago, '{n} day ago, at {k} times this price', '{n} days ago, at {k} times this price', { k });
 }
+/** How many days before a day the person's own bell rang in the fall it belongs to; -1: it hadn't. */
+function ago(c: Ctx, i: number): number { const f = c.T.falls.find(q => i >= q.top && i < q.over), b = f && c.T.bell(f, bellOf(c), i); return b ? i - b.day : -1; }
 /** Of every hundred dollars gained or lost by the coins that moved lately: the losses, and the rest. */
 const parts = (c: Ctx, i: number): { a: number; b: number } => { const a = Math.round(c.T.lossPart(i)); return { a, b: 100 - a }; };
 const change = (share: number): string => share > 0 ? t('{n} % over it', { n: pct(share) }) : t('{n} % under it', { n: pct(share) });
@@ -65,8 +67,8 @@ const today = (c: Ctx, marks: Scene['marks'] = []): Scene => ({ from: c.T.at('20
 /** What has become of the edges set for 5 December 2026, up to the newest day there is. */
 export function since(c: Ctx): string {
   const last = c.T.days.n - 1, n = last - c.T.x, e = c.m.now, y = year(c, c.T.x, e ?? { lo: 0, hi: Infinity }), out = Math.min(...[y.under, y.over].filter(i => i >= 0), Infinity), low = y.low < 1;
-  const w = { n, day: day(c.T, last), price: usd(c.T.close(last)), out: Number.isFinite(out) ? day(c.T, out) : '', low: usd(c.T.close(y.lowDay)), at: day(c.T, y.lowDay), end: day(c.T, c.T.x + 365) }, over = n > 365;
-  return join(t('{n} days have passed since then: on {day} the price is {price}.', w), e && (Number.isFinite(out) ? t('It left your edges on {out}.', w) : over ? t('For the whole year it stayed within your edges.') : t('So far it has stayed within your edges.')), low ? t('The lowest close since is {low}, on {at}.', w) : t('No close since has been lower.'), e && !over && t('This browser remembers your edges. Write them down as well, and look again on {end}.', w));
+  const w = { n, day: day(c.T, last), price: usd(c.T.close(last)), out: Number.isFinite(out) ? day(c.T, out) : '', low: usd(c.T.close(y.lowDay)), at: day(c.T, y.lowDay), end: day(c.T, c.T.x + 365), start: usd(c.T.now) }, over = n > 365;
+  return join(t('{n} days have passed since then: on {day} the price is {price}.', w), e && (Number.isFinite(out) ? t('It left your edges on {out}.', w) : over ? t('For the whole year it stayed within your edges.') : t('So far it has stayed within your edges.')), low ? t('The lowest close since is {low}, on {at}.', w) : t('No close since was under {start}.', w), e && !over && t('This browser remembers your edges. Write them down as well, and look again on {end}.', w));
 }
 
 /** The edges somebody has set for that year, for whoever comes back to look; empty: there are none. */
@@ -82,7 +84,9 @@ export const CHAPTER7: Chapter = {
       judge(a) {
         if (a.kind === 'none') return { tag: 'I know this day', next: 'which', say: t('Is that so? Then show it.') };
         if (a.kind !== 'set') return { tag: 'dk', next: 'range', keep: { three: DEFAULT }, say: t('Then take these three: how many coins are at a loss, how deep, and what the people do who let go.') };
-        const ids = a.ids as CardId[], keep = { three: ids }; return ids.includes('taken') ? { tag: 'one about people', next: 'range', keep, say: t('Two ask about the price, and one about people: well chosen.') } : { tag: 'three times the price', next: 'swap', keep, say: t('Three answers, and one witness: all three hold the price against its past.') };
+        const ids = a.ids as CardId[], keep = { three: ids }, lamps = ids.includes('lamps');
+        if (ids.includes('taken')) return { tag: lamps ? 'people-and-lamps' : 'one-about-people', next: 'range', keep, say: lamps ? t('One asks about people, the other two about the price. The lamps too: nearly all of them go by it.') : t('Two ask about the price, and one about people: well chosen.') };
+        return { tag: lamps ? 'lamps-among-them' : 'three-times-the-price', next: 'swap', keep, say: lamps ? t('Three answers, and hardly more than one witness: two hold the price against its past, and so do nearly all the lamps.') : t('Three answers, and one witness: all three hold the price against its past.') };
       },
     },
     swap: {
@@ -144,19 +148,21 @@ export const CHAPTER7: Chapter = {
       judge(a) {
         const next = 'five'; if (a.kind !== 'key') return { tag: 'dk', next, say: t('Two days don’t say much, and these two were picked out of more than 3,500 days for being so alike. So take all such days.') };
         if (a.key === 'wrong') return { tag: 'the wrong questions', next: 'others', say: t('Then turn over the other five.') };
-        return a.key === 'few' ? { tag: 'too few', next, say: t('True, and there’s more: these two were searched for, out of more than 3,500 days, because they’re so alike. So take all such days.') } : { tag: 'worthless', next, say: t('They were right both times: so many coins at a loss, so deep. They only said nothing about the year after. Is that always so?') };
+        return a.key === 'few' ? { tag: 'too few', next, say: t('True, and there’s more: these two were searched for, out of more than 3,500 days, because they’re so alike. So take all such days.') } : { tag: 'worthless', next, say: t('They were right both times about the day itself. They only said nothing about the year after. Is that always so?') };
       },
     },
     others: {
       ask: () => t('Which of the eight would have told the two days apart?'),
       control: c => ({ do: 'cards', cards: cards(c, true), choose: 1, none: t('None of them'), heads: [short(c.T, a1(c)), short(c.T, b1(c))] }), scene: c => blind(c, b1(c), { open: true }),
       judge(a, c) {
-        const next = 'five', searched = t('And these two were searched for, out of more than 3,500 days, because they’re so alike. So take all such days.');
+        const next = 'five', searched = t('And these two were searched for, out of more than 3,500 days, because they’re so alike. So take all such days.'), rung = [ago(c, a1(c)), ago(c, b1(c))] as const, slide = rung[0] >= 20 && rung[1] >= 0 && rung[1] <= 10;
+        if (a.kind === 'none' && slide) { const q = cards(c, true).find(z => z.id === 'bell')!; return { tag: 'none, but the bell', next, say: t('Only your bell differs. First: {a}. Then: {b}. A slow slide the first time, a crash the second. Whether that decides, two days can’t tell. So take all such days.', { a: q.says!, b: q.second! }) }; }
         if (a.kind === 'none') return { tag: 'none', next, say: join(t('None of them.'), searched) };
         if (a.kind !== 'set') return { tag: 'dk', next, say: join(t('Look at the pairs: hardly any differs.'), searched) };
         const q = cards(c, true).find(z => z.id === a.ids[0])!, w = { a: q.says!, b: q.second! };
         if (q.id === 'lamps') { const i = c.T.at('2014-10-04'); return { tag: 'the lamps', next, say: t('{a} and {b}. More lamps on the better day? On {day} it was {b} as well, and a year later the price was {f} % lower. So take all such days.', { ...w, day: day(c.T, i), f: pct(1 - c.T.yearAfter(i).end) }) }; }
-        if (q.id === 'bell' && w.a !== w.b) return { tag: 'the bell', next, say: t('First: {a}. Then: {b}. The first was a slow slide, the second a crash. Whether that decides, two days can’t tell. So take all such days.', w) };
+        if (q.id === 'bell' && Math.min(...rung) >= 20) return { tag: 'the bell, both times long ago', next, say: join(t('First: {a}. Then: {b}. Both times it rang months before, and the price went on falling.', w), searched) };
+        if (q.id === 'bell' && slide) return { tag: 'the bell', next, say: t('First: {a}. Then: {b}. The first was a slow slide, the second a crash. Whether that decides, two days can’t tell. So take all such days.', w) };
         return { tag: 'another', next, say: join(t('{a} and {b}: hardly a difference.', w), searched) };
       },
     },
@@ -178,8 +184,10 @@ export const CHAPTER7: Chapter = {
       ask: () => t('Nobody knew what would come next. Set your edges for the twelve months after.'), control: c => ({ do: 'edges', ...REACH, dollars: c.T.now }), scene: c => today(c),
       judge(a, c) {
         const e = edgesOf(a), next = 'sure3'; if (!e) return { tag: 'dk', next, say: t('Then leave it open. That’s an answer too: the readings describe a day, they don’t say what comes next.') };
-        const w = dollars(c, e), last = c.m.five, narrower = last && Math.log(e.hi / e.lo) <= 0.5 * Math.log(last.hi / last.lo), keep = { now: e };
-        return narrower ? { tag: 'much narrower', next, keep, say: t('From {a} to {b}. Much narrower than for the days before. Then you know something about this day that those didn’t show.', w) } : { tag: 'as wide', next, keep, say: last ? t('From {a} to {b}. About as wide as for the days before.', w) : t('From {a} to {b}.', w) };
+        const w = dollars(c, e), last = c.m.five, wide = last ? Math.log(e.hi / e.lo) / Math.log(last.hi / last.lo) : 1, keep = { now: e };
+        if (wide < 0.7) return { tag: 'narrower', next, keep, say: t('From {a} to {b}. Narrower than for the days before. Then you know something about this day that those didn’t show.', w) };
+        if (wide > 1.4) return { tag: 'wider', next, keep, say: t('From {a} to {b}. Wider than for the days before. Then you expect something of this day that none of those showed.', w) };
+        return { tag: 'as wide', next, keep, say: last ? t('From {a} to {b}. About as wide as for the days before.', w) : t('From {a} to {b}.', w) };
       },
     },
     sure3: {
@@ -212,9 +220,9 @@ export const CHAPTER7: Chapter = {
     },
     words: {
       ask: () => t('And the last sentence. Tap the words that go too far.'),
-      control: c => { const e = c.m.now ?? c.m.first, w = c.m.now ? dollars(c, c.m.now) : null; return { do: 'words', parts: [
+      control: c => { const e = c.m.first; return { do: 'words', parts: [
         { id: 'back', text: t('Looking back,'), far: 'no', say: t('That part is honest. Most people leave it out.') }, { text: t('it') },
-        { id: 'was', text: t('was'), far: 'yes', say: w ? t('It is, now. On the day itself you set your edges from {a} to {b}.', w) : e ? t('It is, now. On the day itself you left room from {a} to {b} times the price.', { a: times(e.lo), b: times(e.hi) }) : t('It is, now. On the day itself you left it open.') },
+        { id: 'was', text: t('was'), far: 'yes', say: e ? t('It is, now. On the day itself you left room from {a} to {b} times the price.', { a: times(e.lo), b: times(e.hi) }) : t('It is, now. On the day itself you left it open.') },
         { id: 'obvious', text: t('obvious.'), far: 'yes', say: t('Two days with the same readings, and you’d have had to tell them apart.') },
       ] }; },
       scene: c => blind(c, a1(c), { open: true }), judge: (): Verdict => ({ tag: 'done', next: END, say: '' }),

@@ -84,7 +84,7 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/^Every great high has that sign/, () => ['2013-12-04', '2017-12-16', '2021-04-13', '2021-11-08', '2025-10-06'].every(d => seen(d) <= 1)],
   [/about 280 days on which at least 99 of 100/, () => { let n = 0; for (let i = at('2012-01-01'); i <= x; i++) if (T.seen[i]! <= 1) n++; return near(n, 280, 5); }],
   [/so do hundreds of days that weren’t one|and on hundreds of other days too/, () => T.daysWith(HALF).days.length > 300],
-  [/Every number either came too early or stayed silent/, () => { for (let n = 20; n <= 80; n++) if (bells(n).every(b => b && !b.late && b.further <= 0.1)) return false; return true; }],
+  [/Every number rang too early, too late or not at all/, () => { for (let n = 20; n <= 80; n++) if (bells(n).every(b => b && !b.late && b.further <= 0.1)) return false; return true; }],
   [/You called December 2026 the worst\. How that one ends nobody knew yet/, () => true],
   // Chapter 4
   [/^Fifteen months later/, () => near((at('2015-12-11') - at('2014-09-17')) / 30.44, 15, 0.5) && near(close('2015-12-11') / close('2014-09-17'), 1, 0.01)],
@@ -105,6 +105,7 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/The same with a wall and without|The walls made no difference|They made no difference|it made no difference|as often as any other price/, () => { const w = T.walls().walls.filter(q => q.came); return Math.round(100 * w.filter(q => q.broke).length / w.length) === Math.round(T.walls().any); }],
   [/coins that have lain still for five years not even 1 of 100/, () => T.again().old < 1],
   [/about every second one/i, () => near(T.again().young, 50, 3)],
+  [/^Not even 1\.|right: not even 1\./, () => { let n = 0; for (let i = at('2016-01-01'); i < x; i++) { const f = T.fate(i); if (f && f.then >= 200 && Math.round(100 * f.share) === 0) { n++; if (f.share >= 0.005) return false; } } return n > 100; }],
   [/The wall at \$84,000 held for two days|the wall at \$84,000/, () => round(Math.sqrt(WALL.lo * WALL.hi), 1000) === 84_000 && close('2026-01-29') < WALL.hi && close('2026-01-30') > WALL.lo && close('2026-01-31') < WALL.lo],
   [/Your coin from chapter 1|as in chapter 4|In chapter 1 you first said|Chapter 4 comes back|after chapter 6|of chapter 6|In chapter 6 you counted/, () => true],
   // Chapter 6
@@ -208,7 +209,7 @@ const crowd = met(T, 45, 11);
 function reads(where: string, text: string, most: number): void {
   assert.doesNotMatch(text, /undefined|NaN|Infinity|null|\[object|\{|\}| {2}|\$-| \.|\.\.|−−|“”/, `${where}: ${text}`); assert.equal(text, text.trim(), where); assert.ok(text.length <= most, `${where}: ${text.length} characters: ${text}`);
   assert.doesNotMatch(text, /“[^”]*“/, `${where}, quotation marks within quotation marks: ${text}`);
-  assert.doesNotMatch(text, /\b1 (days|times|coins|lamps|months|billion coins)\b/, `${where}: ${text}`); if (text) assert.match(text, /[.?!:”)]$/, `${where} ends without a stop: ${text}`);
+  assert.doesNotMatch(text, /(?<![\d.,])1 (days|times|coins|lamps|months|billion coins)\b/, `${where}: ${text}`); if (text) assert.match(text, /[.?!:”)]$/, `${where} ends without a stop: ${text}`);
 }
 /** Nothing here may read as advice, and the members' Compass is not for these pages. */
 const ADVICE = /\b(buy|sell|invest|entry|undervalued|overvalued|cheap now|opportunity|bottom is in|safe bet|guarantee|odds|compass)\b/i;

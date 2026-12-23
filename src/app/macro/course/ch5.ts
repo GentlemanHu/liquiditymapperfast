@@ -100,7 +100,7 @@ export const CHAPTER5: Chapter = {
         const i = at(c, TOUCH), low = c.T.lowest(i, i + 14); let out = i + 1; while (c.T.close(out) >= WALL.lo) out++;
         const w = { low: usd(c.T.close(low)), day: near(c.T, low), n: out - i, through: usd(c.T.close(out)) }, next = 'hold', guess: Mark[] = a.kind === 'price' ? [{ k: 'line', price: a.price, words: usd(a.price), tone: 'plain', dashed: true }] : [], look = see(c, '2025-11-01', '2026-02-20', '2026-02-14', [wall(), { k: 'flag', day: low, words: `${near(c.T, low)} · ${w.low}`, tone: 'accent' }, ...guess]);
         if (a.kind !== 'price') return { tag: 'dk', next, look, say: t('{n} days later the price was through, and on {day} it closed at {low}.', w) };
-        if (a.price > 82_000) return { tag: 'it holds', next, look, say: t('You let it hold. {n} days later the price was through, at {through}, and on {day} it closed at {low}.', w) };
+        if (a.price >= WALL.lo * 0.995) return { tag: 'it holds', next, look, say: t('You let it hold. {n} days later the price was through, at {through}, and on {day} it closed at {low}.', w) };
         if (a.price > 68_000) return { tag: 'not far enough', next, look, say: t('Through it, yes, and further: {low} on {day}.', w) };
         return a.price >= 56_000 ? { tag: 'about right', next, look, say: t('About there: {low} on {day}. The wall held for {n} days.', w) } : { tag: 'too low', next, look, say: t('Not that far: {low} on {day}. But the wall only held for {n} days.', w) };
       },
@@ -112,7 +112,7 @@ export const CHAPTER5: Chapter = {
       judge(a, c) {
         const q = tested(c), w = { k: q.broke, all: q.came.length, n: q.n, held: q.came.length - q.broke }, next = 'any', shown = { next, look: hung(c, true), truth: q.n };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('{k} of the {all}, that’s {n} of 100. Is that many? You’d need something to compare it with.', w) };
-        if (a.n <= 50) return { tag: 'you trust them', ...shown, say: t('You trust them. {k} of the {all} gave way, that’s {n} of 100.', w) };
+        if (a.n <= 40) return { tag: 'you trust them', ...shown, say: t('You trust them. {k} of the {all} gave way, that’s {n} of 100.', w) };
         if (a.n < q.n - 7) return { tag: 'too few', ...shown, say: t('More: {k} of the {all}, that’s {n} of 100.', w) };
         return a.n <= q.n + 7 ? { tag: 'about right', ...shown, say: t('About that: {k} of the {all}, {n} of 100.', w) } : { tag: 'too many', ...shown, say: t('Not quite so many: {k} of the {all}, {n} of 100. {held} held.', w) };
       },
@@ -153,9 +153,9 @@ export const CHAPTER5: Chapter = {
       control: () => ({ do: 'coins', of: still }), scene: c => { const f = followed(c); return { from: Math.min(f.day - 200, c.T.x - 500), to: c.T.x, cut: c.T.x, marks: [{ k: 'coin', day: f.day, loss: c.T.close(f.day) > c.T.now, words: `${short(c.T, f.day)} · ${usd(c.T.close(f.day))}` }] }; },
       judge(a, c) {
         const f = followed(c), w = { n: f.n }, next = 'words', shown = { next, truth: f.n, look: this.scene(c) };
-        if (a.kind !== 'count') return { tag: 'dk', ...shown, say: f.own ? t('{n}. Yours is one of them, if it has really lain still.', w) : t('{n}. The others have moved on.', w) };
-        if (Math.abs(a.n - f.n) <= 6) return { tag: 'about right', ...shown, say: t('{n}. You’ve got a feeling for it by now.', w) };
-        return a.n > f.n ? { tag: 'too many', ...shown, say: f.own ? t('Only {n}. A real coin from your day has most likely got another sticker by now.', w) : f.n <= 10 ? t('Only {n}. Nearly all of that day’s coins have moved on.', w) : t('Only {n}. The others have moved on.', w) } : { tag: 'too few', ...shown, say: t('More than that: {n}. Some days’ coins hardly move again; often a single owner is behind them.', w) };
+        if (a.kind !== 'count') return { tag: 'dk', ...shown, say: !f.n ? t('Not even 1. If yours has really lain still, it’s a rare one.') : f.own ? t('{n}. If yours has really lain still, that’s where it belongs.', w) : t('{n}. The others have moved on.', w) };
+        if (Math.abs(a.n - f.n) <= 6) return { tag: 'about right', ...shown, say: f.n ? t('{n}. You’ve got a feeling for it by now.', w) : t('Hardly any, that’s right: not even 1. You’ve got a feeling for it by now.') };
+        return a.n > f.n ? { tag: 'too many', ...shown, say: !f.n ? t('Not even 1. A real coin from your day has most likely got another sticker by now.') : f.own && f.n < 40 ? t('Only {n}. A real coin from your day has most likely got another sticker by now.', w) : f.n <= 10 ? t('Only {n}. Nearly all of that day’s coins have moved on.', w) : t('Only {n}. The others have moved on.', w) } : { tag: 'too few', ...shown, say: f.n >= 40 ? t('More than that: {n}. Some days’ coins hardly move again; often a single owner is behind them.', w) : t('More than that: {n}. The others have moved on.', w) };
       },
     },
     words: {

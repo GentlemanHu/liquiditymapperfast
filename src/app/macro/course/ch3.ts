@@ -77,8 +77,8 @@ export const CHAPTER3: Chapter = {
     },
     limit2: {
       ask: () => t('The sign comes at $100. Go down to the price at which you’d say: no, that wasn’t the low.'),
-      control: () => ({ do: 'bar', min: 1, max: 100, says: n => `$${n}` }), scene: c => history(c, rings(c).map(q => ({ k: 'flag', day: q.day, words: t('{n} of 100', { n: c.T.seen[q.day]! }) }))),
-      judge: a => a.kind === 'count' ? { tag: 'any', next: 'bell', keep: { limit: 100 - a.n }, say: t('At ${x} you’d call it wrong. So {n} % further down is your limit.', { x: a.n, n: 100 - a.n }) } : { tag: 'dk', next: 'bell', keep: { limit: 20 }, say: t('Then let’s take 20 % for now. You can change your mind when you’ve seen what happens.') },
+      control: () => ({ do: 'bar', min: 1, max: 99, says: n => `$${n}` }), scene: c => history(c, rings(c).map(q => ({ k: 'flag', day: q.day, words: t('{n} of 100', { n: c.T.seen[q.day]! }) }))),
+      judge: a => a.kind === 'count' ? { tag: 'any', next: 'bell', keep: { limit: 100 - a.n }, say: t('At ${x} you’d call it wrong. So {n} % further down is your limit.', { x: a.n, n: 100 - a.n }) } : { tag: 'dk', next: 'bell', keep: { limit: 20, lent: true }, say: t('Then let’s take 20 % for now. You’ll see whether it suits you.') },
     },
     bell: {
       lead: c => c.m.worst === '2020' ? t('You called March 2020 the worst. There the sign came on the very day of the lowest close. So take a harder one.') : c.m.worst === '2026' ? t('You called December 2026 the worst. How that one ends nobody knew yet. So take one that’s over.') : c.m.worst ? t('You called {month} the worst. So take that fall.', { month: month(c.T, lowDay(c.T, c.m.worst)) }) : '',
@@ -103,6 +103,7 @@ export const CHAPTER3: Chapter = {
         const L = limit(c), fits = within(c), names = (ids: readonly FallId[]): string => list(ids.map(name)), w = { limit: L, k: fits.length, years: names(fits) };
         if (a.kind !== 'set') return { tag: 'dk', next: 'tune', say: t('By your limit of {limit} % it’s {k} of 6: {years}.', w) };
         const ids: readonly FallId[] = SIX.filter(id => a.ids.includes(id)), over = ids.filter(id => !fits.includes(id)).sort((x, y) => further(c, y) - further(c, x)), missing = fits.filter(id => !ids.includes(id)), keep = { picked: ids };
+        if (over.length > 1) return { tag: 'several are over the limit', next: 'which', keep, say: t('You tapped {years}. Each time the price fell further than your limit of {limit} %, in {year} by another {f} %.', { years: names(SIX.filter(id => over.includes(id))), year: name(over[0]!), f: further(c, over[0]!), limit: L }) };
         if (over.length) return { tag: 'one is over the limit', next: 'which', keep, say: t('You tapped {year}, and there the price fell another {f} %. Your limit was {limit} %.', { year: name(over[0]!), f: further(c, over[0]!), limit: L }) };
         if (missing.length) return { tag: 'one within the limit is missing', next: 'tune', keep, say: ids.length ? t('{k} of 6. By your limit of {limit} % you could add {years}.', { k: ids.length, limit: L, years: names(missing) }) : t('None? By your limit of {limit} % there’d be {k} of 6: {years}.', w) };
         if (ids.length === 6) return { tag: 'all six', next: 'tune', keep, say: t('All six, by a limit of {limit} %. You’re generous, but you stick to what you said.', w) };
@@ -110,12 +111,12 @@ export const CHAPTER3: Chapter = {
       },
     },
     which: {
-      ask: c => t('Which do you give up: the limit, or {year}?', { year: name(worstPicked(c)) }),
-      control: c => ({ do: 'keys', keys: [{ key: 'limit', words: t('The limit') }, { key: 'year', words: name(worstPicked(c)) }] }), scene: c => history(c, [strip(HALF), ...bells(c, HALF, SIX)]),
+      ask: c => { const q = overPicked(c); return q.length > 1 ? t('Which do you give up: the limit, or the falls that went past it?') : t('Which do you give up: the limit, or {year}?', { year: name(worstPicked(c)) }); },
+      control: c => ({ do: 'keys', keys: [{ key: 'limit', words: t('The limit') }, { key: 'year', words: list((overPicked(c).length ? overPicked(c) : [worstPicked(c)]).map(name)) }] }), scene: c => history(c, [strip(HALF), ...bells(c, HALF, SIX)]),
       judge(a, c) {
         const fits = within(c), kept = fits.filter(id => c.m.picked?.includes(id)), f = further(c, worstPicked(c)), next = 'tune';
         if (a.kind !== 'key') return { tag: 'dk', next, say: t('Keep the {limit} % for now. Within it: {years}.', { limit: limit(c), years: list(fits.map(name)) }) };
-        if (a.key === 'limit') return { tag: 'the limit', next, keep: { limit: f }, say: t('Then your limit is {f} % now. Mind when you moved it: after you’d seen the answer.', { f }) };
+        if (a.key === 'limit') return { tag: c.m.lent ? 'the-lent-limit' : 'the-limit', next, keep: { limit: f, lent: false }, say: c.m.lent ? t('Then your limit is {f} % now, and this one is your own. It fits what you’ve seen. What counts is whether it fits what comes.', { f }) : t('Then your limit is {f} % now. Mind when you moved it: after you’d seen the answer.', { f }) };
         return { tag: 'the year', next, say: kept.length ? t('Then what’s left is {years}.', { years: list(kept.map(name)) }) : t('Then none of those you tapped is left. By your limit there’d be {years}.', { years: list(fits.map(name)) }) };
       },
     },
@@ -144,7 +145,7 @@ export const CHAPTER3: Chapter = {
       },
     },
     y2016: {
-      ask: c => t('January 2016. At this low it was {n} of 100, and {top} at most. Set the bell again.', { n: c.T.seen[lowDay(c.T, '2015')]!, top: c.T.peak(fallOf(c.T, '2014')) }),
+      ask: c => t('January 2016. At the last low it was {n} of 100, and {top} was the most in that fall. Set the bell again.', { n: c.T.seen[lowDay(c.T, '2015')]!, top: c.T.peak(fallOf(c.T, '2014')) }),
       control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('bell at {n} of 100', { n }), live: (n, c) => until(c, T2, n, [], '2012-01-01', T3) }), scene: c => until(c, T2, undefined, [], '2012-01-01', T3),
       judge(a, c) {
         const n = a.kind === 'count' ? a.n : c.T.seen[lowDay(c.T, '2015')]!, say = from2016(c, n), keep = { bells: [c.m.bells?.[0] ?? HALF, n] }, look = until(c, T3, n, ['2018', '2020', 'spring2021', '2022'], '2012-01-01');
@@ -155,12 +156,12 @@ export const CHAPTER3: Chapter = {
       ask: c => t('January 2024. At the last two lows it was {n} both times. Set it one last time.', { n: c.T.seen[lowDay(c.T, '2022')]! }),
       control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('bell at {n} of 100', { n }), live: (n, c) => until(c, T4, n, [], '2016-01-01', c.T.x) }), scene: c => until(c, T4, undefined, [], '2016-01-01', c.T.x),
       judge(a, c) {
-        const n = a.kind === 'count' ? a.n : c.T.seen[lowDay(c.T, '2022')]!, ns = [c.m.bells?.[0] ?? HALF, c.m.bells?.[1] ?? HALF, n], b = rang(c, '2026', n), next = 'eighty', keep = { bells: ns }, look = until(c, c.T.x, n, ['2026'], '2016-01-01'), h = hits(c, ns), limits = limit(c);
-        const w = { h, limit: limits, now: day(c.T, c.T.x), n, seen: c.T.seen[c.T.x]!, deep: pct(c.T.depth(fallOf(c.T, '2026'))) }, sum = h === 0 ? t('Each time you learned from the last fall, and each time the next one was different.') : h === 3 ? t('All three of your bells came within your limit of {limit} %.', w) : t('{h} of your three bells came within your limit of {limit} %.', w);
+        const n = a.kind === 'count' ? a.n : c.T.seen[lowDay(c.T, '2022')]!, ns = [c.m.bells?.[0] ?? HALF, c.m.bells?.[1] ?? HALF, n], b = rang(c, '2026', n), next = 'eighty', keep = { bells: ns }, look = until(c, c.T.x, n, ['2026'], '2016-01-01'), h = hits(c, ns), limits = limit(c), quiet = ([['spring2013', 0], ['2014', 0], ['2018', 1], ['2020', 1], ['2022', 1]] as const).filter(([id, i]) => !rang(c, id, ns[i]!)).map(([id]) => name(id));
+        const w = { h, limit: limits, now: day(c.T, c.T.x), n, seen: c.T.seen[c.T.x]!, deep: pct(c.T.depth(fallOf(c.T, '2026'))) }, sum = h === 0 ? t('Each time you learned from the last fall, and each time the next one was different.') : h === 3 ? t('All three of your bells came within your limit of {limit} %.', w) : t('{h} of your three bells came within your limit of {limit} %.', w), silent = h > 0 && quiet.length > 0 && t('In {others} you’d have heard nothing.', { others: list(quiet) });
         const first = a.kind === 'count' ? '' : t('Then take {n}, as at the last two.', w);
-        if (!b) return { tag: 'never', next, keep, look, say: join(first, t('Silent again, with {seen} of 100 at a loss and the price {deep} % lower.', w), sum) };
+        if (!b) return { tag: 'never', next, keep, look, say: join(first, t('Silent again, with {seen} of 100 at a loss and the price {deep} % lower.', w), sum, silent) };
         const d = { day: day(c.T, b.day), price: price(c, b.day), f: pct(b.further), ...w };
-        return { tag: a.kind !== 'count' ? 'dk' : good(c, b) ? 'within-the-limit' : 'too-early', next, keep, look, say: join(first, b.further < 0.005 ? t('It rang on {day}, the day of the lowest close up to then.', d) : t('It rang on {day} at {price}, and by {now} the price had fallen another {f} %.', d), sum) };
+        return { tag: a.kind !== 'count' ? 'dk' : good(c, b) ? 'within-the-limit' : 'too-early', next, keep, look, say: join(first, b.further < 0.005 ? t('It rang on {day}, the day of the lowest close up to then.', d) : t('It rang on {day} at {price}, and by {now} the price had fallen another {f} %.', d), sum, silent) };
       },
     },
     eighty: {
@@ -188,7 +189,7 @@ export const CHAPTER3: Chapter = {
     },
     turned: {
       ask: () => t('At every great low more than half were at a loss. Turn it round: pick a day with half or more at a loss on which the low was still far away.'),
-      control: c => ({ do: 'day', from: c.T.at('2011-06-01'), to: c.T.x, snap: i => { for (let k = 0; k <= 25; k++) for (const j of [i - k, i + k]) if (j >= c.T.at('2011-06-01') && j <= c.T.x && c.T.seen[j]! >= HALF) return j; return i; } }),
+      control: c => ({ do: 'day', from: c.T.at('2011-06-01'), to: c.T.x - 1, snap: i => { for (let k = 0; k <= 25; k++) for (const j of [i - k, i + k]) if (j >= c.T.at('2011-06-01') && j < c.T.x && c.T.seen[j]! >= HALF) return j; return i; } }),
       scene: c => history(c, [purple(c), { k: 'note', words: t('purple: half or more at a loss') }]),
       judge(a, c) {
         const far = c.T.bell(fallOf(c.T, '2014'), HALF)!, turn = t('Every low has the sign. Not every sign has a low.'), show = (i: number): Scene => { const f = c.T.falls.find(q => i >= q.top && i < q.over)!; return { from: f.top - 60, to: Math.min(c.T.x, f.low + 120), cut: Math.min(c.T.x, f.low + 120), marks: [purple(c), { k: 'flag', day: i, words: short(c.T, i) }, { k: 'drop', day: f.low, from: c.T.close(i), to: c.T.close(f.low), words: `−${pct(c.T.toCome(i))} %`, tone: 'loss' }] }; };
@@ -217,7 +218,7 @@ export const CHAPTER3: Chapter = {
       ask: () => t('Back to the sentence. Tap the words that go too far.'),
       control: c => { const d = c.T.daysWith(HALF); return { do: 'words', parts: [
         { id: 'when', text: t('When'), far: 'yes', say: t('It only holds the other way round: when a great low was in, more than half were at a loss. On {n} days it was half or more, and on {ahead} of them the low was still to come.', { n: d.days.length, ahead: d.ahead }) },
-        { id: 'half', text: t('half'), far: 'yes', say: c.m.bell === undefined || c.m.bell === HALF ? t('Every number either came too early or stayed silent.') : t('You tried {n} yourself. Every number either came too early or stayed silent.', { n: c.m.bell }) },
+        { id: 'half', text: t('half'), far: 'yes', say: c.m.bell === undefined || c.m.bell === HALF ? t('Every number rang too early, too late or not at all.') : t('You tried {n} yourself. Every number rang too early, too late or not at all.', { n: c.m.bell }) },
         { text: t('of all coins are at a loss,') }, { id: 'low', text: t('the low'), far: 'no', say: t('That’s fair as a name. The price did stop somewhere. Only the count can’t say where.') },
         { id: 'in', text: t('is in.'), far: 'yes', say: t('That can only be said afterwards. On the day itself there was no telling.') },
       ] }; },
@@ -229,5 +230,6 @@ export const CHAPTER3: Chapter = {
   names: () => t('Elsewhere the same count is drawn the other way round, as “percent supply in profit”.'),
   on: () => t('So the count rises and falls. When it falls, that’s said to be good news. Is it?'),
 };
-/** The bell furthest over the limit among those they tapped. */
-function worstPicked(c: Ctx): FallId { const fits = within(c); return [...(c.m.picked ?? [])].filter((id): id is FallId => !fits.includes(id as FallId)).sort((x, y) => further(c, y) - further(c, x))[0] ?? '2014'; }
+/** The falls among those they tapped whose bell is over the limit, and the one furthest over it. */
+function overPicked(c: Ctx): FallId[] { const fits = within(c); return SIX.filter(id => c.m.picked?.includes(id) && !fits.includes(id)); }
+function worstPicked(c: Ctx): FallId { return overPicked(c).sort((x, y) => further(c, y) - further(c, x))[0] ?? '2014'; }
