@@ -246,10 +246,10 @@ export class MacroPage {
     this.bar.sync(); this.refresh();
     const file = await loadPrices(coin); if (this.#coin !== coin) return;
     if (!file) { toast(t('The price history of {coin} could not be loaded.', { coin })); return; }
-    this.#file = file; this.chart.decimals = file.decimals; this.#setDays(file.days);
+    this.#file = file; this.chart.decimals = file.decimals; this.#fresh = false; this.#setDays(file.days);
     this.#begin(0);
     this.#want(); this.#restLater(1800);
-    this.#fresh = false; void newerDays(coin, file.days).then(newer => { if (this.#coin === coin) { this.#fresh = true; this.#setDays(newer); } });
+    void newerDays(coin, file.days).then(newer => { if (this.#coin === coin) { this.#fresh = true; this.#setDays(newer); } });
   }
   /** The newest days once a minute, and the on-chain figures of the day under way once an hour. */
   async #freshen(): Promise<void> {
@@ -312,10 +312,10 @@ export class MacroPage {
   #later(): void { if (this.#soon) return; this.#soon = window.setTimeout(() => { this.#soon = 0; this.#makeBubbles(); this.refresh(); this.#restLater(80); }, 60); }
   want(id: string): void { this.#want([id]); this.refresh(); }
 
-  /** The holder map's column of today, asked for once: the file ends with the last Sunday before it was made. */
+  /** The holder map's column of today, asked for once, when the newest days are here: before that the file's last day would pass for today. */
   #todayAsked = '';
   async #today(): Promise<void> {
-    const cost = this.#cost, days = this.#days; if (!cost || !days.n || this.#coin !== 'BTC') return;
+    const cost = this.#cost, days = this.#days; if (!cost || !days.n || !this.#fresh || this.#coin !== 'BTC') return;
     const day = isoDay(days.from + (days.n - 1) * DAY); if (this.#todayAsked === day) return; this.#todayAsked = day;
     const got = await costOf(day, cost); if (!got || this.#cost !== cost) return;
     this.#cost = cost.with(got.all, got.old, got.close, days.from + (days.n - 1) * DAY, got.free); this.#grown++; this.refresh();
