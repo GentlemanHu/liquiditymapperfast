@@ -1,6 +1,6 @@
 {
- "id": "2026-12-22-tape-by-trader",
- "date": "2026-12-22",
+ "id": "2026-12-23-tape-by-trader",
+ "date": "2026-12-23",
  "kind": "new",
  "text": {
   "en": "The Tape can run in two columns: choose +PnL | −PnL in its first menu. At the left, market orders on Hyperliquid BTC of traders who are ahead over all time; at the right, of those who are behind. Each column moves with its own orders, so a side that starts trading hard shows at once. Part of Plus, on computers.",

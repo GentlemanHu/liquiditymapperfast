@@ -1,6 +1,6 @@
 {
- "id": "2026-12-22-flow-by-trader",
- "date": "2026-12-22",
+ "id": "2026-12-23-flow-by-trader",
+ "date": "2026-12-23",
  "kind": "new",
  "text": {
   "en": "The Flow column has a new tab, By trader: the running delta of what groups of traders bought and sold at market on Hyperliquid BTC. Compare +PnL with −PnL, or open all eight groups by all-time profit or by account size. Part of Plus; recorded since 8 December.",
