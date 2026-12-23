@@ -60,7 +60,7 @@ test('undo takes back the moves in the order they were made, each only while the
 });
 
 /** The legend over a chart of a few days, and what was asked of the page. */
-function legend(run: (say: (lines: LegendLine[], moved: boolean) => void, root: FakeElement, asked: string[], line: (id: string, by: number, home?: number) => LegendLine) => void): void {
+function legend(run: (say: (lines: LegendLine[], moved: boolean) => void, root: FakeElement, asked: string[], line: (id: string, by: number, home?: number) => LegendLine, chart: MacroChart, l: Legend) => void): void {
   const pg = new FakePage(), done = pg.install();
   try {
     const n = 5, c = Float64Array.from({ length: n }, (_, i) => 100 + i), asked: string[] = [], tell = (what: string) => (...a: unknown[]): void => { asked.push([what, ...a.filter(x => typeof x === 'string')].join(' ')); };
@@ -69,7 +69,7 @@ function legend(run: (say: (lines: LegendLine[], moved: boolean) => void, root: 
     const host = { coin: () => 'BTC', title: () => 'BTC', about: tell('about'), remove: tell('remove'), measure: tell('measure'), multiple: tell('multiple'), home: tell('home'), reset: tell('reset'), measuring: () => '', light: () => {}, sources: () => 'Binance', asOf: () => null } as unknown as LegendHost;
     const l = new Legend(chart, host), root = l.root as unknown as FakeElement;
     const line = (id: string, by: number, home = 1): LegendLine => ({ id, name: `Line ${id}`, short: id, by, moved: by !== home, early: false, lines: [{ id, name: id, color: '#abc', width: 1, dashed: false, data: c, by, home, since: 0 } as ChartLine] });
-    run((lines, moved) => l.say(lines, n - 1, moved), root, asked, line);
+    run((lines, moved) => l.say(lines, n - 1, moved), root, asked, line, chart, l);
   } finally { done(); }
 }
 const keys = (root: FakeElement, cls: string): FakeElement[] => root.querySelectorAll('button').filter(b => b.classList.contains(cls));
@@ -80,6 +80,15 @@ test('a line off its own place says so beside its name, with the key that puts i
   assert.deepEqual(keys(root, 'mc-by').map(b => b.textContent), ['×1', '×1.5', '×23.6']); assert.deepEqual(keys(root, 'mc-home').map(b => b.hidden), [true, false, true], 'one drawn at a multiple by itself is in its own place');
   const home = keys(root, 'mc-home')[1]!; assert.match(home.getAttribute('aria-label') ?? (home as unknown as { ariaLabel: string }).ariaLabel, /Line b/); (home as unknown as { onclick(): void }).onclick(); assert.deepEqual(asked, ['home b']);
   say([line('a', 1), line('b', 1), line('c', 23.64, 23.64)], false); assert.deepEqual(keys(root, 'mc-home').map(b => b.hidden), [true, true, true]); assert.ok(!rows.some(r => r.classList.contains('moved')));
+}));
+
+test('while another coin is on its way the legend says nothing of the one before it', () => legend((say, root, _asked, line, chart) => {
+  const said = (): string => ['mc-candle', 'mc-lines', 'mc-note', 'mc-reset'].filter(c => { const e = root.querySelector(`.${c}`)!; return !e.hidden && e.textContent !== ''; }).join(' '), held = chart.days;
+  say([line('a', 2)], true); assert.equal(said(), 'mc-candle mc-lines mc-note mc-reset'); chart.days = { ...held, n: 0 }; say([line('a', 2)], true); assert.equal(said(), ''); chart.days = held; say([line('a', 1)], false); assert.equal(said(), 'mc-candle mc-lines mc-note');
+}));
+
+test('the legend takes the room it is given, and else what its style lets it have', () => legend((_say, root, _asked, _line, _chart, l) => {
+  l.fit(318); assert.equal(root.style.maxWidth, '318px'); l.fit(0); assert.equal(root.style.maxWidth, '');
 }));
 
 test('the key that resets the chart is there while something is off its place, a line or not, and only then', () => legend((say, root, asked, line) => {

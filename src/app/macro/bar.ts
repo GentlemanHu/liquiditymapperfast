@@ -128,7 +128,7 @@ const deck = (id: string, title: string, ...rows: HTMLElement[][]): HTMLElement 
 export class MacroBar {
   readonly root = el('div', { class: 'toolbar mc-bar' });
   #inst = new Map<string, { button: HTMLButtonElement; gauge: SVGElement }>(); #look: GaugeLook;
-  #coins = new Map<MacroCoin, HTMLButtonElement>(); #coinPick: HTMLSelectElement | null = null; #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
+  #coins = new Map<MacroCoin, HTMLButtonElement>(); #coinPick: HTMLSelectElement | null = null; #coinFace: HTMLButtonElement | null = null; #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
   #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement; #guide?: HTMLButtonElement;
   readonly #lamps: LampPanel;
   /** The instrument under the pointer: what its card says follows the day. */
@@ -174,7 +174,7 @@ export class MacroBar {
 
   #build(): void {
     const h = this.host, s = h.state(), coin = h.coin(), chain = coin === 'BTC';
-    this.#inst.clear(); this.#coins.clear(); this.#coinPick = null; this.#grains.clear(); this.#spans.clear(); this.#switches(); this.#lamps.build(coin);
+    this.#inst.clear(); this.#coins.clear(); this.#coinPick = this.#coinFace = null; this.#grains.clear(); this.#spans.clear(); this.#switches(); this.#lamps.build(coin);
     this.root.classList.toggle('cockpit', !compactBar());
     if (compactBar()) { this.#buildCompact(coin, s); return; }
     const coins = MACRO_COINS.map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(c)); this.#coins.set(c, b); return b; });
@@ -204,12 +204,14 @@ export class MacroBar {
    * Held sideways, all of that in one row, the panel of lamps in a place of its own.
    */
   #buildCompact(coin: MacroCoin, s: MacroSettings): void {
-    const h = this.host, pick = this.#coinPick = el('select', { class: 'mc-coin', ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
+    const h = this.host, pick = this.#coinPick = el('select', { ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
+    // The phone's own list opens on a tap; what is seen is the live view's coin key, its name and its sign in the middle. Each browser sets a list's own letters and arrow where it likes.
+    const face = this.#coinFace = el('button', { type: 'button', class: 'coin-btn', textContent: coin, tabIndex: -1, ariaHidden: 'true' });
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
     const insts = this.#pinned(coin).map(id => this.#instrument(id));
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
     const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.all() ? [h.all()!] : []), ...(h.compass() ? [h.compass()!] : []), ...insts);
-    this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
+    this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, el('span', { class: 'mc-coin' }, pick, face), this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
   }
   #sheet(at: HTMLElement): void {
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
@@ -227,7 +229,7 @@ export class MacroBar {
     const h = this.host, s = h.state(), coin = h.coin(), one = this.#one = oneRow(), key = `${coin}|${s.pins.join()}|${compactBar()}|${one}|${h.compass() !== null}`;
     if (!sameGaugeLook(this.#look, h.look())) { this.#look = h.look(); for (const [id, k] of this.#inst) { const next = gauge(this.#look, 'key', leansOf(id)); k.gauge.replaceWith(next); k.gauge = next; } }
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
-    for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin;
+    for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin; if (this.#coinFace && this.#coinFace.textContent !== coin) this.#coinFace.textContent = coin;
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
     lamp(this.#log, s.scale === 'log'); lamp(this.#fold, s.fold !== ''); lamp(this.#replay, h.replaying()); lamp(this.#cost, s.holders !== 'off'); lamp(this.#draw, h.drawing()); lamp(this.#pen, h.drawing()); lamp(this.#magnet, s.draw.magnet !== 'off');
     for (const [id, { button }] of this.#inst) { const on = s.on.includes(id); lamp(button, on); button.setAttribute('aria-pressed', String(on)); }

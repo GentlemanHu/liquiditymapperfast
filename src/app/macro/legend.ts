@@ -36,12 +36,16 @@ export class Legend {
   /** The row of an indicator, for what opens beside it. */
   at(id: string): HTMLElement | null { return this.#values.get(id)?.row ?? null; }
   constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.root.append(this.#candle, this.#rows, this.#note, this.#reset); }
+  /** As wide as the chart has room for it (px), or 0: as wide as its style lets it be. */
+  fit(room: number): void { const to = room ? `${room}px` : ''; if (this.root.style.maxWidth !== to) this.root.style.maxWidth = to; }
   /** How far down the chart leaves room for it. The key at its foot comes and goes, and the candles do not make way for it. */
   get height(): number { return this.#note.offsetTop + this.#note.offsetHeight; }
 
   /** The figures of the candle and the curves on the day pointed at. */
   say(lines: readonly LegendLine[], day: number, moved: boolean): void {
-    const { chart, host } = this, days = chart.days; setHidden(this.#reset, !moved); if (!days.n) { this.#candle.textContent = ''; return; }
+    const { chart, host } = this, days = chart.days; setHidden(this.#reset, !moved || !days.n); setHidden(this.#rows, !days.n); setHidden(this.#note, !days.n);
+    // While another coin is on its way nothing of the one before it is said.
+    if (!days.n) { this.#candle.textContent = ''; return; }
     const q = chart.pointer, under = q && q.region !== 'ladder' && q.region !== 'axis' ? chart.barUnder(q.x) : null, bars = under?.bars ?? chart.bars(), i = under?.i ?? bars.n - 1;
     const o = bars.o[i]!, h = bars.h[i]!, l = bars.l[i]!, c = bars.c[i]!, flat = chart.flat === 1, say = (v: number): string => flat ? multipleText(v / chart.unit) : macroPrice(v), up = c >= o;
     const part = (label: string, text: string, cls = ''): HTMLElement => el('span', { class: `mc-part ${cls}` }, el('i', { textContent: label }), el('b', { textContent: text }));
