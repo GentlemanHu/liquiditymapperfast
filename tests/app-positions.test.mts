@@ -171,7 +171,11 @@ test('without the tiers the page builds nothing of it: no button, no pane, no ho
   assert.match(main, /const positionFiles = plusTiers\(\) \? new PositionsSource\([\s\S]*const positions = positionFiles && followed \? new Positions\(/);
   assert.match(main, /if \(positions && positionsToggle\) \{\n\s+toolbar\.placePositions\(positionsToggle\.root\);\n\s+toolbar\.positionsOffered = \(\) => positions\.offered;[^\n]*\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
   assert.match(main, /if \(positions\) \{\n\s+const pane = positionsPane = new PositionsPane\(/, 'the pane only under the tiers');
-  assert.match(toolbar, /\.\.\.\(this\.#positionsDeckShown \? \[deck\('plus', PLUS_NAME, \[this\.#positions!\]\)\] : \[\]\)/, 'Plus deck only appears for Plus subscribers when the page hands a button over');
+  assert.match(toolbar, /\.\.\.\(this\.#plusDeckShown \? \[deck\('plus', PLUS_NAME, this\.#hasPositions\(\) \? \[this\.#positions!\] : \[\], INNER_CONTROLS\.flatMap\(id => this\.#innerNode\(id\) \?\? \[\]\)\)\] : \[\]\)/, 'Plus deck only appears for Plus subscribers when the page hands a button over');
+  assert.match(toolbar, /#hasPositions\(\): boolean \{ return this\.#positions !== null && this\.positionsOffered\?\.\(\) === true; \}/, 'it stands there for a member alone');
+  // The $100 plan's two buttons (inner/): only where the page says that plan is open, and their code is fetched only then.
+  assert.match(toolbar, /#innerNode\(id: InnerControl\): HTMLElement \| null \{ return this\.innerOffered\?\.\(\) === true \? this\.#inner\[id\] : null; \}/);
+  assert.match(main, /if \(begun \|\| !inner\.open\) return; begun = true;\n\s+void lazy\(\(\) => import\('\.\/inner\/live\.ts'\)\)/, 'no code of it for anyone else'); assert.match(main, /toolbar\.innerOffered = \(\) => inner\.open;/);
   assert.match(toolbar, /#positions: HTMLElement \| null = null;/, 'empty until the page hands a button over');
   // A setting saved as on draws nothing without the tiers, and the reader asks nothing without a pass of Plus's level.
   let asked = 0;
