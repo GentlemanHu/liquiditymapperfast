@@ -21,7 +21,7 @@ import { NO_ENV, kit, loadKit, type KitEnv } from './kit/hook.ts';
  * of the selected drawing only: its handles move its points, its stroke moves it whole, and a zone's inside still pans the map.
  */
 export interface DrawHost {
-  readonly view: View;
+  readonly view: Pick<View, 't0' | 't1' | 'p0' | 'p1' | 'xOf' | 'yOf' | 'tOf' | 'pOf'>;
   plotW(): number;
   plotH(): number;
   /** The candle under `x` as the map draws it (its centre's time and x, its prices), or null. */
@@ -58,6 +58,8 @@ export interface DrawHost {
   ruler?(): 'growth' | undefined;
   /** The long history the tools of the toolbox read (draw/kit/), where the chart has one. */
   kit?(): KitEnv;
+  /** The day a drawing counts as made on, where the chart stands at another than today (the Macro chart gone back to a day of the past). */
+  drawnAt?(): number | null;
 }
 
 /** What a new drawing is given besides its points, where the tool picked asks for more than its kind's own look. */
@@ -257,8 +259,10 @@ export class DrawController {
   /** Whether the armed tool draws while the pointer is held. */
   get pen(): boolean { return this.tool === 'kit' && (kit.book?.pen(this.preset.tool ?? '') ?? false); }
   /** The armed tool's drawing on some points: its kind's look, the tool's own, and what was picked with it. */
-  drafted(points: readonly Anchor[], now = 0): Drawing {
-    const kind = this.tool ?? 'trend', p = this.preset, own = kind === 'kit' && p.tool ? kit.book?.fresh(p.tool) ?? {} : {}, d: Drawing = { ...newDrawing(kind, points, now), ...own, ...p, points: points.map(q => ({ t: q.t, p: q.p })) };
+  drafted(points: readonly Anchor[], now = 0): Drawing { return this.made(this.tool ?? 'trend', this.preset, points, now); }
+  /** A drawing of any tool on some points, as it would be if it were placed now. */
+  made(kind: DrawKind, p: DrawPreset, points: readonly Anchor[], now = 0): Drawing {
+    const own = kind === 'kit' && p.tool ? kit.book?.fresh(p.tool) ?? {} : {}, d: Drawing = { ...newDrawing(kind, points, now), ...own, ...p, points: points.map(q => ({ t: q.t, p: q.p })) };
     if (kind === 'kit') d.opts = { ...own.opts, ...p.opts };
     const ruled = kind === 'trend' || kind === 'channel' || (kind === 'kit' && (kit.book?.ruled(p.tool ?? '') ?? false)), ruler = d.ruler ?? (ruled ? this.host.ruler?.() : undefined);
     if (ruler) d.ruler = ruler; else delete d.ruler;
@@ -480,7 +484,7 @@ export class DrawController {
   }
 
   #commit(made: Drawing): void {
-    const d = made.kind === 'kit' ? kit.book?.settle(made, this.#proj()) ?? made : made, before = this.list(), cap = capReached(this.#doc, this.#coin);
+    const at = this.host.drawnAt?.() ?? null, dated = at === null ? made : { ...made, created: at }, d = dated.kind === 'kit' ? kit.book?.settle(dated, this.#proj()) ?? dated : dated, before = this.list(), cap = capReached(this.#doc, this.#coin);
     this.draft = null; this.cursor = null; this.#held = null;
     if (!fits(d)) { this.message = { text: t('A drawing needs its points on the chart, at prices above zero.'), warn: true }; this.#changed(); return; }
     if (cap) {

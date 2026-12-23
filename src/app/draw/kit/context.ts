@@ -73,8 +73,8 @@ export class Ctx {
   line(pts: readonly Pt[], look: Look = {}): void { this.shapes.push({ k: 'line', pts, look }); }
   fill(pts: readonly Pt[], look: Look = {}): void { this.shapes.push({ k: 'fill', pts, look }); }
   dot(q: Pt, r = 3, look: Look = {}, hollow = false): void { this.shapes.push({ k: 'dot', x: q.x, y: q.y, r, hollow, look }); }
-  text(q: Pt, text: string, o: { align?: CanvasTextAlign; size?: number; bold?: boolean; plate?: boolean; must?: boolean; look?: Look } = {}): void {
-    this.shapes.push({ k: 'text', x: q.x, y: q.y, text, align: o.align ?? 'left', size: o.size ?? 11, bold: o.bold ?? true, plate: o.plate ?? true, must: o.must ?? false, look: o.look ?? {} });
+  text(q: Pt, text: string, o: { align?: CanvasTextAlign; size?: number; bold?: boolean; plate?: boolean; must?: boolean; away?: -1 | 1; look?: Look } = {}): void {
+    this.shapes.push({ k: 'text', x: q.x, y: q.y, text, align: o.align ?? 'left', size: o.size ?? 11, bold: o.bold ?? true, plate: o.plate ?? true, must: o.must ?? false, ...(o.away ? { away: o.away } : {}), look: o.look ?? {} });
   }
   /** The points of a price over a stretch of time: two where it is straight on the screen, a point every few pixels where it bends. */
   sampled(price: PriceAt, t0: number, t1: number): Pt[] {

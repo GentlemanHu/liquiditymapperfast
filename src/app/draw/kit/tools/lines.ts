@@ -78,7 +78,7 @@ export const LINES: readonly Tool[] = [
         c.text({ x: Math.min(c.pr.w - 6, Math.max(x1 + 6, 6)), y: c.pr.y(l.p) - 9 }, `${money(l.p)} · ${tn(l.n, '{n} turn', '{n} turns')}`, { align: x1 + 150 > c.pr.w ? 'right' : 'left' });
       }
     },
-    figures(c) { return levelsIn(c).map(l => figure(money(l.p), t('{n} highs, {m} lows', { n: l.high, m: l.low }))); },
+    figures(c) { return levelsIn(c).map(l => figure(money(l.p), [l.high ? tn(l.high, '{n} high', '{n} highs') : '', l.low ? tn(l.low, '{n} low', '{n} lows') : ''].filter(Boolean).join(', '))); },
   },
   {
     id: 'rounds', family: 'lines', points: 1, ruler: 'none', tested: 'price', auto: 'point', look: { width: 1, color: 'purple' }, glyph: '<path d="M3 6h18M3 12h18M3 18h18" stroke-dasharray="1.5 2.5"/><path d="M8 4v16" />',

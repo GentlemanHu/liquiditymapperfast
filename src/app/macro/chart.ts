@@ -51,6 +51,11 @@ export interface ChartHost {
   paintDrawings(ctx: CanvasRenderingContext2D, pr: Projection): KeyTag[];
   paintEditing(ctx: CanvasRenderingContext2D, pr: Projection): void;
 }
+/** The drawing tools, as the chart hands them the pointer: each says whether the event was theirs. */
+export interface ChartTools {
+  down(x: number, y: number, touch: boolean): boolean; move(x: number, y: number, alt: boolean, touch: boolean): boolean; up(): boolean;
+  click(x: number, y: number, alt: boolean, touch: boolean): boolean; cancel(): void; leave(): void; cursor(): string;
+}
 /** Where the pointer is: over the plot, a strip, the ladder, the price axis or the dates; null when it is off the chart. */
 export interface Pointer { readonly x: number; readonly y: number; readonly region: Region; readonly touch: boolean; readonly alt: boolean }
 export type Region = 'plot' | 'strip' | 'ladder' | 'axis' | 'foot';
@@ -77,6 +82,8 @@ export class MacroChart {
   lines: readonly ChartLine[] = [];
   strips: readonly ChartStrip[] = [];
   cost: CostMap | null = null;
+  /** How strongly the coins' cost is drawn (0 to 1), and how much of that is left while something is being drawn over it. */
+  tint = 1; #hush = 1; #hushTo = 1; #hushAt = 0;
   holders: 'off' | Holders = 'off';
   ladder = false;
   halvings = true;
@@ -97,7 +104,7 @@ export class MacroChart {
   onPoint: (day: number) => void = () => {};
   onView: () => void = () => {};
   /** The drawing tools first: each says whether the event was theirs. */
-  tools: { down(x: number, y: number, touch: boolean): boolean; move(x: number, y: number, alt: boolean, touch: boolean): boolean; up(): boolean; click(x: number, y: number, alt: boolean, touch: boolean): boolean; cancel(): void; leave(): void; cursor(): string } | null = null;
+  tools: ChartTools | null = null;
   /** A press that did not move, where no tool took it. */
   onClick: (x: number, y: number, region: Region) => void = () => {};
   /** A band of prices pulled out on the ladder. */
@@ -151,13 +158,16 @@ export class MacroChart {
     for (const c of [this.base, this.over]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   }
 
+  /** The coins' cost steps back while a tool is in hand or a drawing selected, so that lines over it read. */
+  hush(on: boolean): void { const to = on ? 0.55 : 1; if (to === this.#hushTo) return; this.#hushTo = to; this.#hushAt = performance.now(); if (reducedMotion() || document.hidden) this.#hush = to; this.invalidate(); }
+  #settle(now: number): void { if (this.#hush === this.#hushTo) return; const left = this.#hushTo - this.#hush, k = Math.min(1, Math.max(0.02, (now - this.#hushAt) / 260)); this.#hush = Math.abs(left) < 0.02 || k >= 1 ? this.#hushTo : this.#hush + left * k; this.invalidate(); }
   invalidate(): void { this.#baseDirty = true; if (!this.#frame && this.#w > 0) this.#frame = requestAnimationFrame(now => this.#tick(now)); }
   invalidateOver(): void { if (!this.#frame && !this.#overFrame) this.#overFrame = requestAnimationFrame(() => { this.#overFrame = 0; this.#paintOver(); }); }
   #tick(now: number): void {
     this.#frame = 0;
     if (this.#move && !this.#move.until(now)) this.#move = null;
     this.#paint(); this.#paintOver();
-    if (this.#move) this.invalidate();
+    if (this.#move) this.invalidate(); this.#settle(now);
   }
 
   // ---- the window ------------------------------------------------------------------------------------------------------------------
@@ -168,7 +178,7 @@ export class MacroChart {
     const span = n * DAY; return { t0: from - span * 0.012, t1: from + span * 1.05 };
   }
   /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
-  go(t0: number, t1: number, ms = 420): void {
+  go(t0: number, t1: number, ms = 420): void { if (!(t1 > t0)) return;
     this.auto = true;
     const v = this.view, a0 = v.t0, a1 = v.t1, spanA = Math.max(DAY, a1 - a0), spanB = Math.max(DAY, t1 - t0);
     if (ms <= 0 || reducedMotion() || !(a1 > a0) || document.hidden) { v.t0 = t0; v.t1 = t1; this.#move = null; this.#changedView(); return; }
@@ -279,7 +289,7 @@ export class MacroChart {
     for (const l of this.lines) this.#paintLine(ctx, l, pw, ph, v, 0, p);
     this.#paintBubbles(ctx, p, pw, ph);
     this.#paintTurns(ctx, p, pw, ph);
-    const drawn = this.flat === 0 ? this.host.paintDrawings(ctx, this.projection) : [];
+    const drawn = this.flat === 0 ? this.host.paintDrawings(ctx, { ...this.projection, taken: this.#named }) : [];
     ctx.restore();
     this.#paintAxis(ctx, p, prices, drawn);
     this.strips.forEach((s, i) => this.#paintStrip(ctx, s, ph + i * this.stripH, this.stripH, p, ticks));
@@ -357,8 +367,10 @@ export class MacroChart {
   }
 
   /** The great turns by name: the price, and under a low how far it had fallen from the high before it. The largest in view, none over another. */
+  /** Where the great turns are named, for the drawings' own words to keep clear of. */
+  #named: { x0: number; x1: number; y0: number; y1: number }[] = [];
   #paintTurns(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
-    if (!this.turns.length || this.flat !== 0) return;
+    this.#named = []; if (!this.turns.length || this.flat !== 0) return;
     const v = this.view, { from, h } = this.days, inView = this.turns.filter(q => { const x = v.xOf(from + (q.day + 0.5) * DAY, pw); return x > 8 && x < pw - 8; });
     const most = Math.max(4, Math.round(pw / 130)), taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
     ctx.save(); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -372,7 +384,7 @@ export class MacroChart {
       taken.push(box);
       ctx.globalAlpha = 0.78; ctx.fillStyle = p.bg; ctx.fillRect(cx - w / 2, cy - 7.5, w, 15); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(text, cx, cy + 0.5);
     }
-    ctx.restore();
+    ctx.restore(); this.#named = taken;
   }
 
   #paintBubbles(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
@@ -428,7 +440,7 @@ export class MacroChart {
     const closes = this.#closes(pw, ph); if (closes.length < 2 || right <= 0) return;
     for (const [image, edge] of [[this.#map.images.loss, -20], [this.#map.images.profit, ph + 20]] as const) {
       const cut = new Path2D(); cut.moveTo(closes[0]![0], edge); for (const [x, at] of closes) cut.lineTo(x, at); const last = closes[closes.length - 1]!; cut.lineTo(Math.max(last[0], right), last[1]); cut.lineTo(Math.max(last[0], right), edge); cut.closePath();
-      ctx.save(); ctx.clip(cut); ctx.beginPath(); ctx.rect(-10, -20, right + 10, ph + 40); ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.save(); ctx.globalAlpha = this.tint * this.#hush; ctx.clip(cut); ctx.beginPath(); ctx.rect(-10, -20, right + 10, ph + 40); ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       this.#layMap(ctx, image, x0, x1, y, pw, ph); ctx.restore();
     }
   }
@@ -604,7 +616,7 @@ export class MacroChart {
   #listen(): void {
     const over = this.over, held = new Map<number, { x: number; y: number }>();
     type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'none'; region: Region; x: number; y: number; moved: boolean; from: number; line?: ChartLine; by?: number };
-    let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 };
+    let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 }, drew = -Infinity;
     const v = this.view;
     over.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
@@ -652,7 +664,7 @@ export class MacroChart {
       else if (h.mode === 'tool' && h.moved) this.tools?.up();
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
       else if (h.mode === 'pull' && h.moved) this.onPull(h.line!.id, h.by! * p / h.from, true);
-      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (!mine) this.onClick(q.x, q.y, q.region); }
+      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else this.onClick(q.x, q.y, q.region); }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
       this.invalidate();
     };
@@ -666,9 +678,11 @@ export class MacroChart {
       else v.zoomTime(this.#allowed(Math.exp(dy * 0.0016)), clamp(x, 0, this.plotW), this.plotW);
       this.#hold(); this.#changedView();
     }, { passive: false });
-    over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (region === 'axis') { this.auto = true; this.#changedView(); } else if (this.tools?.cursor() !== 'crosshair') this.fit(); });
+    over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (region === 'axis') { this.auto = true; this.#changedView(); } else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
     over.addEventListener('contextmenu', e => { const { x, y } = this.#at(e); this.onMenu(e, this.regionAt(x, y)); });
   }
+  /** The colour of a rising or a falling candle's body, as the chart draws it. */
+  bodyInk(up: boolean): string { return this.host.candles().ink(up).body; }
   #showCursor(): void {
     const q = this.pointer; if (!q) return;
     const c = q.region === 'axis' ? (this.tagAt(q.y) ? 'grab' : 'ns-resize') : q.region === 'foot' ? 'ew-resize' : q.region === 'ladder' ? 'row-resize' : (q.region === 'plot' && this.tools?.cursor()) || 'default';

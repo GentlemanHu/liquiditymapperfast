@@ -141,3 +141,115 @@ html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 .mc-card-foot > button { min-height: 0; height: 22px; padding-top: 0; padding-bottom: 0; }
 .mc-when { margin-left: auto; font-size: 10px; color: var(--muted); }
 .mc-find { width: 100%; }
+
+/* Drawing: a column of tool families beside the chart, so nothing on it is covered; a phone has them in a strip under it. */
+.macro .mc-stage > .mc-rail.draw-rail { position: relative; z-index: 4; flex: none; box-sizing: border-box; width: 42px; padding: 4px; gap: 1px; background: var(--panel); border: 0 solid var(--line); border-right-width: 1px; border-radius: 0; box-shadow: none; overflow: hidden auto; }
+.macro .mc-stage > .mc-rail.draw-rail[hidden] { display: none; }
+.macro .mc-rail.draw-rail .draw-icon { position: relative; flex: 1 1 30px; box-sizing: border-box; width: 100%; min-width: 0; height: auto; min-height: 21px; max-height: 32px; padding: 0; }
+.macro .mc-rail.draw-rail .draw-icon.draw-magnet { flex-basis: 38px; min-height: 30px; max-height: 38px; }
+.macro .mc-rail.draw-rail .draw-icon.draw-list-btn { flex-basis: 34px; max-height: 36px; }
+.macro .mc-rail .draw-glyph { width: 18px; height: 18px; stroke-width: 1.6; }
+/* The corner that says there are more tools behind this one. */
+.mc-family::after { content: ""; position: absolute; right: 3px; bottom: 3px; border: 2.5px solid; border-color: transparent currentColor currentColor transparent; opacity: .45; }
+.mc-railoff { margin-top: auto; }
+/* No level of its own: its panels stand over the glass's canvas (50), as the page's pop-ups do. */
+.mc-drawing { position: absolute; pointer-events: none; }
+.mc-drawing[hidden] { display: none; }
+html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.mc-drawing > * { pointer-events: auto; }
+.mc-spot { position: absolute; width: 1px; height: 1px; }
+.macro .mc-drawing > .mc-fly.draw-editor { position: absolute; z-index: 56; width: 258px; max-width: calc(100% - 12px); max-height: calc(100% - 14px); box-sizing: border-box; padding: 7px 6px 6px; gap: 1px; overflow: hidden auto; }
+.macro .mc-drawing > .draw-editor[hidden] { display: none; }
+.mc-fly-name { padding: 0 6px 4px; font-size: 12px; }
+.mc-tool { position: relative; display: flex; align-items: stretch; border-radius: var(--radius); }
+.mc-tool:hover { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.mc-tool.on { background: var(--text); color: var(--bg); }
+/* A row or a name that can be pressed, not a key: no design gives it a face. */
+.mc-flat { background: none !important; box-shadow: none !important; border-color: transparent !important; }
+:is(.macro .draw-editor, .panel) .mc-tool > button { min-height: 0; height: auto; border: 0; color: inherit; font-weight: 500; }
+.mc-tool > .mc-tool-take { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 4px 6px; text-align: left; font-size: 12px; }
+.mc-tool-take > span { display: flex; flex-direction: column; min-width: 0; }
+.mc-tool-take small { font-weight: 400; font-size: 11px; line-height: 1.3; color: var(--muted); white-space: normal; }
+.mc-tool .draw-glyph { width: 19px; height: 19px; stroke-width: 1.5; }
+.mc-tool > .mc-tool-put { flex: none; width: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; opacity: .5; }
+.mc-tool > .mc-tool-put[hidden] { display: none; }
+.mc-tool > .mc-tool-put .draw-glyph { width: 16px; height: 16px; }
+.mc-tool > .mc-tool-put:is(:hover, :focus-visible) { opacity: 1; color: var(--accent); }
+.mc-fly-says { display: flex; flex-direction: column; gap: 3px; min-height: 76px; margin-top: 4px; padding: 6px 6px 0; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.35; color: var(--text); }
+.mc-fly-says small { color: var(--muted); }
+.mc-toolgroup > h4 { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 4px; }
+.mc-toolgroup > h4 small { font-weight: 400; color: var(--muted); text-transform: none; letter-spacing: 0; font-size: 11px; }
+.mc-toolgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px; }
+.mc-toolgrid > .mc-tool { border: 1px solid var(--line); }
+.mc-toolgrid > .mc-tool[hidden] { display: none; }
+.mc-toolgrid .mc-tool-take { align-items: flex-start; padding: 6px 8px; }
+.macro .mc-drawing > .draw-say.mc-say { top: auto; z-index: 54; }
+.mc-say .draw-glyph { width: 15px; height: 15px; display: block; }
+
+/* The card of the drawing selected. */
+.macro .mc-drawing > .mc-dcard.draw-editor { position: absolute; z-index: 55; box-sizing: border-box; width: 268px; max-width: none; padding: 0; gap: 0; overflow: hidden auto; }
+.mc-dcard-head { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 9px; border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; }
+.mc-dcard-head > b { flex: 1 1 auto; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.macro .mc-dcard.draw-editor .mc-dcard-head > .draw-icon { flex: none; width: 20px; height: 20px; min-height: 0; }
+.mc-dcard-head > .help { flex: none; margin: 0; }
+.mc-dcard-head .draw-glyph { width: 13px; height: 13px; display: block; }
+.mc-dcard-pic .draw-glyph { width: 17px; height: 17px; }
+.mc-dcard.folded .mc-dcard-head { border-bottom: 0; }
+.mc-dcard.folded .mc-dcard-body { display: none; }
+.mc-dcard:not(.folded) .mc-fold-key .draw-glyph { transform: rotate(180deg); }
+.mc-dcard-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 9px 9px; }
+.mc-dcard-body > [hidden] { display: none; }
+.mc-dcard-says { margin: 0; line-height: 1.35; color: var(--muted); }
+/* Hits against luck: the band is what the same drawing put elsewhere meets, the mark is this one. */
+.mc-track { position: relative; height: 34px; margin: 2px 4px 0; }
+.mc-track::before { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 2px; background: var(--line); }
+.mc-chance { position: absolute; left: var(--low); width: calc(var(--high) - var(--low)); top: 14px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--muted) 42%, transparent); }
+.mc-hit { position: absolute; left: var(--at); top: 13px; width: 12px; height: 12px; margin-left: -6px; box-sizing: border-box; border-radius: 50%; background: var(--panel); border: 2.5px solid var(--text); transition: left .25s ease-out; }
+.mc-track.more .mc-hit { background: var(--accent); border-color: var(--accent); }
+.mc-track > b { position: absolute; left: var(--at); top: -2px; transform: translateX(-50%); font-size: 11px; transition: left .25s ease-out; }
+.mc-track > small { position: absolute; left: clamp(38px, var(--mid), calc(100% - 38px)); top: 25px; transform: translateX(-50%); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.mc-luck { display: flex; flex-direction: column; gap: 7px; }
+.mc-luck-said, .mc-luck-since { display: flex; gap: 7px; margin: 0; line-height: 1.35; }
+.mc-luck-said > span { flex: 1 1 auto; }
+.mc-luck-since { color: var(--muted); padding-left: 16px; }
+/* A rule's lamp: full where it holds, a bar where it is broken, a ring where it is near. Told apart by shape, not by colour. */
+.mc-lamp { flex: none; display: inline-block; width: 9px; height: 9px; margin-top: 3px; box-sizing: border-box; border-radius: 50%; }
+.mc-lamp.ok { background: var(--accent); }
+.mc-lamp.near { border: 2px solid var(--muted); }
+.mc-lamp.no { height: 3px; margin-top: 6px; border-radius: 1px; background: var(--text); }
+.mc-figures { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding-top: 7px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.mc-figures dt { display: flex; gap: 6px; color: var(--muted); }
+.mc-figures dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.mc-luck[hidden] + .mc-figures { padding-top: 0; border-top: 0; }
+.mc-opts { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding-top: 7px; border-top: 1px solid var(--line); }
+.mc-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.mc-opt > :is(select, input) { flex: 0 1 60%; min-width: 0; box-sizing: border-box; height: 24px; font: inherit; }
+.mc-opt > input[type="number"] { flex-basis: 62px; }
+.mc-dcard .draw-controls { gap: 2px; flex-wrap: nowrap; }
+.mc-dcard .draw-swatches { gap: 2px; }
+.macro .mc-dcard.draw-editor .draw-widths > button { min-width: 0; padding: 0 6px; }
+.mc-dcard .draw-text { flex: 1 1 74px; width: 74px; min-width: 60px; }
+.mc-dcard textarea.draw-text { width: 100%; height: 46px; resize: vertical; }
+.macro .mc-dcard.draw-editor .draw-controls .draw-icon { width: 25px; height: 25px; min-height: 0; }
+
+/* The list of drawings, and the magnet's own picture. */
+.panel .mc-list-name { display: flex; align-items: center; gap: 8px; min-height: 28px; background: none; border-color: transparent; }
+.mc-list-name > span { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.mc-list-name small { flex: none; font-weight: 400; color: var(--muted); }
+.panel .draw-list-row .draw-icon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; min-height: 0; padding: 0; background: none; border-color: transparent; }
+.panel .draw-list-row .draw-icon.on { background: var(--text); color: var(--bg); }
+.draw-list-row.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mc-magnet-art { display: block; margin: 2px auto 8px; border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* A phone: the tools in a strip under the chart that slides sideways, the card and the next step along the chart's foot. */
+html[data-bar="compact"] .mc-stage { flex-direction: column; }
+.macro .mc-stage > .mc-rail.draw-rail.phone { order: 2; flex-direction: row; flex-wrap: nowrap; width: 100%; height: 50px; left: auto; right: auto; bottom: auto; padding: 5px 6px; gap: 3px; border-width: 1px 0 0; overflow: auto hidden; }
+.macro .mc-rail.draw-rail.phone .draw-icon { flex: 0 0 42px; width: 42px; height: 40px; max-height: none; }
+.macro .mc-rail.draw-rail.phone .draw-sep { flex: 0 0 1px; }
+.macro .mc-rail.draw-rail.phone .mc-railoff { margin: 0 0 0 auto; order: -1; }
+.macro .mc-drawing > .mc-dcard.draw-editor.phone { left: 6px; right: 6px; bottom: 28px; top: auto; width: auto; max-height: min(46%, 300px); }
+.macro .mc-dcard.draw-editor.phone .draw-controls .draw-icon { width: 38px; height: 38px; }
+.macro .mc-dcard.draw-editor.phone .mc-dcard-head > .draw-icon { width: 34px; height: 34px; }
+.mc-dcard.phone .draw-swatch { width: 28px; height: 28px; }
+.mc-dcard.phone .draw-text { height: 38px; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .mc-hit, .mc-track > b { transition: none; } }

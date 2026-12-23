@@ -300,7 +300,7 @@ export function paintEditing(ctx: CanvasRenderingContext2D, draw: DrawController
     // A wall's dollars (the magnet judges dollars) in the page's units: in coins over the price of its row (app/units.ts).
     const text = s.label ?? caughtText(s.field, fmtPrice(s.p), amount(inUnits(s.usd ?? 0, s.p)));
     const right = cursor.x > pr.w - 170;
-    label(ctx, text, right ? cursor.x - 10 : cursor.x + 10, cursor.y - 14, p.text, p, right ? 'right' : 'left');
+    if (text) label(ctx, text, right ? cursor.x - 10 : cursor.x + 10, cursor.y - 14, p.text, p, right ? 'right' : 'left');
   }
   ctx.restore();
 }

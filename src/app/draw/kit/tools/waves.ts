@@ -1,5 +1,6 @@
 import type { Turn } from '../../../macro/turns.ts';
 import type { Ctx } from '../context.ts';
+import { shaped } from '../auto.ts';
 import { zigzag } from '../stats.ts';
 import { shareOf, type Figure, type Tool } from '../tool.ts';
 import { figure, lasted, names, t, tn } from '../words.ts';
@@ -37,8 +38,8 @@ export function turnsFor(turns: readonly Turn[], d0: number, d1: number, most = 
   for (const size of [0.06, 0.08, 0.1, 0.13, 0.17, 0.22, 0.3, 0.4, 0.55, 0.8, 1.2]) { const z = zigzag(turns, size, d0, d1); if (z.length <= most) return z; } return zigzag(turns, 1.2, d0, d1).slice(0, most);
 }
 
-const labelled = (id: string, letters: readonly string[], name: () => string, says: () => string, glyph: string, figures?: Tool['figures']): Tool => ({
-  id, family: 'waves', points: letters.length, look: { width: 2, color: 'blue' }, auto: 'turns', steps: clicks(letters), glyph, name, says, build(c) { legs(c); names(c, letters); }, ...(figures ? { figures } : {}),
+const labelled = (id: string, letters: readonly string[], name: () => string, says: () => string, glyph: string, figures?: Tool['figures'], test?: (v: readonly number[]) => boolean): Tool => ({
+  id, family: 'waves', points: letters.length, look: { width: 2, color: 'blue' }, auto: test ? shaped([letters.length, q => { const s = Math.sign(q[1]!.p - q[0]!.p); return test(q.map(x => s * Math.log(x.p))); }]) : 'turns', steps: clicks(letters), glyph, name, says, build(c) { legs(c); names(c, letters); }, ...(figures ? { figures } : {}),
 });
 /** What a correction of three waves is called by how much of the first the second took back. */
 export function correction(v: readonly number[]): 'zigzag' | 'flat' | 'expanded' | 'running' | 'between' {
@@ -50,11 +51,11 @@ export const WAVES: readonly Tool[] = [
     if (c.n < 6) return []; const v = heights(c), r = impulse(v), days = c.days, out = [lamp(t('2 stays above the start of 1'), r.second), lamp(t('3 is not the shortest'), r.third), lamp(t('4 stays clear of 1'), r.fourth)];
     out.push(figure(t('3 against 1'), ratio(v, 2, 0)), figure(t('5 against 1'), ratio(v, 4, 0)));
     if (days) { const n = c.memo('counts', () => { const s = Math.sign(c.a[1]!.p - c.a[0]!.p) || 1, d0 = c.day(c.a[0]!.t), d1 = c.day(c.a[5]!.t), z = turnsFor(c.env.turns, d0 + 1, d1 - 1, 20).map(q => ({ v: s * c.f(q.p), high: (q.side === 'high') === (s > 0) })); while (z.length && !z[0]!.high) z.shift(); while (z.length && z[z.length - 1]!.high) z.pop(); return countImpulses([{ v: v[0]!, high: false }, ...z, { v: v[5]!, high: true }]); }); out.push(figure(t('Counts of this stretch that keep the rules'), n >= 500 ? t('more than {n}', { n: 500 }) : String(n), n > 3 ? 'near' : undefined)); } return out;
-  }),
+  }, keeps),
   labelled('abc', ['0', 'A', 'B', 'C'], () => t('Three waves back'), () => t('A correction, called by its name: a zigzag, a flat or one of the flat’s two odd forms.'), '<path d="M4 5 9 16l4-7 6 11"/>', c => {
     if (c.n < 4) return []; const v = heights(c), kind = correction(v); return [figure(t('It is called'), ({ zigzag: t('Zigzag'), flat: t('Flat'), expanded: t('Expanded flat'), running: t('Running flat'), between: t('Between a zigzag and a flat') })[kind]), figure(t('B took back'), t('{share} of A', { share: ratio(v, 1, 0) })), figure(t('C against A'), ratio(v, 2, 0)), lamp(t('C goes past A'), v[3]! > v[1]!, 'near')];
-  }),
-  labelled('fiveback', ['0', 'A', 'B', 'C', 'D', 'E'], () => t('Triangle of waves'), () => t('Five waves that close in on a price, each shorter than the one before.'), '<path d="M3 4 7 19l4-11 4 8 3-5 3 3"/>', c => { if (c.n < 6) return []; const v = c.a.map(q => c.f(q.p)), l = v.slice(1).map((x, i) => Math.abs(x - v[i]!)); return ['B', 'C', 'D', 'E'].map((x, i) => lamp(t('{wave} is shorter than the one before', { wave: x }), l[i + 1]! < l[i]!)); }),
+  }, v => correction(v) !== 'between' && correction(v) !== 'running' && v[3]! > v[1]!),
+  labelled('fiveback', ['0', 'A', 'B', 'C', 'D', 'E'], () => t('Triangle of waves'), () => t('Five waves that close in on a price, each shorter than the one before.'), '<path d="M3 4 7 19l4-11 4 8 3-5 3 3"/>', c => { if (c.n < 6) return []; const v = c.a.map(q => c.f(q.p)), l = v.slice(1).map((x, i) => Math.abs(x - v[i]!)); return ['B', 'C', 'D', 'E'].map((x, i) => lamp(t('{wave} is shorter than the one before', { wave: x }), l[i + 1]! < l[i]!)); }, v => { const l = v.slice(1).map((x, i) => Math.abs(x - v[i]!)); return l.every((x, i) => i === 0 || x < l[i - 1]!); }),
   labelled('wxy', ['0', 'W', 'X', 'Y'], () => t('Double three'), () => t('Two corrections joined by a third.'), '<path d="M3 5 8 15l4-6 7 11"/><path d="M15 6h6"/>', c => c.n < 4 ? [] : [figure(t('Y against W'), ratio(c.a.map(q => c.f(q.p)), 2, 0)), figure(t('It took'), lasted((c.a[3]!.t - c.a[0]!.t) / DAY))]),
   labelled('wxyxz', ['0', 'W', 'X', 'Y', 'X', 'Z'], () => t('Triple three'), () => t('Three corrections joined by two.'), '<path d="M2 4 6 13l3-5 4 9 3-5 5 9"/>', c => c.n < 6 ? [] : [figure(t('Y against W'), ratio(c.a.map(q => c.f(q.p)), 2, 0)), figure(t('Z against W'), ratio(c.a.map(q => c.f(q.p)), 4, 0)), figure(t('It took'), lasted((c.a[5]!.t - c.a[0]!.t) / DAY))]),
 ];

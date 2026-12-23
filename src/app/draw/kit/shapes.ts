@@ -1,5 +1,5 @@
 import type { Palette } from '../../theme.ts';
-import type { Pt, Segment } from '../geometry.ts';
+import type { Projection, Pt, Segment } from '../geometry.ts';
 
 /**
  * What a tool of the toolbox is drawn with: lines, filled areas, dots and words, in the plot's pixels. A tool only says where they go; how they
@@ -12,7 +12,7 @@ export type Shape =
   | { readonly k: 'line'; readonly pts: readonly Pt[]; readonly look: Look }
   | { readonly k: 'fill'; readonly pts: readonly Pt[]; readonly look: Look }
   | { readonly k: 'dot'; readonly x: number; readonly y: number; readonly r: number; readonly hollow: boolean; readonly look: Look }
-  | { readonly k: 'text'; readonly x: number; readonly y: number; readonly text: string; readonly align: CanvasTextAlign; readonly size: number; readonly bold: boolean; readonly plate: boolean; /** Gives way to none; others are left out where they would lie on one before them. */ readonly must: boolean; readonly look: Look };
+  | { readonly k: 'text'; readonly x: number; readonly y: number; readonly text: string; readonly align: CanvasTextAlign; readonly size: number; readonly bold: boolean; readonly plate: boolean; /** Gives way to none; others are left out where they would lie on one before them. */ readonly must: boolean; /** Which way it goes past the chart's own words: up (-1) or down. */ readonly away?: -1 | 1; readonly look: Look };
 
 /** Far past any plot, where endless lines are cut. */
 export const FAR = 4000;
@@ -53,7 +53,7 @@ export const inkOf = (ink: Ink | undefined, own: string, p: Palette): string => 
  * Paint them: areas first, then lines over a halo in the page's own tone, dots, and the words last, each on a small plate. `own` and `width`
  * are the drawing's; a look's own width and dashes win.
  */
-export function paintShapes(ctx: CanvasRenderingContext2D, shapes: readonly Shape[], p: Palette, own: string, width: number, dashed: boolean, alpha: number, w: number, h: number): void {
+export function paintShapes(ctx: CanvasRenderingContext2D, shapes: readonly Shape[], p: Palette, own: string, width: number, dashed: boolean, alpha: number, w: number, h: number, written: Projection['taken'] = []): void {
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
   const path = (pts: readonly Pt[]): boolean => {
     ctx.beginPath(); let up = false, any = false;
@@ -81,13 +81,15 @@ export function paintShapes(ctx: CanvasRenderingContext2D, shapes: readonly Shap
     ctx.globalAlpha = alpha * (s.look.alpha ?? 1); const ink = inkOf(s.look.ink, own, p); ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 2 * Math.PI);
     if (s.hollow) { ctx.fillStyle = p.bg; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.6; ctx.stroke(); } else { ctx.fillStyle = ink; ctx.fill(); }
   }
-  const taken: { x0: number; x1: number; y0: number; y1: number }[] = []; ctx.textBaseline = 'middle';
+  type Box = { x0: number; x1: number; y0: number; y1: number }; const taken: Box[] = [], on = (o: Readonly<Box>, b: Box): boolean => o.x0 < b.x1 && o.x1 > b.x0 && o.y0 < b.y1 && o.y1 > b.y0; ctx.textBaseline = 'middle';
   for (const must of [true, false]) for (const s of shapes) {
     if (s.k !== 'text' || s.must !== must || !s.text || s.y < -10 || s.y > h + 10) continue;
     ctx.font = `${s.bold ? '600 ' : ''}${s.size}px ui-sans-serif, system-ui, sans-serif`; const lines = s.text.split('\n'), wide = Math.max(...lines.map(l => ctx.measureText(l).width)), tall = lines.length * (s.size + 4);
     let x = s.align === 'left' ? s.x : s.align === 'right' ? s.x - wide : s.x - wide / 2; if (x + wide < -4 || x > w + 4) continue;
     const box = { x0: x - 3, x1: x + wide + 3, y0: s.y - tall / 2, y1: s.y + tall / 2 };
-    if (!must && taken.some(o => o.x0 < box.x1 && o.x1 > box.x0 && o.y0 < box.y1 && o.y1 > box.y0)) continue;
+    // The chart's own words stay where they are: these go past them, on the side they already stand on.
+    const first = written.find(o => on(o, box)); if (first) { const up = s.away ? s.away < 0 : s.y <= (first.y0 + first.y1) / 2, by = up ? first.y0 - 1 - box.y1 : first.y1 + 1 - box.y0; box.y0 += by; box.y1 += by; }
+    if (!must && taken.some(o => on(o, box))) continue;
     taken.push(box); const at = alpha * (s.look.alpha ?? 1);
     if (s.plate) { ctx.globalAlpha = 0.8 * at; ctx.fillStyle = p.bg; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, tall); }
     ctx.globalAlpha = at; ctx.fillStyle = inkOf(s.look.ink, own, p); ctx.textAlign = 'left';

@@ -3,6 +3,7 @@ import type { Grain } from './candles.ts';
 import { SCALES, type Scale } from './scale.ts';
 import { FOLDS, type FoldBy } from './fold.ts';
 import type { Holders } from './data.ts';
+import { CATCHES, type Catches } from './magnet.ts';
 
 /**
  * What the Macro view remembers, in a key of its own beside the page's settings: a layout or a backup of the live view never changes it. Read
@@ -30,6 +31,8 @@ export interface MacroSettings {
   by: Record<string, number>;
   /** Where the coins there are last moved, drawn behind the candles: every coin, those that lay still for five months, or none. */
   holders: 'off' | Holders;
+  /** How strongly it is drawn, 0.15 to 1. */
+  tint: number;
   /** The column at the right that adds the coins up by price for the day pointed at. */
   ladder: boolean;
   /** The line the price is measured against ('' : in dollars). */
@@ -40,17 +43,19 @@ export interface MacroSettings {
   turns: boolean; halvings: boolean; woke: boolean;
   draw: DrawSettings;
   /** What the magnet catches beside the candles' prices: the highs and lows that mattered, what the coins cost, the lines drawn. */
-  catches: { turns: boolean; cost: boolean; lines: boolean };
+  catches: Catches;
   ruler: DrawRuler;
-  /** The tools kept in the rail, the last used of each family. */
+  /** The tool last used of each family: the one its key in the rail takes up. */
   tools: Record<string, string>;
+  /** Whether the rail of drawing tools is out (not on a phone, where it covers the chart: there it is asked for each time). */
+  tray: boolean;
 }
 
 export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
   grain: 'auto', scale: 'log', on: ['sma200w', 'realized'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
-  by: {}, holders: 'all', ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false,
-  draw: { ...DRAW_DEFAULTS }, catches: { turns: true, cost: true, lines: true }, ruler: 'growth', tools: {},
+  by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false,
+  draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tray: true,
 };
 
 /** The most indicators drawn at once and pinned to the bar: more is a chart nobody reads. */
@@ -69,12 +74,12 @@ export function readMacroSettings(saved: unknown): MacroSettings {
   return {
     grain: oneOf(s.grain, ['auto', 'day', 'week', 'month'] as const, d.grain), scale: oneOf(s.scale, SCALES, d.scale),
     on: ids(s.on, MOST_ON) ?? [...d.on], pins: ids(s.pins, MOST_PINS) ?? [...d.pins], by,
-    holders: oneOf(s.holders, ['off', 'all', 'old'] as const, d.holders), ladder: flag(s.ladder, d.ladder),
+    holders: oneOf(s.holders, ['off', 'all', 'old'] as const, d.holders), tint: typeof s.tint === 'number' && s.tint >= 0.15 && s.tint <= 1 ? s.tint : d.tint, ladder: flag(s.ladder, d.ladder),
     measure: typeof s.measure === 'string' && (s.measure === '' || ID.test(s.measure)) ? s.measure : d.measure,
     fold: oneOf(s.fold, ['', ...FOLDS] as const, d.fold),
     turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke),
-    draw: readDrawSettings(s.draw), catches: { turns: flag(c.turns, true), cost: flag(c.cost, true), lines: flag(c.lines, true) },
-    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools,
+    draw: readDrawSettings(s.draw), catches: Object.fromEntries((Object.keys(CATCHES) as (keyof Catches)[]).map(k => [k, flag(c[k], CATCHES[k])])) as unknown as Catches,
+    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tray: flag(s.tray, d.tray),
   };
 }
 

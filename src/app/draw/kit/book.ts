@@ -34,5 +34,5 @@ export const book: KitBook = {
   strokes: (d, pr) => strokesOfShapes(shapesOf(d, pr), pr.w, pr.h),
   inside: (d, q, pr) => insideShapes(q, shapesOf(d, pr)),
   handles(d, pr): Handle[] { const x = toolOf(d.tool); if (!x) return []; if (x.handles) return x.handles(new Ctx(d, pr, kit.env)); return d.points.map((q, i) => ({ x: pr.x(q.t), y: pr.y(q.p), t: [i], p: [i] })); },
-  paint(ctx, d, pr, p, alpha, draft) { paintShapes(ctx, shapesOf(d, pr, draft), p, colorOf(d.style.color, p), d.style.width, d.style.dashed, alpha, pr.w, pr.h); },
+  paint(ctx, d, pr, p, alpha, draft) { paintShapes(ctx, shapesOf(d, pr, draft), p, colorOf(d.style.color, p), d.style.width, d.style.dashed, alpha, pr.w, pr.h, pr.taken); },
 };

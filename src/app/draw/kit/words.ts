@@ -33,7 +33,7 @@ export function head(c: Ctx, a: Pt, b: Pt, look: Look = {}, size = 9): void {
 export function names(c: Ctx, letters: readonly string[], look: Look = {}): void {
   c.q.forEach((q, i) => {
     if (letters[i] === undefined || !letters[i]) return; const near = [c.q[i - 1], c.q[i + 1]].filter((x): x is Pt => !!x), high = near.length === 0 || near.reduce((s, x) => s + x.y, 0) / near.length >= q.y;
-    c.text({ x: q.x, y: q.y + (high ? -13 : 13) }, letters[i]!, { align: 'center', size: 12, must: true, plate: false, look: { ink: 'ink', soft: true, ...look } });
+    c.text({ x: q.x, y: q.y + (high ? -13 : 13) }, letters[i]!, { align: 'center', size: 12, must: true, plate: false, away: high ? -1 : 1, look: { ink: 'ink', soft: true, ...look } });
   });
 }
 export const figure = (label: string, text: string, lamp?: Figure['lamp']): Figure => lamp ? { label, text, lamp } : { label, text };

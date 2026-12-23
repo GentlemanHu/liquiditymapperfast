@@ -1,5 +1,6 @@
 import type { Anchor } from '../../model.ts';
 import type { Ctx, PriceAt } from '../context.ts';
+import { LEAST } from '../evidence.ts';
 import { nearOf, touchesOf } from '../stats.ts';
 import { levelsOf, shareOf, type Tool } from '../tool.ts';
 import { atEnd, dayWords, figure, names, t, tn, yearlyText } from '../words.ts';
@@ -22,10 +23,10 @@ export function forkOf(c: Ctx, form: ForkForm): Fork | null {
 }
 const lines = (c: Ctx): number[] => { const out = levelsOf(c.opt('levels', '0.5, 1')).filter(v => v > 0); return [0, ...out.flatMap(v => [v, -v])]; };
 const formOf = (c: Ctx): ForkForm => { const f = c.opt('form', 'andrews') as ForkForm; return FORMS.includes(f) ? f : 'andrews'; };
-/** How many of the turns since its last point each form's lines would have met. */
+/** How many of the turns since its last point each form's lines would have met, counted as the card counts its own (evidence.ts). */
 function kept(c: Ctx): { form: ForkForm; n: number }[] {
-  if (!c.days || c.a.length < 3) return []; const from = c.day(Math.max(...c.a.map(q => q.t))) + 3;
-  return FORMS.map(form => { const f = forkOf(c, form), met = new Set<number>(); if (f) for (const r of lines(c)) for (const q of touchesOf(c.env.turns, c.days!, f.line(r), from, c.days!.n - 1, nearOf(c.days!))) met.add(q.day); return { form, n: met.size }; });
+  if (!c.days || c.a.length < 3) return []; const from = c.day(Math.max(...c.a.map(q => q.t))) + 4;
+  return FORMS.map(form => { const f = forkOf(c, form), met = new Set<number>(); if (f) for (const r of lines(c)) for (const q of touchesOf(c.env.turns, c.days!, f.line(r), from, c.days!.n - 1, nearOf(c.days!), LEAST)) met.add(q.day); return { form, n: met.size }; });
 }
 
 export const FORKS: readonly Tool[] = [

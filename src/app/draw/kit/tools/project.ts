@@ -3,10 +3,8 @@ import type { Pt } from '../../geometry.ts';
 import type { Ctx } from '../context.ts';
 import { logOf, oftenOf } from '../stats.ts';
 import type { Tool } from '../tool.ts';
-import { anchorOf, inView } from '../auto.ts';
-import type { KitEnv } from '../hook.ts';
+import { lately, latest, now } from '../auto.ts';
 import type { Anchor } from '../../model.ts';
-import type { Turn } from '../../../macro/turns.ts';
 import { changeText, dayWords, figure, head, lasted, money, multipleText, shareText, t, tn } from '../words.ts';
 
 const SHAPE = 64;
@@ -50,13 +48,13 @@ export const PROJECT: readonly Tool[] = [
     },
   },
   {
-    id: 'reach', family: 'project', points: 1, ruler: 'none', look: { width: 1, color: 'purple' }, auto: knownPlace, steps: () => [t('The day to start from')], glyph: '<path d="M3 12 21 4M3 12l18 8M3 12h18" /><path d="M3 12 21 8M3 12l18 4" stroke-dasharray="2 2"/>',
+    id: 'reach', family: 'project', points: 1, ruler: 'none', look: { width: 1, color: 'purple' }, auto: now, steps: () => [t('The day to start from')], glyph: '<path d="M3 12 21 4M3 12l18 8M3 12h18" /><path d="M3 12 21 8M3 12l18 4" stroke-dasharray="2 2"/>',
     name: () => t('Usual reach'), says: () => t('How far this coin went after all the earlier days, as a fan: half of the time inside the dark part, nine times in ten inside the light one. Only what was known on that day is used.'), opts: { ahead: { kind: 'pick', label: () => t('How far ahead'), start: '365', of: () => [['30', tn(30, '{n} day', '{n} days')], ['90', tn(90, '{n} day', '{n} days')], ['365', tn(1, '{n} year', '{n} years')], ['1461', tn(4, '{n} year', '{n} years')]] } },
     build(c) { const r = usual(c); if (!r) return; fan(c, c.a[0]!.t, r.p, r.at, r.rows); c.dot(c.at(c.a[0]!.t, r.p), 4); const n = r.at.length - 1, end = c.a[0]!.t + r.at[n]! * DAY; CONE.forEach((q, k) => { const p = r.p * Math.exp(r.rows[n]![k]!); c.text({ x: c.pr.x(end) + 5, y: c.pr.y(p) }, `${Math.round(q * 100)} % · ${money(p)}`); }); },
     figures(c) { const r = usual(c); if (!r || !c.days) return [figure(t('Days before it'), t('Too few to say'))]; const d0 = c.day(c.a[0]!.t), n = r.at[r.at.length - 1]!, last = r.rows[r.rows.length - 1]!, out = [figure(t('In the middle'), `${money(r.p * Math.exp(last[2]!))} · ${changeText(Math.exp(last[2]!) - 1)}`), figure(t('Half of the time between'), `${changeText(Math.exp(last[1]!) - 1)} – ${changeText(Math.exp(last[3]!) - 1)}`)]; const end = d0 + n; if (end < c.days.n) { const g = Math.log(c.days.c[end]! / r.p); out.push(figure(t('What it did'), changeText(Math.exp(g) - 1), g >= last[0]! && g <= last[4]! ? 'ok' : 'no')); } return out; },
   },
   {
-    id: 'similar', family: 'project', points: 2, ruler: 'none', look: { width: 1, color: 'purple' }, auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="m2 15 3-5 3 4 3-7"/><path d="M11 7c4-1 6-4 10-4M11 7c4 1 6 5 10 5M11 7c4 0 6 1 10 1" stroke-dasharray="2 2"/>',
+    id: 'similar', family: 'project', points: 2, ruler: 'none', look: { width: 1, color: 'purple' }, auto: latest(90), steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="m2 15 3-5 3 4 3-7"/><path d="M11 7c4-1 6-4 10-4M11 7c4 1 6 5 10 5M11 7c4 0 6 1 10 1" stroke-dasharray="2 2"/>',
     name: () => t('What followed the most similar'), says: () => t('Drag over a stretch: finds the earlier stretches with the most similar shape and lays what followed each of them on from here, beside what followed any day.'), opts: { count: { kind: 'number', label: () => t('How many'), start: 12, min: 4, max: 30, step: 1 } },
     build(c) {
       const s = similar(c); const x0 = c.pr.x(Math.min(c.a[0]!.t, c.a[1]!.t)), x1 = c.pr.x(Math.max(c.a[0]!.t, c.a[1]!.t)); c.fill([{ x: x0, y: -9 }, { x: x1, y: -9 }, { x: x1, y: c.pr.h + 9 }, { x: x0, y: c.pr.h + 9 }], { alpha: 0.05, soft: true }); for (const x of [x0, x1]) c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.45 }); if (!s) return;
@@ -76,7 +74,7 @@ export const PROJECT: readonly Tool[] = [
     figures(c) { const days = c.days, z = c.a[2]; if (!days || !z) return []; const d0 = c.day(Math.min(c.a[0]!.t, c.a[1]!.t)), d1 = c.day(Math.max(c.a[0]!.t, c.a[1]!.t)), g = (c.opt('over', false) ? -1 : 1) * (c.opt('back', false) ? -1 : 1) * Math.log(days.c[d1]! / days.c[d0]!); return [figure(t('It ends at'), `${money(z.p * Math.exp(g))} · ${changeText(Math.exp(g) - 1)}`), figure(t('On'), dayWords(z.t + (d1 - d0) * DAY * c.opt('time', 100) / 100))]; },
   },
   {
-    id: 'dca', family: 'project', points: 2, ruler: 'none', look: { width: 2, color: 'purple' }, auto: 'range', steps: () => [t('The first buy'), t('The last buy')], glyph: '<path d="M4 20v-3M8 20v-6M12 20v-4M16 20v-8M20 20v-5"/><path d="M3 10c5 2 11-1 18-4" />',
+    id: 'dca', family: 'project', points: 2, ruler: 'none', look: { width: 2, color: 'purple' }, auto: lately, steps: () => [t('The first buy'), t('The last buy')], glyph: '<path d="M4 20v-3M8 20v-6M12 20v-4M16 20v-8M20 20v-5"/><path d="M3 10c5 2 11-1 18-4" />',
     name: () => t('Bought a little at a time'), says: () => t('The same dollars every week between two days: what the coins would have cost on average, day by day, and what they are worth now.'), opts: { every: { kind: 'pick', label: () => t('A buy every'), start: '7', of: () => [['1', t('Day')], ['7', t('Week')], ['30', t('Month')]] } },
     build(c) {
       const b = buys(c); if (!b || !c.days) return; const a = b.at[0]!, n = b.mean.length, step = Math.max(1, Math.floor(n / 300)), pts: Pt[] = []; for (let i = 0; i < n; i += step) pts.push(c.at(c.timeOf(a + i), b.mean[i]!)); const cost = b.mean[n - 1]!, end = c.timeOf(a + n - 1); pts.push(c.at(end, cost)); c.line(pts); c.level(cost, end, c.last, { dash: [5, 4], mark: undefined }); const now = c.days.c[c.days.n - 1]!, gain = now / cost - 1; c.line([c.at(c.last, cost), c.at(c.last, now)], { ink: gain >= 0 ? 'good' : 'bad', w: 2 }); c.text({ x: c.pr.x(c.last) + 6, y: (c.pr.y(cost) + c.pr.y(now)) / 2 }, changeText(gain), { must: true, look: { ink: gain >= 0 ? 'good' : 'bad' } }); c.dot(c.at(c.timeOf(a), b.mean[0]!), 3.5); c.dot(c.at(end, cost), 3.5);
@@ -93,11 +91,6 @@ export const PROJECT: readonly Tool[] = [
 function result(c: Ctx): { hit: number; over: boolean; best: number } | null {
   const days = c.days; if (!days) return null; const [a, b] = [c.a[0]!, c.a[1]!], d0 = c.day(a.t), d1 = Math.min(days.n - 1, Math.floor((b.t - days.from) / DAY)), up = b.p >= a.p; if (d0 >= days.n - 1) return null; let best = up ? 0 : Infinity;
   for (let i = d0 + 1; i <= d1; i++) { best = up ? Math.max(best, days.h[i]!) : Math.min(best, days.l[i]!); if (up ? days.h[i]! >= b.p : days.l[i]! <= b.p) return { hit: i, over: false, best }; } return { hit: -1, over: b.t < days.from + days.n * DAY, best };
-}
-/** The latest day of note in view with more than a year of history before it, or the last day of all. */
-function knownPlace(env: KitEnv, t0: number, t1: number): Anchor[] | null {
-  const d = env.days, v = inView(env, t0, t1); if (!d || !v || d.n < 460) return null; let best: Turn | null = null; for (const q of env.turns) if (q.day >= Math.max(v.a, 430) && q.day < v.b - 3 && (!best || q.size >= best.size)) best = q;
-  return [best ? anchorOf(d, best) : { t: d.from + (d.n - 0.5) * DAY, p: d.c[d.n - 1]! }];
 }
 function usual(c: Ctx): { p: number; at: number[]; rows: number[][] } | null {
   const days = c.days; if (!days) return null; const d = c.day(c.a[0]!.t), n = Number(c.opt('ahead', '365')); if (d < n + 60) return null; return c.memo(`usual|${n}`, () => { const at = steps(n); return { p: days.c[d]!, at, rows: at.map(k => reach(days, k, d, CONE)) }; });

@@ -1,5 +1,7 @@
 import { DAY, type Days } from '../../../macro/candles.ts';
+import type { CostMap } from '../../../macro/data.ts';
 import type { Pt } from '../../geometry.ts';
+import { lately } from '../auto.ts';
 import type { Ctx } from '../context.ts';
 import { compactMoney } from '../money.ts';
 import type { Opt, Tool } from '../tool.ts';
@@ -43,7 +45,7 @@ export const VOLUME: readonly Tool[] = [
     figures(c) { const days = c.days; if (!days) return []; const a = c.day(c.a[0]!.t), v = c.memo('vwap', () => vwap(days, a)), m = v.mean[v.mean.length - 1]!, now = days.c[days.n - 1]!; let above = 0; for (let i = 0; i < v.mean.length; i++) if (days.c[a + i]! >= v.mean[i]!) above++; return [figure(t('Average price'), money(m)), figure(t('The price now'), `${money(now)} · ${changeText(now / m - 1)}`, now >= m ? 'ok' : 'no'), figure(t('Days above it'), shareText(above / v.mean.length)), figure(t('Since'), dayWords(c.a[0]!.t))]; },
   },
   {
-    id: 'profile', family: 'volume', points: 2, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'price', auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M4 3v18"/><path d="M4 6h5M4 9.5h9M4 13h14M4 16.5h7"/>',
+    id: 'profile', family: 'volume', points: 2, ruler: 'none', look: { width: 1, color: 'amber' }, tested: 'price', auto: lately, steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M4 3v18"/><path d="M4 6h5M4 9.5h9M4 13h14M4 16.5h7"/>',
     name: () => t('Volume by price'), says: () => t('Where the money changed hands in a stretch, and the price where most of it did. Each day’s dollars are spread over the prices it covered.'), opts: { rows: ROWS },
     build(c) { const days = c.days, t0 = Math.min(c.a[0]!.t, c.a[1]!.t), t1 = Math.max(c.a[0]!.t, c.a[1]!.t), x0 = c.pr.x(t0), x1 = c.pr.x(t1); for (const x of [x0, x1]) c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.4 }); if (!days) return; const p = c.memo(`profile|${rowsFor(c)}`, () => profileOf(days, c.day(t0), c.day(t1), rowsFor(c))); if (!p) return; bars(c, p, x0, Math.max(30, (x1 - x0) * 0.7), false); marks(c, p, t0, c.t1); },
     figures(c) { const days = c.days; if (!days) return []; const p = c.memo(`profile|${rowsFor(c)}`, () => profileOf(days, c.day(Math.min(c.a[0]!.t, c.a[1]!.t)), c.day(Math.max(c.a[0]!.t, c.a[1]!.t)), rowsFor(c))); return p ? rows(p) : []; },
@@ -58,9 +60,37 @@ export const VOLUME: readonly Tool[] = [
     id: 'costday', family: 'volume', points: 1, btc: true, ruler: 'none', look: { width: 1, color: 'purple' }, tested: 'price', auto: 'point', steps: () => [t('The day')], glyph: '<path d="M5 3v18"/><path d="M5 5h3M5 8h7M5 11h12M5 14h6M5 17h9M5 20h4"/><circle cx="19" cy="6" r="2"/>',
     name: () => t('Coins’ cost on a day'), says: () => t('Read from the chain, not from an exchange: at which prices all the coins there were on that day had last moved, and how much of them was in profit.'),
     build(c) {
-      const cost = c.env.cost, a = c.a[0]!, x = c.pr.x(a.t); c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.6 }); const col = cost ? cost.columnAt(a.t) : -1; if (!cost || col < 0 || !c.days) return; const v = c.memo('column', () => cost.column(col)), top = Math.max(...v), price = c.days.c[c.day(a.t)]!, room = Math.min(c.pr.w * 0.26, 280), way = x + room > c.pr.w ? -1 : 1, half = 10 ** (0.5 / cost.per);
+      const cost = c.env.cost, a = c.a[0]!, x = c.pr.x(a.t); c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.6 }); const col = cost ? cost.columnAt(Math.min(a.t, c.env.now)) : -1; if (!cost || col < 0 || !c.days) return; const v = c.memo('column', () => cost.column(col)), top = Math.max(...v), price = c.days.c[c.day(a.t)]!, room = Math.min(c.pr.w * 0.26, 280), way = x + room > c.pr.w ? -1 : 1, half = 10 ** (0.5 / cost.per);
       for (let r = 0; r < cost.rows; r++) { if (!(v[r]! > top * 0.002)) continue; const p = cost.price(r), y0 = c.pr.y(p / half) - 0.3, y1 = c.pr.y(p * half) + 0.3; if (y0 < 0 || y1 > c.pr.h) continue; const w = room * v[r]! / top * way; c.fill([{ x, y: y0 }, { x: x + w, y: y0 }, { x: x + w, y: y1 }, { x, y: y1 }], { alpha: 0.55, ink: p <= price ? 'good' : 'bad', soft: true }); } let most = 0; for (let r = 1; r < v.length; r++) if (v[r]! > v[most]!) most = r; c.level(cost.price(most), a.t, c.t1, { w: 1.4, dash: [4, 4] }); c.dot(c.at(a.t, price), 4);
     },
-    figures(c) { const cost = c.env.cost, a = c.a[0]!; const col = cost ? cost.columnAt(a.t) : -1; if (!cost || col < 0 || !c.days) return [figure(t('The chain’s map'), cost ? t('Starts later') : t('Not loaded yet'))]; const v = c.memo('column', () => cost.column(col)), price = c.days.c[c.day(a.t)]!; let all = 0, won = 0, most = 0; v.forEach((x, r) => { all += x; if (cost.price(r) <= price) won += x; if (x > v[most]!) most = r; }); return [figure(t('Coins'), coins(all)), figure(t('In profit'), shareText(won / all)), figure(t('Most of them last moved at'), `${money(cost.price(most))} · ${coins(v[most]!)}`), figure(t('Map of'), dayWords(cost.time(col) - DAY))]; },
+    figures(c) { const cost = c.env.cost, a = c.a[0]!; const col = cost ? cost.columnAt(Math.min(a.t, c.env.now)) : -1; if (!cost || col < 0 || !c.days) return [figure(t('The chain’s map'), cost ? t('Starts later') : t('Not loaded yet'))]; const v = c.memo('column', () => cost.column(col)), price = c.days.c[c.day(a.t)]!; let all = 0, won = 0, most = 0; v.forEach((x, r) => { all += x; if (cost.price(r) <= price) won += x; if (x > v[most]!) most = r; }); return [figure(t('Coins'), coins(all)), figure(t('In profit'), shareText(won / all)), figure(t('Most of them last moved at'), `${money(cost.price(most))} · ${coins(v[most]!)}`), figure(t('Map of'), dayWords(cost.time(col) - DAY))]; },
+  },
+  {
+    id: 'settled', family: 'volume', points: 2, btc: true, ruler: 'none', look: { width: 1, color: 'purple' }, auto: lately, steps: () => [t('The earlier day'), t('The later day')], glyph: '<path d="M12 3v18"/><path d="M12 6h7M12 9.5h4M12 16.5h5"/><path d="M12 13H5v-3.5h7M12 20H8v-3.5"/>',
+    name: () => t('What settled between'), says: () => t('Two days compared, read from the chain: the prices where coins settled between them (solid, to the right) and the prices they left (hollow, to the left).'),
+    build(c) {
+      const [a, b] = c.a[0]!.t <= c.a[1]!.t ? [c.a[0]!, c.a[1]!] : [c.a[1]!, c.a[0]!], x = c.pr.x(b.t); for (const q of [a, b]) { const at = c.pr.x(q.t); c.line([{ x: at, y: -9 }, { x: at, y: c.pr.h + 9 }], { w: 1, alpha: q === b ? 0.8 : 0.4 }); }
+      const diff = settled(c); if (!diff) return; const { cost, by, kind } = diff, tall = Math.abs(c.pr.y(cost.price(0)) - c.pr.y(cost.price(1))), group = Math.max(1, Math.ceil(5 / Math.max(0.05, tall))), rows: { p0: number; p1: number; v: number }[] = [];
+      for (let r = 0; r < cost.rows; r += group) { let v = 0; for (let k = r; k < Math.min(cost.rows, r + group); k++) v += by[k]!; rows.push({ p0: cost.price(r - 0.5), p1: cost.price(r + group - 0.5), v }); }
+      const top = Math.max(1, ...rows.map(q => Math.abs(q.v))), room = Math.min(c.pr.w * 0.2, 190), short = Math.min(room, Math.max(40, x - c.pr.x(a.t)));
+      for (const q of rows) {
+        if (Math.abs(q.v) < top * 0.004) continue; const y0 = c.pr.y(q.p1) + 0.5, y1 = c.pr.y(q.p0) - 0.5; if (y1 < 0 || y0 > c.pr.h) continue; const w = (q.v > 0 ? room : -short) * Math.abs(q.v) / top, box = [{ x, y: y0 }, { x: x + w, y: y0 }, { x: x + w, y: y1 }, { x, y: y1 }];
+        if (q.v > 0) c.fill(box, { alpha: 0.6, soft: true }); else c.line([...box, box[0]!], { w: 1, alpha: 0.85, soft: true });
+      }
+      const y = Math.max(16, Math.min(c.pr.h - 16, c.pr.y(b.p))); c.text({ x: x + 6, y }, t('{n} coins settled', { n: coins(kind.came) }), {}); c.text({ x: x - 6, y }, t('{n} left', { n: coins(kind.went) }), { align: 'right', look: { ink: 'muted' } });
+    },
+    figures(c) {
+      const diff = settled(c); if (!diff) return [figure(t('The chain’s map'), c.env.cost ? t('Starts later') : t('Not loaded yet'))]; const { cost, by, kind } = diff, band = (sign: 1 | -1): string => { const v = most(by, sign, Math.round(cost.per * 0.02)); return v ? t('{n} near {price}', { n: coins(v.sum), price: money(cost.price(v.at)) }) : '–'; };
+      return [figure(t('Coins that settled'), coins(kind.came)), figure(t('Most of them'), band(1)), figure(t('Coins that left a price'), coins(kind.went)), figure(t('Most of those'), band(-1))];
+    },
   },
 ];
+/** How the coins' cost changed between the two days, row by row: what came to a price and what left it. */
+function settled(c: Ctx): { cost: CostMap; by: Float64Array; kind: { came: number; went: number } } | null {
+  const cost = c.env.cost; if (!cost) return null; const t0 = Math.min(c.a[0]!.t, c.a[1]!.t), t1 = Math.min(c.env.now, Math.max(c.a[0]!.t, c.a[1]!.t)), i = cost.columnAt(t0), j = cost.columnAt(t1); if (i < 0 || j <= i) return null;
+  return c.memo(`settled|${cost.cols}`, () => { const a = cost.column(i), b = cost.column(j), by = b.map((v, r) => v - a[r]!); let came = 0, went = 0; for (const v of by) if (v > 0) came += v; else went -= v; return { cost, by, kind: { came, went } }; });
+}
+/** The stretch of rows, `half` to each side, that holds the most of what came (1) or went (-1). */
+function most(by: Float64Array, sign: 1 | -1, half: number): { at: number; sum: number } | null {
+  let at = -1, best = 0; for (let r = 0; r < by.length; r++) { let sum = 0; for (let k = Math.max(0, r - half); k <= Math.min(by.length - 1, r + half); k++) sum += Math.max(0, sign * by[k]!); if (sum > best) { best = sum; at = r; } } return at < 0 ? null : { at, sum: best };
+}

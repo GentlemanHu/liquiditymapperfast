@@ -57,15 +57,17 @@ const GLYPHS = {
   eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>',
   eyeOff: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><path d="M4 4l16 16"/>',
 } as const;
-type GlyphName = keyof typeof GLYPHS;
+export type GlyphName = keyof typeof GLYPHS;
 
-function glyph(name: GlyphName): SVGSVGElement {
+export function glyph(name: GlyphName): SVGSVGElement { return pictureOf(GLYPHS[name]); }
+/** A picture from its paths (24 x 24), in the stroke of the text around it. */
+export function pictureOf(paths: string): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'draw-glyph');
-  svg.innerHTML = GLYPHS[name];
+  svg.innerHTML = paths;
   return svg;
 }
-const iconButton = (name: GlyphName, label: string, tip: string, cls = 'draw-icon'): HTMLButtonElement => {
+export const iconButton = (name: GlyphName, label: string, tip: string, cls = 'draw-icon'): HTMLButtonElement => {
   const b = el('button', { type: 'button', class: cls, ariaLabel: label, tip });
   b.append(glyph(name));
   return b;
@@ -85,10 +87,10 @@ const toolTip = (k: DrawKind): string => ({
   kit: t('Made with a tool of the Macro view.'),
   position: t('Long / short position: an entry, a stop and a target over a stretch of time, with how far each is and the risk/reward. A stop below the entry makes it a long, above it a short.'),
 })[k];
-const magnetWord = (m: MagnetMode): string => ({ off: t('Off'), weak: t('Weak'), strong: t('Strong') })[m];
+export const magnetWord = (m: MagnetMode): string => ({ off: t('Off'), weak: t('Weak'), strong: t('Strong') })[m];
 /** How often a selected level's figures are taken again as the price and the book move (ms). */
 const FIGURES_EVERY_MS = 500;
-const colorName = (c: DrawColor): string => ({ ink: t('Ink'), blue: t('Blue'), amber: t('Amber'), purple: t('Purple'), bid: t('Buy colour'), ask: t('Sell colour') })[c];
+export const colorName = (c: DrawColor): string => ({ ink: t('Ink'), blue: t('Blue'), amber: t('Amber'), purple: t('Purple'), bid: t('Buy colour'), ask: t('Sell colour') })[c];
 
 /** A short name for a drawing in the list: its kind and its price, time or text. */
 export function describe(d: Drawing): string {
