@@ -162,6 +162,11 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-home::before { position: absolute; inset: 0; margin: auto; }
 .mc-value { font-weight: 600; }
 .mc-line > .mc-tools { position: static; }
+/* Horizon's row: its two ranges and their middle for a mark, then what it says; pointed at right of today, the prices of that day. */
+.mc-hz { align-self: flex-start; } .mc-hz[hidden], .mc-hz > [hidden] { display: none; }
+.mc-hz-key { flex: none; width: 12px; height: 11px; --ink: color-mix(in srgb, var(--text) 18%, transparent); background: radial-gradient(circle, var(--text) 0.8px, transparent 1px) 0 50% / 4px 3px repeat-x, linear-gradient(var(--ink), var(--ink)) 0 50% / 100% 5px no-repeat, var(--ink); }
+.mc-hz-words::before { content: "· "; margin-left: -2px; color: var(--muted); } .mc-name[hidden] + .mc-hz-words::before { content: none; }
+.mc-hz-words > * { color: var(--muted); } .mc-hz-words > b { color: var(--text); font-weight: 600; } .mc-hz-words > * + *::before { content: " · "; font-weight: 400; color: var(--muted); }
 .mc-measure[aria-pressed="true"] { opacity: 1 !important; color: var(--bg); background: var(--text); border-color: var(--text); }
 .mc-note { align-self: flex-start; padding: 0 4px 0 2px; font-size: 10px; color: var(--muted); background: color-mix(in srgb, var(--bg) 72%, transparent); }
 .mc-note.cut { color: var(--text); font-weight: 600; }

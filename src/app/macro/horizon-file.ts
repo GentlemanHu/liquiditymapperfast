@@ -28,6 +28,8 @@ export interface HorizonFile {
   readonly lines: Readonly<Partial<Record<Line, readonly number[]>>>;
   readonly record: HorizonRecord;
 }
+/** What it takes to draw one: a real range, or one made up to show what it is. */
+export type Fan = Pick<HorizonFile, 'close' | 'lines'>;
 /** The prices of the lines on one day; those a file leaves out are missing here too. */
 export type Prices = Readonly<Partial<Record<Line, number>>>;
 
@@ -65,11 +67,11 @@ function priceOn(l: readonly number[], close: number, n: number): number {
   const i = Math.min(POINTS - 1, Math.max(0, Math.ceil(n / STEP) - 1)), a = i ? l[i - 1]! : close, b = l[i]!; return a * (b / a) ** (n / STEP - i);
 }
 /** The prices of its lines on a day, or null where it says nothing of it: before its close, after the year, or without lines. */
-export function pricesOn(f: HorizonFile, n: number): Prices | null {
+export function pricesOn(f: Fan, n: number): Prices | null {
   if (!(n >= 0 && n <= YEAR) || !f.lines.p50) return null; const out: Partial<Record<Line, number>> = {}; for (const k of LINES) { const l = f.lines[k]; if (l) out[k] = priceOn(l, f.close, n); } return out;
 }
 /** The two edges of the widest range there is, and which it is. */
-export const widest = (f: HorizonFile): { readonly lo: 'p10' | 'p25'; readonly hi: 'p75' | 'p90'; readonly of: 'wide' | 'narrow' } => f.lines.p10 ? { lo: 'p10', hi: 'p90', of: 'wide' } : { lo: 'p25', hi: 'p75', of: 'narrow' };
+export const widest = (f: Fan): { readonly lo: 'p10' | 'p25'; readonly hi: 'p75' | 'p90'; readonly of: 'wide' | 'narrow' } => f.lines.p10 ? { lo: 'p10', hi: 'p90', of: 'wide' } : { lo: 'p25', hi: 'p75', of: 'narrow' };
 /** The days between two at which its lines bend, those two first and last; empty where it says nothing of them. */
 export function bendsBetween(from: number, to: number): number[] {
   const a = Math.max(0, from), b = Math.min(YEAR, to); if (!(b > a)) return []; const out = [a]; for (let n = (Math.floor(a / STEP) + 1) * STEP; n < b; n += STEP) out.push(n); out.push(b); return out;

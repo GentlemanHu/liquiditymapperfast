@@ -34,6 +34,7 @@ import { HereCard } from './here-card.ts';
 import { COMPASS, CompassView, type Members } from './compass-view.ts';
 import { CompassKey } from './compass-key.ts';
 import { openCompass } from './compass-card.ts';
+import { HorizonView } from './horizon-view.ts';
 import { ALL_SIGNALS, TOGETHER, edgesOn, together, type AllOn, type Together } from './together.ts';
 import { AllKey } from './together-key.ts';
 import { openAll } from './together-card.ts';
@@ -77,7 +78,7 @@ export class MacroPage {
   readonly settings = new MacroStore(undefined, compactBar());
   readonly tour: TourDoor; readonly course: CourseDoor;
   readonly chart: MacroChart; readonly bar: MacroBar;
-  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly ahead: AheadView; readonly #compassKey: CompassKey; readonly #allKey: AllKey; readonly #allStrip = new AllStrip(this);
+  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly horizon: HorizonView; readonly ahead: AheadView; readonly #compassKey: CompassKey; readonly #allKey: AllKey; readonly #allStrip = new AllStrip(this);
   readonly #stage = el('div', { class: 'mc-stage' });
   #coin: MacroCoin = 'BTC'; #file: PriceFile | null = null; #days: Days = emptyDays(); #cut: Days = emptyDays();
   #chain = new Map<string, ChainSeries>(); #aligned = new Map<string, Float64Array>(); #asked = new Set<string>();
@@ -95,7 +96,7 @@ export class MacroPage {
     const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: section => deps.guide(section), hint: () => this.bar.hintTour() }); this.course = new CourseDoor(this);
     this.#cards = new Cards(this);
     this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
-    const compass = this.compass = new CompassView(this, deps.members), key = this.#compassKey = new CompassKey(compass, () => this.#palette, () => this.look, at => this.about(COMPASS, at)); this.ahead = chart.guest = new AheadView(this, compass, this.#allStrip); compass.tell(() => key.turn());
+    const compass = this.compass = new CompassView(this, deps.members), key = this.#compassKey = new CompassKey(compass, () => this.#palette, () => this.look, at => this.about(COMPASS, at)); this.horizon = new HorizonView(this, deps.members); this.ahead = chart.guest = new AheadView(this, compass, this.#allStrip, this.horizon); compass.tell(() => key.turn());
     const all = this.#allKey = new AllKey({ look: () => this.look, on: back => this.allOn(back), ahead: () => this.ahead.all, drawn: () => this.settings.state.on.includes(TOGETHER), toggle: () => this.setOn(TOGETHER, !this.settings.state.on.includes(TOGETHER)), about: at => this.about(TOGETHER, at), dayWords: day => dayWords(this.#days.from + day * DAY) }); this.ahead.tell(() => all.turn());
     this.#legend = new Legend(chart, {
       coin: () => this.#coin, title: () => this.#coin, about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ line: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }),
@@ -156,6 +157,8 @@ export class MacroPage {
   readonly #told = new Set<() => void>();
   /** Where a word of the page's own stands in the legend (legend.ts `guest`). */
   get guestLine(): HTMLElement { return this.#legend.guest; }
+  /** Horizon's row in it. */
+  get horizonLine(): HTMLElement { return this.#legend.horizon; }
   /** The card of an indicator, of the Compass, or of all signals together. */
   about(id: string, at: HTMLElement): void { if (id === TOGETHER) openAll(this, at); else if (id !== COMPASS) this.#cards.open(id, at); else if (this.compass.state !== 'locked') openCompass(this.compass, this, at); }
   #inks = new Map<string, Pair>();
@@ -236,8 +239,8 @@ export class MacroPage {
   }
   barsMoved(): void { this.deps.barsMoved(); }
   /** Let go of what is open over the chart, before the live view comes back. */
-  quiet(): void { window.clearTimeout(this.#opening); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.#allStrip.quiet(); this.drawing.quiet(); closeMenus(); closePanel(); }
-  hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.chart.letGo(); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
+  quiet(): void { window.clearTimeout(this.#opening); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.quiet(); closeMenus(); closePanel(); }
+  hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.chart.letGo(); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
 
   async setCoin(coin: MacroCoin): Promise<void> {
     const same = coin === this.#coin && this.#days.n > 0; if (!same && this.#days.n) { this.tour.stop(); this.course.stop(false); } this.#coin = coin;
@@ -253,7 +256,7 @@ export class MacroPage {
   }
   /** The newest days once a minute, and the on-chain figures of the day under way once an hour. */
   async #freshen(): Promise<void> {
-    this.compass.want(); const coin = this.#coin, held = this.#days; if (!held.n) return;
+    this.compass.want(); this.horizon.want(); const coin = this.#coin, held = this.#days; if (!held.n) return;
     const newer = await newerDays(coin, held); if (this.#coin === coin && newer !== held) this.#setDays(newer);
   }
 
@@ -369,7 +372,7 @@ export class MacroPage {
     const m = s.measure ? this.ready(s.measure) : null; if (m && chart.measure) chart.measure = { name: m.i.name(), ref: times(m.made.lines[0]!.data, this.by(s.measure)).subarray(0, n) };
     chart.hush('bands', lines.some(l => l.bands)); chart.stay = btc && s.stay ? this.#here.everyDay() : [];
     this.#fold.refresh(); this.#survived.refresh(); this.#here.refresh(); this.drawing.refresh();
-    this.#say(); this.#place(); this.bar.sync(); chart.invalidate(); this.compass.refresh(); this.ahead.refresh();
+    this.#say(); this.#place(); this.bar.sync(); chart.invalidate(); this.compass.refresh(); this.ahead.refresh(); this.horizon.refresh();
     if (s.measure === COMPASS && chart.measure && !m) this.measure('');
   }
   /** Have another chart show what this one shows, in a theme's colours: the Design Studio's picture of the view. What draws itself (the Compass) keeps to this one, whose room it has measured. */
@@ -394,7 +397,7 @@ export class MacroPage {
   #say(): void {
     const day = this.day, rows: LegendLine[] = [];
     for (const id of this.#drawn) { const r = this.ready(id); if (!r?.i.over) continue; const mine = this.chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id); if (mine.length) rows.push({ id, name: r.i.name(), short: r.i.short(), by: this.by(id), moved: this.by(id) !== this.home(id), lines: mine, early: r.since > 0 && day < r.since }); }
-    this.#legend.say(rows, day, this.moved);
+    this.#legend.say(rows, day, this.moved); this.horizon.say();
   }
   #sources(short: boolean): string {
     const parts = this.#file?.parts ?? []; if (!parts.length) return '';

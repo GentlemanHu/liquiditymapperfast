@@ -63,6 +63,8 @@ export interface GuestRoom { readonly w: number; readonly h: number; readonly ax
 export interface ChartGuest {
   /** The days of room it wants after today, and the pixels it stands on beside the price axis. */
   readonly ahead: number; readonly edge: number;
+  /** Days it needs after today at every zoom; and the lowest and highest price it draws between two moments, for the scale to hold them too. */
+  readonly least?: number; reach?(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null;
   /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
   heed?(q: Pointer | null): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
@@ -294,7 +296,9 @@ export class MacroChart {
     const span = n * DAY; return { t0: from - span * 0.012, t1: from + span + this.after(span, 0.05) };
   }
   /** The room left after today where `span` is on the screen: a share of it, and more of it for a guest who has something to say there. */
-  after(span: number, share = 0.06): number { return Math.max(span * share, Math.min(this.guest?.ahead ?? 0, span / DAY * 0.14) * DAY); }
+  after(span: number, share = 0.06): number { const g = this.guest, least = (g?.least ?? 0) * DAY; return Math.max(span * share, Math.min(g?.ahead ?? 0, span / DAY * 0.14) * DAY, least && least + (span + least) * this.endRoom / this.plotW); }
+  /** What stays free at the plot's right end where a guest's days fill the room after today (px): on a phone the words beside the stripe stand there. */
+  get endRoom(): number { return this.striped ? STRIPE_WORDS + 3 : 12; }
   /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
   go(t0: number, t1: number, ms = 420): void { if (!(t1 > t0)) return;
     this.auto = true;
@@ -443,7 +447,7 @@ export class MacroChart {
   #fitPrices(bars: Bars): void {
     const v = this.view; let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < bars.n; i++) { if (bars.end[i]! < v.t0) continue; if (bars.t[i]! > v.t1) break; if (bars.l[i]! < lo) lo = bars.l[i]!; if (bars.h[i]! > hi) hi = bars.h[i]!; }
-    if (!(hi > 0) || !(lo > 0)) return;
+    const more = this.#guest?.reach?.(v.t0, v.t1); if (more) { lo = Math.min(lo, more.lo); hi = Math.max(hi, more.hi); } if (!(hi > 0) || !(lo > 0)) return;
     const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), clamp((this.footRoom + 22) / this.plotH, 0.07, 0.3)); v.p0 = p0; v.p1 = p1;
   }
 
