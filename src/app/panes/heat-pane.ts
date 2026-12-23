@@ -499,6 +499,24 @@ type CellQuestion = NonNullable<ReturnType<typeof cellKey>> & { ids: string[] };
 /** A pinned card: its cell, when it was pinned, the coin and the layer it was read on (a flip of either lets it go). */
 export interface CardPin { t: number; price: number; since: number; coin: string; layer: AppState['layer'] }
 
+/** The upper edge of the time axis as it is drawn: the stretch of time over its width (`w`, from the plot's left edge), its height in the pane (`y`), and up to where a phone's key stands on it. */
+export interface EdgeRow { readonly palette: Palette; readonly t0: number; readonly t1: number; readonly w: number; readonly y: number; readonly from: number }
+/**
+ * Small marks on that edge (`HeatPane.edgeMarks`; inner/argus-paint.ts has some), each pressed like a button. Whoever owns them paints them and says
+ * where one is; the axis' own drag and wheel work on them as beside them.
+ */
+export interface EdgeMarks {
+  paint(ctx: CanvasRenderingContext2D, row: EdgeRow): void;
+  /** On the pointer's layer: the one pointed at, or open. */
+  light(ctx: CanvasRenderingContext2D, row: EdgeRow): void;
+  /** Whether one is there; a finger reaches further. */
+  hit(x: number, y: number, finger: boolean): boolean;
+  /** The pointer is on one at `x`; null: it has left it. */
+  point(x: number | null): void;
+  /** `began`: when the press did (performance.now()); `origin`: the plot's corner in the window. */
+  press(x: number, finger: boolean, began: number, origin: { readonly left: number; readonly top: number }): void;
+}
+
 export function bookSide(cell: { bid: number; ask: number } | null): 'bid' | 'ask' | null {
   if (!cell || !(cell.bid > 0 || cell.ask > 0)) return null;
   return cell.ask > cell.bid ? 'ask' : 'bid';
@@ -672,6 +690,18 @@ export class HeatPane {
   positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null) | null = null;
   /** More rows of the same kind under them, in this order (inner/live.ts: Skiron's and Argus's); one that has nothing to say gives null. */
   readonly legendRows: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null)[] = [];
+  /** Marks on the upper edge of the time axis (inner/live.ts: Argus's), pressed like buttons. */
+  edgeMarks: EdgeMarks | null = null;
+  /** A mouse press on one of them (`moved`: it became a drag of the axis), and whether the pointer is on one. */
+  #edgePress: { x: number; y: number; at: number; moved: boolean } | null = null;
+  #edgePointed = false;
+  get #edgeRow(): EdgeRow { return { palette: this.#palette, t0: this.view.t0, t1: this.view.t1, w: this.plotW, y: this.plotH, from: this.#layerKeyEnd }; }
+  #edgeMarkAt(x: number, y: number, finger = false): boolean { return this.edgeMarks !== null && this.#tablesFree() && this.edgeMarks.hit(x, y, finger); }
+  #pointEdge(x: number | null): void { if (x === null && !this.#edgePointed) return; this.#edgePointed = x !== null; this.edgeMarks?.point(x); this.invalidateHover(); }
+  #pressEdge(x: number, finger: boolean, began: number): void {
+    // The double click this may begin does not refit the chart.
+    const box = this.overlay.getBoundingClientRect(); this.#drawClickAt = performance.now(); this.edgeMarks?.press(x, finger, began, { left: box.left + this.#left, top: box.top });
+  }
   /**
    * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
    * of their own above the map (left out of a screenshot), and the pointer goes to them first.
@@ -2606,6 +2636,7 @@ export class HeatPane {
     ctx.textAlign = 'left'; ctx.font = bodyFont(pw < NARROW_PLOT ? 9.5 : 10);
     for (const { x, text } of this.#barMax) ctx.fillText(text, x, ph + TIME_H / 2);
     ctx.textAlign = 'center'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+    this.edgeMarks?.paint(ctx, this.#edgeRow);
     this.#paintHoverLayer(state);
     // After the legend: the drawing tools' controls are placed under its foot (`onDrawFrame`).
     this.#paintDrawEdit();
@@ -2656,6 +2687,7 @@ export class HeatPane {
     this.#paintDepthZone(ctx, state, pw, ph);
     this.#paintBookRow(ctx, state, pw, ph);
     this.#paintLiqReadout(ctx, state, ph);
+    this.edgeMarks?.light(ctx, this.#edgeRow);
     this.#paintCrosshair(ctx, state, pw, ph);
     this.#paintPinned(ctx, state, pw, ph);
     this.#paintAnchorPreview(ctx, state, pw, ph);
@@ -7715,6 +7747,7 @@ export class HeatPane {
         if (this.#tableHover !== null) { this.#hoverTable(null); return; }
         // Placing an anchor: a tap shows where it would go, and Place here puts it there (a finger covers the candle it lands on).
         if ((this.store.state.vwapAnchoring || this.store.state.profileAnchoring) && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH) { this.onAnchorPreview?.(this.view.tOf(p.x, this.plotW)); return; }
+        if (this.#edgeMarkAt(p.x, p.y, true)) { this.#unpin(); this.#pressEdge(p.x, true, performance.now()); swallowClick(); return; }
         if (this.#bands.onHeader(p.x, p.y) || this.#onHiddenTag(p.x, p.y)) { this.onTopProfile(); return; }
         // The pinned card takes a finger's taps too: near its close key (a finger's reach around it) one lets it go, anywhere on it one does nothing.
         const pinned = this.#pinRect;
@@ -7995,6 +8028,8 @@ export class HeatPane {
       if (e.button !== 0) return;
       // A script's table is taken by a press anywhere on it, or sized by its corner (Shift still pans the map under it).
       if (onPlot && !e.shiftKey && this.#takeTable({ x, y })) { this.#press = null; if (this.store.state.hover) this.store.set({ hover: null }); el.setPointerCapture(e.pointerId); return; }
+      // A mark on the time axis' edge is pressed like a button; a press on it that travels drags the axis, as beside it.
+      if (!e.shiftKey && this.#edgeMarkAt(x, y)) { this.#edgePress = { x, y, at: performance.now(), moved: false }; this.#press = null; this.#drag = { x, y, shift: true, panning: false }; el.setPointerCapture(e.pointerId); return; }
       // The drawing tools come next: a press on the selected drawing's handle or stroke drags it instead of the map.
       if (onPlot && this.draw?.down({ x, y }, false)) { this.#press = null; this.#drawClickAt = performance.now(); el.setPointerCapture(e.pointerId); return; }
       this.#press = onPlot ? { x, y, moved: false } : null;
@@ -8024,6 +8059,11 @@ export class HeatPane {
         this.draw?.leave(); this.#profileHover = null; this.#tradedHover = null; if (this.store.state.hover) this.store.set({ hover: null });
         return;
       }
+      const edge = this.#edgePress;
+      if (edge && !edge.moved) { if (Math.hypot(x - edge.x, y - edge.y) < DRAG_MIN_PX) return; edge.moved = true; }
+      const marked = !this.#drag && !this.#zoomDrag && !this.#columnSelect && !this.#selecting && !this.#bandSel.dragging && !this.draw?.dragging && this.#edgeMarkAt(x, y);
+      this.#pointEdge(marked ? x : null);
+      if (marked) { el.style.cursor = 'pointer'; this.draw?.leave(); this.#profileHover = null; this.#tradedHover = null; if (this.store.state.hover) this.store.set({ hover: null }); return; }
       if (this.#bandSel.dragging) { this.#bandSel.move(x, y); this.#profileHover = null; if (this.store.state.hover) this.store.set({ hover: null }); return; }
       if (this.draw?.dragging) { this.draw.move({ x, y }, e.altKey, false); const axis = this.draw.dragAxis; el.style.cursor = axis === 'p' ? 'ns-resize' : axis === 't' ? 'ew-resize' : 'grabbing'; return; }
       const press = this.#press;
@@ -8092,6 +8132,8 @@ export class HeatPane {
       // A press that did not move is a click: it places the anchor being placed; else the drawing tools place a point, or select (or let go
       // of) a drawing.
       const press = this.#press; this.#press = null;
+      const edge = this.#edgePress; this.#edgePress = null;
+      if (edge && !edge.moved && e.button === 0) this.#pressEdge(edge.x, false, edge.at);
       const anchoring = this.store.state.vwapAnchoring || this.store.state.profileAnchoring;
       if (press && !press.moved && e.button === 0 && anchoring) {
         const at = this.view.tOf(local(e).x, this.plotW);
@@ -8118,11 +8160,11 @@ export class HeatPane {
     });
     el.addEventListener('pointercancel', e => {
       if (e.pointerType === 'touch') return;
-      this.#press = null; this.#dropTable(false); this.draw?.cancelPointer(); if (this.#bandSel.dragging) this.#bandSel.cancel();
+      this.#press = null; this.#edgePress = null; this.#dropTable(false); this.draw?.cancelPointer(); if (this.#bandSel.dragging) this.#bandSel.cancel();
       // A drag the browser took away ends here, so the map is not left waiting on a hand that has gone.
       if (this.#drag || this.#zoomDrag || this.#scaleDrag) { this.#drag = null; this.#zoomDrag = null; this.#scaleDrag = null; this.invalidate(); }
     });
-    el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; if (!this.#tableHand && !(e.relatedTarget instanceof Node && this.#tableTools.contains(e.relatedTarget))) this.#hoverTable(null); if (!this.draw?.dragging) this.draw?.leave(); if (!this.#scaleDrag) el.style.cursor = ''; this.#profileHover = null; this.#tradedHover = null; if (!this.#drag && !this.#zoomDrag) { this.store.set({ hover: null }); this.invalidateHover(); } });
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.#pointEdge(null); if (!this.#tableHand && !(e.relatedTarget instanceof Node && this.#tableTools.contains(e.relatedTarget))) this.#hoverTable(null); if (!this.draw?.dragging) this.draw?.leave(); if (!this.#scaleDrag) el.style.cursor = ''; this.#profileHover = null; this.#tradedHover = null; if (!this.#drag && !this.#zoomDrag) { this.store.set({ hover: null }); this.invalidateHover(); } });
     // A double click on the plot maximizes the map to the whole screen, or gives the panels back, where there is something to fold away (a pane
     // under it or a column beside it; TradingView's, Karl 2026-11-17); on its axes and columns, or with nothing to fold, it recentres the map. Neither while a tool is armed or when it
     // selected a drawing (its first click was the drawing tools').
