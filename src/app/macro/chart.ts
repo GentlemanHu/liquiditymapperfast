@@ -12,6 +12,7 @@ import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, t
 import { MacroView, priceTicks, withRoom, type Scale } from './scale.ts';
 import type { CostMap, Holders } from './data.ts';
 import { HALVINGS } from './fold.ts';
+import { knownDay } from './math.ts';
 import type { Turn } from './turns.ts';
 import type { OnDay } from './here.ts';
 import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
@@ -654,7 +655,7 @@ export class MacroChart {
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
     this.#paintLadder(ctx, p);
     this.strips.forEach((s, i) => {
-      const top = ph + i * this.stripH, y = this.#stripScale(s, top, this.stripH), value = s.data[day]!, x = v.xOf(this.days.from + (day + 0.5) * DAY, pw), place = s.place[day]!;
+      const top = ph + i * this.stripH, y = this.#stripScale(s, top, this.stripH), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
       ctx.font = BOLD; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; const name = s.name, wide = ctx.measureText(name).width, said = Number.isFinite(value) ? s.say(value) : '–', stands = Number.isFinite(place) ? t('higher than {share} of the days before', { share: shareText(place) }) : '';
       ctx.globalAlpha = 0.8; ctx.fillStyle = p.panel; ctx.fillRect(4, top + 6, wide + ctx.measureText(said).width + (stands ? ctx.measureText(stands).width + 10 : 0) + 18, 13); ctx.globalAlpha = 1;
       ctx.fillStyle = s.color; ctx.fillRect(6, top + 9, 7, 7); ctx.fillStyle = p.text; ctx.fillText(name, 17, top + 7); ctx.fillText(said, 25 + wide, top + 7); ctx.font = FONT; ctx.fillStyle = p.muted; ctx.fillText(stands, 33 + wide + ctx.measureText(said).width, top + 7);

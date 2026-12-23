@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ema, fallFromHigh, lastOf, ratio, rsi, sma, standing, swing } from '../src/app/macro/math.ts';
+import { ema, fallFromHigh, knownDay, lastOf, ratio, rsi, sma, standing, swing } from '../src/app/macro/math.ts';
 
 const close = (a: ArrayLike<number>, b: number[], e = 1e-9): void => { assert.equal(a.length, b.length); b.forEach((x, i) => assert.ok(Number.isNaN(x) ? Number.isNaN(a[i]!) : Math.abs(a[i]! - x) <= e, `at ${i}: ${a[i]} is not ${x}`)); };
 
@@ -33,4 +33,10 @@ test('a steady climb has no swing, and holes are not divided into', () => {
   assert.ok(swing(Array.from({ length: 40 }, (_, i) => 1.01 ** i), 30)[39]! < 1e-6);
   close(ratio([4, 1], [2, 0]), [2, NaN]);
   assert.deepEqual(lastOf([1, 2, NaN]), { i: 1, v: 2 }); assert.equal(lastOf([NaN]), null);
+});
+
+test('the day under way shows the last figure known until its own is there; a day of the past shows its own or none', () => {
+  const a = Float64Array.from({ length: 40 }, (_, i) => i < 5 || i === 20 || i > 36 ? NaN : i);
+  assert.equal(knownDay(a, 39), 36, 'three days are still to come'); assert.equal(knownDay(a, 36), 36); assert.equal(knownDay(a, 20), 20, 'a gap in the past stays a gap'); assert.equal(knownDay(a, 2), 2);
+  const old = Float64Array.from({ length: 40 }, (_, i) => i < 20 ? i : NaN); assert.equal(knownDay(old, 39), 39, 'a series that ended long ago has no figure for today'); assert.equal(knownDay(new Float64Array(3).fill(NaN), 2), 2);
 });

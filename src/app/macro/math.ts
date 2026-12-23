@@ -85,6 +85,15 @@ export function standing(a: ArrayLike<number>, least = 365): Float64Array {
   return out;
 }
 
+/**
+ * The day whose figure stands for `day`: that one, or at the newest end of a series the last one known, a few days back at most. An on-chain
+ * figure of the day under way comes after the day's price, and not at all without a connection.
+ */
+export function knownDay(a: ArrayLike<number>, day: number, back = 10): number {
+  if (day < a.length - back) return day;
+  for (let i = day; i >= 0 && i >= day - back; i--) if (Number.isFinite(a[i])) return i;
+  return day;
+}
 /** The last value that is a number, and its place, or null. */
 export function lastOf(a: ArrayLike<number>, from = a.length - 1): { i: number; v: number } | null {
   for (let i = Math.min(from, a.length - 1); i >= 0; i--) if (Number.isFinite(a[i]!)) return { i, v: a[i]! };

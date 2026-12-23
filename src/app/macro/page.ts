@@ -14,7 +14,7 @@ import { Legend, StripTools, type LegendLine } from './legend.ts';
 import { INDICATORS, WOKE_SERIES, hasFor, indicator, inksOf, sinceDay, wokeBy, type Indicator, type Input, type Made, type Pair } from './catalog.ts';
 import { onDays, type ChainSeries, type CostMap, type PriceFile } from './data.ts';
 import { costOf, loadChain, loadCost, loadPrices, newerChain, newerDays, originsOf } from './load.ts';
-import { lastOf, standing, times } from './math.ts';
+import { knownDay, lastOf, standing, times } from './math.ts';
 import { turnSizes, turnsOf, type Turn } from './turns.ts';
 import { daysAbove, restOf } from './record.ts';
 import { coinsText, dayWords, isoDay, macroPrice, multipleText } from './dates.ts';
@@ -118,7 +118,7 @@ export class MacroPage {
   }
   reading(id: string): Reading | null {
     const r = this.#ready.get(id) ?? this.#before.get(id); if (!r) return { place: NaN, early: false, ready: false };
-    return { place: r.place[this.day] ?? NaN, early: r.since > 0 && this.day < r.since, ready: true };
+    const day = knownDay(r.made.read, this.day); return { place: r.place[day] ?? NaN, early: r.since > 0 && day < r.since, ready: true };
   }
 
   // ---- showing and hiding ----------------------------------------------------------------------------------------------------------
@@ -338,7 +338,7 @@ export class MacroPage {
   }
   #multipleMenu(at: HTMLElement, id: string): void {
     const r = this.#ready.get(id); if (!r) return;
-    const now = r.made.read[this.#cut.n - 1]!, there = r.made.read[this.day]!, by = this.by(id), set = (k: number | null): void => { const next = { ...this.settings.state.by }; if (k === null) delete next[id]; else next[id] = k; this.settings.set({ by: next }); };
+    const now = r.made.read[knownDay(r.made.read, this.#cut.n - 1)]!, there = r.made.read[knownDay(r.made.read, this.day)]!, by = this.by(id), set = (k: number | null): void => { const next = { ...this.settings.state.by }; if (k === null) delete next[id]; else next[id] = k; this.settings.set({ by: next }); };
     const items: MenuItem[] = [{ id: '1', label: t('×1: the line itself') }, { id: 'now', label: t('Through today’s price ({k})', { k: multipleText(now) }) }, ...(this.day !== this.#cut.n - 1 ? [{ id: 'there', label: t('Through the price of the day pointed at ({k})', { k: multipleText(there) }) }] : []), ...[0.5, 1.5, 2, 2.4, 3, 5, 8, 16, 32].map(k => ({ id: String(k), label: multipleText(k) }))];
     openMenu(at, items, String(by), { onPreview: () => {}, onSelect: c => set(c === 'now' ? Number(now.toPrecision(4)) : c === 'there' ? Number(there.toPrecision(4)) : Number(c)) }, 'left', { title: r.i.name() });
   }

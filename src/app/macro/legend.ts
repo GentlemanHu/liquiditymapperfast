@@ -3,6 +3,7 @@ import { el, setHidden } from '../dom.ts';
 import { compactBar } from '../device.ts';
 import type { ChartLine, MacroChart } from './chart.ts';
 import { barWords, changeText, lengthOf, macroPrice, multipleText } from './dates.ts';
+import { knownDay } from './math.ts';
 import type { Grain } from './candles.ts';
 
 /**
@@ -48,7 +49,7 @@ export class Legend {
     if (key !== this.#built) { this.#built = key; this.#build(lines, slim); }
     for (const x of lines) {
       const at = this.#values.get(x.id); if (!at) continue;
-      const v = x.lines[0]!.data[day], text = v !== undefined && Number.isFinite(v) ? macroPrice(v) : '–', by = x.by === 1 ? '×1' : multipleText(x.by);
+      const { data } = x.lines[0]!, v = data[knownDay(data, day)], text = v !== undefined && Number.isFinite(v) ? macroPrice(v) : '–', by = x.by === 1 ? '×1' : multipleText(x.by);
       if (at.value.textContent !== text) at.value.textContent = text;
       if (at.by.textContent !== by) at.by.textContent = by;
       at.row.classList.toggle('early', x.early); at.measure.setAttribute('aria-pressed', String(host.measuring() === x.id));

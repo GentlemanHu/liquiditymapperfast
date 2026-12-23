@@ -8,6 +8,7 @@ import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, type Indic
 import { gauge, turnGauge } from './bar.ts';
 import { casesOf, type Case } from './record.ts';
 import { changeText, dayWords, macroPrice, shareText } from './dates.ts';
+import { knownDay } from './math.ts';
 import type { MacroPage, Ready } from './page.ts';
 import { GREAT, paintTags, tagsOf, tagsSaid } from './tags.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
@@ -24,7 +25,7 @@ export class Cards {
   hover(id: string | null, at: HTMLElement | null): void {
     if (!id || !at) { this.#hover?.hide(); return; }
     const i = indicator(id); if (!i) return;
-    const r = this.page.ready(id), day = this.page.day, box = at.getBoundingClientRect(), lines: InfoLine[] = [{ text: i.name(), bold: true }, { text: i.asks(), color: 'muted', wrap: true }];
+    const r = this.page.ready(id), day = r ? knownDay(r.made.read, this.page.day) : this.page.day, box = at.getBoundingClientRect(), lines: InfoLine[] = [{ text: i.name(), bold: true }, { text: i.asks(), color: 'muted', wrap: true }];
     if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) lines.push({ label: t('Higher than'), text: t('{share} of the days before', { share: shareText(place) }) }); }
     else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
     lines.push({ label: t('Published'), text: published(i) });
@@ -46,7 +47,7 @@ export class Cards {
       const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = gauge(), tags = el('canvas', { class: 'mc-spark mc-tags', role: 'img' }), tagged = el('p', { class: 'panel-note' }), great = el('div', {}, heading(t('On the great highs and lows')), tags, tagged);
       const fill = (): boolean => {
         const r = this.page.make(id); if (!r) return false;
-        const day = this.page.day, v = r.made.read[day]!, place = r.place[day]!; paintSpark(spark, r, this.page.days, day, this.page, true); turnGauge(dial, this.page.reading(id));
+        const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!; paintSpark(spark, r, this.page.days, day, this.page, true); turnGauge(dial, this.page.reading(id));
         said.replaceChildren(dial as unknown as Node, el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}`);
         const own = tagsOf(this.page.turnsFrom(GREAT), r.made.read, this.page.days.n); setHidden(great, own.length < 2); if (own.length >= 2) { const words = tagsSaid(own, v, i.say); tags.setAttribute('aria-label', words); tagged.textContent = `${words} ${t('Which days they were is known only now.')}`; paintTags(tags, own, this.page.days, v, r.since, !!i.log || i.over, this.page.palette, i.say); }
         record.replaceChildren(...this.#record(r)); return true;
@@ -101,7 +102,7 @@ export class Cards {
   }
   #fill(root: HTMLElement): void {
     const id = root.dataset.id!; this.page.want(id);
-    const draw = (): boolean => { const r = this.page.make(id); if (!r) return false; paintSpark(root.querySelector('canvas')!, r, this.page.days, this.page.day, this.page, false); turnGauge(root.querySelector('.mc-gauge')!, this.page.reading(id)); return true; };
+    const draw = (): boolean => { const r = this.page.make(id); if (!r) return false; paintSpark(root.querySelector('canvas')!, r, this.page.days, knownDay(r.made.read, this.page.day), this.page, false); turnGauge(root.querySelector('.mc-gauge')!, this.page.reading(id)); return true; };
     if (!draw()) { const wait = window.setInterval(() => { if (!root.isConnected || draw()) window.clearInterval(wait); }, 150); }
   }
 }
