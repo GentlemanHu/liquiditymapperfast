@@ -341,6 +341,10 @@ const IDLE_GRACE_MS = 20_000;
  * and in Settings only once a second layer can be drawn; while Liquidity is the only one it is left out.
  */
 const LAYER_CHOICE = AVAILABLE_LAYERS.length > 1;
+/** The $100 plan's controls (inner/feeds.ts), as the bar's catalogue names them. */
+const INNER_CONTROLS = ['skiron', 'argus'] as const;
+export type InnerControl = typeof INNER_CONTROLS[number];
+const isInner = (id: string): id is InnerControl => (INNER_CONTROLS as readonly string[]).includes(id);
 /** The heatmap's colour range and smoothing, said alike by Settings' rows and the Heatmap key's panel. */
 /** The Liquidations layer's Colour range (liq-map.ts `hold`), on its key's lock and in the Colour range row. */
 const LIQ_RANGE_TIP = t('Colour range: Auto, the amounts the shades stand for follow the view (kept while you drag the chart); Hold, they stay, so a shade keeps its amount as you move. Changing kinds, traders or the unit lets go.');
@@ -1555,16 +1559,20 @@ export class Toolbar {
   placeRecenter(host: HTMLElement): void { this.#mapHost = host; this.#arrange(); }
   /** The PnL positions' split button (positions/toggle.ts), handed over by the page under the tiers only: held in its own Plus deck on the full bar once subscribed to Plus. */
   #positions: HTMLElement | null = null;
-  #positionsDeckShown = false;
+  /** The $100 plan's two (inner/): Skiron's split button and Argus's clock, in the same deck, for its members alone; set by the page. */
+  #inner: Record<InnerControl, HTMLElement | null> = { skiron: null, argus: null };
+  innerOffered: (() => boolean) | null = null;
+  #plusDeckShown = '';
   /** Whether this visitor has the PnL positions (a Plus member, on a desktop): gates the dedicated Plus deck and what the coin picker says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
-  #showPositionsDeck(): boolean { return this.#positions !== null && this.positionsOffered?.() === true; }
+  #hasPositions(): boolean { return this.#positions !== null && this.positionsOffered?.() === true; }
+  #innerNode(id: InnerControl): HTMLElement | null { return this.innerOffered?.() === true ? this.#inner[id] : null; }
+  /** What the Plus deck holds for this visitor, or '' where it is not there. */
+  #plusDeckKey(): string { return [this.#hasPositions() ? 'positions' : '', ...INNER_CONTROLS.filter(id => this.#innerNode(id))].filter(Boolean).join(); }
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
-  /** Rebuild the desktop bar whenever Plus membership activates or expires so the dedicated Plus deck appears or hides cleanly. */
-  syncPositionsAccess(): void {
-    const want = this.#showPositionsDeck();
-    if (want !== this.#positionsDeckShown) this.#arrange();
-  }
+  placeInner(id: InnerControl, button: HTMLElement | null): void { this.#inner[id] = button; this.#arrange(); }
+  /** Rebuild the desktop bar whenever a membership activates or expires so the dedicated Plus deck, and what it holds, appears or hides cleanly. */
+  syncPositionsAccess(): void { if (this.#plusDeckKey() !== this.#plusDeckShown) this.#arrange(); }
 
   /** The Plus button where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */
   #lightPlus(): void {
@@ -1619,7 +1627,7 @@ export class Toolbar {
       // (`.deck-tools-plus`, styles.css).
       const unhosted = host ? [] : [this.#tab, this.#zone, this.#units, this.#language, this.#theme, this.#status];
       const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
-      this.#positionsDeckShown = this.#showPositionsDeck();
+      this.#plusDeckShown = this.#plusDeckKey();
       this.#deckBreaks = []; this.#fitted = null; this.#fittedOrder = ''; this.#fittedCollapsed = ''; this.#collapsedDecks.clear();
       if (!this.#barEditing && isDefaultBarSpec(activeSpec)) {
         const tools = !plusPlaced()
@@ -1638,7 +1646,7 @@ export class Toolbar {
           // happened, marked, heard and seen across the screen.
           deck('alerts', t('Alerts'), [this.#alertSplits!.highlights, this.#notifyBell], [this.#alertSplits!.sound, this.#alertSplits!.waves]),
           // Dedicated Plus deck appears once subscribed to Plus, prioritized over collapsible decks on tighter screens.
-          ...(this.#positionsDeckShown ? [deck('plus', PLUS_NAME, [this.#positions!])] : []),
+          ...(this.#plusDeckShown ? [deck('plus', PLUS_NAME, this.#hasPositions() ? [this.#positions!] : [], INNER_CONTROLS.flatMap(id => this.#innerNode(id) ?? []))] : []),
           tools];
       } else {
         this.#decks = this.#buildCustomDecks(activeSpec, inCorner, unhosted);
@@ -2081,7 +2089,7 @@ export class Toolbar {
     const avail = this.#availableBarIds();
     const deckSpec = spec.decks.find(d => d.id === deckId);
     const ids = deckSpec ? deckSpec.items.filter(id => avail.has(id)) : [];
-    if (!this.#showPositionsDeck() && deckId !== 'plus') {
+    if (!this.#plusDeckKey() && deckId !== 'plus') {
       const plusSpec = spec.decks.find(d => d.id === 'plus');
       if (plusSpec) {
         for (const id of plusSpec.items) {
@@ -3227,6 +3235,7 @@ export class Toolbar {
     }
     if (hit(this.#scriptsSplit)) return 'scripts';
     if (hit(this.#positions)) return 'positions';
+    for (const id of INNER_CONTROLS) if (hit(this.#inner[id])) return id;
     if (this.#alertSplits) {
       if (hit(this.#alertSplits.highlights)) return 'highlights';
       if (hit(this.#alertSplits.notify)) return 'notify';
@@ -3248,7 +3257,8 @@ export class Toolbar {
     const activeSpec = this.#barEditing && this.#barDraft ? this.#barDraft : this.#barSpec;
     for (const def of BAR_CONTROLS) {
       if (def.id === 'liqLevels' && !liqLevelsUrl()) continue;
-      if (def.id === 'positions' && !this.#showPositionsDeck()) continue;
+      if (def.id === 'positions' && !this.#hasPositions()) continue;
+      if (isInner(def.id) && !this.#innerNode(def.id)) continue;
       if (def.id === 'plus' && !plusPlaced()) continue;
       // Hide Install from the UI/catalog when the browser isn't offering it, unless the person explicitly hid it.
       if (def.id === 'install' && this.#install.root.hidden && !activeSpec.hidden.includes('install')) continue;
@@ -3269,6 +3279,7 @@ export class Toolbar {
     if (s.liquidations.on) out.add('liquidations');
     if (liqLevelsUrl() && s.liqLevels.on) out.add('liqLevels');
     if (this.#positions && this.#positions.querySelector<HTMLElement>('.led-btn')?.dataset.state === 'on') out.add('positions');
+    if (this.#innerNode('skiron')?.querySelector<HTMLElement>('.led-btn')?.dataset.state === 'on') out.add('skiron');
     if (s.absorption.on) out.add('absorption');
     if (s.show.traded) out.add('traded');
     if (s.tpo.on) out.add('tpo');
@@ -3320,7 +3331,8 @@ export class Toolbar {
       case 'trades': return sp.trades;
       case 'liquidations': return sp.liquidations;
       case 'liqLevels': return liqLevelsUrl() ? sp.liqLevels : null;
-      case 'positions': return this.#showPositionsDeck() ? this.#positions : null;
+      case 'positions': return this.#hasPositions() ? this.#positions : null;
+      case 'skiron': case 'argus': return this.#innerNode(id);
       case 'absorption': return sp.absorption;
       case 'traded': return sp.traded;
       case 'tpo': return sp.tpo;
@@ -3344,7 +3356,7 @@ export class Toolbar {
   #buildCustomDecks(spec: BarSpec, inCorner: boolean, unhosted: HTMLElement[]): HTMLElement[] {
     const avail = this.#availableBarIds();
     const editing = this.#barEditing;
-    const plusAllowed = this.#showPositionsDeck();
+    const plusAllowed = this.#plusDeckKey() !== '';
     const out: HTMLElement[] = [];
     // When Plus access is absent, never render the Plus deck; temporarily fold any ordinary controls parked there back into their home decks without mutating the saved spec.
     const plusFallback = new Map<BarDeckId, BarControlId[]>();
@@ -3599,6 +3611,9 @@ export class Toolbar {
       case 'positions':
         this.#positions?.querySelector<HTMLButtonElement>('.led-btn')?.click();
         return;
+      case 'skiron':
+        this.#inner.skiron?.querySelector<HTMLButtonElement>('.led-btn')?.click();
+        return;
       case 'sound':
         this.toggleSounds();
         return;
@@ -3616,6 +3631,8 @@ export class Toolbar {
       case 'heatmap': this.#heatKey.click(); return;
       case 'scripts': this.onOpenScripts(this.#scriptsKey); return;
       case 'positions': this.#positions?.querySelector<HTMLButtonElement>('.split-cfg')?.click(); return;
+      // Argus's clock is one button: its press opens all it says.
+      case 'skiron': case 'argus': (this.#inner[id]?.querySelector<HTMLButtonElement>('.split-cfg') ?? this.#inner[id]?.querySelector<HTMLButtonElement>('button'))?.click(); return;
       case 'notify': this.#openNotify(this.#notifyBell); return;
       case 'highlights': this.#alertKeys.highlights.click(); return;
       case 'sound': this.#alertKeys.sound.click(); return;
