@@ -48,10 +48,10 @@ export class ViewSwitch {
     l.root.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); l.set(this.#at, this.#coming); this.#levers.add(l); if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); return l.root;
   }
   /** Fetch what the Macro view needs ahead of time (macro.ts). */
-  warm(): void { this.#tourToo(); void import('./macro.ts').then(m => m.warm(this.host.coin())).catch(() => { /* said when it is asked for */ }); }
+  warm(): void { this.#tourToo(true); void import('./macro.ts').then(m => m.warm(this.host.coin())).catch(() => { /* said when it is asked for */ }); }
 
   /** The view's tour is a file of its own. The first time it comes beside the view, so its strip is there as the view opens (tour/door.ts asks for it again, and says so where it cannot be had). */
-  #tourToo(): void { if (this.host.tours && shouldInvite(loadRecord(MACRO_TOUR_KEY))) void import('./tour/tour.ts').catch(() => {}); }
+  #tourToo(always = false): void { if (always || (this.host.tours && shouldInvite(loadRecord(MACRO_TOUR_KEY)))) void import('./tour/tour.ts').catch(() => {}); }
   #load(): Promise<MacroPage | null> {
     if (!this.#loading) this.#tourToo();
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
