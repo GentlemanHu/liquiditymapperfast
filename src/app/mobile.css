@@ -34,12 +34,25 @@ html[data-bar="compact"] .tb-bar { display: flex; align-items: center; gap: 0 8p
 html[data-bar="compact"] .tb-row { display: contents; }
 html[data-bar="compact"] .toolbar :is(button, select) { min-height: 38px; border-radius: var(--radius); padding: 0 12px; }
 html[data-bar="compact"] .toolbar .brand { order: 0; flex: none; margin-right: 4px; }
-/* Mobile & iPad top-bar Install button beside the coin button (Fable + Karl, 2026-12-06): keeps the exact classic 38 px toolbar button
+/* The price and the day's change right after the coin (bar-quote.ts; Karl, 2026-12-23), on every tab. Two forms, by the room the row has (toolbar.ts
+   `#fitRow`): one line, or the change under the price beside the Install key. Figures of one width, so nothing beside them moves as they tick. */
+.bar-quote { display: none; }
+html[data-bar="compact"] .toolbar .bar-quote:not([data-form="none"]) { order: 0; flex: none; display: flex; align-items: baseline; gap: 5px; margin: 0 2px; white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.12; }
+html[data-bar="compact"] .toolbar .bar-quote[data-form="stack"] { flex-direction: column; align-items: flex-start; gap: 1px; }
+.bar-quote b { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.bar-quote span { font-size: 13px; font-weight: 600; }
+.bar-quote[data-form="stack"] b { font-size: 15px; }
+.bar-quote[data-form="stack"] span { font-size: 12px; }
+.bar-quote .up { color: var(--bid-ink, var(--bid)); }
+.bar-quote .down { color: var(--ask-ink, var(--ask)); }
+/* The mark goes whole where the row has no room for it beside the price (toolbar.ts `#fitRow`). */
+html[data-bar="compact"] .toolbar .brand.no-room { display: none; }
+/* Mobile & iPad top-bar Install button before the bar's other keys (Fable + Karl, 2026-12-06): keeps the exact classic 38 px toolbar button
    format (matching BTC, theme, Settings, fold), putting all the craft inside the icon — a 6-bar faceted-glass LED-meter download arrow
    whose light cascades smoothly down into the tray. Icon-only on narrow phones; icon + "Install" on wider screens / iPad. */
 .install-bar { display: none; }
 html[data-bar="compact"] .toolbar button.install-bar:not([hidden]) {
-  order: 0; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  order: 4; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 38px; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap;
 }
 /* A tablet held upright has the timeframes on the same row: with the word beside its arrow the row ended past the edge (820 px in German and
@@ -159,6 +172,11 @@ html {
 html[data-bar="compact"] .toolbar .flip-btn { order: 6; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; padding: 0; }
 html[data-bar="compact"] .flip-btn::before { content: ""; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--mark-moon) center / contain no-repeat; mask: var(--mark-moon) center / contain no-repeat; }
 html[data-bar="compact"] .flip-btn[data-to="light"]::before { -webkit-mask-image: var(--mark-sun); mask-image: var(--mark-sun); }
+/* On a phone and an upright tablet the price has that key's place, and the key is the second of Settings' tools, with its words (Karl, 2026-12-23). */
+html[data-layout^="phone"][data-bar="compact"] .toolbar .flip-btn { display: none; }
+html:not([data-layout^="phone"]) .flip-tile { display: none; }
+.flip-tile::before { content: ""; width: 18px; height: 18px; background: currentColor; -webkit-mask: var(--mark-moon) center / contain no-repeat; mask: var(--mark-moon) center / contain no-repeat; }
+.flip-tile[data-to="light"]::before { -webkit-mask-image: var(--mark-sun); mask-image: var(--mark-sun); }
 /* Recentre is a symbol in the bar: the word would not fit beside seven timeframes. A flex box, not a grid: the hidden word is an item of its own,
    and in a grid it took a row of its own and lifted the symbol 3.8 px above the middle of the button (Karl, 2026-10-26). */
 html[data-bar="compact"] .tb-time > button { flex: none; width: 44px; padding: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -184,31 +202,34 @@ html[data-bar="compact"] .tb-time > button::before { content: ""; width: 20px; h
 html[data-layout="phone"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: calc(60px + var(--safe-b, 0px)); }
 html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fixed; top: auto; bottom: 8px; right: calc(70px + env(safe-area-inset-right, 0px)); }
 /* The Tape tab's switch makes eight things on the top row (2026-11-14), nine with Install: under 480 px the Install button is an icon-only
-   classic key matching the utility keys' footprint, the keys 40 px and 4 px apart; under 390 px they are 36 px, the edges 8 px. Where a long
-   coin's name still needs room the page's own name gives it, whole (it wraps out of sight), so no key is ever cut off. */
+   classic key matching the utility keys' footprint, the keys 40 px and 4 px apart; under 400 px (an iPhone's 393 and 390) they are 36 px, the
+   edges 8 px; under 375 px the keys are 3 px apart. What a long coin's name still needs is given by toolbar.ts `#fitRow`: the mark, then the Waves. */
 @media (max-width: 479px) {
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar:not([hidden]) { width: 40px; padding: 0; }
   html[data-layout="phone"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }
   html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 4px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), .waves-btn:not([hidden])) { width: 40px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 52px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .brand { display: flex; flex: 0 1 auto; flex-wrap: wrap; min-width: 0; height: 22px; overflow: hidden; line-height: 22px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .brand::after { content: ""; order: -1; width: .01px; height: 22px; }
-  /* The mark at the width the row has for it beside BTC, Install and Plus (35.8 px): a pixel more and it would wrap away. */
+  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 16px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .brand:not(.no-room) { display: flex; height: 22px; line-height: 22px; }
+  /* The mark at the width the row has for it beside BTC, the price, Install and Plus (35.8 px). */
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand .lmf-plate { padding: 0 3px; font-size: 12px; letter-spacing: .04em; text-indent: .04em; }
 }
-@media (max-width: 389px) {
+@media (max-width: 399px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }
-  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 22px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .plus-btn { width: 48px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar :is(.flip-btn, .more-btn, .bar-collapse, .tape-view-btn:not([hidden]), .waves-btn:not([hidden]), button.install-bar:not([hidden])) { width: 36px; }
+}
+@media (max-width: 374px) {
+  html[data-layout="phone"][data-bar="compact"] .tb-main { gap: 3px; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 12px; }
 }
 
 /* Held sideways the one row holds the timeframes too: under 820 px its keys close up the same way, or Plus and Recentre end past the edge
    (measured with Install offered, 714 px of them on a 640 px phone), and the timeframes may give up some of theirs, to 200 px (under 620 px
    until the Waves key joined the row: at 640 px with Install offered it then ended a pixel past the edge, and with VIRTUAL's name at 667 px
    3 px into the margin). Where even then there is no room for the Waves key (a 568 px phone with Install offered, a long coin's name at
-   600 px), it gives way, as measured by toolbar.ts `#fitWaves`. */
+   600 px), it gives way, as measured by toolbar.ts `#fitRow`. */
 @media (max-width: 819px) {
   html[data-layout="phone-landscape"][data-bar="compact"] .tb-bar { gap: 0 4px; }
   html[data-layout="phone-landscape"][data-bar="compact"] .toolbar button.install-bar .install-label { display: none; }

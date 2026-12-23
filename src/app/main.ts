@@ -76,6 +76,7 @@ import { bookEmptyMessage, booksAskedAgain } from './book-markets.ts';
 import { ScriptRangeSummary } from './range/script-lines.ts';
 import { FundingPane } from './panes/funding-pane.ts';
 import { TabTitle } from './tab-title.ts';
+import { DAY_BAR, DayAgo } from './day-change.ts';
 import { ScriptPane } from './panes/script-pane.ts';
 import { CandlePane } from './panes/candle-pane.ts';
 import { foldPatch, matchShortcut, scopePatch, showPatch, timeframePatch, togglePatch } from './shortcuts.ts';
@@ -950,6 +951,15 @@ async function main(): Promise<void> {
   // By trader has none: its one choice is a row of keys in the tab itself.
   toolbar.ownSettings = tab => tab === 'book' ? () => ladder.openSettings() : (tab === 'flow' && cvd.activeView !== 'traders') || (tab === 'candle' && store.state.phoneTape === 'list') ? () => cvd.openSettings() : null;
   toolbar.showMap = () => dock.select('map');
+  // The price of a day ago, for the change beside the price in a phone's bar: the chart market's own, or Binance's where the page cannot read it.
+  const dayAgo = new DayAgo(async (id, from, to) => {
+    for (const market of new Set([id, priceTarget(currentCoin(), id, 'perp')?.id ?? id])) {
+      const answer = await hub.source.priceHistory?.(market, DAY_BAR, from, to).catch(() => null);
+      if (answer?.candles.length) return answer.candles;
+    }
+    return [];
+  }, () => toolbar.quote.refresh());
+  toolbar.quote.dayAgo = now => dayAgo.at(store.state.marketId, now);
   dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
   syncTapeTab();
   hub.setTape(tapeWanted());

@@ -31,6 +31,7 @@ import { lazy } from './lazy.ts';
 import { alignRows } from './ui/fit-grid.ts';
 import { setTip } from './tip.ts';
 import { InstallButton } from './install.ts';
+import { BarQuote, type QuoteForm } from './bar-quote.ts';
 import { toggleAuthor } from './author.ts';
 import { PLUS_NAME, pressPlus, togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
@@ -579,7 +580,10 @@ export class Toolbar {
   #blocked = el('div', { class: 'chips blocked-chips' });
   readonly #notice = new VenueNotice();
   readonly #install = new InstallButton();
-  /** Compact top-bar Install pill beside the coin button on mobile & iPad (hides automatically once installed in standalone mode). */
+  /**
+   * The Install key of the compact bar, until the page is installed (install.ts hides it then, and where a browser has no way to install a page). It never
+   * goes into a menu (Karl, 2026-12-23); the price beside the coin takes its room once it is gone.
+   */
   readonly #installBar = new InstallButton({ compact: true });
   #guide = el('button', { type: 'button', class: 'guide-btn', textContent: t('Guide'), tip: t('The whole story of what everything is and how to use it, with moving pictures. Every button also explains itself on hover.'), onclick: () => { showGuide(); } });
   /** The quick tour (tour/tour.ts), which lights the page a part at a time; beside the Guide, which is the whole story. */
@@ -820,8 +824,8 @@ export class Toolbar {
    * with Install offered), so the Waves wait in Settings there, and upright the row is never wider than the Tape tab's.
    */
   #waves = el('button', { type: 'button', class: 'waves-btn', ariaLabel: t('Waves'), tip: t('Waves: the bars and panels around the chart turn to glass; large orders and large flow changes light it and send waves across the screen'), onclick: () => this.store.set({ material: this.store.state.material === 'glass' ? 'solid' : 'glass' }) }, el('span', { class: 'waves-ico' }, el('i'), el('i')));
-  /** A frame asked for to see whether the Waves key has room in the row (`#fitWaves`). */
-  #wavesFrame = 0;
+  /** A frame asked for to see whether the Waves key has room in the row (`#fitRow`). */
+  #rowFrame = 0;
   /** Timers and alternating animation phases driving LED brightness flicker pulses cleanly even on back-to-back alerts or quiet spells. */
   #soundFlashTimer = 0;
   #waveFlashTimer = 0;
@@ -848,6 +852,10 @@ export class Toolbar {
   #historySeg = el('div', { class: 'seg zone-seg', role: 'group', ariaLabel: t('History'), tip: t('How much recorded history this device downloads when the page opens: the last 3 hours (a few MB), the whole day (tens of MB) or none. It applies the next time the page opens.') }, ...this.#historyChoices.values());
   /** The compact bar's light-or-dark key (Karl, 2026-11-01): one tap swaps the light theme and the dark one last shown (`flippedTheme`). */
   #flip = el('button', { type: 'button', class: 'flip-btn' });
+  /** The same as the first of Settings' tools on a phone, where the price has the key's place in the bar (Karl, 2026-12-23). */
+  #flipTile = el('button', { type: 'button', class: 'flip-tile', onclick: () => this.flipTheme() }, el('span'));
+  /** The price and the day's change after the coin in the compact bar (bar-quote.ts); main gives it the price of a day ago. */
+  readonly quote: BarQuote;
   /**
    * A phone's Tape tab: the tape as a list or as a chart (Karl, 2026-11-14: "a direct button at the top bar ... a wave icon"). A wave while the
    * list shows (press for the chart), lines while the chart does (press for the list); right after the spacer, so nothing else in the bar
@@ -990,6 +998,7 @@ export class Toolbar {
   }
 
   constructor(private store: Store, private venueControl: VenueControl) {
+    this.quote = new BarQuote(store);
     // Whether a press is under way, for a refresh of the open panel that waits for one to end (`refreshOpenPanel`).
     window.addEventListener('pointerdown', () => { this.#pressing = true; }, true);
     for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, () => { this.#pressing = false; }, true);
@@ -1236,11 +1245,12 @@ export class Toolbar {
     onLayoutMode(() => { this.#arrange(); });
     // The bar is fitted when it is laid out, and again when what its decks' widths depend on changes: the window, the fonts, the theme and
     // frame, the language. Its own height changing (the fit itself, folding it away) asks again and finds the same answer.
-    const refit = (): void => { if (this.#fitFrame) return; this.#fitFrame = requestAnimationFrame(() => { this.#fitFrame = 0; this.#fit(); this.#fitWaves(); }); };
+    const refit = (): void => { if (this.#fitFrame) return; this.#fitFrame = requestAnimationFrame(() => { this.#fitFrame = 0; this.#fit(); this.#fitRow(); }); };
     addEventListener('resize', refit);
-    // The Waves key's room changes with the coin's name and the Install key coming or going too (#fitWaves).
-    const roomFor = new ResizeObserver(() => this.#askWaves());
+    // The Waves key's room changes with the coin's name and the Install key coming or going too (#fitRow).
+    const roomFor = new ResizeObserver(() => this.#askRow());
     roomFor.observe(this.#coin); roomFor.observe(this.#installBar.root);
+    this.quote.onWidth = () => this.#askRow();
     void document.fonts?.ready.then(refit);
     new MutationObserver(refit).observe(document.documentElement, { attributes: true, attributeFilter: ['data-frame', 'data-theme', 'data-bar', 'lang'] });
     new ResizeObserver(refit).observe(this.root);
@@ -1495,7 +1505,7 @@ export class Toolbar {
     b.hidden = shows === null;
     // The Waves key has this place on every other tab (only a phone's bar shows it: mobile.css).
     if (this.#waves.hidden !== !b.hidden) this.#waves.hidden = !b.hidden;
-    this.#askWaves();
+    this.#askRow();
     if (shows === null || b.dataset.shows === shows) return;
     b.dataset.shows = shows;
     const toChart = shows === 'list';
@@ -1665,31 +1675,42 @@ export class Toolbar {
         // The coin alone (Karl, 2026-10-17): the market is chosen in Settings, where the venues are. Plus ends the row; on a phone it takes the
         // fold arrow's place (Karl, 2026-12-07: "maybe replacing the collapse button with the plus button"; nine keys did not fit, and the
         // arrow was already cut off on the Tape tab), and folding the bar is a tile of Settings there (mobile.css `.has-plus`).
-        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#installBar.root, this.#spacer, this.#tapeView, this.#waves, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
+        el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.quote.root, this.#spacer, this.#installBar.root, this.#tapeView, this.#waves, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
         el('div', { class: 'tb-row tb-time' }, this.#timeframes, ...(this.#view ? [this.#view.key] : []), this.#recenter)),
       this.#expand, this.#notice.root, this.#coinNotice, this.#invite.root, this.#update.root);
   }
 
-  #askWaves(): void { if (this.#wavesFrame) return; this.#wavesFrame = requestAnimationFrame(() => { this.#wavesFrame = 0; this.#fitWaves(); }); }
+  #askRow(): void { if (this.#rowFrame) return; this.#rowFrame = requestAnimationFrame(() => { this.#rowFrame = 0; this.#fitRow(); }); }
 
   /**
-   * The Waves key gives way where the row has no room for it: a long coin's name with Install offered, held sideways or on an upright tablet
-   * whose one row holds the timeframes (VIRTUAL at 600 px held sideways ended 22 px past the screen, and 8 px into the margin at 768 px
-   * upright). Measured in the page, never chosen by a width: the row laid out with the key, and the key let go (`no-room`, mobile.css) where
-   * the row's last key then ends past its padding. It waits in Settings, under Alerts. Asked when the window, the coin's name, the Install key
-   * or the tab changes, never by a change of state, so switching the Waves moves nothing.
+   * What the compact row has room for beside its keys, tried in this order and measured in the page, never chosen by a width: the price with the
+   * day's change after it (where timeframes in the same row keep a finger's width); with the change under it (the Install key takes the room of the
+   * longer line); the same without the page's mark, without
+   * the Waves key, without both; and no price. What gives way is gone whole (`no-room`, mobile.css), so no key is ever cut off and no empty place
+   * is left: a long coin's name beside Install does it, or one row that holds the timeframes too (VIRTUAL at 600 px held sideways ended 22 px past
+   * the screen). The Waves wait in Settings, under Alerts. Asked when the window, the coin's name, the Install key, the tab or the length of the
+   * price changes, never by a change of state, so switching the Waves moves nothing.
    */
-  #fitWaves(): void {
-    const key = this.#waves, row = key.parentElement;
-    if (key.classList.contains('no-room')) key.classList.remove('no-room');
-    if (!row || key.hidden || getComputedStyle(key).display === 'none') return;
+  #fitRow(): void {
+    const key = this.#waves, mark = this.#brand, row = key.parentElement;
+    if (!row) return;
     const box = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
     if (!box) return;
+    key.classList.remove('no-room'); mark.classList.remove('no-room');
+    const waves = !key.hidden && getComputedStyle(key).display !== 'none';
     const items: Element[] = [];
     const take = (node: Element): void => { for (const child of node.children) { if (getComputedStyle(child).display === 'contents') take(child); else items.push(child); } };
     take(box);
     const edge = box.getBoundingClientRect().right - (parseFloat(getComputedStyle(box).paddingRight) || 0) + 0.5;
-    if (Math.max(...items.map(node => node.getBoundingClientRect().right)) > edge) key.classList.add('no-room');
+    const fits = (form: QuoteForm, noMark: boolean, noWaves: boolean): boolean => {
+      this.quote.form = form; mark.classList.toggle('no-room', noMark); key.classList.toggle('no-room', noWaves);
+      return Math.max(...items.map(node => node.getBoundingClientRect().right)) <= edge;
+    };
+    // What may give way, in turn; the Tape tab's own key has the Waves key's place there and stays.
+    const away: [boolean, boolean][] = waves ? [[false, false], [true, false], [false, true], [true, true]] : [[false, false], [true, false]];
+    const time = items.find(node => node.classList.contains('seg')), pressable = (): boolean => !time || time.getBoundingClientRect().width >= time.childElementCount * 32;
+    if (this.quote.known && ((fits('line', false, false) && pressable()) || away.some(([m, w]) => fits('stack', m, w)))) return;
+    away.some(([m, w]) => fits('none', m, w));
   }
 
   /**
@@ -2180,7 +2201,7 @@ export class Toolbar {
     this.#heatctl.replaceChildren();
     body.replaceChildren(
       ...own,
-      section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
+      section('tools', t('Tools'), [tiles(this.#tour, this.#flipTile, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
       section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') }),
         ...(isPhone() ? [field(t('Tape'), el('label', { class: 'switch', tip: t('A tab with every order as it arrives.') }, this.#tapeTab, el('i')))] : [])]),
       // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
@@ -2595,6 +2616,7 @@ export class Toolbar {
     if (this.#flip.dataset.to === to) return;
     this.#flip.dataset.to = to;
     this.#flip.setAttribute('aria-label', to === 'light' ? t('Light theme') : t('Dark theme'));
+    this.#flipTile.dataset.to = to; this.#flipTile.lastElementChild!.textContent = to === 'light' ? t('Light theme') : t('Dark theme');
     setTip(this.#flip, t('Light or dark: one tap switches the theme. Every theme is in Settings, under Appearance.'));
   }
   /** The zone button says the clock the page is on, and what a click does (the name of the computer's own zone is part of it). */
