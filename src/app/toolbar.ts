@@ -67,7 +67,7 @@ import { liqLevelsUrl } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
 import { LEVEL_STYLES, LIQ_CONTRAST, contrastLut, liqMapOff, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, whoColours, type LevelStyle } from './liq-heat.ts';
 import { drawLookPicture, STYLE_CUT } from './liq-look-pic.ts';
-import { layerTip, LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, drawsAs, lookOf, lookScaleOf, savedLookOf, withLook, type LiqLookId, type LiqLookScale, type LiqSavedLook, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, MAP_TRADERS, pressMapShow, tradersName, tradersOf, type MapTraders, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
+import { layerTip, LAYER_NAMES, liqMapHere, LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, drawsAs, lookOf, lookScaleOf, savedLookOf, withLook, type LiqLookId, type LiqLookScale, type LiqSavedLook, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, MAP_TRADERS, pressMapShow, tradersName, tradersOf, type MapTraders, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
 import type { AnchorSnapshot } from './traded/anchor.ts';
@@ -124,7 +124,6 @@ function hiddenByFilter(venue: string, kind: 'spot' | 'perp' | null, scope: stri
 }
 // Liquidation levels are not a layer but the Chart deck's Liq levels, drawn over the heatmap.
 /** The layers the menu offers (the ones with no data source are left out: nothing in the menu says "upcoming"). */
-const LAYERS: [Layer, string][] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
 /** What the Waves strength does, for its slider in the Waves panel and in a phone's Settings. */
 const WAVE_STRENGTH_TIP = t('How strongly the waves are drawn, from barely there at the left to strong at the right. A busy market is held back at any strength.');
 
@@ -1047,8 +1046,8 @@ export class Toolbar {
       this.#timeframes.append(b);
     }
     this.#timeframes.append(this.#chartType);
-    for (const [id, label] of LAYERS) {
-      if (AVAILABLE_LAYERS.includes(id) && (id !== 'liquidation' || liqLevelsUrl())) {
+    for (const [id, label] of LAYER_NAMES) {
+      if (AVAILABLE_LAYERS.includes(id) && (id !== 'liquidation' || liqMapHere())) {
         const b = el('button', { type: 'button', textContent: label, onclick: () => this.store.set({ layer: id }) });
         b.dataset.layer = id; this.#layer.append(b);
       }

@@ -22,11 +22,10 @@ import { t } from './i18n.ts';
 export type DockTab = 'map' | 'candle' | 'flow' | 'book' | 'liq' | 'depth' | 'oi' | 'delta' | 'ls' | 'stats' | 'script';
 
 /**
- * The pane switches a tab can need: the `show` ones, `liq` (Liquidation levels on, with an address to read them from) and `tape` (the Tape's
- * own switch, `phoneTapeTab`). `liqHere`: the levels are on and are there for the coin on screen (BTC only for now): a saved Liq tab opens only
- * then (`openingTab`): on another coin it would open on "BTC only for now".
+ * The pane switches a tab can need: the `show` ones, `liq` (Liquidation levels on, with an address to read them from, for the coin on screen: BTC
+ * only for now) and `tape` (the Tape's own switch, `phoneTapeTab`).
  */
-export type TabNeeds = AppState['show'] & { liq?: boolean; liqHere?: boolean; tape?: boolean };
+export type TabNeeds = AppState['show'] & { liq?: boolean; tape?: boolean };
 interface TabSpec { id: DockTab; label: string; tip: string; icon: string; /** The switch that must be on; absent when the pane is always available. */ needs?: keyof TabNeeds }
 const svg = (body: string): string => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 export const DOCK_TABS: readonly TabSpec[] = [
@@ -90,18 +89,12 @@ export function keepOldTab(storage: Pick<Storage, 'getItem' | 'setItem'>, return
   } catch { return false; }
 }
 
-/**
- * The tab a page opens on from the one saved by a tap (`saved`, or null for the default): a saved Liq tab does not open on a coin its
- * levels are not there for (another coin than BTC), so that visit opens on the Map, and the saved choice stays, so
- * the page on BTC opens on Liq again (Karl, 2026-11-30: picking another coin from the Liq tab opened on "BTC only for now"). Judged once, as
- * the page first lays its tabs out: a Liq tab tapped on another coin stays open.
- */
-export const openingTab = (saved: DockTab | null, available: ReadonlySet<DockTab>, liqHere: boolean): DockTab | null =>
-  saved === 'liq' && available.has('liq') && !liqHere ? null : saved;
-
 /** The tabs available for these pane switches, in order. */
 export const tabsFor = (show: TabNeeds): DockTab[] => DOCK_TABS.filter(t => !t.needs || show[t.needs]).map(t => t.id);
-/** The tab to show: the wanted one when it exists, otherwise the map. */
+/**
+ * The tab to show: the wanted one when it exists, otherwise the map. On another coin than BTC there is no Liq tab, so a phone left on it opens on the
+ * Map there; what was tapped stays saved, and BTC opens on Liq again.
+ */
 export const resolveTab = (wanted: DockTab, show: TabNeeds): DockTab => tabsFor(show).includes(wanted) ? wanted : 'map';
 
 /**
@@ -125,11 +118,6 @@ export class Dock {
   /** The mark under the open tab (the top of its button upright, its edge on the rail): it slides to the tab chosen instead of jumping. */
   readonly ink = el('i', { class: 'dock-ink', ariaHidden: 'true' });
   #wanted: DockTab | null = read();
-  /**
-   * Whether the levels were there for the coin on screen when the page first laid its tabs out (`TabNeeds.liqHere`): the default tab is
-   * judged once, so a coin switched later never moves a phone that was left on its default from the tab it is reading.
-   */
-  #liqHere: boolean | null = null;
   #tab: DockTab = 'map';
   #buttons = new Map<DockTab, HTMLButtonElement>();
   #sizes: Record<string, number> = {};
@@ -160,7 +148,6 @@ export class Dock {
   sync(show: TabNeeds): void {
     const available = new Set(tabsFor(show));
     for (const [id, button] of this.#buttons) button.hidden = !available.has(id);
-    if (this.#liqHere === null) { this.#liqHere = show.liqHere ?? !!show.liq; this.#wanted = openingTab(this.#wanted, available, this.#liqHere); }
     this.#apply(resolveTab(this.#wanted ?? DEFAULT_TAB, show));
   }
 

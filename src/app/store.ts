@@ -715,7 +715,16 @@ export class Store {
   #scheduled = false;
   /** Set once another tab restored a backup (main.ts): this page's settings are from before it and are no longer written. */
   #saving = true;
-  constructor(state: AppState) { this.state = state; }
+  /**
+   * The heat map chosen, where the page has no liquidation heat map to draw (every coin but BTC): that page's is the order book's whatever is asked for,
+   * and the choice is kept and saved for BTC. Liquidations chosen on BTC used to open every other coin on a map without any heat (Karl, 2026-12-23).
+   */
+  #layerOnBtc: Layer | null = null;
+  /** `liqMap`: whether this page has a liquidation heat map (liq-map.ts `liqMapHere`); its coin is the page's for its whole life. */
+  constructor(state: AppState, private readonly liqMap = true) {
+    this.state = state;
+    if (!liqMap) { this.#layerOnBtc = state.layer; state.layer = 'liquidity'; }
+  }
   stopSaving(): void { this.#saving = false; }
   get saving(): boolean { return this.#saving; }
   subscribe(listener: Listener): () => void { this.#listeners.add(listener); return () => this.#listeners.delete(listener); }
@@ -726,6 +735,7 @@ export class Store {
     if (patch.look) patch = { ...patch, look: readLook(patch.look) };
     if (patch.glass) patch = { ...patch, glass: readGlass(patch.glass) };
     if (patch.hand) patch = { ...patch, hand: readHand(patch.hand) };
+    if (patch.layer && !this.liqMap) { this.#layerOnBtc = patch.layer; patch = { ...patch, layer: 'liquidity' }; }
     for (const key of Object.keys(patch) as (keyof AppState)[]) { (this.state as unknown as Record<string, unknown>)[key] = patch[key]; this.#pending.add(key); }
     if (this.#scheduled) return;
     this.#scheduled = true;
@@ -734,7 +744,7 @@ export class Store {
       const changed = this.#pending; this.#pending = new Set();
       for (const listener of this.#listeners) listener(this.state, changed);
       if (this.#saving && [...changed].some(key => PERSISTED.includes(key))) {
-        try { window.localStorage.setItem('hlm-app-v2', JSON.stringify(Object.fromEntries(PERSISTED.map(key => [key, this.state[key]])))); } catch { /* storage unavailable */ }
+        try { window.localStorage.setItem('hlm-app-v2', JSON.stringify(Object.fromEntries(PERSISTED.map(key => [key, key === 'layer' ? this.#layerOnBtc ?? this.state.layer : this.state[key]])))); } catch { /* storage unavailable */ }
       }
     });
   }

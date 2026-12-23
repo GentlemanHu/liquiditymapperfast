@@ -120,7 +120,7 @@ import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
 import { HOLD_CADENCES, LEADS, hotShare, contrastLut, liqMapOff, pictureOf, heatGrid, heatStrengths, hotColour, usableHeatScale, whoColours, whoHolds, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
-import { keepSides, keptArray, layerKeyShown, layerTip, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, pairRows, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
+import { keepSides, keptArray, LAYER_NAMES, layerTip, liqBoxSum, liqMapCaption, liqMapHere, liqMapReading, liqMapShown, pairRows, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory, sharedPriceDays } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS, familiesFor } from '../liq-history.ts';
@@ -846,11 +846,15 @@ export class HeatPane {
   readonly #liveButton = el('button', { class: 'map-live', type: 'button', tip: t('Back to the live candle at this zoom. While the live candle is on screen the chart follows it.') }, t('Live'));
   /**
    * A phone's switch between the two heat maps (Karl, 2026-12-23: "a single button that allows people to switch between the normal heat map and the
-   * liquidation heat map"), at the left end of the map's foot, in a thumb's reach. Its name stays and its lamp says whether the liquidation heat map
-   * is the one drawn: the same choice as Layer in Settings and in the Heatmap deck. It stands on the time row, which writes no label under it
-   * (`#layerKeyEnd`), so that it covers no price and no candle; the stylesheet shows it where the Draw key is a phone's (styles.css).
+   * liquidation heat map"), at the left end of the map's foot, in a thumb's reach: one key in two halves that names both maps, the one drawn lit, so
+   * it reads as a choice of one before it is pressed. The same choice as Layer in Settings and in the Heatmap deck. It stands on the time row, which
+   * writes no label under it (`#layerKeyEnd`), so that it covers no price and no candle; the stylesheet shows it where the Draw key is a phone's
+   * (styles.css).
    */
-  readonly #layerKey = el('button', { type: 'button', class: 'led-btn map-heat-phone', textContent: t('Liq heatmap'), tip: layerTip(), hidden: true });
+  readonly #layerKey = el('div', { class: 'map-heat-keys', role: 'group', ariaLabel: t('Layer'), tip: layerTip(), hidden: !liqMapHere() }, ...LAYER_NAMES.map(([id, textContent]) => {
+    const half = el('button', { type: 'button', class: 'map-heat-phone', textContent, onclick: () => this.store.set({ layer: id }) });
+    half.dataset.layer = id; return half;
+  }));
   /** Where the key ends on the plot (px), 0 while it is out of sight: told by an observer, so that no frame reads a layout for it. */
   #layerKeyEnd = 0;
   /** How much higher what stands at the plot's foot goes to clear the key, which reaches 16 px into it. */
@@ -1267,7 +1271,6 @@ export class HeatPane {
     this.#hoverCanvas.className = 'hover';
     this.#liveButton.hidden = true; this.#liveButton.dataset.shortcut = 'now';
     this.#liveButton.addEventListener('click', () => this.jumpToNow());
-    this.#layerKey.addEventListener('click', () => this.store.set({ layer: this.store.state.layer === 'liquidation' ? 'liquidity' : 'liquidation' }));
     new ResizeObserver(() => {
       const end = this.#layerKey.offsetWidth ? 8 + this.#layerKey.offsetWidth : 0;
       if (end !== this.#layerKeyEnd) { this.#layerKeyEnd = end; this.invalidate(); }
@@ -1327,11 +1330,14 @@ export class HeatPane {
     this.invalidate();
   }
 
-  /** The heat map key as the page stands: its lamp says which layer is drawn, whoever chose it (`layerKeyShown`: where it is there at all). */
+  /** The heat map key as the page stands: the half of the layer drawn is lit, whoever chose it. */
   #syncLayerKey(state: AppState): void {
-    const key = this.#layerKey, on = state.layer === 'liquidation', shown = layerKeyShown(state.layer, currentCoin().coin, !!liqLevelsUrl()), lit = on ? 'on' : 'off';
-    if (key.hidden === shown) key.hidden = !shown;
-    if (key.dataset.state !== lit) { key.dataset.state = lit; key.setAttribute('aria-pressed', String(on)); }
+    if (this.#layerKey.dataset.layer === state.layer) return;
+    this.#layerKey.dataset.layer = state.layer;
+    for (const half of this.#layerKey.children as Iterable<Element> as Iterable<HTMLElement>) {
+      const on = half.dataset.layer === state.layer;
+      half.dataset.state = on ? 'on' : 'off'; half.setAttribute('aria-pressed', String(on));
+    }
   }
 
   /** Where the plot starts in the pane: after the columns left of the map. The overlay draws in the plot's coordinates, those columns at negative x. */

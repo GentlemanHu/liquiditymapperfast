@@ -50,6 +50,7 @@ import { SizeHistoryPane } from './panes/size-history-pane.ts';
 import { LiqPane } from './panes/liq-pane.ts';
 import { setTourDemo } from './tour/demo.ts';
 import { liqLevelsUrl } from './liq-url.ts';
+import { liqMapHere } from './liq-map.ts';
 import { sharedLiqHistory } from './liq-history-shared.ts';
 import { linkedWebFetch } from './liq-history.ts';
 import { GroupFlows } from './group-flows.ts';
@@ -230,7 +231,7 @@ async function main(): Promise<void> {
   // The person's own themes before the saved settings are read: a saved theme of their own must be one the page knows.
   registerCustomThemes(loadCustomThemes());
   const returning = knownHere();
-  const store = new Store(forCoin(initialState(), choice.coin, choice.from));
+  const store = new Store(forCoin(initialState(), choice.coin, choice.from), liqMapHere());
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
   setUnits(store.state.units);
@@ -1207,7 +1208,7 @@ async function main(): Promise<void> {
     // The Liq tab is there while Liquidation levels are on and have an address to be read from; one saved as the tab last
     // left opens only where they are there for the coin on screen (BTC only for now), else the Map does.
     const liqOn = s.liqLevels.on && !!liqLevelsUrl();
-    dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn, liqHere: liqOn && currentCoin().coin === BTC.coin, tape: s.phoneTapeTab });
+    dock.sync({ ...s.show, script: scriptRows(s), liq: liqOn && currentCoin().coin === BTC.coin, tape: s.phoneTapeTab });
   };
   script.onRowsChanged = () => layout();
 

@@ -12,19 +12,23 @@ import { amount } from './units.ts';
 import { clockYear } from './format.ts';
 import type { InfoLine } from './infobox.ts';
 import type { LiqRow } from './liq-rows.ts';
-import { LIQ_GROUPS, traderSplit, type LiqGroup } from './liq-url.ts';
+import { LIQ_GROUPS, liqLevelsUrl, traderSplit, type LiqGroup } from './liq-url.ts';
+import { currentCoin } from './coin.ts';
+import { BTC } from '../shared/coins.ts';
 import { curveOf, effectiveSplit, FREE_VIEW, groupName, isFreeChoice, kindName, lockedChoice, takesBeside, type LiqChoice, type LiqCurve, type LiqView } from './liq-view.ts';
 import { splitChoiceName } from './liq-words.ts';
 
-/** Whose levels the map draws by side: both, the longs' alone or the shorts' alone (the take profits' too: whose positions they close). */
 /**
- * Whether a phone's map shows its key for the two heat maps (heat-pane.ts `#layerKey`): where the page has a liquidation heat map (BTC, with the levels'
- * service), and wherever that layer is still chosen (it is kept from coin to coin), since the key is then a phone's way back to the order book's.
+ * Whether the map has a liquidation heat map beside the order book's: for BTC, with the levels' service. Elsewhere there is one heat map and so no
+ * choice (the Heatmap deck's Layer, a phone's keys), and the choice made on BTC waits for BTC (store.ts `#layerOnBtc`).
  */
-export const layerKeyShown = (layer: string, coin: string, service: boolean): boolean => layer === 'liquidation' || (coin === 'BTC' && service);
+export const liqMapHere = (coin: string = currentCoin().coin, service: boolean = !!liqLevelsUrl()): boolean => coin === BTC.coin && service;
+/** The two heat maps' names, in the Heatmap deck, in a phone's Settings and on its map. */
+export const LAYER_NAMES: readonly (readonly ['liquidity' | 'liquidation', string])[] = [['liquidity', t('Order book')], ['liquidation', t('Liquidations')]];
 /** What the Layer choice is, said alike by the Heatmap deck's two buttons (toolbar.ts) and by a phone's key when it is held. */
 export const layerTip = (): string => t('Layer drawn on the map: the order book, or the liquidation levels as they stood over time (HyperTracker\'s snapshots of Hyperliquid\'s BTC positions), with the kinds, traders and Scales chosen for the liquidation levels.');
 
+/** Whose levels the map draws by side: both, the longs' alone or the shorts' alone (the take profits' too: whose positions they close). */
 export type LiqSides = 'both' | 'longs' | 'shorts';
 export const LIQ_SIDES: readonly LiqSides[] = ['both', 'longs', 'shorts'];
 /** The kinds the map draws, one at a time as the levels control's curve adds them up: take profits only alone (they act the other way). */

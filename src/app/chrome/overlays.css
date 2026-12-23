@@ -239,7 +239,6 @@ html[data-design="machined"][data-frame="editor"] .draw-say.warn {
   backdrop-filter: none;
 }
 :root[data-frame="bevel"] .pane.heat .map-live { height: 23px; }
-:root[data-frame="bevel"] .pane.heat .map-heat-phone { padding-left: 27px; }
 :root[data-frame="bevel"] .pane.heat :is(.map-select, .map-draw, .map-draw-phone, .map-heat-phone, .map-max)[data-state="on"],
 :root[data-frame="bevel"] .pane.heat :is(.map-goto, .map-layout, .liq-kind).open {
   border-width: 2px 0 0 2px;
