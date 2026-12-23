@@ -55,3 +55,15 @@ test('By trader on a phone: its groups a row of the header, the gear\'s place ke
   // Without Plus the chart keeps the price, and the words with the way there stand in the rows' room, in the pane: nothing opens by itself.
   assert.match(pane, /if \(phone\) this\.#plusLink\.style\.top = /);
 });
+
+test('the order and the shares go by the key pressed, so the phone has no second choice of time; an order made of the first answers is made again (Karl, 2026-12-23)', () => {
+  const pane = fs.readFileSync('src/app/panes/cvd-pane.ts', 'utf8');
+  assert.match(pane, /\.\.\.\(isPhone\(\) \? \[\] : \[selectRow\(t\('Rank and share over'\)/);
+  assert.match(pane, /\.\.\.\(isPhone\(\) \? \[\] : \[selectRow\(t\('Share over'\)/);
+  assert.match(pane, /const rankMs = rankWindowMs\(cfg, phone\)/);
+  assert.match(pane, /\.\.\.\(phone \? \{ drawnMs: rankMs \} : \{\}\)/);
+  // By size: the bars drawn serve the shares too, so a day's shares ask for no day of minutes.
+  assert.match(pane, /joint = isPhone\(\) \|\| \(tf === '1m' && model\.t1 >= now - 60_000\)/);
+  // MEXC answered first and stood over Binance for a minute with a third of its share.
+  assert.match(pane, /if \(waits < this\.#rankWaits && \(cfg\.auto \|\| !this\.#rankWhole\)\) this\.#ranker\.reset\(\);/);
+});

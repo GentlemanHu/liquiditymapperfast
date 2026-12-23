@@ -36,7 +36,7 @@ import { rowNote } from '../cvd/row-note.ts';
 import type { FlowTrack } from '../cvd/track.ts';
 import { bandSlots, grossOf, moneyDots, perDot, trackSlots, type DotMarket, type RowSums } from '../cvd/row-sums.ts';
 import { HEIGHT_MODES, locateRow, maxScroll, rowHeights, type RowLayout } from '../cvd/layout.ts';
-import { CVD_SPANS, CVD_SPAN_MS, RANK_MS, RANK_WINDOWS, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
+import { CVD_SPANS, CVD_SPAN_MS, RANK_WINDOWS, rankWindowMs, type CvdSettings, type CvdSpan, type RankWindow } from '../cvd/settings.ts';
 import { aggregateHover, aggregateLabel, flowWindows, heroLabel, labelHeight, rowHover, rowLabel, sizeRowHover, sizeRowLabel, windowName, type FlowCursor, type FlowWindows, type LabelLine } from '../cvd/text.ts';
 import { inCoins, signedAmount, unitFloor, unitName, units, type Units } from '../units.ts';
 import { PRICE_AXIS_W, columnAt, flowExtendHours, heroHeight, heroPoint, laneEnd, laneRange, niceTicks, pinchSpan, priceRange, sharedRange, spanOnPhone, type Range } from '../cvd/hero.ts';
@@ -149,6 +149,9 @@ export class CvdPane {
   #w = 0; #h = 0; #dpr = 1; #frame = 0;
   #palette: Palette = PALETTES.light!;
   #ranker = new Ranker();
+  /** How many markets' history was still on its way when the rows were last put in order, and whether that order was ever made of all of it. */
+  #rankWaits = 0;
+  #rankWhole = false;
   #price = new PriceTrack();
   #priceFor = ''; #priceAt = 0; #priceLoading = false;
   /** The window the phone's chart drew, as its legend names it: the span's own name, or how long the flow it fitted to is ("6M"). */
@@ -598,7 +601,8 @@ export class CvdPane {
       body.append(
         note(t("A row for each size of market order, the Flow history's six: the running delta of its spot and its perpetual orders from the left edge, from the order statistics kept every minute (so a line moves a minute at a time). Added together, the six rows make the top row.")),
         // The figures beside the lines are their net over the span drawn (Karl, 2026-12-04); this window sets the share and the recent figures.
-        selectRow(t('Share over'), t("The window each size's share of the six sizes' volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow })),
+        // A phone's are over the time pressed (`rankWindowMs`).
+        ...(isPhone() ? [] : [selectRow(t('Share over'), t("The window each size's share of the six sizes' volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow }))]),
         note(t('Spot and perpetual keep colours of their own (the dots by S and P), whichever way the money moved. Numbers carry the sign.')),
         ...this.#stripSettings(c),
         ...flowHistoryRows(this.store),
@@ -611,7 +615,7 @@ export class CvdPane {
       // (units.ts) the axis is the coin's, so the words do not name dollars.
       ...(isPhone() ? [selectRow(t('Flow lines'), inCoins() ? t('Spot and perpetual on one axis, so their sizes read against each other, or each over its own range, so their shapes do.') : t('Spot and perpetual on one axis of dollars, so their sizes read against each other, or each over its own range, so their shapes do.'),
         [['shared', inCoins() ? t('One shared axis') : t('One axis of dollars')], ['own', t('Each over its own range')]], c.scale, v => this.#set({ scale: v === 'own' ? 'own' : 'shared' }))] : []),
-      selectRow(t('Rank and share over'), t("The window the exchanges are ranked over and each one's share of the volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow })),
+      ...(isPhone() ? [] : [selectRow(t('Rank and share over'), t("The window the exchanges are ranked over and each one's share of the volume is taken over, and the top row's recent figures and the boxes' buys and sells. The figure beside a line is its net over the span drawn."), RANK_WINDOWS.map(w => [w, w] as [string, string]), c.rank, v => this.#set({ rank: v as RankWindow }))]),
       numberRow(t('Exchanges shown'), t('How many exchange rows to show, biggest first. 0 shows every exchange that has traded; the column scrolls.'), { min: 0, step: 1, max: 32, value: c.top }, v => this.#set({ top: v })),
       selectRow(t('Row heights'), t('Golden: each rank is a little over half as tall as the one above it. Volume: as tall as its share of the volume. Equal: all the same. The top row is always the tallest.'), HEIGHT_MODES.map(m => [m, m === 'golden' ? t('Golden ratio') : m === 'volume' ? t('By volume') : t('Equal')] as [string, string]), c.heights, v => this.#set({ heights: v as CvdSettings['heights'] })),
       switchRow(t('Re-rank automatically'), t('Re-order the rows by volume every few minutes. Off keeps the first layout until you change something here.'), c.auto, v => { this.#set({ auto: v }); }),
@@ -826,16 +830,19 @@ export class CvdPane {
 
   // ---- data -----------------------------------------------------------------------------------------------------------------------
 
-  /** Minute candles of the market on screen for the price strip, fetched now and then (the live marks carry it between). */
-  #loadPrice(now: number, from: number): void {
+  /**
+   * Minute candles of the market on screen for the price strip, fetched now and then (the live marks carry it between). `lead`: how much earlier than the
+   * window they are wanted (By size: a bar's length, see `#render`).
+   */
+  #loadPrice(now: number, from: number, lead = 0): void {
     const id = this.store.state.seriesInstrument || this.store.state.marketId;
     // Not before the map has a window (at startup the window begins at zero), nor before its first columns on the server's page (`Hub.mapFirst`).
     if (!id || this.#priceLoading || !(from > 0) || this.hub.mapFirst()) return;
     // Replay: candles up to the last minute over by its moment, asked again as it moves on; live, again after a minute.
-    const replay = replaying(), want = `${id}|${Math.floor(from / 3_600_000)}${replay ? `|${Math.floor(now / 60_000)}` : ''}`;
+    const replay = replaying(), want = `${id}|${Math.floor(from / 3_600_000)}|${lead}${replay ? `|${Math.floor(now / 60_000)}` : ''}`;
     if (want === this.#priceFor && (replay || Date.now() - this.#priceAt < 60_000)) return;
     this.#priceLoading = true;
-    this.hub.source.candles(id, '1m', from - 120_000, replay ? Math.floor(now / 60_000) * 60_000 - 1 : now + 60_000).then(rows => {
+    this.hub.source.candles(id, '1m', from - lead - 120_000, replay ? Math.floor(now / 60_000) * 60_000 - 1 : now + 60_000).then(rows => {
       if (this.store.state.seriesInstrument !== id && this.store.state.marketId !== id) return;
       this.#price.load(rows as unknown as number[][], Date.now()); this.#priceFor = want; this.#priceAt = Date.now(); this.#modelKey = ''; this.invalidate();
     }, () => { this.#priceAt = Date.now(); this.#priceFor = want; }).finally(() => { this.#priceLoading = false; });
@@ -860,8 +867,9 @@ export class CvdPane {
     for (const key of this.#sizeBars.keys()) { if (this.#sizeBars.size <= 3) break; if (key !== tf) this.#sizeBars.delete(key); }
     // The figures are over the ranking window ending now, read from its minutes. Minutes drawn up to now are those: one question serves both,
     // asked from the ranking window's start where it is earlier. Otherwise the window drawn is asked alone and the ranking window apart (review
-    // 2026-11-25: the window and the ranking window asked as one, a map panned back days asked every minute from there to now).
-    const rankMs = RANK_MS[s.cvd.rank], rankFrom = now - rankMs, joint = tf === '1m' && model.t1 >= now - 60_000;
+    // 2026-11-25: the window and the ranking window asked as one, a map panned back days asked every minute from there to now). On a phone the two
+    // are one window (`rankWindowMs`), so the bars drawn serve both on every timeframe: a day's shares do not ask for a day of minutes.
+    const rankMs = rankWindowMs(s.cvd, isPhone()), rankFrom = now - rankMs, joint = isPhone() || (tf === '1m' && model.t1 >= now - 60_000);
     const view = { t0: joint ? Math.min(model.t0, rankFrom) : model.t0, t1: joint ? Math.max(model.t1, now) : model.t1, p0: 0, p1: 1 };
     const ask = (bars: { spot: FootprintData; perp: FootprintData }, at: string, window: { t0: number; t1: number; p0: number; p1: number }): void => {
       for (const kind of ['spot', 'perp'] as const) {
@@ -959,7 +967,7 @@ export class CvdPane {
     const ids = flowIds(s, this.hub.flow.ids);
     // The price comes from the recorded seconds of the market on screen when it has them (the same trades as the flow, a second at a time).
     const priceId = priceFlowId([s.seriesInstrument, s.marketId], id => this.hub.flow.has(id));
-    const reach = Math.max(spanMs, RANK_MS[cfg.rank], 3_600_000);
+    const rankMs = rankWindowMs(cfg, phone), reach = Math.max(spanMs, rankMs, 3_600_000);
     // By trader reads files of its own: of the exchanges' flow only the price strip's market is wanted.
     const feed = this.#view() === 'traders' ? this.#traders : null;
     const loadIds = feed ? [] : flowLoadIds(s, this.hub.flow.ids);
@@ -975,7 +983,13 @@ export class CvdPane {
     if (older) for (const id of flowIdsToLoad) { const first = this.hub.flow.get(id)?.span?.first; if (first !== undefined && first * 1000 > latest) latest = first * 1000; }
     // Nothing traded in the last day (the seconds were asked for and none came): the minutes are asked for up to the hour that is coming.
     if (older && latest === -Infinity && !this.hub.flow.missing(flowIdsToLoad, secondsFrom).length) latest = now;
-    if (older && latest > -Infinity) void this.hub.ensureFlowMinutes(flowIdsToLoad, Math.floor((wanted - 3_600_000) / MINUTES_FROM_MS) * MINUTES_FROM_MS, Math.ceil((latest + 120_000) / 3_600_000) * 3_600_000);
+    const minutesFrom = Math.floor((wanted - 3_600_000) / MINUTES_FROM_MS) * MINUTES_FROM_MS, minutesTo = Math.ceil((latest + 120_000) / 3_600_000) * 3_600_000;
+    if (older && latest > -Infinity) void this.hub.ensureFlowMinutes(flowIdsToLoad, minutesFrom, minutesTo);
+    // An order made while the exchanges' history was still coming is of whichever answered first (MEXC's 11 % over Binance's 32 %), and would be held for a
+    // minute: it is made again as the rest arrive. On a phone the ranking counts the older minutes too. With re-ranking off, only until it was whole once.
+    const waits = this.hub.flow.missing(flowIdsToLoad, secondsFrom).length + (phone && older && latest > -Infinity ? this.hub.flow.minutesMissing(flowIdsToLoad, minutesFrom, minutesTo).length : 0);
+    if (waits < this.#rankWaits && (cfg.auto || !this.#rankWhole)) this.#ranker.reset();
+    this.#rankWaits = waits; if (!waits && flowIdsToLoad.length) this.#rankWhole = true;
     let earliest = Infinity;
     for (const id of ids) { const first = this.hub.flow.track(id)?.first; if (first !== null && first !== undefined && first * 1000 < earliest) earliest = first * 1000; }
     // The groups' own recording says where their window can begin, not the exchanges' seconds this page holds.
@@ -991,21 +1005,24 @@ export class CvdPane {
     const win = fit ? flowWindow({ span: 'map', mapT0: now - CVD_SPAN_MS['1h'], mapT1: now, now, earliest }) : flowWindow({ span, mapT0: this.view.t0, mapT1: this.view.t1, now, earliest }), { t0, t1 } = win;
     this.#windowName = fit ? windowName(Math.round((t1 - t0) / 1000)) : span;
     this.#since = win.since; this.#sinceHeld = older && this.hub.flowMinutesState === 'unavailable';
-    this.#loadPrice(now, t0);
     if (s.mark.price > 0 && !replaying()) this.#price.add(Date.now(), s.mark.price);
 
     this.#gutter = Math.max(GUTTER_MIN, Math.min(GUTTER_MAX, Math.round(this.#w * 0.34)));
     // On a phone the price has an axis at the right of the plot, and every row keeps the room so a moment sits above the same pixel in all of them.
     const plotW = Math.max(20, this.#w - this.#gutter - (phone ? PRICE_AXIS_W : PAD)), columns = Math.max(24, Math.min(900, Math.floor(plotW)));
+    // By size, the window begins inside a bar, which is valued in coins at the price in its middle: with no candle there, every figure beside the rows was a
+    // dash for two minutes in five on a day's window.
+    const barMs = this.#view() === 'sizes' ? SIZE_TFS.find(x => x.tf === sizeTf(t1 - t0, columns, this.#sizeTf))?.ms ?? 0 : 0;
+    this.#loadPrice(now, t0, barMs);
     // The lines' ends flash only in a window that ends now (within a column): not in a replay, nor on a map moved back into the past.
     this.#atLive = !replaying() && t1 >= Date.now() - Math.max(2_000, (t1 - t0) / columns);
     // In the Sizes view the top row starts at zero at the left edge whatever the setting, as the size rows under it do, so the six add up to it
     // there (review 2026-11-25). The lines and their figures are drawn in the page's units (units.ts): another units is another model, and the
     // dot rows say it again.
     const lineCfg = this.#view() === 'sizes' && !cfg.rebase ? { ...cfg, rebase: true } : cfg, unitsNow = units();
-    const key = [this.hub.flow.version, columns, Math.floor(t0 / Math.max(1000, spanMs / columns)), Math.floor(now / 1000), span, cfg.rank, cfg.top, cfg.heights, cfg.auto, cfg.refreshMin, cfg.pinned.join(','), cfg.quietFlag, lineCfg.rebase, s.scope, s.disabledVenues.join(','), ids.length, this.#price.length, priceId ?? '', unitsNow].join('|');
+    const key = [this.hub.flow.version, columns, Math.floor(t0 / Math.max(1000, spanMs / columns)), Math.floor(now / 1000), span, rankMs, cfg.top, cfg.heights, cfg.auto, cfg.refreshMin, cfg.pinned.join(','), cfg.quietFlag, lineCfg.rebase, s.scope, s.disabledVenues.join(','), ids.length, this.#price.length, priceId ?? '', unitsNow].join('|');
     if (key !== this.#modelKey || !this.#model) {
-      this.#model = buildModel({ flow: this.hub.flow, ids, kindOf: id => kindOf(s.markets, id), t0, t1, columns, now, settings: lineCfg, ranker: this.#ranker, coins: inCoins() });
+      this.#model = buildModel({ flow: this.hub.flow, ids, kindOf: id => kindOf(s.markets, id), t0, t1, columns, now, settings: lineCfg, ranker: this.#ranker, coins: inCoins(), ...(phone ? { drawnMs: rankMs } : {}) });
       this.#priceId = priceId; this.#priceCols = this.#priceColumns(this.#model);
       this.#strip.setCounted(this.#model.counted); this.#strip.wake();
       this.#modelKey = key;
@@ -1015,15 +1032,15 @@ export class CvdPane {
     const model = this.#model;
     this.#drawn = { t0: this.view.t0, t1: this.view.t1 };
     // What the labels say of the window drawn and the ranking window (Karl, 2026-12-04: the figures beside the rows are the window's, and the
-    // ranking window's are named). A phone's default span is worked out from the flow it fitted to, so it is no chip. The baseline is the one
+    // ranking window's are named). A phone's default span is worked out from the flow it fitted to: the hour's name once it is one. The baseline is the one
     // the lines were made with (the By size view starts them at zero whatever the setting).
     const rankEnd = model.nowSec * 1000;
     // The ranking figures count the seconds the page holds (a day from a server; from when the page opened in a browser), so for the first hour
     // after a page opens they are of fewer minutes than the window: they are named by what they hold (`rankFrom`).
     let rankFrom = Infinity;
     for (const id of model.counted) { const first = this.hub.flow.get(id)?.span?.first; if (first !== undefined && first * 1000 < rankFrom) rankFrom = first * 1000; }
-    const windowsIn = { t0, t1, live: this.#atLive, chip: fit || span === 'map' ? null : span, rankSec: model.rankSec, rankEnd, rankLive: !replaying() && rankEnd >= Date.now() - 5_000,
-      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), merge: !feed && this.#view() !== 'sizes' };
+    const windowsIn = { t0, t1, live: this.#atLive, chip: fit ? t1 - t0 >= CVD_SPAN_MS['1h'] ? '1h' : null : span === 'map' ? null : span, rankSec: model.rankSec, rankEnd, rankLive: !replaying() && rankEnd >= Date.now() - 5_000,
+      rebase: lineCfg.rebase, bare: this.#bareFor(ctx), now: Date.now(), drawn: phone, merge: !feed && this.#view() !== 'sizes' };
     this.#windows = flowWindows({ ...windowsIn, rankFrom: Number.isFinite(rankFrom) ? rankFrom : null });
     this.#sizeWindows = this.#view() === 'sizes' ? flowWindows(windowsIn) : null;
     const w = this.#windows;
