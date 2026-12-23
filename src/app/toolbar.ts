@@ -3,6 +3,7 @@ import type { Drawn } from './candle-switch.ts';
 import { paletteOf, themeKey } from './theme.ts';
 import type { LookSnapshot } from './look.ts';
 import { openLookStudio } from './look-studio.ts';
+import type { MiniLive } from './look-scene.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
 import { buildBackup, newBackupState } from './backup-panel.ts';
 import { AVAILABLE_LAYERS, flippedTheme, readCellDetails, themeChange, type Store, type AppState, type CellDetails, type Layer, type PhoneTape } from './store.ts';
@@ -940,6 +941,8 @@ export class Toolbar {
   onPreviewTheme: (id: string | null) => void = () => {};
   /** Preview a full appearance snapshot (design + theme + component anatomy) from the Design Studio without saving it (`null` restores). */
   onPreviewLook: (snapshot: LookSnapshot | null) => void = () => {};
+  /** The page's chart and figures for the Design Studio's miniature (look-live.ts), null until the map has drawn. */
+  miniature: () => MiniLive | null = () => null;
   /** Refit the desktop cockpit toolbar after an appearance change (e.g. switching frame or LED badge width). */
   refitAppearance(): void { this.#fit(); }
   /** Hovering a row of the Chart type menu draws the map with it without keeping it (Hidden: without the price); leaving the menu puts the kept one back (null). */
@@ -2631,6 +2634,7 @@ export class Toolbar {
   #openThemes(): void {
     openLookStudio(this.#theme, this.store, {
       onPreview: snap => this.onPreviewLook(snap),
+      miniature: () => this.miniature(),
       onEditCustomTheme: () => this.#openThemeEditor(),
       onCustomizeBar: () => this.openBarCustomizer(),
       onApplied: () => this.refitAppearance(),

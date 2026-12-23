@@ -15,6 +15,7 @@ import { mixHex, rgb, type Palette } from './theme.ts';
 import type { ResolvedChrome } from './chrome-profile.ts';
 import { GLASS_DEFAULTS, lightOf, readGlass, textLimit, type GlassSettings, type SurfaceLight } from './glass/surface.ts';
 import { previewPricePoint } from './look-preview-map.ts';
+import type { MiniScene } from './look-scene.ts';
 
 export interface PreviewGlassRect {
   readonly x: number;
@@ -44,6 +45,8 @@ export interface PreviewWavesFrameInput {
   readonly reducedMotion: boolean;
   /** The flow rows' ends, by venue and by size. Waves start there and at the price, as on the page. */
   readonly flowEnds?: readonly PreviewWaveSource[];
+  /** What the miniature's map shows (the sample when left out): the price waves start at its price. */
+  scene?: MiniScene;
   /** Active pop-up glass settings (`glass/surface.ts`); defaults to `GLASS_DEFAULTS` when omitted. */
   readonly glass?: GlassSettings;
   /** Miniature map canvas sampled and blurred small whenever a panel rect has `frost > 0`. */
@@ -388,7 +391,7 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
     lastPanelLight = panelLight;
 
     // Waves start where the page's do: every other one at the price, the rest at the flow rows' ends in turn (by venue, by size).
-    const price = previewPricePoint(Math.max(80, mapRect.w), Math.max(40, mapRect.h));
+    const price = previewPricePoint(Math.max(80, mapRect.w), Math.max(40, mapRect.h), input.scene);
     const ends = input.flowEnds ?? [];
     const latestIdx = Math.floor(elapsed / WAVE_PERIOD_MS);
     const waves: ActiveWave[] = [];

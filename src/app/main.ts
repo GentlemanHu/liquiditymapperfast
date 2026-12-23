@@ -22,7 +22,8 @@ import { LiqRim, RIM_MIN_USD, rimHeight } from './glass/liq-rim.ts';
 import { Sounds } from './sound/sounds.ts';
 import { Alerts } from './sound/alerts.ts';
 import { Toolbar } from './toolbar.ts';
-import { StatusBar } from './statusbar.ts';
+import { StatusBar, venueSummary } from './statusbar.ts';
+import { createLookLive } from './look-live.ts';
 import { el } from './dom.ts';
 import { HeatCanvas } from './heatmap/canvas.ts';
 import { FpsMeter } from './fps/meter.ts';
@@ -291,7 +292,8 @@ async function main(): Promise<void> {
   new StatusLeads(statusbar, [runLocal.root, connectAi.root]);
   toolbar.hostStatusControls(statusbar.controls, statusbar.notices, [runLocal.root, connectAi.root]);
   toolbar.setCollapsed(store.state.barCollapsed);
-  source.venues.watch?.(entries => statusbar.setVenues(entries));
+  let venuesLive = '';
+  source.venues.watch?.(entries => { statusbar.setVenues(entries); const v = venueSummary(entries); venuesLive = v.total ? `${v.live}/${v.total}` : ''; });
   const showStatus = (): void => statusbar.update(store.state, hub.recordedSince, source.kind === 'server' ? 'server' : source.saving?.(Date.now()) ?? 'starting');
   window.setInterval(showStatus, 1000);
 
@@ -1017,6 +1019,7 @@ async function main(): Promise<void> {
   };
   toolbar.onPreviewTheme = id => previewLook(id ?? store.state.theme, store.state.look, id === null);
   toolbar.onPreviewLook = snap => previewLook(snap ? snap.theme : store.state.theme, snap ? snap.look : store.state.look, snap === null);
+  toolbar.miniature = createLookLive({ store, hub, heat, venues: () => venuesLive });
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   toolbar.liqScaleOf = () => heat.liqMapScale;
   // A backup restored as this page started (backup.ts): said once.

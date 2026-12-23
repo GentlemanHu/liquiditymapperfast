@@ -151,6 +151,7 @@ import { wallRows, type CandleUnder } from '../draw/magnet.ts';
 import { CHART_HIDDEN, type ChartChoice, type ChartType } from '../chart-type.ts';
 import { barsFitView, candleCoverage, candlePriceRange, isCovered, priceBounds, priceOverviewNeeded, pricePointAt, pricePoints, priceWindow, uncoveredRuns, type Covered, type PricePoint, type PriceWindow } from '../price-history.ts';
 import { liveCanvas } from '../live-canvas.ts';
+import type { BookGrid, LiqGrid } from '../look-scene.ts';
 import { deviceLength, pixelRatio, screenRatio, sharpens } from '../pixel-ratio.ts';
 import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
@@ -544,6 +545,12 @@ interface ScalePreviewSnapshot {
   readonly rasteredKey: string;
   readonly rasteredVersion: number;
   readonly lastRasterAt: number;
+}
+
+/** The map as the Design Studio's miniature takes it (`HeatPane.miniature`). */
+export interface MapMiniature {
+  view: Bounds; now: number; follow: boolean; price: number; candles: readonly CandleRow[] | null; book: BookGrid | null; liq: LiqGrid | null;
+  prints: Print[]; lines: { price: number; from: number; to: number }[]; vwaps: VwapLine['points'][];
 }
 
 export class HeatPane {
@@ -2068,6 +2075,26 @@ export class HeatPane {
   /** Draw again for the countdown when nothing else has for most of a second (a quiet market): the page shown, the candles on. */
   tick(): void {
     if (document.visibilityState === 'visible' && this.store.state.show.candles && performance.now() - this.#lastRender > 900) this.invalidate();
+  }
+
+  /**
+   * What the map shows now, for the Design Studio's miniature (look-live.ts), or null before the map has a view. Its own pictures are handed
+   * over as they stand, the raster or the levels' strengths among them, so the miniature draws them in another theme and asks for nothing.
+   */
+  miniature(): MapMiniature | null {
+    const v = this.view;
+    if (!(v.t1 > v.t0) || !(v.p1 > v.p0)) return null;
+    const state = this.#displayState(), g = this.#grid, h = this.#heat, style = this.#style(), shifted = this.#groupsScale !== 'classic';
+    return {
+      view: v.clone(), now: pageNow(), follow: state.followLive, price: state.mark.price, candles: state.show.candles ? this.candlesDrawn(state) : null,
+      book: state.layer === 'liquidity' && g && this.#lodFrame.heatmapOpacity > 0.003
+        ? { data: g.data, score: style.mode === 'size' ? this.#score : null, w: g.w, h: g.h, bounds: g.bounds, min: style.min, max: style.max, floor: style.floor ?? 1, shift: style.shift ?? 0, mode: style.mode, shifted } : null,
+      liq: state.layer === 'liquidation' && h && !h.empty
+        ? { alpha: h.alpha, side: h.side, cols: h.grid.cols, cells: h.grid.cells, bounds: h.grid, lut: contrastLut(state.liqMap.contrast), opacity: state.liqMap.opacity / 100, longsUp: h.takesAlone } : null,
+      prints: state.show.bubbles ? this.#bubbles.map(b => b.print) : [],
+      lines: this.#keyLevelLines(state).map(l => ({ price: l.price, from: l.from, to: l.to })),
+      vwaps: this.#vwapLines(state).filter(l => l.kind === 'session' || l.kind === 'anchor' || l.kind === 'rolling').map(l => l.points),
+    };
   }
 
   /** Replay: its moment becomes the map's live edge (at the span the map has), followed as it moves on. */

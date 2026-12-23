@@ -16,6 +16,7 @@ import {
 } from './glass/surface.ts';
 import { recommendedThemes, themeMenuGroups } from './theme-pairings.ts';
 import { createLookPreview, type PreviewMode } from './look-preview.ts';
+import type { MiniLive } from './look-scene.ts';
 import { createStudioGlass } from './studio-glass.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES, PHILOSOPHIES,
@@ -27,6 +28,8 @@ import {
 export interface LookStudioCallbacks {
   /** Optional callback for callers observing transient previews (Design Studio previews locally in its isolated miniature until Apply). */
   onPreview?: (snapshot: LookSnapshot | null) => void;
+  /** The page's chart and figures for the miniature (look-live.ts): asked every couple of seconds while the studio is open; without it, sample data. */
+  miniature?: () => MiniLive | null;
   /** Open the existing custom theme colour editor panel. */
   onEditCustomTheme(): void;
   /** Open the live in-place desktop top-bar customizer (`BarEditor`) after closing the studio. */
@@ -882,6 +885,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     css: previewBundle?.css ?? '',
     tokenResetCss: PREVIEW_TOKEN_RESET_CSS,
     initialCompact: isNarrow(),
+    ...(cb.miniature ? { live: cb.miniature } : {}),
+    onLive: () => { sampleBadge.style.display = 'none'; },
   });
   stageCanvas.append(preview.host);
 
