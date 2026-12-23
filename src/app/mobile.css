@@ -1142,8 +1142,8 @@ html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-tray, .dock-veil { animation: none !important; }
   .sheet, .sheet-scrim, .dock-tab svg, .sheet .glass-tune > summary::before { transition: none; }
+  .dock-tray, .dock-veil { animation: none !important; }
   .dock-ink.slide { transition: none !important; }
   html[data-layout^="phone"] main .pane { animation: none !important; }
   html[data-bar="compact"] .panel, html[data-bar="compact"] .menu { animation: none; }

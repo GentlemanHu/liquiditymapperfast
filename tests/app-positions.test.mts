@@ -185,7 +185,8 @@ test('without the tiers the page builds nothing of it: no button, no pane, no ho
 test('while the dots are drawn the candles are hollow, as under the trade dust, and filled again wherever they are not', () => {
   const main = fs.readFileSync('src/app/main.ts', 'utf8'), heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
   assert.match(main, /heat\.positionsDrawn = \(\) => positions\.drawn;/, 'the page tells the map whether the dots are drawn');
-  assert.match(heat, /hollow = \(this\.#dustOn\(state\) && !this\.#dustFailed\) \|\| this\.positionsDrawn\?\.\(\) === true;/, 'one rule for the dust and the dots');
+  assert.match(heat, /over = \(this\.#dustOn\(state\) && !this\.#dustFailed\) \|\| this\.positionsDrawn\?\.\(\) === true;/, 'one rule for the dust and the dots');
+  assert.match(heat, /hollow = over && hollowFits\(candleBody\(bar\), isPhone\(\)\)/, 'and a phone\'s narrow candle stays filled (app-phone-map.test.mts)');
   assert.match(heat, /hollow \? 'bare' : 'filled'/, 'and a hollow candle is its outline alone');
   const source = new PositionsSource({ pass: () => null, urls: () => positionsUrls('https://levels.liquiditymapper.com/v1/btc/liquidations.json'), fetch: async () => ({ status: 200, body: null }) });
   const drawn = (o: Parameters<typeof env>[0], on = true): boolean => new Positions(env(o), new PositionsPrefs(memory(JSON.stringify({ v: 1, on, group: 'all' }))), source).drawn;
