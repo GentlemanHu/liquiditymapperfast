@@ -66,5 +66,5 @@ export class Survived {
     this.root.replaceChildren(head, el('p', { textContent: said }), el('div', { class: 'mc-sv-rows' }, ...rows), ...(live ? [total] : []), el('p', { class: 'mc-sv-key' }, el('i', { class: 'left' }), t('still there'), el('i', { class: 'gone' }), t('moved on')));
   }
   #when(v: Visit): string { const d = this.page.days.from, a = d + v.from * DAY, b = d + v.to * DAY; return v.to - v.from < 45 ? dayWords(a) : `${dayWords(a)} – ${dayWords(b)}`; }
-  place(): void { const c = this.page.chart, foot = `${c.height - c.plotH + (this.page.asOf !== null ? 48 : 22)}px`, right = `${c.width - c.plotW + 10}px`; if (this.root.style.bottom !== foot) this.root.style.bottom = foot; if (this.root.style.right !== right) this.root.style.right = right; }
+  place(): void { const c = this.page.chart, most = `${Math.min(c.width - 24, c.plotW - 20)}px`; if (this.root.style.maxWidth !== most) this.root.style.maxWidth = most; const foot = `${c.height - c.plotH + (this.page.asOf !== null ? 48 : 22)}px`, right = `${c.width - c.plotW + 10}px`; if (this.root.style.bottom !== foot) this.root.style.bottom = foot; if (this.root.style.right !== right) this.root.style.right = right; }
 }

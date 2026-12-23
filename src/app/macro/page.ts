@@ -230,7 +230,7 @@ export class MacroPage {
   }
   /** Let go of what is open over the chart, before the live view comes back. */
   quiet(): void { window.clearTimeout(this.#opening); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.#allStrip.quiet(); this.drawing.quiet(); closeMenus(); closePanel(); }
-  hide(): void { this.tour.stop(); this.#shown = false; this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
+  hide(): void { this.tour.stop(); this.#shown = false; this.chart.letGo(); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
 
   async setCoin(coin: MacroCoin): Promise<void> {
     const same = coin === this.#coin && this.#days.n > 0; if (!same && this.#days.n) this.tour.stop(); this.#coin = coin;
@@ -383,7 +383,7 @@ export class MacroPage {
     const { [id]: was, ...rest } = this.settings.state.tall, tall = share !== null ? { ...rest, [id]: share } : was ? rest : { ...rest, [id]: id === TOGETHER ? 0.64 : 0.45 };
     if (done) this.#put({ tall }); else { this.chart.tall = tall; this.#place(); }
   }
-  #place(): void { this.chart.legendBottom = this.#legend.height + 8; this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
+  #place(): void { this.#legend.fit(this.chart.narrow ? this.chart.plotW - (this.chart.striped ? 26 : 12) : 0); this.chart.legendBottom = this.#legend.height + 8; this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
   #say(): void {
     const day = this.day, rows: LegendLine[] = [];
     for (const id of this.#drawn) { const r = this.ready(id); if (!r?.i.over) continue; const mine = this.chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id); if (mine.length) rows.push({ id, name: r.i.name(), short: r.i.short(), by: this.by(id), moved: this.by(id) !== this.home(id), lines: mine, early: r.since > 0 && day < r.since }); }
