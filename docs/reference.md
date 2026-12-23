@@ -472,7 +472,7 @@ The page has two views. **Live** is what the rest of this document is about. **M
 
 A dollar market is Binance's against USDT. A thin print many times away from everything around it (LINK at $0.0001 on 12 March 2020) is cut back to the days beside it, and the file names the day and the print. Everything on-chain is from **Bitview** (bitview.space), a free and open service that works the figures out from Bitcoin's own chain. The indicators, the turns, the gauges and all that is said about a price are worked out in the page.
 
-**The files** (`src/app/public/macro/`, 109 of them, 5.6 MB, 2.2 MB on the way to a browser). `src/app/macro/data.ts` is the one description of their form: the page reads by it, and the program that makes them writes by it. A file that is not of its form is not drawn at all.
+**The files** (`src/app/public/macro/`, 109 of them, 5.6 MB, 2.2 MB on the way to a browser). `src/app/macro/data.ts` is the one description of their form: the page reads by it, and the program that makes them writes by it. A file that is not of its form is not drawn at all. Opening Bitcoin's history fetches 61 of them, 1.2 MB; another coin's, one. A finished day adds about a kilobyte in all, spread over the 107 daily ones.
 
 | File | What it holds | Grows |
 | --- | --- | --- |
