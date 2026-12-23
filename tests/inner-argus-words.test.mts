@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeZone } from '../src/app/format.ts';
 import { argusHelp } from '../src/app/inner/argus-help.ts';
+import { legendLines } from '../src/app/inner/argus-paint.ts';
 import { argusNow, countFor } from '../src/app/inner/argus-state.ts';
 import { clockWords, countWords, endWords, kindCount, kindName, kindPhrase, kindShort, legendWords, markWords, moveText, neverSays, noticeWords, sinceWords, type Says } from '../src/app/inner/argus-words.ts';
 import type { ArgusFile, ArgusKind, ArgusWarning } from '../src/app/inner/files.ts';
@@ -20,6 +21,12 @@ test('the legend speaks only while a warning runs or Argus is overdue, and a run
 test('two that overlap are both named, with the minutes of the one that ends last; two of a kind once', () => {
   assert.equal(legendWords(says([warning(T), warning(T + 20 * MIN, 'storm')], T + 30 * MIN)), 'Argus · one of the biggest hours of the last weeks · bigger move than the last hour · 50 min left');
   assert.equal(legendWords(says([warning(T), warning(T + 20 * MIN)], T + 30 * MIN)), 'Argus · bigger move than the last hour · 50 min left');
+});
+test('too long for the room beside the chart\'s keys, the legend goes on in a new line where one of its parts ends', () => {
+  const wide = (s: string): number => s.length, words = 'Argus · one of the biggest hours · bigger move than the last hour · 50 min left', lines = (max: number): string[] => legendLines(wide, words, max);
+  assert.deepEqual(lines(200), [words]); assert.deepEqual(lines(70), ['Argus · one of the biggest hours · bigger move than the last hour', '50 min left']);
+  assert.deepEqual(lines(45), ['Argus · one of the biggest hours', 'bigger move than the last hour · 50 min left']); assert.deepEqual(lines(26), ['Argus · one of the biggest', 'hours', 'bigger move than the last', 'hour · 50 min left'], 'a part longer than a line breaks at its words');
+  assert.deepEqual(legendLines(wide, 'Argus last looked at 10:01', 60), ['Argus last looked at 10:01']); for (const max of [20, 26, 33, 45, 60, 90]) assert.ok(lines(max).every(line => line.length <= max && !/^·|·$/.test(line)), `${max}`);
 });
 test('the clock says its state in full, to the pointer and to a screen reader', () => {
   assert.equal(clockWords(says([], T, T - MIN)), 'No warning. Checked 09:59'); assert.equal(clockWords(says([warning(T, 'wakes')], T + 18 * MIN)), 'Unusually big hour after a calm one. 42 min left, until 11:00');

@@ -1,4 +1,5 @@
 import './argus.css';
+import { isPhone } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
 import { parsePass, plus } from '../plus/pass.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
@@ -67,7 +68,8 @@ class Argus implements MarksHost, PanelHost {
   // ---- the panel and the cards (PanelHost) ----
   since(): number { return this.#file?.since ?? 0; }
   sounds(): boolean { return this.env.store.state.sounds.on; }
-  go(at: number): void { this.env.heat.goTo(at); }
+  /** To the middle; on a phone further right, where the key of the map's layers does not stand on its mark. */
+  go(at: number): void { const { heat } = this.env, { t0, t1 } = heat.view; heat.goTo(isPhone() ? at - (t1 - t0) / 4 : at); }
   relight(): void { this.env.heat.invalidateHover(); }
 }
 

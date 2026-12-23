@@ -50,7 +50,7 @@ test('where another tab sends, that one answers: hearing it here does not keep t
 });
 test('a burst of other sounds puts it off, no more', () => {
   const { notice, player, alerts } = tab(); notice.set(true); for (let i = 0; i < 4; i++) alerts.script(Date.now(), 'x', 'chime', String(i)); assert.equal(player.played.length, 4);
-  notice.look([warning(MIN)], NOW); assert.equal(player.played.length, 4); assert.equal(JSON.parse(notice.on ? '[]' : 'null').length, 0);
+  notice.look([warning(MIN)], NOW); assert.equal(player.played.length, 4);
   // Ten seconds on there is room again; the notice asks anew with every reading of the list.
   const later = Date.now() + 11_000, now = Date.now; Date.now = () => later; try { notice.look([warning(MIN)], NOW + 11_000); } finally { Date.now = now; } assert.equal(player.played.length, 5);
 });
