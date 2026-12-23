@@ -54,7 +54,7 @@ export function from2016(c: Ctx, n: number): string {
 const hits = (c: Ctx, ns: readonly number[]): number => (['2014', '2018', '2026'] as const).filter((id, i) => ns[i] !== undefined && good(c, rang(c, id, ns[i]!))).length;
 /** The count somebody expected at first is asked for again, where it can be: how low would the price have to go? */
 const wanted = (c: Ctx): number => c.m.g1 !== undefined && c.m.g1 >= 70 && c.m.g1 <= 90 ? c.m.g1 : 80;
-const lower = (c: Ctx, at: number, more: readonly Mark[] = []): Scene => history(c, [{ k: 'line', price: at, words: usd(at), tone: 'accent' }, { k: 'hundred', day: c.T.x, price: at }, ...more], { reach: [at] });
+const lower = (c: Ctx, at: number, more: readonly Mark[] = []): Scene => history(c, [{ k: 'line', price: at, words: usd(at), tone: 'accent' }, { k: 'hundred', day: c.T.x, price: at }, { k: 'note', words: t('100 coins, each on the day it last moved, stacked where many share one') }, ...more], { reach: [at] });
 const stops = (c: Ctx): string => t('If it halved, the count would only go from {n} to {half}. The rest of the coins have old, tiny stickers: near 60 it’s the count that stops, not the price.', { n: c.T.seen[c.T.x]!, half: c.T.seenAt(c.T.now / 2) });
 const TOP = '2016-12-23';
 const purple = (c: Ctx): Mark => ({ k: 'paint', tone: i => i >= c.T.at('2011-06-01') && i <= c.T.x && c.T.seen[i]! >= HALF ? 'loss' : null });
@@ -121,7 +121,7 @@ export const CHAPTER3: Chapter = {
     },
     tune: {
       ask: () => t('Perhaps half is the wrong number. Set your own: at how many of 100 should the bell ring? Drag until you like the bells.'),
-      control: () => ({ do: 'bar', min: 20, max: 80, start: HALF, says: n => t('rings at {n} of 100', { n }), live: (n, c) => history(c, [strip(n), ...bells(c, n)]) }),
+      control: () => ({ do: 'bar', min: 20, max: 80, start: HALF, says: n => t('bell at {n} of 100', { n }), live: (n, c) => history(c, [strip(n), ...bells(c, n)]) }),
       scene: c => history(c, [strip(HALF), ...bells(c, HALF)]),
       judge(a, c) {
         const n = a.kind === 'count' ? a.n : HALF, rung = EIGHT.map(id => [id, rang(c, id, n)] as const).filter(q => q[1]), fits = rung.filter(q => good(c, q[1])).length, max = Math.max(0, ...rung.map(q => Math.round(q[1]!.further * 100))), next = 'y2012', keep = { bell: n };
@@ -137,7 +137,7 @@ export const CHAPTER3: Chapter = {
     y2012: {
       lead: () => t('You set that number with all eight falls in front of you. Nobody had them.'),
       ask: c => t('So now it’s January 2012. One fall lies behind you, and in it {n} of 100 coins were at a loss at most. Set the bell for the next one.', { n: c.T.peak(fallOf(c.T, '2011')) }),
-      control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('rings at {n} of 100', { n }), live: (n, c) => until(c, T0, n, [], '2011-01-01', T1) }), scene: c => until(c, T0, undefined, [], '2011-01-01', T1),
+      control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('bell at {n} of 100', { n }), live: (n, c) => until(c, T0, n, [], '2011-01-01', T1) }), scene: c => until(c, T0, undefined, [], '2011-01-01', T1),
       judge(a, c) {
         const n = a.kind === 'count' ? a.n : c.T.peak(fallOf(c.T, '2011')), say = from2012(c, n), keep = { bells: [n] }, look = until(c, T1, n, ['spring2013', '2014']);
         const b = rang(c, '2014', n); return a.kind === 'count' ? { tag: !b ? 'never' : b.late ? 'after the low' : good(c, b) ? 'within the limit' : 'too early', next: 'y2016', keep, look, say } : { tag: 'dk', next: 'y2016', keep, look, say: join(t('Then take what you’ve seen: {n}.', { n }), say) };
@@ -145,7 +145,7 @@ export const CHAPTER3: Chapter = {
     },
     y2016: {
       ask: c => t('January 2016. At this low it was {n} of 100, and {top} at most. Set the bell again.', { n: c.T.seen[lowDay(c.T, '2015')]!, top: c.T.peak(fallOf(c.T, '2014')) }),
-      control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('rings at {n} of 100', { n }), live: (n, c) => until(c, T2, n, [], '2012-01-01', T3) }), scene: c => until(c, T2, undefined, [], '2012-01-01', T3),
+      control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('bell at {n} of 100', { n }), live: (n, c) => until(c, T2, n, [], '2012-01-01', T3) }), scene: c => until(c, T2, undefined, [], '2012-01-01', T3),
       judge(a, c) {
         const n = a.kind === 'count' ? a.n : c.T.seen[lowDay(c.T, '2015')]!, say = from2016(c, n), keep = { bells: [c.m.bells?.[0] ?? HALF, n] }, look = until(c, T3, n, ['2018', '2020', 'spring2021', '2022'], '2012-01-01');
         const b = rang(c, '2018', n); return a.kind === 'count' ? { tag: !b ? 'never' : b.late ? 'after the low' : good(c, b) ? 'within the limit' : 'too early', next: 'y2024', keep, look, say } : { tag: 'dk', next: 'y2024', keep, look, say: join(t('Then take {n}, as in January 2015.', { n }), say) };
@@ -153,7 +153,7 @@ export const CHAPTER3: Chapter = {
     },
     y2024: {
       ask: c => t('January 2024. At the last two lows it was {n} both times. Set it one last time.', { n: c.T.seen[lowDay(c.T, '2022')]! }),
-      control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('rings at {n} of 100', { n }), live: (n, c) => until(c, T4, n, [], '2016-01-01', c.T.x) }), scene: c => until(c, T4, undefined, [], '2016-01-01', c.T.x),
+      control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('bell at {n} of 100', { n }), live: (n, c) => until(c, T4, n, [], '2016-01-01', c.T.x) }), scene: c => until(c, T4, undefined, [], '2016-01-01', c.T.x),
       judge(a, c) {
         const n = a.kind === 'count' ? a.n : c.T.seen[lowDay(c.T, '2022')]!, ns = [c.m.bells?.[0] ?? HALF, c.m.bells?.[1] ?? HALF, n], b = rang(c, '2026', n), next = 'eighty', keep = { bells: ns }, look = until(c, c.T.x, n, ['2026'], '2016-01-01'), h = hits(c, ns), limits = limit(c);
         const w = { h, limit: limits, now: day(c.T, c.T.x), n, seen: c.T.seen[c.T.x]!, deep: pct(c.T.depth(fallOf(c.T, '2026'))) }, sum = h === 0 ? t('Each time you learned from the last fall, and each time the next one was different.') : h === 3 ? t('All three of your bells came within your limit of {limit} %.', w) : t('{h} of your three bells came within your limit of {limit} %.', w);

@@ -19,7 +19,7 @@ const said = (c: Ctx, by: Measure, id: Low): string => by === 'number' ? t('{n} 
 /** From the price up to the average sticker of its time, at each of the six. */
 const bars = (c: Ctx): Mark[] => LOW_IDS.map(id => { const i = lowDay(c.T, id); return { k: 'drop', day: i, from: c.T.sticker(i), to: c.T.close(i), words: `${pct(c.T.underSticker(i))} %`, tone: 'loss' }; });
 const A = ['2026-01-28', '2026-01-29'] as const, B = ['2026-01-29', '2026-02-05'] as const;
-const january = (c: Ctx): Scene => see(c, '2026-01-10', '2026-02-10', [{ k: 'days', from: c.T.at(A[0]), to: c.T.at(A[1]), words: 'A', tone: 'accent' }, { k: 'days', from: c.T.at(B[0]), to: c.T.at(B[1]), words: 'B', tone: 'plain' }], { cut: c.T.at('2026-02-10') });
+const january = (c: Ctx): Scene => see(c, '2026-01-10', '2026-02-10', [{ k: 'days', from: c.T.at(A[1]), to: c.T.at(A[1]), words: 'A', tone: 'accent' }, { k: 'days', from: c.T.at(B[0]) + 1, to: c.T.at(B[1]), words: 'B', tone: 'plain' }], { cut: c.T.at('2026-02-10') });
 const counts = (c: Ctx): { n0: number; n1: number; n2: number } => ({ n0: c.T.seen[c.T.at(A[0])]!, n1: c.T.seen[c.T.at(A[1])]!, n2: c.T.seen[c.T.at(B[1])]! });
 const PASSED = 88_000;
 const stickers = (c: Ctx): Scene => see(c, '2019-01-01', c.T.x, [now(c)], { reach: [6000, 130_000] });
@@ -148,6 +148,7 @@ export const CHAPTER2: Chapter = {
       },
     },
     again: {
+      lead: () => t('You can compare the bars by eye: on this chart the same height is always the same percentage.'),
       ask: () => t('Once more, with all that: which of the six was the worst?'),
       control: c => ({ do: 'pick', of: rings(c) }), scene: c => all(c, bars(c)),
       judge(a, c) {

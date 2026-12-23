@@ -22,7 +22,7 @@ const YEARS = Array.from({ length: 16 }, (_, i) => 2011 + i);
 export const LOST = [2021, 2024, 2025, 2026] as const;
 const yearDays = (c: Ctx, y: number): [number, number] => [from(c, `${y}-01-01`), Math.min(c.T.x, from(c, `${y}-12-31`))];
 const whole = (c: Ctx, marks: readonly Mark[]): Scene => see(c, '2011-01-01', c.T.x, marks);
-const dots = (c: Ctx): Mark[] => [now(c), { k: 'hundred', day: c.T.x }, { k: 'note', words: t('100 coins, each on the day it last moved') }];
+const dots = (c: Ctx): Mark[] => [now(c), { k: 'hundred', day: c.T.x }, { k: 'note', words: t('100 coins, each on the day it last moved, stacked where many share one') }];
 
 export const CHAPTER1: Chapter = {
   n: 1, belief: () => t('The price has crashed. Almost everyone must be at a loss.'), first: 'coin',

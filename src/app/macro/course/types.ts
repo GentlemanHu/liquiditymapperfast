@@ -51,7 +51,7 @@ export type Mark =
   /** A price across the whole chart. */
   | { readonly k: 'line'; readonly price: number; readonly words?: string; readonly tone?: Tone; readonly dashed?: boolean }
   /** A day, by a ring where it closed. */
-  | { readonly k: 'flag'; readonly day: number; readonly words?: string; readonly tone?: Tone; readonly pulse?: boolean; readonly under?: boolean }
+  | { readonly k: 'flag'; readonly day: number; readonly words?: string; readonly tone?: Tone; readonly under?: boolean }
   /** A coin on the day it last moved, with its sticker. */
   | { readonly k: 'coin'; readonly day: number; readonly words?: string; readonly loss?: boolean }
   | { readonly k: 'band'; readonly lo: number; readonly hi: number; readonly words?: string; readonly tone?: Tone; readonly from?: number; readonly to?: number }
@@ -103,7 +103,7 @@ export interface Blind {
 /** How a question is answered. */
 export type Control =
   /** A hundred coins, to be coloured. Some may be known already; a mark says what it was on another day. */
-  | { readonly do: 'coins'; readonly locked?: { readonly n: number; readonly tone: 'loss' | 'profit' }; readonly mark?: { readonly at: number; readonly words: string }; readonly most?: number }
+  | { readonly do: 'coins'; readonly locked?: { readonly n: number; readonly tone: 'loss' | 'profit' }; readonly mark?: { readonly at: number; readonly words: string }; readonly most?: number; /** What is counted, where it isn’t the coins at a loss: as it is chosen, and as it is. */ readonly of?: { readonly says: (n: number) => string; readonly is: (n: number) => string } }
   | { readonly do: 'bar'; readonly min: number; readonly max: number; readonly says: (n: number) => string; readonly start?: number; readonly marks?: readonly { readonly at: number; readonly words: string }[]; readonly live?: (n: number, c: Ctx) => Scene }
   | { readonly do: 'day'; readonly from: number; readonly to: number; readonly none?: boolean; readonly snap?: (day: number) => number; readonly says?: (day: number) => string }
   | { readonly do: 'price'; readonly lo: number; readonly hi: number; readonly says?: (price: number) => string; readonly live?: (price: number, c: Ctx) => Scene; /** Dragged until it is done: the answer comes of itself. */ readonly until?: (price: number) => boolean; readonly start?: number }
@@ -112,7 +112,7 @@ export type Control =
   | { readonly do: 'pick'; readonly of: readonly Pick[]; readonly many?: boolean }
   | { readonly do: 'years'; readonly years: readonly number[]; readonly live: (ids: readonly string[], c: Ctx) => Scene }
   | { readonly do: 'lamps'; readonly ids: readonly string[] }
-  | { readonly do: 'cards'; readonly cards: readonly Card[]; readonly choose: number; /** A key for no card at all. */ readonly none?: string }
+  | { readonly do: 'cards'; readonly cards: readonly Card[]; readonly choose: number; /** A key for no card at all. */ readonly none?: string; /** Over the answers of two days: which is which. */ readonly heads?: readonly [string, string] }
   /** The lowest and the highest a price may go to within a year, as multiples. */
   | { readonly do: 'edges'; readonly from: number; readonly to: number; readonly only?: 'lo' | 'hi'; /** The price that is one time, where it may be known. */ readonly dollars?: number; /** The answers that are known of the day. */ readonly cards?: readonly Card[] }
   | { readonly do: 'words'; readonly parts: readonly Part[] };

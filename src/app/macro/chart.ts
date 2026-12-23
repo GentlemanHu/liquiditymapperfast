@@ -143,6 +143,10 @@ export class MacroChart {
   flat = 0;
   /** Whether the prices follow the candles in view; off once a hand has moved them. */
   auto = true;
+  /** The course has the chart: it sets the window itself, prices and all, and nothing the visitor drew or left open is on it. */
+  led = false;
+  /** The price as one line through the days' closes instead of candles. */
+  plain = false;
   pointer: Pointer | null = null;
   /** The legend's foot and right edge over the plot (px), which labels and controls keep clear of. */
   legendBottom = 0; legendRight = 0;
@@ -359,11 +363,11 @@ export class MacroChart {
     const ctx = this.base.getContext('2d')!, r = this.base.width / Math.max(1, this.root.getBoundingClientRect().width), p = this.host.palette(), w = this.#w, h = this.#h, pw = this.plotW, ph = this.plotH;
     ctx.setTransform(r, 0, 0, r, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.fillRect(0, 0, w, h);
     if (!this.days.n) { ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = 'center'; ctx.fillText(t('Loading the whole history…'), pw / 2, ph / 2); return; }
-    const bars = this.bars(); if (this.auto) this.#fitPrices(bars);
+    const bars = this.bars(); if (this.auto && !this.led) this.#fitPrices(bars);
     const v = this.view, ticks = dateTicks(v.t0, v.t1, pw), prices = priceTicks(v.p0, v.p1, ph, v.scale);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     if (this.holders !== 'off' && this.cost) this.#paintHolders(ctx, p, pw, ph);
-    this.#paintBand(ctx, p, pw, ph);
+    if (!this.led) this.#paintBand(ctx, p, pw, ph);
     // The grid under everything, a year's line a little stronger than a month's.
     ctx.lineWidth = 1; ctx.strokeStyle = p.line;
     for (const k of ticks) { ctx.globalAlpha = k.strong ? 0.9 : 0.5; const x = Math.round(v.xOf(k.t, pw)) + 0.5; line(ctx, x, 0, x, ph); }
@@ -373,12 +377,12 @@ export class MacroChart {
     if (this.halvings) this.#paintHalvings(ctx, p, pw, ph);
     for (const l of this.lines) if (l.bands) this.#paintBands(ctx, l, l.bands, p, pw, ph);
     this.#guest?.behind(ctx, this.#guestRoom(p));
-    this.#paintArcs(ctx, p, pw, ph); if (this.stay.length) { const last = this.days.c[this.days.n - 1]!; for (const loss of [true, false]) this.#paintDiscs(ctx, this.stay.filter(q => this.days.c[q.day]! > last === loss), loss, p, pw, ph, 1); }
-    this.#paintCandles(ctx, bars, p, pw, ph);
+    if (!this.led) this.#paintArcs(ctx, p, pw, ph); if (this.stay.length) { const last = this.days.c[this.days.n - 1]!; for (const loss of [true, false]) this.#paintDiscs(ctx, this.stay.filter(q => this.days.c[q.day]! > last === loss), loss, p, pw, ph, 1); }
+    if (this.plain) this.#paintCloses(ctx, p, pw, ph); else this.#paintCandles(ctx, bars, p, pw, ph);
     for (const l of this.lines) this.#paintLine(ctx, l, pw, ph, v, 0, p);
     this.#paintBubbles(ctx, p, pw, ph);
     this.#paintTurns(ctx, p, pw, ph);
-    const drawn = this.flat === 0 ? this.host.paintDrawings(ctx, { ...this.projection, taken: this.#named }) : [];
+    const drawn = this.flat === 0 && !this.led ? this.host.paintDrawings(ctx, { ...this.projection, taken: this.#named }) : [];
     ctx.restore();
     this.#paintAxis(ctx, p, prices, drawn);
     this.strips.forEach((s, i) => this.#paintStrip(ctx, s, i, p, ticks));
@@ -399,6 +403,13 @@ export class MacroChart {
     for (let i = 0; i < bars.n; i++) { if (bars.end[i]! < v.t0) continue; if (bars.t[i]! > v.t1) break; if (bars.l[i]! < lo) lo = bars.l[i]!; if (bars.h[i]! > hi) hi = bars.h[i]!; }
     if (!(hi > 0) || !(lo > 0)) return;
     const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), clamp((this.footRoom + 22) / this.plotH, 0.07, 0.3)); v.p0 = p0; v.p1 = p1;
+  }
+
+  /** Every day's close, none left out: a ring on a day has to lie on the line. */
+  #paintCloses(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
+    const v = this.view, { from, n, c } = this.days, a = clamp(Math.floor((v.t0 - from) / DAY) - 1, 0, n), b = clamp(Math.ceil((v.t1 - from) / DAY) + 1, 0, n); let up = false;
+    ctx.strokeStyle = p.text; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.beginPath();
+    for (let i = a; i < b; i++) { if (!(c[i]! > 0)) continue; const x = v.xOf(from + (i + 0.5) * DAY, pw), y = v.yOf(c[i]!, ph); if (up) ctx.lineTo(x, y); else { ctx.moveTo(x, y); up = true; } } ctx.stroke();
   }
 
   #paintCandles(ctx: CanvasRenderingContext2D, bars: Bars, p: Palette, pw: number, ph: number): void {
@@ -650,7 +661,7 @@ export class MacroChart {
     }
     // The lamp of the axis: the prices follow the candles, or stand where a hand has put them.
     ctx.font = SMALL; ctx.fillStyle = p.muted; ctx.textAlign = 'center';
-    if (!this.auto) ctx.fillText(t('Auto off'), x + this.axisW / 2, ph - 8);
+    if (!this.auto && !this.led) ctx.fillText(t('Auto off'), x + this.axisW / 2, ph - 8);
     ctx.textAlign = 'left';
   }
   #axisText(q: number): string { return this.flat === 1 ? multipleText(q / this.unit) : axisPrice(q); }
@@ -742,7 +753,7 @@ export class MacroChart {
     if (this.glow && this.flat === 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.clip(); this.#paintDiscs(ctx, this.glow.on, this.glow.loss, p, pw, this.plotH, 1.2, true); ctx.restore(); }
     this.#paintLit(ctx, p, pw, ph, day);
     const guest = this.#guest; if (guest) { ctx.save(); guest.over(ctx, this.#guestRoom(p)); ctx.restore(); }
-    if (this.flat === 0) this.host.paintEditing(ctx, this.projection);
+    if (this.flat === 0 && !this.led) this.host.paintEditing(ctx, this.projection);
     if (!q || q.region === 'axis') { if (q) this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'ladder') { ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5); ctx.setLineDash([]); this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'strip' && q.x >= pw) return;

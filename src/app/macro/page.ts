@@ -31,6 +31,7 @@ import { openCompass } from './compass-card.ts';
 import { MacroDraw } from './draw.ts';
 import { pressed } from './keys.ts';
 import { TourDoor } from './tour/door.ts';
+import { CourseDoor } from './course/door.ts';
 
 /** What the Macro view needs of the page around it. */
 export interface MacroDeps {
@@ -57,7 +58,7 @@ export interface Ready { readonly i: Indicator; readonly made: Made; readonly pl
 export class MacroPage {
   readonly root = el('section', { class: 'macro', hidden: true, ariaLabel: t('Macro view') });
   readonly settings = new MacroStore();
-  readonly tour: TourDoor;
+  readonly tour: TourDoor; readonly course: CourseDoor;
   readonly chart: MacroChart; readonly bar: MacroBar;
   readonly #legend: Legend; readonly #stripTools: StripTools; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly #compassKey: CompassKey;
   readonly #stage = el('div', { class: 'mc-stage' });
@@ -74,7 +75,7 @@ export class MacroPage {
   constructor(private deps: MacroDeps) {
     this.#palette = paletteOf(deps.store.state.theme);
     this.chart = new MacroChart({ palette: () => this.#palette, candles: () => this.#candles(), title: () => `${this.#coin}/USD`, paintDrawings: (ctx, pr) => this.drawing.paint(ctx, pr), paintEditing: (ctx, pr) => this.drawing.paintOver(ctx, pr) });
-    const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: section => deps.guide(section), hint: () => this.bar.hintTour() });
+    const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: section => deps.guide(section), hint: () => this.bar.hintTour() }); this.course = new CourseDoor(this);
     this.#cards = new Cards(this);
     this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
     const compass = this.compass = new CompassView(this, deps.members), key = this.#compassKey = new CompassKey(compass, () => this.#palette, at => this.about(COMPASS, at)); chart.guest = compass; compass.tell(() => key.turn());
@@ -89,7 +90,7 @@ export class MacroPage {
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: id => this.reading(id), dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
-      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), tour: () => { void this.tour.take(); }, picture: () => this.picture(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
+      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, picture: () => this.picture(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
     });
     chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
     this.#stage.append(this.drawing.rail, chart.root, this.#fold.root); this.root.append(this.bar.root, this.#stage, this.drawing.root);
@@ -162,15 +163,16 @@ export class MacroPage {
     this.#shown = true; setHidden(this.root, false); this.#palette = paletteOf(this.deps.store.state.theme);
     const coin = this.deps.coin(); this.chart.resize(); this.bar.sync(); this.bar.fit();
     window.clearInterval(this.#timer); this.#timer = window.setInterval(() => { if (!document.hidden) void this.#freshen(); }, 60_000);
+    window.setTimeout(() => { if (this.#shown) this.course.ahead(); }, 4000);
     this.#picked = false; await this.setCoin(isMacroCoin(coin) ? coin : 'BTC');
     if (!isMacroCoin(coin)) toast(t('{coin} has no long price history here yet, so this is Bitcoin.', { coin }), { ms: 6000 });
   }
   /** Let go of what is open over the chart, before the live view comes back. */
   quiet(): void { this.#cards.close(); this.compass.quiet(); this.drawing.quiet(); closeMenus(); closePanel(); }
-  hide(): void { this.tour.stop(); this.#shown = false; this.#cards.close(); this.compass.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
+  hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.#cards.close(); this.compass.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
 
   async setCoin(coin: MacroCoin): Promise<void> {
-    const same = coin === this.#coin && this.#days.n > 0; if (!same && this.#days.n) this.tour.stop(); this.#coin = coin;
+    const same = coin === this.#coin && this.#days.n > 0; if (!same && this.#days.n) { this.tour.stop(); this.course.stop(false); } this.#coin = coin;
     if (same) { this.refresh(); this.#want(); return; }
     this.#file = null; this.#ready.clear(); this.#before.clear(); this.#aligned.clear(); this.#asOf = null; this.#pointed = -1; this.#days = this.#cut = emptyDays(); this.#turns = []; this.#sizes = null; this.#finer.clear(); this.#bubbles = []; this.chart.arcs = null; this.#survived.clear();
     this.bar.sync(); this.refresh();
@@ -350,6 +352,7 @@ export class MacroPage {
   /** Escape: the last thing opened over the chart goes first. */
   letGo(): boolean {
     if (this.tour.running) { this.tour.stop(); return true; }
+    if (this.course.running) { this.course.stop(); return true; }
     if (this.compass.letGo()) return true;
     if (this.chart.arcs) { this.chart.arcs = null; this.chart.invalidate(); return true; }
     if (this.chart.band) { this.#survived.clear(); this.chart.invalidate(); return true; }

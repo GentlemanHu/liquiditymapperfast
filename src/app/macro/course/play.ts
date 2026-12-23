@@ -33,7 +33,8 @@ export class Play {
   m: Memory; done: Record<number, string>;
   #n = 0; #trail: Step[] = []; #held: Verdict | null = null; #words: string[] = []; #row = 0;
   constructor(readonly T: Truth, kept: Kept = NEW) { this.m = { ...kept.m }; this.done = { ...kept.done }; const of = CHAPTERS[(kept.at?.n ?? 0) - 1]?.questions; if (kept.at?.trail.length && of && kept.at.trail.every((s, i) => of[s.id] || (s.id === END && i === kept.at!.trail.length - 1))) { this.#n = kept.at.n; this.#trail = [...kept.at.trail]; this.#words = [...(this.#step!.words ?? [])]; } }
-  get kept(): Kept { const trail = this.#trail.map((s, i) => i === this.#trail.length - 1 && this.#words.length ? { ...s, words: this.#words } : s); return { v: 1, done: this.done, at: this.#n && trail.length ? { n: this.#n, trail } : null, m: this.m }; }
+  /** An answer that is still being looked at counts as gone on from: whoever comes back finds its reply over the next question. */
+  get kept(): Kept { const { done, trail } = this.#held ? this.#led(this.#held) : { done: this.done, trail: this.#trail.map((s, i) => i === this.#trail.length - 1 && this.#words.length ? { ...s, words: this.#words } : s) }; return { v: 1, done, at: this.#n && trail.length ? { n: this.#n, trail } : null, m: this.m }; }
 
   /** The chapter that is open; null: the first page. */
   get chapter(): Chapter | null { return CHAPTERS[this.#n - 1] ?? null; }
@@ -48,8 +49,10 @@ export class Play {
   get held(): Verdict | null { return this.#held; }
   /** The words of the sentence tapped so far. */
   get words(): readonly string[] { return this.#words; }
-  /** How far the chapter has come: questions met, and about how many there are on any way through. */
+  /** How many of the chapter's questions have been met. */
   get met(): number { return new Set(this.#trail.map(s => s.id)).size; }
+  /** How far the chapter has come, 0 to 1: the questions met, against those that would still come if none of them were answered. */
+  get share(): number { if (!this.#n) return 0; const p = new Play(this.T, this.kept); let n = 0; for (; p.id !== END && n < 40; n++) { p.answer({ kind: 'dk' }); p.on(); } return this.met / (this.met + n); }
   /** Where to go on: the chapter that is open, or the first that isn't done yet. */
   get next(): number { return this.#n && this.id !== END ? this.#n : CHAPTERS.find(c => !(c.n in this.done))?.n ?? 0; }
 
@@ -67,10 +70,11 @@ export class Play {
   }
   /** On to what the last answer led to. */
   on(): void { const v = this.#held; if (v) { this.#held = null; this.#go(v); } }
-  #go(v: Verdict): void {
-    const s = this.#step!, again = v.next === s.id; this.#words = [];
-    if (v.next === END) { const c = this.chapter!; this.done = { ...this.done, [c.n]: c.own(this.ctx) }; this.#trail = [...this.#trail, { id: END, tries: 0, m: { ...this.m }, reply: '' }]; return; }
-    this.#trail = [...this.#trail, { id: v.next, tries: again ? s.tries + 1 : 0, m: { ...this.m }, reply: v.say }];
+  #go(v: Verdict): void { const { done, trail } = this.#led(v); this.#words = []; this.done = done; this.#trail = trail; }
+  /** What a verdict makes of the chapter: its next question, or its end. */
+  #led(v: Verdict): { done: Record<number, string>; trail: Step[] } {
+    const s = this.#step!, c = this.chapter!, m = { ...this.m }; if (v.next === END) return { done: { ...this.done, [c.n]: c.own(this.ctx) }, trail: [...this.#trail, { id: END, tries: 0, m, reply: '' }] };
+    return { done: this.done, trail: [...this.#trail, { id: v.next, tries: v.next === s.id ? s.tries + 1 : 0, m, reply: v.say }] };
   }
   get canBack(): boolean { return this.#held !== null || this.#trail.length > 1; }
   /** Back to the question before, as if it had not been answered. */

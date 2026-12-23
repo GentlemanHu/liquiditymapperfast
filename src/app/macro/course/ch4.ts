@@ -129,7 +129,7 @@ export const CHAPTER4: Chapter = {
     apart: {
       lead: () => t('Each of those coins got a new sticker, and the chain booked a loss, though nobody had let go of anything.'),
       ask: c => t('{n} fewer coins at a loss in those two weeks. Of 100 of them, how many belonged to somebody who really gave up?', { n: fewer(c) }),
-      control: () => ({ do: 'coins' }), scene: c => december(c, [losses(c)]),
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 gave up', { n }), is: n => t('{n} gave up', { n }) } }), scene: c => december(c, [losses(c)]),
       judge(a, c) {
         const next = 'words'; if (a.kind === 'count') return { tag: 'a number', next, say: t('You can’t know, and neither can this page. The chain shows that a coin moved, not why. This time “I don’t know” was the right answer.') };
         return c.m.dk > 2 ? { tag: 'dk, as so often', next, say: t('And this time it’s the right answer. The chain shows that a coin moved, not why. Whoever gives you a number here has made it up.') } : { tag: 'dk', next, say: t('That’s the right answer. The chain shows that a coin moved, not why. Whoever gives you a number here has made it up.') };

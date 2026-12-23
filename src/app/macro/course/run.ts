@@ -1,0 +1,93 @@
+import './course.css';
+import { t } from '../../i18n.ts';
+import type { MacroPage } from '../page.ts';
+import type { MacroSettings } from '../state.ts';
+import { loadChain, loadCost, loadLeft } from '../load.ts';
+import type { ChainSeries } from '../data.ts';
+import { Board } from './board.ts';
+import { CHAPTER7, watched } from './ch7.ts';
+import { makeControl } from './controls.ts';
+import { COURSE_KEY, readKept } from './kept.ts';
+import { Panel, type Put } from './panel.ts';
+import { NEW, Play } from './play.ts';
+import { SERIES, Truth } from './truth.ts';
+import { END, type Answer, type Scene } from './types.ts';
+
+/**
+ * The course while it runs. It has the chart to itself: the page's bar and what is written over the chart step aside, the settings are lent
+ * (state.ts `lend`), and the questions draw on the chart's own canvases (board.ts). Whichever way it ends, the page is as it was, and the course is taken
+ * up again where it was left.
+ */
+export interface CourseHow { /** `restore`: the page is to be as it was before; otherwise it has already gone on to something else. */ ended(restore: boolean): void }
+/** The price alone, as one line on a scale of multiples: a coin that doubles goes up by as much anywhere on it. */
+const PLAIN: Partial<MacroSettings> = { on: [], holders: 'off', ladder: false, turns: false, halvings: false, woke: false, stay: false, fold: '', measure: '', scale: 'log', grain: 'auto', tray: false, compass: { on: false, line: false, rails: false, stripes: false } };
+const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export class MacroCourse {
+  readonly panel: Panel; board: Board | null = null; play: Play | null = null; readonly #off = new AbortController();
+  #over = false; #at: 'cover' | 'chapter' | 'last' = 'cover'; #you = ''; #put: Put | null = null;
+  readonly #before: { t0: number; t1: number; p0: number; p1: number };
+
+  constructor(private page: MacroPage, private how: CourseHow, private first?: number) {
+    const v = page.chart.view; this.#before = { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 };
+    this.panel = new Panel({ back: () => this.#back(), list: () => this.#list(), leave: () => this.end(), open: n => this.open(n), last: () => { this.#at = 'last'; this.#show(); }, take: (a, said) => this.take(a, said), on: () => this.on(), forget: () => { this.play = new Play(this.play!.T, NEW); this.#save(); this.#list(); } });
+  }
+
+  begin(): void {
+    const { page } = this, { chart } = page; page.quiet(); if (page.replaying) page.toggleReplay();
+    page.settings.lend(PLAIN); if (chart.flat !== 0) chart.turnTo(null, 0); chart.led = chart.plain = true; chart.pointer = null;
+    page.root.dataset.course = ''; page.root.append(this.panel.root); chart.resize(); chart.invalidate(); this.#listen(); void this.#load();
+  }
+
+  async #load(): Promise<void> {
+    const panel = this.panel, { page } = this; panel.wait(); const [cost, left, ...chain] = await Promise.all([loadCost('cost'), loadLeft('left'), ...SERIES.map(id => loadChain(id))] as const); if (this.#over) return;
+    if (!cost || !left || chain.some(c => c === null)) { panel.failed(() => { void this.#load(); }); return; }
+    const T = new Truth(page.allDays, new Map(SERIES.map((id, i) => [id, chain[i] as ChainSeries])), cost, left), play = this.play = new Play(T, readKept(this.#read(), T.days.n)); this.board = new Board(page, T, still()); page.chart.root.append(this.board.root); page.chart.guest = this.board;
+    if (this.first) this.open(this.first); else { if (play.chapter && play.id === END) this.#at = 'chapter'; this.#show(); }
+  }
+
+  // ---- the dialogue ----------------------------------------------------------------------------------------------------------------
+
+  /** A chapter: from where it was left, or from its first question. */
+  open(n: number): void { const play = this.play; if (!play) { this.first = n; return; } play.open(n); this.#at = 'chapter'; this.#you = ''; this.#save(); this.#show(); }
+  #list(): void { this.on(false); this.#at = 'cover'; this.#you = ''; this.#show(); }
+  #back(): void { const play = this.play!; if (this.#at !== 'chapter' || !play.canBack) { this.#list(); return; } play.back(); this.#you = ''; this.#save(); this.#show(); }
+  on(show = true): void { const play = this.play!; if (play.held) { play.on(); this.#save(); } if (show) this.#show(); }
+  /** An answer, and how it stands over the reply. */
+  take(a: Answer, said: string): void {
+    const play = this.play!, board = this.board!, put = this.#put!, v = play.answer(a); this.#you = said; this.#save(); if (!play.held) { this.#show(); return; }
+    this.panel.held(play, { ask: put.ask, you: said }, a, v); if (v.look) board.show(v.look); this.#bars();
+  }
+  /** What there is to show now. The control of a question is made once the chart shows its scene. */
+  #show(): void {
+    const play = this.play!, board = this.board!, panel = this.panel; this.#bars(); if (this.#at === 'last') { const c = play.ctx, own = watched(c); panel.last(play, own); board.show(own ? CHAPTER7.questions.since!.scene(c) : this.#all()); return; } if (this.#at === 'cover' || !play.chapter) { panel.cover(play); board.show(this.#all()); return; }
+    if (play.id === END) { panel.end(play); if (!board.scene || board.scene.blind) board.show(this.#all()); return; }
+    const q = play.question!, c = play.ctx, k = q.control(c), put = this.#put = { you: this.#you, reply: play.reply, lead: q.lead?.(c) ?? '', ask: q.ask(c), dk: k.do === 'words' ? '' : q.dk ? q.dk(c) : t('I don’t know'), opening: play.met === 1 && !play.reply };
+    panel.question(play, put, () => { board.show(q.scene(c)); return makeControl(k, { c, board, draft: d => panel.draft(d), take: (a, said) => this.take(a, said), sentence: { tapped: play.words, tap: id => { play.tap(id); this.#save(); return play.word(id); }, passed: () => play.passed() } }); });
+  }
+  /** The whole history up to today. */
+  #all(): Scene { const last = this.play!.T.days.n - 1; return { from: 0, to: last, cut: last }; }
+  #bars(): void { const play = this.play!; window.setTimeout(() => { if (!this.#over) this.panel.progress(play.done, this.#at === 'chapter' && play.chapter ? play.chapter.n : 0, play.share); }, 60); }
+
+  #read(): string | null { try { return window.localStorage.getItem(COURSE_KEY); } catch { return null; } }
+  #save(): void { try { window.localStorage.setItem(COURSE_KEY, JSON.stringify(this.play!.kept)); } catch { /* storage unavailable: it lasts as long as the page */ } }
+
+  // ---- the keyboard ----------------------------------------------------------------------------------------------------------------
+
+  /** The view's own keys rest while the course has the chart; Escape leaves it, Enter takes what is chosen. */
+  #listen(): void {
+    const { signal } = this.#off, busy = (): boolean => document.querySelector('dialog[open], .menu, .panel') !== null;
+    window.addEventListener('keydown', e => {
+      if (busy()) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.end(); return; }
+      if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; } if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && this.panel.enter()) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, { capture: true, signal });
+    document.addEventListener('keydown', e => { if (!busy() && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation(); }, { signal });
+  }
+
+  /** Everything goes back to its place. The answers are kept. */
+  end(restore = true): void {
+    if (this.#over) return; this.#over = true; this.#off.abort(); const { page } = this, { chart } = page, b = this.#before; if (this.play) this.on(false);
+    this.panel.remove(); this.board?.end(); chart.guest = page.compass; chart.led = chart.plain = false; delete page.root.dataset.course; page.setAsOf(null); page.settings.lend(null); const m = page.settings.state.measure; if (m) page.measure(m); page.refresh();
+    chart.resize(); if (restore) Object.assign(chart.view, b); chart.invalidate(); if (restore) chart.over.focus({ preventScroll: true }); this.how.ended(restore);
+  }
+}

@@ -26,6 +26,8 @@ const opened = (c: Ctx, marks: readonly Mark[] = []): Scene => see(c, '2024-03-0
 const tested = (c: Ctx): { came: readonly Wall[]; broke: number; n: number; any: number } => { const w = c.T.walls(), came = w.walls.filter(q => q.came), broke = came.filter(q => q.broke).length; return { came, broke, n: Math.round(100 * broke / came.length), any: Math.round(w.any) }; };
 const hung = (c: Ctx, told: boolean): Scene => see(c, '2012-01-01', c.T.x, c.T.x, tested(c).came.map((w): Mark => ({ k: 'band', from: w.day, to: w.day + 365, lo: w.price * 0.96, hi: w.price * 1.04, tone: !told ? 'plain' : w.broke ? 'loss' : 'profit' })));
 const remain = (c: Ctx): { then: number; share: number } => { let then = 0, now = 0; const m = c.T.month(c.T.x), a = at(c, OLD.from), b = at(c, OLD.to), first = c.T.born(b); for (let i = a; i <= b; i++) { const p = c.T.close(i); if (p < OLD.lo || p > OLD.hi) continue; then += c.T.leftOf(i, first); now += c.T.leftOf(i, m); } return { then, share: Math.round(100 * now / then) }; };
+/** What is counted where the question is how many coins haven’t moved since. */
+const still = { says: (n: number): string => t('{n} of 100 still there', { n }), is: (n: number): string => t('{n} still there', { n }) };
 const melt = (c: Ctx): Scene => see(c, '2020-10-01', c.T.x, c.T.x, [{ k: 'band', lo: OLD.lo, hi: OLD.hi, tone: 'accent' }, { k: 'days', from: at(c, OLD.from), to: at(c, OLD.to), tone: 'accent', words: t('Feb and Mar 2021') }]);
 /** The day whose coins are followed to the end: the person's own, where the table knows what became of them. */
 function followed(c: Ctx): { day: number; own: boolean; then: number; n: number } {
@@ -127,7 +129,7 @@ export const CHAPTER5: Chapter = {
     },
     left: {
       ask: c => t('And do walls last? {n} coins got stickers between {lo} and {hi} in February and March 2021. How many of 100 were still there on {day}?', { n: (Math.round(remain(c).then / 1e4) * 1e4).toLocaleString('en-US'), lo: usd(OLD.lo), hi: usd(OLD.hi), day: day(c.T, c.T.x) }),
-      control: () => ({ do: 'coins' }), scene: melt,
+      control: () => ({ do: 'coins', of: still }), scene: melt,
       judge(a, c) {
         const n = remain(c).share, w = { n }, shown = { truth: n, look: melt(c) }, tail = t('The others have moved since, and now have another sticker.');
         if (a.kind !== 'count') return { tag: 'dk', next: 'month', ...shown, say: join(t('{n}.', w), tail) };
@@ -137,7 +139,7 @@ export const CHAPTER5: Chapter = {
     },
     month: {
       ask: () => t('How fast does that go? Of 100 coins that moved within the last month, how many move again within the next?'),
-      control: () => ({ do: 'coins' }), scene: melt,
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 move again', { n }), is: n => t('{n} moved again', { n }) } }), scene: melt,
       judge(a, c) {
         const { young, old } = c.T.again(), n = Math.round(young), w = { n }, next = 'yours', shown = { next, truth: n, look: melt(c) }, tail = old < 1 ? t('Of coins that have lain still for five years not even 1 of 100 does. The newest walls melt fastest.') : '';
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: join(t('About every second one: {n}.', w), tail) };
@@ -148,7 +150,7 @@ export const CHAPTER5: Chapter = {
     yours: {
       lead: c => { const f = followed(c); return c.m.coin === undefined ? t('Take a day everybody remembers: {day}, a high.', { day: day(c.T, f.day) }) : f.own ? t('Your coin from chapter 1 is from {day}.', { day: day(c.T, f.day) }) : t('Your coin from chapter 1 is from {day}. For so young a day the table doesn’t know yet what became of its coins, so take {other}, a high.', { day: day(c.T, c.m.coin), other: day(c.T, f.day) }); },
       ask: c => { const f = followed(c); return t('At the end of that month {n} coins had last moved on that day. How many of 100 were still there on {day}?', { n: (f.then >= 1000 ? Math.round(f.then / 1000) * 1000 : Math.round(f.then / 100) * 100).toLocaleString('en-US'), day: day(c.T, c.T.x) }); },
-      control: () => ({ do: 'coins' }), scene: c => { const f = followed(c); return { from: Math.min(f.day - 200, c.T.x - 500), to: c.T.x, cut: c.T.x, marks: [{ k: 'coin', day: f.day, loss: c.T.close(f.day) > c.T.now, words: `${short(c.T, f.day)} · ${usd(c.T.close(f.day))}` }] }; },
+      control: () => ({ do: 'coins', of: still }), scene: c => { const f = followed(c); return { from: Math.min(f.day - 200, c.T.x - 500), to: c.T.x, cut: c.T.x, marks: [{ k: 'coin', day: f.day, loss: c.T.close(f.day) > c.T.now, words: `${short(c.T, f.day)} · ${usd(c.T.close(f.day))}` }] }; },
       judge(a, c) {
         const f = followed(c), w = { n: f.n }, next = 'words', shown = { next, truth: f.n, look: this.scene(c) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: f.own ? t('{n}. Yours is one of them, if it has really lain still.', w) : t('{n}. The others have moved on.', w) };

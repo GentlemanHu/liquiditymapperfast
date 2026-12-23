@@ -69,6 +69,9 @@ export function since(c: Ctx): string {
   return join(t('{n} days have passed since then: on {day} the price is {price}.', w), e && (Number.isFinite(out) ? t('It left your edges on {out}.', w) : over ? t('For the whole year it stayed within your edges.') : t('So far it has stayed within your edges.')), low ? t('The lowest close since is {low}, on {at}.', w) : t('No close since has been lower.'), e && !over && t('Your edges are kept on this device until {end}: come back and look.', w));
 }
 
+/** The edges somebody has set for that year, for whoever comes back to look; empty: there are none. */
+export const watched = (c: Ctx): string => c.m.now ? join(t('For the year after {day} you set {a} to {b}.', { day: day(c.T, c.T.x), ...dollars(c, c.m.now) }), since(c)) : '';
+
 export const CHAPTER7: Chapter = {
   n: 7, belief: () => t('Looking back, it was obvious.'), first: 'three',
   questions: {
@@ -146,7 +149,7 @@ export const CHAPTER7: Chapter = {
     },
     others: {
       ask: () => t('Which of the eight would have told the two days apart?'),
-      control: c => ({ do: 'cards', cards: cards(c, true), choose: 1, none: t('None of them') }), scene: c => blind(c, b1(c), { open: true }),
+      control: c => ({ do: 'cards', cards: cards(c, true), choose: 1, none: t('None of them'), heads: [short(c.T, a1(c)), short(c.T, b1(c))] }), scene: c => blind(c, b1(c), { open: true }),
       judge(a, c) {
         const next = 'five', searched = t('And these two were searched for, out of more than 3,500 days, because they’re so alike. So take all such days.');
         if (a.kind === 'none') return { tag: 'none', next, say: join(t('None of them.'), searched) };

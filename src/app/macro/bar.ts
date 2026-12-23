@@ -39,7 +39,7 @@ export interface BarHost {
   valueFold(): boolean;
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
-  myData(at: HTMLElement): void; guide(): void; tour(): void; picture(): void;
+  myData(at: HTMLElement): void; guide(): void; course(): void; picture(): void;
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
   compass(): HTMLElement | null; turnCompass(): void; compassCard(at: HTMLElement): void;
 }
@@ -141,7 +141,7 @@ export class MacroBar {
   readonly root = el('div', { class: 'toolbar mc-bar' });
   #inst = new Map<string, { button: HTMLButtonElement; gauge: Element }>();
   #coins = new Map<MacroCoin, HTMLButtonElement>(); #coinPick: HTMLSelectElement | null = null; #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
-  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement; #tour?: HTMLButtonElement;
+  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement; #guide?: HTMLButtonElement;
   readonly #lamps: LampPanel;
   /** The instrument under the pointer: what its card says follows the day. */
   #under = '';
@@ -205,8 +205,8 @@ export class MacroBar {
     decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root])); const compass = h.compass();
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
-      el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#key(t('Guide'), t('What the Macro view shows and how to use it'), () => h.guide())),
-      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#tour = this.#key(t('Tour'), t('One minute through the Macro view, played on the page itself'), () => h.tour(), 'tour-btn'))));
+      el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#guide = this.#key(t('Guide'), t('What the Macro view shows and how to use it, with its tour'), () => h.guide())),
+      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#key(t('Course'), t('Seven sentences many people believe about Bitcoin. You test each of them yourself, on this chart'), () => h.course(), 'tour-btn'))));
     this.root.replaceChildren(...decks);
   }
 
@@ -230,7 +230,7 @@ export class MacroBar {
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')], ...(h.valueFold() ? [['value', t('Value')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Tour'), '', () => { closePanel(); h.tour(); }, 'tour-btn')));
+        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn')));
     });
   }
 
@@ -256,8 +256,8 @@ export class MacroBar {
     if (!node) { if (slid && Math.abs(row.scrollLeft - slid.put) < 2) row.scrollLeft = slid.was; this.#slid = null; return; }
     if (!row.contains(node)) return; const was = slid?.was ?? row.scrollLeft; node.scrollIntoView({ block: 'nearest', inline: 'center' }); this.#slid = { was, put: row.scrollLeft };
   }
-  /** Where the tour can be had again: its key (a phone's sheet of the rest) rings twice. */
-  hintTour(): void { const at = this.#tour?.getClientRects().length ? this.#tour : this.root.querySelector<HTMLElement>('.mc-more'); at?.classList.add('mc-hint'); window.setTimeout(() => at?.classList.remove('mc-hint'), 2600); }
+  /** Where the tour can be had again: the Guide's key (a phone's sheet of the rest) rings twice; the tour is the first thing in it. */
+  hintTour(): void { const at = this.#guide?.getClientRects().length ? this.#guide : this.root.querySelector<HTMLElement>('.mc-more'); at?.classList.add('mc-hint'); window.setTimeout(() => at?.classList.remove('mc-hint'), 2600); }
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }
   /** Turn every needle, and light every lamp, to the day pointed at. */
   needles(): void {
