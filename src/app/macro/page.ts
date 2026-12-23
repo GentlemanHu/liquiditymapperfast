@@ -180,6 +180,8 @@ export class MacroPage {
     if (s.holders !== 'off' && !this.#cost) void loadCost('cost').then(c => { if (c && !this.#cost) { this.#cost = c; this.refresh(); void this.#today(); } });
     if (!fresh.length) return;
     void Promise.all(fresh.map(async c => { const got = await loadChain(c); if (got) { this.#chain.set(c, got); if (!quiet) this.#later(); } else this.#asked.delete(c); })).then(async () => {
+      // What did not come is asked for again, a few times.
+      if (fresh.some(c => !this.#chain.has(c)) && this.#again-- > 0) window.setTimeout(() => { if (this.#shown) this.#want(more, quiet); }, 6000);
       const held = fresh.flatMap(c => { const q = this.#chain.get(c); return q ? [q] : []; }); if (quiet) this.#restLater(0);
       for (const q of await newerChain(held)) this.#chain.set(q.id, q);
       this.#forget(new Set(fresh)); if (quiet) return;
@@ -192,7 +194,7 @@ export class MacroPage {
     if (series) for (const id of series) this.#aligned.delete(id); else this.#aligned.clear(); this.#restLater(260);
   }
   /** The indicators nobody asked for yet, a few between two frames: the panel of lamps shows them all. Their series are fetched once the chart is up. */
-  #restTimer = 0; #restAsked = false;
+  #restTimer = 0; #restAsked = false; #again = 5;
   #restLater(ms: number): void {
     window.clearTimeout(this.#restTimer);
     const step = (): void => {
@@ -344,7 +346,7 @@ export class MacroPage {
   #costMenu(at: HTMLElement): void {
     const set = (patch: Partial<MacroSettings>, again = true): void => { this.settings.set(patch); if (again) panel.render(build); };
     const build = (_tools: HTMLElement, body: HTMLElement): void => {
-      const s = this.settings.state; body.append(segmented([['off', t('Off')], ['all', t('Every coin')], ['old', t('Still for five months')]], s.holders, v => set({ holders: v as MacroSettings['holders'] })),
+      const s = this.settings.state, whose = segmented([['off', t('Off')], ['all', t('Every coin')], ['old', t('Still for five months')]], s.holders, v => set({ holders: v as MacroSettings['holders'] })); whose.classList.add('mc-whose'); body.append(whose,
         rangeRow(t('Strength'), t('It steps back by itself while you draw'), { min: 0.15, max: 1, step: 0.05, value: s.tint, format: v => `${Math.round(v * 100)} %` }, v => set({ tint: v }, false)),
         switchRow(t('The column at the right'), t('The coins by price on the day pointed at, and how many are in profit and at a loss'), s.ladder, on => set({ ladder: on }, false)), el('p', { class: 'panel-note', textContent: t('Where each coin there is last moved, by price: teal where it is in profit at that day’s close, purple where it is at a loss. The stronger the colour, the more coins.') }));
     };
@@ -381,7 +383,8 @@ export class MacroPage {
 
   /** The chart as a picture, with its legend, to save. */
   picture(): void {
-    const c = this.chart, out = document.createElement('canvas'); out.width = c.base.width; out.height = c.base.height;
+    const c = this.chart, d = this.drawing.draw, held = d.selected; d.selected = null; c.still(); d.selected = held; c.invalidate();
+    const out = document.createElement('canvas'); out.width = c.base.width; out.height = c.base.height;
     const g = out.getContext('2d')!; g.drawImage(c.base, 0, 0); g.drawImage(c.over, 0, 0);
     const k = out.width / Math.max(1, c.width); g.scale(k, k); g.font = '600 12px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'top'; g.fillStyle = this.#palette.text;
     const last = this.#cut.n - 1; g.fillText(`${this.#coin} ${macroPrice(this.#cut.c[last]!)} · ${dayWords(this.#cut.from + last * DAY)}`, 10, 8);

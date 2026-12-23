@@ -278,6 +278,7 @@ async function main(): Promise<void> {
   const inMacro = (): boolean => views.now === 'macro';
   toolbar.hostView(views.deck(), views.key());
   if (asksForMacro(location.search)) document.documentElement.dataset.view = 'macro';
+  if (isLoopbackOrigin()) views.warm();
   // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from. Connect AI
   // beside it: let an AI app on the computer read that recorder (on the website its panel leads to Run locally). Both words fit, or the marks.
   const served = new ServedBy();

@@ -9,11 +9,11 @@ import type { MacroCoin } from './state.ts';
  */
 const FILES = 'macro/';
 const KLINES = 'https://data-api.binance.vision/api/v3/klines', BITVIEW = 'https://bitview.space/api';
-/** How long an answer from outside is waited for (ms). */
-const PATIENCE_MS = 12_000;
+/** How long an answer from outside is waited for (ms), and one of the page's own files: those can stand in line behind the live view's requests on a page served from one's own computer. */
+const PATIENCE_MS = 12_000, OWN_MS = 60_000;
 
 const get = async (url: string): Promise<Response> => {
-  const r = await fetch(url, { signal: AbortSignal.timeout(PATIENCE_MS) });
+  const r = await fetch(url, { signal: AbortSignal.timeout(url.startsWith(FILES) ? OWN_MS : PATIENCE_MS) });
   if (!r.ok) throw new Error(`${r.status} for ${url}`);
   return r;
 };

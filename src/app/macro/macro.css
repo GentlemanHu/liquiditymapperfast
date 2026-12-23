@@ -142,6 +142,7 @@ html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 .mc-card-foot > button { min-height: 0; height: 22px; padding-top: 0; padding-bottom: 0; }
 .mc-when { margin-left: auto; font-size: 10px; color: var(--muted); }
 .mc-find { width: 100%; }
+.panel .mc-whose { margin-top: 8px; }
 
 /* Drawing: a column of tool families beside the chart, so nothing on it is covered; a phone has them in a strip under it. */
 .macro .mc-stage > .mc-rail.draw-rail { position: relative; z-index: 4; flex: none; box-sizing: border-box; width: 42px; padding: 4px; gap: 1px; background: var(--panel); border: 0 solid var(--line); border-right-width: 1px; border-radius: 0; box-shadow: none; overflow: hidden auto; }

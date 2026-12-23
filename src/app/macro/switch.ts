@@ -33,12 +33,14 @@ export const asksForMacro = (search: string): boolean => new URLSearchParams(sea
 
 export class ViewSwitch {
   now: ViewName = 'live'; page: MacroPage | null = null;
-  #keys: HTMLElement[] = []; #busy = false; #loading: Promise<MacroPage | null> | null = null;
+  #keys: HTMLElement[] = []; #phone: HTMLElement | null = null; #busy = false; #loading: Promise<MacroPage | null> | null = null;
   constructor(private host: SwitchHost) {}
 
   /** The deck with the two keys, for a full bar, and the one key of a phone's: each says which view is on. */
   deck(): HTMLElement { const d = viewDeck(this.now, to => { void this.go(to); }); d.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); this.#keys.push(d); return d; }
-  key(): HTMLElement { const b = el('button', { type: 'button', class: 'mc-view-key', textContent: t('Macro'), tip: MACRO_TIP(), onclick: () => { void this.go('macro'); } }); return b; }
+  key(): HTMLElement { const b = el('button', { type: 'button', class: 'mc-view-key', textContent: t('Macro'), tip: MACRO_TIP(), onclick: () => { void this.go('macro'); } }); return this.#phone = b; }
+  /** Fetch what the Macro view needs ahead of time (macro.ts). */
+  warm(): void { void import('./macro.ts').then(m => m.warm(this.host.coin())).catch(() => { /* said when it is asked for */ }); }
 
   #load(): Promise<MacroPage | null> {
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
@@ -51,12 +53,12 @@ export class ViewSwitch {
   /** Show the other view. `coin`: the live view on that coin (where it is another, the page opens on it). `quick`: without the movement. */
   async go(to: ViewName, coin?: string, quick = false): Promise<void> {
     if (this.#busy || to === this.now) return;
-    this.#busy = true;
+    this.#busy = true; this.#lamps(to);
     try {
       const page = await this.#load();
       if (!page) { delete document.documentElement.dataset.view; toast(t('The Macro view could not be loaded. Check the connection and try again.')); return; }
       if (to === 'macro') await this.#enter(page, quick); else await this.#leave(page, coin, quick);
-    } finally { this.#busy = false; }
+    } finally { this.#busy = false; this.#lamps(); }
   }
 
   async #enter(page: MacroPage, quick: boolean): Promise<void> {
@@ -98,9 +100,15 @@ export class ViewSwitch {
   }
   /** The live view's parts are out of sight and out of reach while the history shows, and the page's address says which view is on. */
   #put(away: boolean): void { if (away) document.documentElement.dataset.view = 'macro'; else delete document.documentElement.dataset.view; for (const n of [this.host.bar, this.host.main, ...this.host.rest]) n.inert = away; address(away); }
-  #say(): void {
-    for (const k of this.#keys) for (const b of k.querySelectorAll<HTMLElement>('.mc-view')) { const on = b.dataset.view === this.now; b.dataset.state = on ? 'on' : 'off'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-    this.host.changed(this.now);
+  #say(): void { this.#lamps(); this.host.changed(this.now); }
+  /** Which view is on, and which one is on its way (`next`): its lamp runs from the press until it is there. */
+  #lamps(next: ViewName | '' = ''): void {
+    const busy = (b: HTMLElement, on: boolean): void => { if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); };
+    for (const k of this.#keys) for (const b of k.querySelectorAll<HTMLElement>('.mc-view')) {
+      const on = b.dataset.view === this.now, comes = b.dataset.view === next; b.dataset.state = on || comes ? 'on' : 'off'; if (comes) b.dataset.note = 'running'; else delete b.dataset.note;
+      busy(b, comes); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    }
+    if (this.#phone) busy(this.#phone, next === 'macro');
   }
 }
 
