@@ -300,7 +300,7 @@ export interface AppState {
   phoneTapeTab: boolean;
   /** How long the order book's bars are on a phone (`LadderLength`, panes/ladder-weight.ts); kept in this browser, never in a layout. */
   ladderLength: LadderLength;
-  /** What a phone's Flow tab shows: the exchanges' flow (the default) or the flow by order size (`PhoneFlow`, its two keys in the tab's header); kept in this browser, never in a layout. */
+  /** What a phone's Flow tab shows: the flow by exchange (the default), by order size or by trader (`PhoneFlow`, its three keys in the tab's header); kept in this browser, never in a layout. */
   phoneFlow: PhoneFlow;
   /**
    * The take profits' lane by the newest candle also where the liquidation column draws their curve (Levels control; Karl, 2026-11-30: the
@@ -362,9 +362,12 @@ export const readPhoneTape = (saved: unknown): PhoneTape => saved === 'chart' ? 
  */
 export type CellDetails = 'off' | 'menu' | 'hover';
 export const readCellDetails = (saved: unknown): CellDetails => saved === 'off' || saved === 'hover' ? saved : 'menu';
-/** A phone's Flow tab's view (Karl, 2026-11-29: Sizes "in view", one tap from Flow); the flow column's own `flowView` is the desktop's. */
-export type PhoneFlow = 'flow' | 'sizes';
-export const readPhoneFlow = (saved: unknown): PhoneFlow => saved === 'sizes' ? 'sizes' : 'flow';
+/**
+ * A phone's Flow tab's view (Karl, 2026-11-29: Sizes "in view", one tap from Flow; 2026-12-23: By trader too); the flow column's own `flowView` is the
+ * desktop's. By trader chosen on a page without the trader groups (no tiers) reads as By venue there (cvd-pane.ts `#view`), and is kept.
+ */
+export type PhoneFlow = 'flow' | 'sizes' | 'traders';
+export const readPhoneFlow = (saved: unknown): PhoneFlow => saved === 'sizes' || saved === 'traders' ? saved : 'flow';
 
 /**
  * The page's units from a page save (units.ts): as saved, and coins where the save holds none (a first visit, or a save from before the page

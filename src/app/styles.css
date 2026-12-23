@@ -2045,7 +2045,7 @@ html[data-layout^="phone"] .script-row-tool > button { width: 26px; height: 22px
 .pane.heat .map-draw::before { left: 7px; }
 .draw-glyph, .chart-type-glyph { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 .pane.heat .map-draw .draw-glyph { width: 14px; height: 14px; }
-.pane.heat .map-draw-phone { display: none; }
+.pane.heat :is(.map-draw-phone, .map-heat-phone) { display: none; }
 .draw-rail, .draw-editor, .draw-say { position: absolute; z-index: 3; background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: 3px 3px 0 var(--shadow); font-size: 11px; }
 .draw-rail[hidden], .draw-editor[hidden], .draw-say[hidden] { display: none; }
@@ -2088,6 +2088,16 @@ html[data-layout^="phone"] .script-row-tool > button { width: 26px; height: 22px
 html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone { display: inline-flex; position: absolute; z-index: 3; top: 8px; right: calc(var(--gutter, 0px) + 8px); width: 42px; height: 36px; padding: 0 0 0 14px;
   align-items: center; justify-content: center; border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: 3px 3px 0 var(--shadow); }
 html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-draw-phone::before { left: 7px; }
+/* The switch between the two heat maps (heat-pane.ts `#layerKey`): at the left end of the map's foot, on the time row, 16 px of it over the oldest
+   volume bars' feet. The drawing strip and a selected drawing's bar take the foot while they are out; Replay's bar stands over it. */
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-phone { display: inline-flex; position: absolute; z-index: 3; left: calc(var(--gutter-left, 0px) + 8px); bottom: 4px; height: 34px; padding: 0 11px 0 23px;
+  align-items: center; white-space: nowrap; font-size: 13px; color: var(--text); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: 3px 3px 0 var(--shadow); }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-phone::before { left: 9px; }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat:has(> :is(.draw-rail, .draw-editor).phone:not([hidden])) .map-heat-phone,
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat .map-heat-phone[hidden] { display: none; }
+html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat:has(> .map-heat-phone:not([hidden])) .replay-bar { bottom: 44px; }
+/* The narrowest phones: a longer language's name reaches Live at the foot's other end, so Live stands over the key's height. */
+@media (max-width: 340px) { html[data-layout="phone"] .pane.heat:has(> .map-heat-phone:not([hidden])) .map-live { bottom: var(--draw-foot, 44px); } }
 .draw-rail.phone { flex-direction: row; flex-wrap: wrap; left: 6px; right: 6px; bottom: 28px; top: auto; max-height: none; overflow: visible; }
 .draw-rail.phone .draw-icon { flex: 0 0 auto; width: 38px; height: 38px; }
 .draw-rail.phone .draw-magnet, .draw-rail.phone .draw-list-btn { height: 38px; }

@@ -919,12 +919,13 @@ async function main(): Promise<void> {
   // A phone shows one tab at a time: the flow column shows only on the Flow tab (its lines) and the Tape tab (its list), and draws nothing and
   // asks nothing behind another. Its view is the tab's, never the saved one.
   cvd.covered = () => isPhone() && !(dock.tab === 'flow' || tapeList());
-  // A phone's Tape tab is the Tape; its Flow tab is By venue or By size, as its two keys choose (`phoneFlow`; Karl, 2026-11-29).
+  // A phone's Tape tab is the Tape; its Flow tab is By venue, By size or By trader, as its three keys choose (`phoneFlow`; Karl, 2026-11-29 and 2026-12-23).
   cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : store.state.phoneFlow) : null;
   // The stylesheet shows the Tape tab's list or chart by `main[data-tape]`; the top bar's switch shows on that tab alone.
   // The toolbar is told the tab too: a phone's Settings sheet holds what applies to the tab on screen (sheet-plan.ts), and opens its pane's own.
   const syncTapeTab = (): void => { main.dataset.tape = store.state.phoneTape; toolbar.setTapeView(isPhone() && dock.tab === 'candle' ? store.state.phoneTape : null); toolbar.setTab(dock.tab); };
-  toolbar.ownSettings = tab => tab === 'book' ? () => ladder.openSettings() : tab === 'flow' || (tab === 'candle' && store.state.phoneTape === 'list') ? () => cvd.openSettings() : null;
+  // By trader has none: its one choice is a row of keys in the tab itself.
+  toolbar.ownSettings = tab => tab === 'book' ? () => ladder.openSettings() : (tab === 'flow' && cvd.activeView !== 'traders') || (tab === 'candle' && store.state.phoneTape === 'list') ? () => cvd.openSettings() : null;
   toolbar.showMap = () => dock.select('map');
   dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
   syncTapeTab();

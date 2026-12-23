@@ -25,7 +25,7 @@ import type { Kernels } from '../kernels.ts';
 import { PALETTES, cautionInk, rgb, textOn, type Palette, paletteOf } from '../theme.ts';
 import { View, niceStep, type Bounds } from '../view.ts';
 import { anchorDate, anchorDay, clock, clockYear, price as fmtPrice, priceDecimals, startOfDay, timeZone, usd, zoneName } from '../format.ts';
-import { timeAxis } from '../time-axis.ts';
+import { besideKey, momentCentre, timeAxis } from '../time-axis.ts';
 export { timeTicks } from '../time-axis.ts';
 import type { Store, AppState, CandleRow } from '../store.ts';
 import { MAX_BINS, cumulative, groupLevels, groupSpan, type Grouped } from './levels-data.ts';
@@ -119,7 +119,7 @@ import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
 import { HOLD_CADENCES, LEADS, hotShare, contrastLut, liqMapOff, heatGrid, heatStrengths, hotColour, usableHeatScale, whoColours, whoHolds, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
-import { keepSides, keptArray, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, pairRows, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
+import { keepSides, keptArray, layerKeyShown, layerTip, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, pairRows, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { liqHistoryChanged, onLiqHistory, sharedLiqHistory, sharedPriceDays } from '../liq-history-shared.ts';
 import { LIQ_HOLD_MS, familiesFor } from '../liq-history.ts';
@@ -841,6 +841,17 @@ export class HeatPane {
   /** Back to the live candle at the zoom the map has, shown while the map stays where it was left in time or a hand holds the price (`jumpToNow`). */
   readonly #liveButton = el('button', { class: 'map-live', type: 'button', tip: t('Back to the live candle at this zoom. While the live candle is on screen the chart follows it.') }, t('Live'));
   /**
+   * A phone's switch between the two heat maps (Karl, 2026-12-23: "a single button that allows people to switch between the normal heat map and the
+   * liquidation heat map"), at the left end of the map's foot, in a thumb's reach. Its name stays and its lamp says whether the liquidation heat map
+   * is the one drawn: the same choice as Layer in Settings and in the Heatmap deck. It stands on the time row, which writes no label under it
+   * (`#layerKeyEnd`), so that it covers no price and no candle; the stylesheet shows it where the Draw key is a phone's (styles.css).
+   */
+  readonly #layerKey = el('button', { type: 'button', class: 'led-btn map-heat-phone', textContent: t('Liq heatmap'), tip: layerTip(), hidden: true });
+  /** Where the key ends on the plot (px), 0 while it is out of sight: told by an observer, so that no frame reads a layout for it. */
+  #layerKeyEnd = 0;
+  /** How much higher what stands at the plot's foot goes to clear the key, which reaches 16 px into it. */
+  get #footLift(): number { return this.#layerKeyEnd ? 12 : 0; }
+  /**
    * The liquidation column's History (Karl, 2026-11-17: few visitors knew the levels have a history; 2026-11-21: people must see it to find
    * it): a map button under the heading's lines (map-top.ts `liqHeading`), it opens the Depth pane on Liquidation levels, which follows the kinds
    * the levels show (liquidations, stops, take profits), and is out of sight while that is what the pane shows. A page element over the drawing, placed
@@ -1250,6 +1261,11 @@ export class HeatPane {
     this.#hoverCanvas.className = 'hover';
     this.#liveButton.hidden = true; this.#liveButton.dataset.shortcut = 'now';
     this.#liveButton.addEventListener('click', () => this.jumpToNow());
+    this.#layerKey.addEventListener('click', () => this.store.set({ layer: this.store.state.layer === 'liquidation' ? 'liquidity' : 'liquidation' }));
+    new ResizeObserver(() => {
+      const end = this.#layerKey.offsetWidth ? 8 + this.#layerKey.offsetWidth : 0;
+      if (end !== this.#layerKeyEnd) { this.#layerKeyEnd = end; this.invalidate(); }
+    }).observe(this.#layerKey);
     // The first Depth pane on Levels, brought back where it was closed beside a copy (depth-copies.ts), so the history is seen at once.
     this.#liqHistory.addEventListener('click', () => this.store.set({ show: { ...this.store.state.show, depth: true }, depthSource: 'liq', depthFirst: true }));
     // The Liquidations layer redraws as the history's answers land (the page lives as long as this pane).
@@ -1268,7 +1284,7 @@ export class HeatPane {
     }
     // The pointer's layer right after the overlay: over it and under what is stacked over it, as when it was drawn into the overlay.
     this.#liqLock.addEventListener('click', () => { togglePlus(this.#liqLock); });
-    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#liqLock, this.#liqWho, this.#said, this.#tableTools);
+    this.root.append(this.#glCanvas, this.#dustCanvas, this.#pulse, this.#drawEdit, this.overlay, this.#hoverCanvas, this.#liveButton, this.#layerKey, this.#liqKind, this.#liqPhone, this.#liqHistory, this.#liqLock, this.#liqWho, this.#said, this.#tableTools);
     this.#bindTableTools();
     host.append(this.root);
     // WebGL2, or a 2D canvas where the browser gives none; the 2D picture may need a fresh element in the canvas's place, so the pane takes the renderer's.
@@ -1303,6 +1319,13 @@ export class HeatPane {
     if (this.#grid) this.gl.upload(this.#grid.data, this.#grid.w, this.#grid.h, this.#grid.bounds, this.#score);
     this.onGraphicsFailed();
     this.invalidate();
+  }
+
+  /** The heat map key as the page stands: its lamp says which layer is drawn, whoever chose it (`layerKeyShown`: where it is there at all). */
+  #syncLayerKey(state: AppState): void {
+    const key = this.#layerKey, on = state.layer === 'liquidation', shown = layerKeyShown(state.layer, currentCoin().coin, !!liqLevelsUrl()), lit = on ? 'on' : 'off';
+    if (key.hidden === shown) key.hidden = !shown;
+    if (key.dataset.state !== lit) { key.dataset.state = lit; key.setAttribute('aria-pressed', String(on)); }
   }
 
   /** Where the plot starts in the pane: after the columns left of the map. The overlay draws in the plot's coordinates, those columns at negative x. */
@@ -2185,6 +2208,7 @@ export class HeatPane {
     // below it, which a trend can carry the candle off).
     const away = (!state.followLive || this.#priceHeld) && !held && !replaying() && this.view.t1 > this.view.t0;
     if (this.#liveButton.hidden === away) this.#liveButton.hidden = !away;
+    this.#syncLayerKey(state);
     this.#positionGl();
     this.#ensureOverview(state);
     const gutterCss = `${gutter(state)}px`, leftCss = `${this.#left}px`;
@@ -2450,7 +2474,7 @@ export class HeatPane {
     const pStep = niceStep(v.p1 - v.p0, ph / 46);
     ctx.globalAlpha = 0.6; ctx.beginPath();
     for (let q = Math.ceil(v.p0 / pStep) * pStep; q <= v.p1; q += pStep) { const y = Math.round(v.yOf(q, ph)) + 0.5; ctx.moveTo(0, y); ctx.lineTo(pw, y); }
-    const { ticks, labels: timeLabels } = timeAxis(v.t0, v.t1, pw, text => ctx.measureText(text).width);
+    const { ticks, labels: timeLabels } = timeAxis(v.t0, v.t1, pw, text => ctx.measureText(text).width, besideKey(this.#layerKeyEnd, pw));
     for (const t of ticks) { const x = Math.round(v.xOf(t, pw)) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, ph); }
     ctx.stroke(); ctx.globalAlpha = 1;
     const market = state.markets.find(m => (m.instrumentId ?? m.id) === state.marketId);
@@ -3097,6 +3121,7 @@ export class HeatPane {
     if (note) taken.push({ x: note.x0, y: note.top - up, w: note.x1 - note.x0, h: note.bottom - note.top + up + down });
     for (const band of this.#arranged.top) taken.push({ x: 0, y: band.top - up, w: pw, h: band.height + up + down });
     if (!this.#liveButton.hidden) { const b = this.#liveButton; taken.push({ x: b.offsetLeft - this.overlay.offsetLeft - this.#left, y: b.offsetTop - this.overlay.offsetTop, w: b.offsetWidth, h: ph }); }
+    if (this.#layerKeyEnd) taken.push({ x: 0, y: ph - 10 - this.#footLift, w: this.#layerKeyEnd, h: ph });
     this.#tablesClear = taken;
     const resting: TableBox[] = [];
     const asks = lines.map(line => ({ line, at: this.#tableAtNow(line) })), pad = 2 * TABLE_PAD_Y;
@@ -3634,7 +3659,7 @@ export class HeatPane {
       if (!(m.t > v.t0 && m.t < v.t1)) continue;
       const x = Math.round(v.xOf(m.t, pw)) + 0.5;
       ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.5; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ph); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = p.muted; ctx.globalAlpha = 0.85; ctx.fillText(m.label, x + 5, ph - 6);
+      ctx.fillStyle = p.muted; ctx.globalAlpha = 0.85; ctx.fillText(m.label, x + 5, ph - 6 - (x < this.#layerKeyEnd ? this.#footLift : 0));
     }
     ctx.restore();
   }
@@ -4010,7 +4035,7 @@ export class HeatPane {
     const key = this.#liqWho, on = this.#liqWhoOn;
     if (key.hidden === on) key.hidden = !on;
     if (!on) return;
-    const c = whoColours(this.#palette.dark), made = `${c.plus}|${ph}|${this.#left}|${this.#liqLockAt === null}`;
+    const c = whoColours(this.#palette.dark), made = `${c.plus}|${ph}|${this.#left}|${this.#liqLockAt === null}|${this.#footLift}`;
     if (key.dataset.made === made) return;
     if (!key.dataset.made?.startsWith(`${c.plus}|`)) {
       key.replaceChildren(...([[c.plus, `${groupName('profitable')} ≥ ${LEADS}×`], [c.mixed, t('Mixed')], [c.minus, `${groupName('losing')} ≥ ${LEADS}×`]] as const).map(([colour, name]) => {
@@ -4020,7 +4045,7 @@ export class HeatPane {
       setTip(key, t('The colour says who holds more of a level: at least twice as much as the other group, or mixed. How strong it is says how large, both groups together.'));
     }
     key.dataset.made = made;
-    key.style.left = `${Math.round(this.#left) + 10}px`; key.style.top = `${Math.round(ph - key.offsetHeight - (this.#liqLockAt === null ? 10 : 36))}px`;
+    key.style.left = `${Math.round(this.#left) + 10}px`; key.style.top = `${Math.round(ph - key.offsetHeight - (this.#liqLockAt === null ? 10 : 36) - this.#footLift)}px`;
   }
   /** The lock at the closed stretch's near end, at the plot's foot (the legend and the tools hold its top); out of sight with nothing closed in view. */
   #placeLiqLock(pw: number, ph: number): void {
@@ -4041,7 +4066,7 @@ export class HeatPane {
     }
     // Left of the line; where the stretch is narrower than the lock, from the plot's edge on.
     const x = Math.max(4, Math.min(size.end - size.w, at - size.w - 8));
-    const left = `${Math.round(this.#left + x)}px`, top = `${Math.round(ph - size.h - 10)}px`;
+    const left = `${Math.round(this.#left + x)}px`, top = `${Math.round(ph - size.h - 10 - this.#footLift)}px`;
     if (lock.style.left !== left) lock.style.left = left;
     if (lock.style.top !== top) lock.style.top = top;
   }
@@ -7117,8 +7142,9 @@ export class HeatPane {
       }
     }
     if (!rested) this.#rest = null;
-    // The moment under the crosshair, kept inside the plot: past its right end it covered the column's "Max bar" (`#sayBarMax`).
-    if (inX) { const at = Math.max(40, Math.min(pw - 40, x)); ctx.fillStyle = p.text; ctx.fillRect(at - 40, ph + 2, 80, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.fillText(clock(hv.t, true), at, ph + 11); }
+    // The moment under the crosshair, kept inside the plot: past its right end it covered the column's "Max bar" (`#sayBarMax`), and beside a
+    // phone's heat map key, which stands on the row's left end.
+    if (inX) { const at = momentCentre(x, pw, this.#layerKeyEnd); ctx.fillStyle = p.text; ctx.fillRect(at - 40, ph + 2, 80, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.fillText(clock(hv.t, true), at, ph + 11); }
   }
 
   /** The rows of flagged candles that the footprint should mark: the wick's imbalanced cells on the flagged side. */
