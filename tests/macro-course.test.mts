@@ -1,0 +1,278 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { lampOf } from '../src/app/macro/bar.ts';
+import { INDICATORS, leansOf, type Indicator, type Input } from '../src/app/macro/catalog.ts';
+import { firstDays, type Days } from '../src/app/macro/candles.ts';
+import { WALL } from '../src/app/macro/course/ch5.ts';
+import { FIRST, SECOND } from '../src/app/macro/course/ch7.ts';
+import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from '../src/app/macro/course/lamps.ts';
+import { CHAPTERS, NEW, Play, type Kept } from '../src/app/macro/course/play.ts';
+import { LOWS, LOW_IDS, type Truth } from '../src/app/macro/course/truth.ts';
+import { END, type Answer, type Control, type Ctx, type Scene } from '../src/app/macro/course/types.ts';
+import { onDays, readChain, readPrices, type ChainSeries } from '../src/app/macro/data.ts';
+import { standing } from '../src/app/macro/math.ts';
+import { DK, NONE, after, answers, guess, met, rng, truth } from './course-walk.mts';
+
+/**
+ * The course says a great many things about Bitcoin's past, and its files are renewed every day. Here every number in its texts is worked out once more from
+ * those files, every answer to every question is given, and four people who never agree take it to its end.
+ */
+const T = await truth(), at = (iso: string): number => T.at(iso), close = (iso: string): number => T.close(at(iso)), seen = (iso: string): number => T.seen[at(iso)]!;
+const round = (v: number, to: number): number => Math.round(v / to) * to, near = (v: number, want: number, by: number): boolean => Math.abs(v - want) <= by;
+const iso = (day: number): string => new Date(T.time(day)).toISOString().slice(0, 10), low = (id: (typeof LOW_IDS)[number]): number => at(LOWS[id]);
+const HALF = 50, x = T.x, fall = (id: string) => T.falls.find(f => f.id === id)!, bells = (n: number) => T.falls.map(f => T.bell(f, n));
+const lossOf = (day: number): number => T.taken(day), share = (from: string, to: string, is: (price: number) => boolean): number => { let n = 0; for (let i = at(from); i <= at(to); i++) if (is(T.close(i))) n++; return n / (at(to) - at(from) + 1); };
+
+// ---- the texts and their numbers ---------------------------------------------------------------------------------------------------
+
+/** Every sentence written into the course, by chapter. */
+const SENTENCES = [1, 2, 3, 4, 5, 6, 7].flatMap(n => { const s = readFileSync(`src/app/macro/course/ch${n}.ts`, 'utf8'); return [...s.matchAll(/\bt[nc]?\((?:[^'()]*(?:\([^()]*\))?[^'()]*)?'((?:[^'\\]|\\.)*)'(?:, '((?:[^'\\]|\\.)*)')?/g)].flatMap(m => [m[1]!, m[2]]).filter((q): q is string => !!q).map(text => ({ n, text })); });
+
+/** What a sentence claims, by some of its words, and the fact behind it. A sentence with a number in it, in digits or in words, has to be here. */
+const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
+  // Chapter 1
+  [/There are 20 million coins|all 20 million stickers/, () => Math.round(T.coins(x) / 1e6) === 20],
+  [/only about half as many/, () => near(seen('2021-07-20') / T.seen[x]!, 0.5, 0.08)],
+  [/more than halved then too/, () => T.under(at('2021-07-20')) > 0.5],
+  [/more than three years/, () => { let n = 0; for (let i = 0; i < x; i++) if (T.close(i) > T.now) n++; return n > 3 * 365 && n < 4 * 365; }],
+  [/up to the end of 2020 the chart stays under it/, () => T.highest(at('2020-12-31')) < T.now],
+  [/2021 is purple, and two younger years are teal/, () => share('2021-01-01', '2021-12-31', p => p > T.now) > 0.5 && [2022, 2023].every(y => share(`${y}-01-01`, `${y}-12-31`, p => p > T.now) < 0.5) && [2024, 2025].every(y => share(`${y}-01-01`, `${y}-12-31`, p => p > T.now) > 0.5)],
+  [/2024, 2025 and 2026: right|You left out 2022 and 2023/, () => [2024, 2025].every(y => share(`${y}-01-01`, `${y}-12-31`, p => p > T.now) > 0.5) && share('2026-01-01', iso(x - 1), p => p > T.now) === 1],
+  [/On how many of 100 days did the price close higher than today|nearly all coins from those two years/i, () => share('2022-01-01', '2023-12-31', p => p > T.now) < 0.1],
+  [/Most of the time the price was between \$16,000 and \$31,000/, () => share('2022-01-01', '2023-12-31', p => p >= 16_000 && p <= 31_000) > 0.6],
+  [/lder than any coin of 2022/, () => T.firstOver(T.now) < at('2022-01-01')],
+  [/younger than any coin of 2021/, () => T.lastUnder(T.now) > at('2021-12-31')],
+  [/a new record at|never before had it closed higher|On the day of a new high almost every coin/i, () => iso(T.most(0, at('2025-10-06'))) === '2025-10-06' && T.shareAt !== undefined && 100 - T.of('supply_in_profit_share')[at('2025-10-06')]! < 1],
+  [/Never before were so many at a loss at a low/, () => LOW_IDS.every(id => T.lost(low(id)) <= T.lost(x))],
+  [/In July 2021 the price was/, () => T.under(at('2021-07-20')) > 0.5 && seen('2021-07-20') < HALF],
+  [/A day before 2021|a day before 2021|from the years before 2021|hasn’t moved since 2020|have moved since 2020|haven’t moved since 2020/, () => T.highest(at('2020-12-31')) < T.now],
+  [/They’re younger than 2021|It’s younger than 2021|\{year\} belongs to them/, () => true],
+  // Chapter 2
+  [/never so many coins either|more coins than ever/, () => { for (let i = 1; i < x; i++) if (T.coins(i) > T.coins(x)) return false; return true; }],
+  [/a third of December 2026/, () => near(T.lost(low('2011')) / T.lost(x), 1 / 3, 0.03)],
+  [/lost in one day/, () => 1 - T.close(low('2020')) / T.close(low('2020') - 1) > 0.35],
+  [/You called March 2020 the worst\. There the sign came on the very day/, () => T.bell(fall('2020'), HALF)!.day === low('2020') && T.bell(fall('2020'), HALF)!.further === 0],
+  [/the same to within one coin|as good as a tie|can’t tell the two apart|wasn’t worse either|As a share that makes no difference/, () => Math.abs(T.seen[low('2015')]! - T.seen[x]!) <= 1],
+  [/in profit under \$10,000/, () => T.stickers().profit < 10_000],
+  [/fifth of six|comes fifth/, () => [...LOW_IDS].sort((a, b) => T.underSticker(low(b)) - T.underSticker(low(a))).indexOf('2026') === 4],
+  [/nearly the shallowest|the least of the six/, () => [...LOW_IDS].sort((a, b) => T.underSticker(low(a)) - T.underSticker(low(b)))[0] === '2020'],
+  [/October 2011 was deepest|January 2015 had/, () => LOW_IDS.every(id => T.underSticker(low(id)) <= T.underSticker(low('2011')))],
+  [/sticker \$1,000|sticker of \$1,000/, () => T.paper(low('2015')) > T.worth(low('2015'))],
+  [/about half of what all coins were worth/, () => near(T.paper(x) / T.worth(x), 0.5, 0.05)],
+  [/the mildest of the six/, () => LOW_IDS.every(id => T.under(low(id)) >= T.under(x))],
+  [/but 2011, 2015, 2018 and 2022 went deeper/, () => (['2011', '2015', '2018', '2022'] as const).every(id => T.underSticker(low(id)) > T.underSticker(x)) && T.underSticker(low('2020')) < T.underSticker(x)],
+  [/at each of these six lows more than half|At each of the six great lows since 2011 more than half|At every great low (more than half|the count)|at every great low the count stood between 53 and 61|when a great low was in, more than half/i, () => { const n = LOW_IDS.map(id => T.seen[low(id)]!); return Math.min(...n) === 53 && Math.max(...n) === 61; }],
+  [/less than \$10 of every \$100/, () => T.now < T.close(x - 1) && 1 - T.now / T.close(x - 1) < 0.1],
+  [/more than \$50 of every \$100/, () => 1 - T.now / close('2025-10-06') > 0.5],
+  [/Here are the lowest days of six great falls|At which of the six lows|which of the six was the worst|six lows/, () => LOW_IDS.length === 6 && LOW_IDS.every(id => T.falls.some(f => f.low === low(id)))],
+  [/January 2026\. First the price fell/, () => true],
+  // Chapter 3
+  [/Since 2011 the price fell by half or more eight times\. Six times the bell rang;|all eight falls|of 8 falls/, () => T.falls.length === 8 && bells(HALF).filter(Boolean).length === 6 && !T.bell(fall('spring2013'), HALF) && !T.bell(fall('spring2021'), HALF)],
+  [/Each of the six shows|of 6[:,.]|^All six, by a limit/, () => bells(HALF).filter(Boolean).length === 6],
+  [/Nobody had seen more than 56 by then/, () => T.peak(fall('2011')) === 56],
+  [/So now it’s January 2012\. One fall lies behind you/, () => T.falls.filter(f => f.low < at('2012-01-01')).length === 1],
+  [/as in January 2015/, () => T.seen[low('2015')] === 60],
+  [/January 2016\./, () => T.peak(fall('2014')) === 62],
+  [/January 2024\. At the last two lows/, () => T.seen[low('2020')] === T.seen[low('2022')]],
+  [/It stayed silent in spring 2013|In spring 2013 it rang/, () => T.depth(fall('spring2013')) > 0.7],
+  [/near 60 it’s the count that stops/, () => T.seenAt(T.now / 2) < 70 && T.seenAt(T.now / 4) < 76],
+  [/from \$43,000/, () => round(T.now, 1000) === 43_000],
+  [/Then let’s take 20 %|not even 1 of 100( was at a loss)?\. ?(Look where|$)/, () => true],
+  [/Most of their stickers show less than \$10,000/, () => { const m = T.month(x); let all = 0, cheap = 0; for (let i = 0; i <= at('2020-12-31'); i++) { const q = T.leftOf(i, m); all += q; if (T.close(i) < 10_000) cheap += q; } return cheap / all > 0.5; }],
+  [/as on the day of the last high\. What’s the highest close still to come/, () => seen('2016-12-23') === 1 && seen('2013-12-04') === 1 && iso(fall('2014').top) === '2013-12-04'],
+  [/^Every great high has that sign/, () => ['2013-12-04', '2017-12-16', '2021-04-13', '2021-11-08', '2025-10-06'].every(d => seen(d) <= 1)],
+  [/about 280 days on which at least 99 of 100/, () => { let n = 0; for (let i = at('2012-01-01'); i <= x; i++) if (T.seen[i]! <= 1) n++; return near(n, 280, 5); }],
+  [/so do hundreds of days that weren’t one|and on hundreds of other days too/, () => T.daysWith(HALF).days.length > 300],
+  [/Every number either came too early or stayed silent/, () => { for (let n = 20; n <= 80; n++) if (bells(n).every(b => b && !b.late && b.further <= 0.1)) return false; return true; }],
+  [/You called December 2026 the worst\. How that one ends nobody knew yet/, () => true],
+  // Chapter 4
+  [/^Fifteen months later/, () => near((at('2015-12-11') - at('2014-09-17')) / 30.44, 15, 0.5) && near(close('2015-12-11') / close('2014-09-17'), 1, 0.01)],
+  [/A year later the price is the same again/, () => near(at('2025-11-17') - at('2024-11-19'), 365, 5) && near(close('2025-11-17') / close('2024-11-19'), 1, 0.005)],
+  [/In that year the price was mostly higher|The price was mostly higher in between|the price was mostly higher in between/, () => T.over(at('2024-11-20'), at('2025-11-16'), close('2024-11-19')) / (at('2025-11-16') - at('2024-11-20') + 1) > 0.75],
+  [/but most coins didn’t move/, () => T.moved(at('2024-11-20'), at('2025-11-17'), at('2025-11-17')) < 0.5],
+  [/more (losses )?than on any day before|The largest losses up to then/, () => { const most = at('2026-12-17'); for (let i = 0; i < most; i++) if (lossOf(i) > lossOf(most)) return false; return true; }],
+  [/on a quiet day/, () => Math.abs(close('2026-12-17') / close('2026-12-16') - 1) < 0.03],
+  // Told by the exchanges themselves in December 2026, looked up on 23 December 2026: Coinbase's second round began on the 16th, Upbit's move was on the 10th.
+  [/Coinbase had said it would move more of its coins to new wallets from the 16th on, and Upbit moved its own on the 10th/, () => true],
+  [/fewer coins at a loss in those two weeks/, () => near(T.lost(at('2026-12-06')) - T.lost(at('2026-12-20')), 650_000, 6000) && at('2026-12-20') - at('2026-12-06') === 14],
+  // Chapter 5
+  [/In February and March 2021|in February and March 2021|Feb and Mar 2021/, () => { for (let i = at('2021-01-01'); i <= at('2021-04-30'); i++) if (T.close(i) >= 46_000 && T.close(i) <= 50_000 && (i < at('2021-02-01') || i > at('2021-03-31'))) return T.leftOf(i, T.month(at('2021-04-30'))) < 1e9; return true; }],
+  [/a million coins|1 million coins|A million of them/, () => round(T.between(at('2026-01-25'), WALL.lo, WALL.hi), 1e5) === 1e6],
+  [/More than 600,000 coins on one Saturday|one Saturday|One single Saturday|a Saturday/i, () => new Date(T.time(at('2025-11-22'))).getUTCDay() === 6 && T.leftOf(at('2025-11-22'), T.month(at('2025-11-30'))) > 600_000],
+  [/a quiet Saturday/, () => { const d = at('2025-11-22'), v = (i: number): number => T.days.v[i]! * T.close(i), around = Array.from({ length: 60 }, (_, k) => v(d - 30 + k)).sort((a, b) => a - b); return v(d) < around[30]!; }],
+  [/At the end of every quarter since 2012 there was a largest wall/, () => T.walls().walls.length === 55],
+  [/The same with a wall and without|The walls made no difference|They made no difference|it made no difference|as often as any other price/, () => { const w = T.walls().walls.filter(q => q.came); return Math.round(100 * w.filter(q => q.broke).length / w.length) === Math.round(T.walls().any); }],
+  [/coins that have lain still for five years not even 1 of 100/, () => T.again().old < 1],
+  [/about every second one/i, () => near(T.again().young, 50, 3)],
+  [/The wall at \$84,000 held for two days|the wall at \$84,000/, () => round(Math.sqrt(WALL.lo * WALL.hi), 1000) === 84_000 && close('2026-01-29') < WALL.hi && close('2026-01-30') > WALL.lo && close('2026-01-31') < WALL.lo],
+  [/Your coin from chapter 1|as in chapter 4|In chapter 1 you first said|Chapter 4 comes back|after chapter 6|of chapter 6|In chapter 6 you counted/, () => true],
+  // Chapter 6
+  [/28 (signals|lamps|witnesses)|These 28|the 28/, () => LAMPS.length === 28],
+  [/on at most 5 of 100 days in its past|A third is hard to find/, () => true],
+  [/Five days later there were/, () => x - at('2026-11-30') === 5],
+  [/Three are still lit|The three might pass|The three that are lit/, () => LAMPS.filter(q => q[1] === null).length === 3],
+  [/25 lamps say so in 25 ways|25 went out|in \{n\} coats/, () => LAMPS.filter(q => q[1] !== null).length === 25 && litAt(90_000).length === 3],
+  [/whoever had waited for 17, as in 2013, would have missed both highs of 2021/i, () => HIGHS_LIT['2013-12-04'] === 17 && HIGHS_LIT['2021-04-13'] < 17 && HIGHS_LIT['2021-11-08'] < 17],
+  [/whoever had waited for 6, as in April 2021/i, () => HIGHS_LIT['2021-04-13'] === 6 && HIGHS_LIT['2025-10-06'] < 6],
+  [/ever fewer lamps reach the marks/, () => HIGHS_LIT['2017-12-16'] > HIGHS_LIT['2021-04-13'] && HIGHS_LIT['2021-04-13'] > HIGHS_LIT['2021-11-08'] && HIGHS_LIT['2021-11-08'] > HIGHS_LIT['2025-10-06']],
+  [/The lamps say “high” too/, () => true],
+  // The two that follow need every lamp on every day: they are worked out in the test of the lamps.
+  [/more than on any day since November 2022/, () => true], [/at each low since 2015 the most lamps burned on the day of the lowest close, or a few days before/, () => true],
+  [/only of coins that had lain for under five months|Against the average sticker of the last five months/, () => near(155 / 30.44, 5, 0.2)],
+  // Chapter 7
+  [/more than 3,500 days/, () => { const { c } = T.days; let n = 0, top = 0; for (let i = 0; i < at('2025-12-22'); i++) { top = Math.max(top, c[i]!); if (i < at('2011-09-01') || c[i]! > 0.65 * top) continue; let k = i; while (k < T.days.n && c[k]! <= top) k++; if (k < T.days.n) n++; } return n > 3500 && n < 3600; }],
+  [/five stretches/, () => T.stretches().length === 5],
+  [/a coin that came back each time/, () => T.falls.filter(f => f.low < x).every(f => f.over < T.days.n)],
+  [/the other five|One of the eight|Which of the eight/, () => true],
+  [/it rang six times, and five times the price still fell by more than a quarter/, () => bells(HALF).filter(b => b).length === 6 && bells(HALF).filter(b => b && b.further > 0.25).length === 5],
+  [/As on December 17, 2026/, () => true], [/The same answers twice/, () => Math.abs(seen(FIRST) - seen(SECOND)) <= 1],
+];
+
+test('every number written into a sentence of the course has a fact behind it, and each fact still holds', () => {
+  assert.ok(SENTENCES.length > 500, String(SENTENCES.length));
+  const NUMBER = /\d|\b(third|quarter|fifth|fifteen|eight|six|five|hundreds|mildest|shallowest|deepest|largest)\b/i;
+  // "Of 100", "every $100" and "100 coins" are how the course counts, and a year or a month with its year is a name.
+  const bare = (s: string): string => s.replace(/\{[^}]*\}/g, '').replace(/\$?\b100\b/g, '').replace(/\b20[12]\d(?:\/\d\d)?\b/g, '');
+  const loose = SENTENCES.filter(q => NUMBER.test(bare(q.text)) && !CLAIMS.some(([words]) => words.test(q.text)));
+  assert.deepEqual(loose.map(q => `${q.n}: ${q.text}`), [], 'a number nobody has checked');
+  // Records are told as of their own day: the next one, whenever it comes, makes no sentence false.
+  assert.deepEqual(SENTENCES.filter(q => /\b(highest|lowest|largest|most|deepest|longest)\b[^.?!]*\b(ever|so far|in (Bitcoin’s )?history)\b/i.test(q.text)).map(q => `${q.n}: ${q.text}`), [], 'true only until the next record');
+  for (const [words, holds] of CLAIMS) { assert.ok(SENTENCES.some(q => words.test(q.text)), `no sentence says ${words} any more`); assert.ok(holds(), `the data no longer says ${words}`); }
+});
+
+test('the numbers the story hangs on are the ones the script was written from', () => {
+  assert.equal(T.seen[x], 61); assert.equal(round(T.now, 1), 43_079); assert.equal(Math.round(100 * T.under(x)), 66); assert.equal(T.highest(x) > 126_000, true);
+  assert.deepEqual(LOW_IDS.map(id => T.seen[low(id)]), [53, 60, 60, 55, 55, 61]); assert.deepEqual(LOW_IDS.map(id => Math.round(100 * T.underSticker(low(id)))), [61, 45, 30, 16, 22, 17]); assert.deepEqual(LOW_IDS.map(id => Math.round(100 * T.under(low(id)))), [93, 85, 84, 76, 77, 66]);
+  assert.deepEqual(LOW_IDS.map(id => round(T.lost(low(id)) / 1e6, 0.1).toFixed(1)), ['4.0', '8.3', '10.4', '10.1', '10.6', '12.3']);
+  assert.deepEqual(bells(HALF).map(b => b && [iso(b.day), Math.round(100 * b.further), b.late]), [['2011-09-15', 56, false], null, ['2014-09-17', 62, false], ['2018-11-14', 46, false], ['2020-03-12', 0, false], null, ['2022-06-13', 30, false], ['2026-06-03', 33, false]]);
+  assert.equal(iso(T.firstOver(T.now)), '2021-02-08'); assert.equal(iso(T.lastUnder(T.now)), '2024-02-05');
+  assert.deepEqual([T.daysWith(HALF).days.length, T.daysWith(HALF).ahead, T.stretches().flat().length], [497, 204, 455]);
+  const w = T.walls(), came = w.walls.filter(q => q.came); assert.deepEqual([w.walls.length, came.length, came.filter(q => q.broke).length, Math.round(w.any)], [55, 36, 29, 81]);
+  const made = T.makers(at('2026-01-25'), Math.sqrt(WALL.lo * WALL.hi)), all = made.reduce((n, q) => n + q[1], 0); assert.equal(Math.round(100 * made.find(q => q[0] === at('2025-11-22'))![1] / all), 60);
+  assert.deepEqual([FIRST, SECOND].map(d => [seen(d), Math.round(100 * T.underSticker(at(d))), Math.round(T.lossPart(at(d)))]), [[55, 4, 74], [54, 4, 73]]);
+});
+
+test('no wall under the price is as thick as the one chapter 5 stands on', () => {
+  const day = at('2026-01-25'), wide = WALL.hi / WALL.lo, wall = T.between(day, WALL.lo, WALL.hi); assert.ok(WALL.hi < T.close(day));
+  for (let p = 5000; p * wide <= T.close(day); p *= 1.004) assert.ok(T.between(day, p, p * wide) <= wall * 1.02, `${Math.round(p)}`);
+});
+
+test('a hundred coins on the chart are coloured as the count says, and as their own prices say', () => {
+  const days = [...Object.values(LOWS).slice(1), '2014-09-17', '2015-12-11', '2021-07-20', '2024-11-19', '2025-10-06', '2025-11-17', '2026-12-04', FIRST, SECOND];
+  for (const d of days) { const i = at(d), coins = T.hundred(i), p = T.close(i); assert.equal(coins.length, 100); assert.equal(coins.filter(q => q.loss).length, T.seen[i], d); assert.ok(near(coins.filter(q => q.price > p).length, T.seen[i]!, 2), `${d}: ${coins.filter(q => q.price > p).length} by price, ${T.seen[i]} by the count`); }
+});
+
+// ---- the lamps ---------------------------------------------------------------------------------------------------------------------
+
+const HIGH = 0.95, LOW = 0.05;
+test('the lamps of the course are the lamps of the page', () => {
+  const raw = new Map<string, ChainSeries | null>(), all = readPrices(JSON.parse(readFileSync('src/app/public/macro/prices/BTC.json', 'utf8')))!.days;
+  const chain = (id: string): ChainSeries | null => { if (!raw.has(id)) raw.set(id, readChain(JSON.parse(readFileSync(`src/app/public/macro/chain/${id}.json`, 'utf8')))); return raw.get(id)!; };
+  const input = (days: Days): Input => ({ days, chain: id => onDays(chain(id)!, days) }), made = INDICATORS.map(i => { const read = i.make(input(all)).read; return { i, read, place: standing(read) }; });
+  const say = (i: Indicator, place: number): string => lampOf(i, { ready: true, early: false, place, value: 0 } as unknown as Parameters<typeof lampOf>[1]);
+  const count = new Map<string, Uint8Array>(['low', 'high'].map(w => [w, new Uint8Array(all.n)])), ids = (day: string, w: string): string[] => made.filter(q => say(q.i, q.place[at(day)]!) === w).map(q => q.i.id);
+  for (const q of made) { const lean = leansOf(q.i.id); if (!lean) continue; for (let i = 0; i < all.n; i++) { const p = q.place[i]!, end = p >= HIGH ? 1 : p <= LOW ? -1 : 0; if (end) count.get(end * lean > 0 ? 'high' : 'low')![i]!++; } }
+  assert.deepEqual(ids(iso(x), 'low').sort(), LAMPS.map(q => q[0]).sort()); assert.deepEqual(ids('2026-12-04', 'low').sort(), [...BEFORE].sort());
+  for (const [d, n] of Object.entries(LOWS_LIT)) assert.equal(count.get('low')![at(d)], n, d); for (const [d, n] of Object.entries(HIGHS_LIT)) assert.equal(count.get('high')![at(d)], n, d);
+  // What somebody could have read on 15 December 2018.
+  const then = Date.UTC(2018, 11, 15), kind = (i: Indicator): string => i.since.sure === 'old' || (i.since.at !== null && i.since.at <= then) ? 'known' : i.since.at === null ? 'undated' : 'later';
+  for (const k of ['known', 'undated', 'later'] as const) assert.deepEqual(made.filter(q => say(q.i, q.place[at('2018-12-15')]!) === 'low' && kind(q.i) === k).map(q => q.i.id).sort(), [...LOW_2018[k]].sort(), k);
+  // Two sentences of chapter 6 look at every day.
+  const lit = count.get('low')!; let before = at('2026-12-03'); while (lit[before]! < lit[at('2026-12-04')]!) before--; assert.equal(iso(before).slice(0, 7), '2022-11');
+  for (const id of LOW_IDS.slice(1)) { const f = T.falls.find(q => q.low === low(id))!; let most = f.top; for (let i = f.top; i < Math.min(f.over, x + 1); i++) if (lit[i]! > lit[most]!) most = i; assert.ok(low(id) - most >= 0 && low(id) - most <= 5, `${id}: the most on ${iso(most)}`); }
+  // The price at which each goes out: lit a little under it, dark a little over it, with nothing changed but the price of that one day.
+  const base = firstDays(all, x + 1), P = T.now, of = (id: string): Float64Array => onDays(chain(id)!, base), mcap = of('market_cap')[x]!, rcap = of('realized_cap')[x]!;
+  const reading = (q: (typeof made)[number], p: number): number => {
+    const k = p / P, own = q.read[x]!;
+    switch (q.i.id) {
+      case 'mvrv': case 'sth': case 'lthmvrv': case 'aviv': case 'reserve': return own * k;
+      case 'nupl': return 1 - rcap / (mcap * k);
+      case 'mvrvz': return (mcap * k - rcap) / ((mcap - rcap) / own);
+      case 'lossshare': return T.shareAt(p);
+      case 'sopr': case 'sthsopr': case 'taken': return own;
+      default: { const c = base.c.slice(); c[x] = p; return q.i.make(input({ ...base, c })).read[x]!; }
+    }
+  };
+  for (const [id, out] of LAMPS) {
+    const q = made.find(m => m.i.id === id)!, dark = (p: number): boolean => { const a = q.read.slice(0, x + 1); a[x] = reading(q, p); return say(q.i, standing(a)[x]!) !== 'low'; };
+    if (out === null) assert.equal(dark(400_000), false, id); else { assert.equal(dark(out * 0.995), false, `${id} burns at ${Math.round(out * 0.995)}`); assert.equal(dark(out * 1.005), true, `${id} is out at ${Math.round(out * 1.005)}`); }
+  }
+  assert.deepEqual([litAt(T.now).length, litAt(close('2026-11-30')).length, litAt(90_000).length], [28, 14, 3]);
+});
+
+// ---- every answer ------------------------------------------------------------------------------------------------------------------
+
+const crowd = met(T, 45, 11);
+/** A text somebody reads: nothing left over from the making of it, and no longer than a panel holds. */
+function reads(where: string, text: string, most: number): void {
+  assert.doesNotMatch(text, /undefined|NaN|Infinity|null|\[object|\{|\}| {2}|\$-| \.|\.\.|−−|“”/, `${where}: ${text}`); assert.equal(text, text.trim(), where); assert.ok(text.length <= most, `${where}: ${text.length} characters: ${text}`);
+  assert.doesNotMatch(text, /“[^”]*“/, `${where}, quotation marks within quotation marks: ${text}`);
+  assert.doesNotMatch(text, /\b1 (days|times|coins|lamps|months|billion coins)\b/, `${where}: ${text}`); if (text) assert.match(text, /[.?!:”)]$/, `${where} ends without a stop: ${text}`);
+}
+/** Nothing here may read as advice, and the members' Compass is not for these pages. */
+const ADVICE = /\b(buy|sell|invest|entry|undervalued|overvalued|cheap now|opportunity|bottom is in|safe bet|guarantee|odds|compass)\b/i;
+function stands(where: string, s: Scene): void {
+  assert.ok(s.from < s.to, `${where}: ${s.from} to ${s.to}`); assert.ok(s.cut >= s.from - 1 && s.cut < T.days.n, `${where}: cut ${s.cut}`);
+  for (const m of s.marks ?? []) for (const [k, v] of Object.entries(m)) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${where}: ${m.k}.${k}`);
+}
+/** What a control needs so that every answer can be given with it. */
+function works(where: string, k: Control): void {
+  if (k.do === 'coins') { const lo = k.locked?.tone === 'loss' ? k.locked.n : 0, hi = k.most ?? 100 - (k.locked?.tone === 'profit' ? k.locked.n : 0); assert.ok(lo < hi, where); }
+  else if (k.do === 'bar') assert.ok(k.min < k.max && k.says(k.min).length > 0, where); else if (k.do === 'price') assert.ok(k.lo > 0 && k.lo < k.hi, where); else if (k.do === 'day') assert.ok(k.from < k.to, where);
+  else if (k.do === 'words') assert.ok(k.parts.some(p => p.far === 'yes') && k.parts.every(p => !p.id || p.say), where);
+}
+
+for (const ch of CHAPTERS) test(`chapter ${ch.n}: every answer to every question is understood, answered in a sentence of its own, and leads on`, () => {
+  for (const [id, q] of Object.entries(ch.questions)) {
+    const key = `${ch.n}.${id}`, places = crowd.get(key) ?? []; assert.ok(places.length, `${key}: nobody ever comes to it`);
+    const some = places.filter((_, i) => i % Math.ceil(places.length / 8) === 0), said = new Map<string, Set<string>>();
+    some.forEach((c, k) => {
+      const lead = q.lead?.(c) ?? '', ask = q.ask(c), control = q.control(c); reads(key, `${lead} ${ask}`.trim(), 340); assert.doesNotMatch(`${lead} ${ask}`, ADVICE, key); stands(key, q.scene(c)); works(key, control);
+      if (control.do === 'words') for (const p of control.parts) if (p.say) reads(key, p.say, 240);
+      for (const a of answers(q, c, k ? 41 : 3)) {
+        const v = q.judge(a, c), where = `${key} <${v.tag}> ${JSON.stringify(a)}`; reads(where, v.say, 300); assert.doesNotMatch(v.say, ADVICE, where); if (v.look) stands(where, v.look); if (v.truth !== undefined) assert.ok(Number.isInteger(v.truth), where);
+        assert.ok(v.next === END || ch.questions[v.next], `${where} leads to ${v.next}`); assert.ok(v.say || v.next !== id, `${where}: asked again without a word`); if (a.kind !== 'dk') (said.get(v.tag) ?? said.set(v.tag, new Set()).get(v.tag)!).add(v.say);
+        if (v.next !== END && v.next !== id && (k + 1) * 7 % 3 === 0) { const next = ch.questions[v.next]!, z = after(c, v.keep, false); reads(`${where} → ${v.next}`, `${next.lead?.(z) ?? ''} ${next.ask(z)}`.trim(), 340); stands(`${where} → ${v.next}`, next.scene(z)); }
+      }
+    });
+    // Two kinds of answer never get the same words: that would be a stock reply.
+    const texts = [...said].filter(([, s]) => s.size === 1).map(([tag, s]) => [tag, [...s][0]!] as const).filter(([, s]) => s); for (const [tag, s] of texts) for (const [other, z] of texts) if (tag !== other) assert.notEqual(s, z, `${key}: <${tag}> and <${other}> are told the same`);
+  }
+});
+
+test('a lower low, a new record and larger losses in the weeks after change nothing of what the course says about its own days', async () => {
+  const later = await truth(60); assert.equal(later.days.n, T.days.n + 60); assert.ok(later.close(T.days.n + 5) < T.now && later.close(later.days.n - 1) > later.highest(T.days.n - 1) && later.taken(later.days.n - 1) > lossOf(at('2026-12-17')));
+  // What has come since is the one question that looks further (7.since).
+  for (const [key, places] of crowd) if (key !== '7.since') { const [n, id] = key.split('.') as [string, string], q = CHAPTERS[Number(n) - 1]!.questions[id]!; for (const c of places.filter((_, i) => i % Math.ceil(places.length / 5) === 0)) {
+    const z = { ...c, T: later }; assert.equal(q.ask(z), q.ask(c), key); assert.equal(q.lead?.(z) ?? '', q.lead?.(c) ?? '', key);
+    for (const a of answers(q, c, 41)) { const v = q.judge(a, c), w = q.judge(a, z); assert.deepEqual([w.tag, w.next, w.truth, w.say], [v.tag, v.next, v.truth, v.say], `${key} ${JSON.stringify(a)}`); }
+    const [s, u] = [q.scene(c), q.scene(z)]; assert.deepEqual([u.from, u.to, u.cut], [s.from, s.to, s.cut], `${key}: what the chart shows`);
+    const ch = CHAPTERS[Number(n) - 1]!; assert.deepEqual([ch.end(z), ch.own(z), ch.names(z), ch.on(z)], [ch.end(c), ch.own(c), ch.names(c), ch.on(c)], `the end of chapter ${n}`);
+  } }
+});
+
+test('four people who have nothing in common come to the end of all seven, and each to a sentence of their own', () => {
+  const r = rng(7), sure = (k: Control, c: Ctx): Answer => { switch (k.do) { case 'coins': return { kind: 'count', n: k.most ?? 100 - (k.locked?.tone === 'profit' ? k.locked.n : 0) }; case 'bar': return { kind: 'count', n: k.max }; case 'day': return { kind: 'day', day: k.to }; case 'price': return { kind: 'price', price: k.hi }; case 'keys': return { kind: 'key', key: k.keys[0]!.key }; default: return guess(k, r); } };
+  const best = (play: Play): Answer => { const q = play.question!, c = play.ctx; for (let i = 0; i < 300; i++) { const a = guess(q.control(c), r), v = q.judge(a, c); if (/^(right|exact|close|about right|near|the same|fits|there.is.none|holds all|inside)/.test(v.tag)) return a; } return guess(q.control(c), r); };
+  const people: Record<string, (play: Play) => Answer> = { believer: p => sure(p.question!.control(p.ctx), p.ctx), guesser: p => guess(p.question!.control(p.ctx), r), expert: best, never: p => p.question!.dk?.(p.ctx) === '' ? guess(p.question!.control(p.ctx), r) : DK };
+  const ends: string[] = [];
+  for (const [who, answer] of Object.entries(people)) {
+    const play = new Play(T, NEW), said: string[] = [];
+    for (const ch of CHAPTERS) {
+      assert.equal(play.next, ch.n, `${who} goes on with chapter ${ch.n}`); play.open(ch.n); let steps = 0;
+      while (play.question) { assert.ok(steps++ < 45, `${who} never leaves chapter ${ch.n}`); if (play.question.control(play.ctx).do === 'words') play.answer(NONE); else play.answer(answer(play)); if (play.held) { assert.ok(play.reply, `${who}: ${play.id} shows without a word`); play.on(); } }
+      assert.ok(steps >= 6, `${who} is through chapter ${ch.n} after ${steps} questions`); reads(`${who} ${ch.n}`, ch.end(play.ctx), 260); reads(`${who} ${ch.n}`, play.done[ch.n]!, 260); reads(`${who} ${ch.n}`, ch.names(play.ctx), 260); if (ch.on(play.ctx)) reads(`${who} ${ch.n}`, ch.on(play.ctx), 260); said.push(ch.end(play.ctx));
+    }
+    assert.equal(play.next, 0, `${who} is through`); assert.equal(Object.keys(play.done).length, 7); ends.push(said.join(' '));
+  }
+  assert.equal(new Set(ends).size, 4, 'each comes to an end of their own');
+});
+
+test('the way back undoes an answer, and what is kept takes somebody up where they left', () => {
+  const play = new Play(T, NEW); play.open(1); play.answer({ kind: 'day', day: at('2018-05-27') }); play.on(); play.answer({ kind: 'key', key: 'profit' }); play.on(); const kept = JSON.parse(JSON.stringify(play.kept)) as Kept, m = play.m; assert.equal(play.id, 'guess'); assert.equal(play.m.coin, at('2018-05-27'));
+  const v = play.answer({ kind: 'count', n: 90 }); if (play.held) play.on(); assert.equal(play.id, v.next); assert.notDeepEqual(play.m, m); play.back(); assert.equal(play.id, 'guess'); assert.deepEqual(play.m, m);
+  const later = new Play(T, kept); assert.equal(later.chapter?.n, 1); assert.equal(later.id, 'guess'); assert.deepEqual(later.m, m); assert.equal(later.reply, play.reply); assert.equal(later.next, 1);
+  // Something else under the key: a course that has changed since, or nothing that makes sense.
+  assert.equal(new Play(T, { ...kept, at: { n: 1, trail: [{ id: 'gone', tries: 0, m: { dk: 0 }, reply: '' }] } }).chapter, null); assert.equal(new Play(T, { ...kept, at: { n: 9, trail: [] } }).chapter, null);
+});

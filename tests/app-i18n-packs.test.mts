@@ -5,6 +5,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import { LANGUAGES, type Entry } from '../src/app/i18n.ts';
 import { appRoot, keysInSource, sources, template } from '../scripts/i18n-keys.mts';
+import { INDICATORS } from '../src/app/macro/catalog.ts';
 
 const packsDir = path.join(appRoot, 'i18n');
 
@@ -126,13 +127,17 @@ function untranslated(): string[] {
 
 /** Words that are deliberately the same in every language: names, abbreviations, the status words a server sends and code reads. */
 const ALLOWED = new Set<string>();
+/** Who published an indicator of the Macro view, the service its on-chain figures are from, and the letters of a pattern's points. */
+const MACRO_NAMES = new Set([...INDICATORS.map(i => i.since.by), 'Bitview', 'B / XA', 'D / BC', 'D / XA']), macroName = (line: string): boolean => /^(macro\/|draw\/kit\/)/.test(line) && MACRO_NAMES.has(line.slice(line.indexOf('  ') + 2));
 /** Files that hold only such names: the trader groups' nicknames, HyperTracker's own, the same in every language. */
-const NAME_FILES = ['trader-names.ts:'];
+const NAME_FILES = ['trader-names.ts:',
+  // Words a tool of the drawing toolbox is also found by when someone types them, in the English they are known by everywhere; never shown.
+  'draw/kit/aliases.ts:'];
 /** Words of the scripts' language, the same in every language: the places of table.place. What a person reads of them is said through t(). */
 const SCRIPT_WORDS = / {2}(top|bottom) (left|middle|right)$/;
 
 test('no text a person reads is left outside t() (add a new sentence to the page the way the others are: t(\'...\'))', () => {
-  const left = untranslated().filter(line => !ALLOWED.has(line) && !NAME_FILES.some(file => line.startsWith(file)) && !SCRIPT_WORDS.test(line));
+  const left = untranslated().filter(line => !ALLOWED.has(line) && !macroName(line) && !NAME_FILES.some(file => line.startsWith(file)) && !SCRIPT_WORDS.test(line));
   assert.deepEqual(left, []);
 });
 

@@ -779,7 +779,7 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
   for (const name of ['togglePlus', 'pressPlus', 'seePlus', 'startPatreon']) reached(name, 0);
   // The callers known today, so that the test cannot pass by finding none.
   for (const want of ['pressPlus ← toolbar.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'pressLogin ← plus/patreon.ts', 'see ← plus/panel.ts',
-    'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts']) {
+    'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts', 'seePlus ← macro/compass-key.ts']) {
     assert.ok(traced.includes(want), `${want} not traced: ${traced.join(', ')}`);
   }
   // The return from Patreon calls none of them: what it came to waits for the visitor to look.
@@ -1226,11 +1226,11 @@ test('on a phone each line of the pop-up of a member closes it and opens its fea
     const body = document.createElement('div') as unknown as FakeElement, went: string[] = [];
     document.body.append(body as unknown as Node);
     const go = (id: string) => () => { went.push(id); };
-    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades') }), tiers: true, ent: () => 10 });
+    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades'), compass: go('compass') }), tiers: true, ent: () => 10 });
     pop.build(body as unknown as HTMLElement);
     assert.doesNotMatch(body.textContent, /PnL positions/);
-    for (const id of ['groups', 'history', 'trades']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
-    assert.deepEqual(went, ['close', 'groups', 'close', 'history', 'close', 'trades']);
+    for (const id of ['groups', 'history', 'trades', 'compass']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
+    assert.deepEqual(went, ['close', 'groups', 'close', 'history', 'close', 'trades', 'close', 'compass']);
     pop.destroy(); body.remove();
   } finally { done(); reset(); }
 });

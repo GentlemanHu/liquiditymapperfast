@@ -478,6 +478,9 @@ html[data-bar="compact"] .panel-head > .text-size button { min-height: 40px; }
 html[data-bar="compact"] .guide-section :is(p, li, .note), html[data-bar="compact"] :is(table.keys, .guide-none) { font-size: var(--read); line-height: 1.6; overflow-wrap: break-word; }
 html[data-bar="compact"] .guide-section h2 { font-size: calc(14px + var(--read) * .5); line-height: 1.25; overflow-wrap: anywhere; }
 html[data-bar="compact"] .guide-section code { font-size: .9em; overflow-wrap: anywhere; }
+html[data-bar="compact"] .guide-books > button { height: 36px; min-height: 36px; font-size: 14px; }
+html[data-bar="compact"] .guide-show { height: 32px; min-height: 32px; margin: 2px 0 2px 2px; padding: 0 12px 0 10px; font-size: calc(var(--read) * .85); vertical-align: middle; }
+html[data-bar="compact"] .guide-section p > :is(.guide-tour, .guide-go) { height: 44px; min-height: 44px; padding: 0 18px; font-size: calc(var(--read) * .95); }
 html[data-bar="compact"] .guide-section kbd { font-size: .85em; }
 html[data-bar="compact"] .guide-section .note b { font-size: .8em; }
 html[data-bar="compact"] .fig :is(figcaption, .fig-hover) { font-size: calc(var(--read) * .9); }
@@ -492,6 +495,13 @@ html[data-bar="compact"] .guide-head > .text-size button { min-height: 42px; }
   html[data-bar="compact"] .guide-head > .text-size { order: 4; }
   html[data-bar="compact"] .guide-head > .text-size button { min-height: 44px; }
   html[data-bar="compact"] .guide-head > .guide-jump { order: 3; flex: 1 1 calc(100% - 114px); width: auto; }
+}
+/* A phone held sideways has little height: the guide's head in one row, the section picker between its name and its keys. */
+@media (max-height: 520px) and (min-width: 640px) {
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head { flex-wrap: nowrap; padding: 6px 14px; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > div:first-child { flex: none; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head .sub { display: none; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-jump { order: 1; flex: 1 1 0; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .text-size { order: 2; }
+  html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-tour { order: 3; } html[data-layout="phone-landscape"]:not([data-frame="bevel"]) .guide-head > .guide-x { order: 4; }
 }
 /* The Classic frame's windows: the keys as high as its title bar's own, and in the guide's grid at the end of the picker's row. */
 html[data-frame="bevel"][data-bar="compact"] .panel-head > .text-size button { min-height: 30px; height: 30px; }

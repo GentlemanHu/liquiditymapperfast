@@ -5,6 +5,7 @@ import { note, openedPanel, togglePanel } from './ui.ts';
 import { t } from './i18n.ts';
 import { FREE_DAYS } from './plus/config.ts';
 import { lifeFigure } from './positions/life-figure.ts';
+import type { SceneId } from './macro/tour/scenes.ts';
 
 /**
  * What each part of the page is, in two sizes: a one-sentence tooltip (`tip`) and a short explanation (`body`) behind a "?" button,
@@ -452,8 +453,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
   },
 };
 
-/** Open the guide at a section. It is loaded on demand, so the page does not carry it until it is wanted. */
-export const showGuide = (section?: string): void => { void lazy(() => import('./guide/guide.ts')).then(m => m?.openGuide(section)); };
+/** Open the guide at a section, or at a passage of it (`at`, `search.ts`'s `blockPath`). It is loaded on demand, so the page does not carry it until it is wanted. */
+export const showGuide = (section?: string, at?: string): void => { void lazy(() => import('./guide/guide.ts')).then(m => m?.openGuide(section, at)); };
 
 /** Start the tour (the quick pass over the page; `tour/tour.ts`). It is loaded on demand, like the guide. */
 export const showTour = (options?: import('./tour/tour.ts').TourOptions): void => { void lazy(() => import('./tour/tour.ts')).then(m => m?.startTour(options)); };
@@ -465,6 +466,15 @@ export const showTour = (options?: import('./tour/tour.ts').TourOptions): void =
 let tourStarter: (() => void) | null = null;
 export const setTourStarter = (start: () => void): void => { tourStarter = start; };
 export const takeTour = (): void => { if (tourStarter) tourStarter(); else showTour(); };
+
+/**
+ * The Macro view's own tour as its guide plays it: all of it, or the part that shows one thing, with a key that leads `back` to where it was asked
+ * for. The view is opened for it when the other one shows. `can`: whether that part has something to show (on this coin, for this visitor).
+ */
+export interface MacroTours { play(part?: SceneId, back?: () => void): void; can(part: SceneId): boolean; /** Its course, from where it was left. */ course(): void }
+let macroTours: MacroTours | null = null;
+export const setMacroTours = (to: MacroTours): void => { macroTours = to; };
+export const macroTour = (): MacroTours | null => macroTours;
 
 /** What a "?" opens: a title, its lead sentence, short paragraphs, a list and sections where it has them, and the section of the guide that goes further (without one, no link). */
 export interface Explanation { title: string; tip: string; phone?: readonly string[]; body: readonly string[]; rows?: HelpTopic['rows']; sections?: readonly HelpSection[]; guide?: string }

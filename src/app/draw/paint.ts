@@ -4,10 +4,11 @@ import { amount, inUnits } from '../units.ts';
 import type { Palette } from '../theme.ts';
 import type { KeyTag } from '../keylevels/paint.ts';
 import { ANCHORS, newDrawing, positionFigures, type DrawColor, type Drawing } from './model.ts';
-import { channelLines, extendSegment, fibLevels, handlesOf, noteBox, positionBox, strokesOf, type Projection, type Segment } from './geometry.ts';
+import { channelPaths, extendSegment, fibLevels, handlesOf, noteBox, positionBox, strokesOf, type Projection, type Pt, type Segment } from './geometry.ts';
 import type { DrawController } from './controller.ts';
 import type { SnapField } from './magnet.ts';
 import { alertEnded } from './alerts.ts';
+import { kit } from './kit/hook.ts';
 
 /**
  * How the drawings look on the map (draw/controller.ts holds them): every stroke over a halo in the background's own tone, so it reads over
@@ -46,7 +47,8 @@ const CUT = 24;
 function strokeSegments(ctx: CanvasRenderingContext2D, all: readonly Segment[], color: string, width: number, dashed: boolean, p: Palette, alpha = 1): void {
   const segs = all.map(s => cutToPlot(s)).filter((s): s is Segment => s !== null);
   if (!segs.length) return;
-  const path = (): void => { ctx.beginPath(); for (const s of segs) { ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); } };
+  // A line that bends is many short ones end to end: one stroke, so its dashes run through.
+  const path = (): void => { ctx.beginPath(); let at: Pt | null = null; for (const s of segs) { if (at === null || at.x !== s.a.x || at.y !== s.a.y) ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); at = s.b; } };
   ctx.save();
   ctx.globalAlpha = alpha * 0.9; ctx.strokeStyle = halo(p); ctx.lineWidth = width + 3; ctx.setLineDash([]); path(); ctx.stroke();
   ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dashed ? [6, 4] : []); path(); ctx.stroke();
@@ -161,17 +163,17 @@ export function paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, pr: Proj
       return;
     }
     case 'channel': {
-      const { base, parallel } = channelLines(d, pr);
-      if (base && parallel) {
+      const { base, parallel, middle } = channelPaths(d, pr);
+      if (base.length > 1 && parallel.length > 1) {
         ctx.save(); ctx.globalAlpha = 0.07 * alpha; ctx.fillStyle = color; ctx.beginPath();
-        ctx.moveTo(base.a.x, base.a.y); ctx.lineTo(base.b.x, base.b.y); ctx.lineTo(parallel.b.x, parallel.b.y); ctx.lineTo(parallel.a.x, parallel.a.y); ctx.closePath(); ctx.fill(); ctx.restore();
-        const mid = extendSegment({ x: (base.a.x + parallel.a.x) / 2, y: (base.a.y + parallel.a.y) / 2 }, { x: (base.b.x + parallel.b.x) / 2, y: (base.b.y + parallel.b.y) / 2 }, false, false, { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 });
-        if (mid) strokeSegments(ctx, [mid], color, 1, true, p, alpha * 0.6);
+        [...base, ...[...parallel].reverse()].forEach((q, i) => { if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); ctx.fill(); ctx.restore();
+        if (middle.length > 1) strokeSegments(ctx, middle.slice(1).map((q, i) => ({ a: middle[i]!, b: q })), color, 1, true, p, alpha * 0.6);
       }
       strokeSegments(ctx, strokesOf(d, pr), color, w, dash, p, alpha);
-      if (d.text && base) label(ctx, d.text, (base.a.x + base.b.x) / 2, (base.a.y + base.b.y) / 2 - 12, color, p, 'center', alpha);
+      const from = base[0], to = base[base.length - 1]; if (d.text && from && to) label(ctx, d.text, (from.x + to.x) / 2, (from.y + to.y) / 2 - 12, color, p, 'center', alpha);
       return;
     }
+    case 'kit': kit.book?.paint(ctx, d, pr, p, alpha, alpha < 1); return;
     case 'position': {
       // The target's side in the rising colour and the stop's in the falling one (what is won and what is lost, whichever way it trades),
       // the entry across them in the text's; each edge says its price and how far it is, the entry the side and the risk/reward.
@@ -256,6 +258,7 @@ function caughtText(field: SnapField, price: string, size: string): string {
     case 'low': return t('Low {price}', { price });
     case 'close': return t('Close {price}', { price });
     case 'wall': return t('Wall {usd} at {price}', { usd: size, price });
+    default: return price;
   }
 }
 
@@ -281,21 +284,23 @@ export function paintEditing(ctx: CanvasRenderingContext2D, draw: DrawController
     // none while the pointer is on the wrong side of the entry.
     const shaped = kind === 'position' && points.length > 1 ? draw.shapePosition(points) : null;
     if (shaped) paintDrawing(ctx, newDrawing(kind, shaped, 0), pr, p, 0.75);
+    // A tool of the toolbox draws itself from two points on, however many it takes, and shows where the rest would go.
+    else if (kind === 'kit') { if (points.length > 1 || draw.least === 1) paintDrawing(ctx, draw.drafted(points), pr, p, 0.75); }
     // The drawing as it would be with the next point where the pointer is: the missing points sit on the pointer too.
     else if (kind !== 'position' && points.length && (points.length > 1 || ANCHORS[kind] === 1)) {
       while (points.length < ANCHORS[kind]) points.push(points[points.length - 1]!);
-      paintDrawing(ctx, newDrawing(kind, points, 0), pr, p, 0.75);
+      paintDrawing(ctx, draw.drafted(points), pr, p, 0.75);
     }
-    for (const q of draft?.points ?? []) { ctx.fillStyle = p.text; ctx.beginPath(); ctx.arc(pr.x(q.t), kind === 'vline' ? pr.h / 2 : pr.y(q.p), 3.5, 0, Math.PI * 2); ctx.fill(); }
+    if (!draw.pen) for (const q of draft?.points ?? []) { ctx.fillStyle = p.text; ctx.beginPath(); ctx.arc(pr.x(q.t), kind === 'vline' ? pr.h / 2 : pr.y(q.p), 3.5, 0, Math.PI * 2); ctx.fill(); }
   }
   if (cursor?.snap) {
     const s = cursor.snap;
     ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cursor.x, cursor.y, 6, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = p.text; ctx.beginPath(); ctx.arc(cursor.x, cursor.y, 2, 0, Math.PI * 2); ctx.fill();
     // A wall's dollars (the magnet judges dollars) in the page's units: in coins over the price of its row (app/units.ts).
-    const text = caughtText(s.field, fmtPrice(s.p), amount(inUnits(s.usd ?? 0, s.p)));
+    const text = s.label ?? caughtText(s.field, fmtPrice(s.p), amount(inUnits(s.usd ?? 0, s.p)));
     const right = cursor.x > pr.w - 170;
-    label(ctx, text, right ? cursor.x - 10 : cursor.x + 10, cursor.y - 14, p.text, p, right ? 'right' : 'left');
+    if (text) label(ctx, text, right ? cursor.x - 10 : cursor.x + 10, cursor.y - 14, p.text, p, right ? 'right' : 'left');
   }
   ctx.restore();
 }

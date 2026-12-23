@@ -1,0 +1,189 @@
+import { DAY, type Days } from '../candles.ts';
+import { onDays, type ChainSeries, type CostMap, type LeftTable } from '../data.ts';
+import { traceOf } from '../here.ts';
+
+/**
+ * What the course knows: every number its questions are judged by, worked out from the page's own files. The course stands on one day, 5 December 2026,
+ * and a day of the past is described as it was then, so nothing here changes as new days come. A number written into a sentence of the course is
+ * worked out here once more by tests/macro-course.test.mts, which fails when the two no longer agree. Pure.
+ *
+ * One rule for the count of coins at a loss: what a person sees is always the share in whole coins of a hundred (`seen`), and everything that is said
+ * about it, a bell that rings at a number included, goes by that same rounded count.
+ */
+export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h'] as const;
+export type Series = (typeof SERIES)[number];
+
+/** The day the course stands on: the lowest close of the fall that began in October 2025, so far as was known then. */
+export const TODAY = '2026-12-05';
+/** The lowest closes of the six great falls, by the names the course gives them. */
+export const LOWS = { 2011: '2011-10-20', 2015: '2015-01-14', 2018: '2018-12-15', 2020: '2020-03-12', 2022: '2022-11-21', 2026: TODAY } as const;
+export type Low = `${keyof typeof LOWS}`;
+export const LOW_IDS = Object.keys(LOWS) as Low[];
+
+/** A fall by half or more: from its highest close to its lowest, and the day it was over (a higher close, or two and a half times the lowest one). */
+export interface Fall { readonly id: FallId; readonly top: number; readonly low: number; readonly over: number }
+export type FallId = '2011' | 'spring2013' | '2014' | '2018' | '2020' | 'spring2021' | '2022' | '2026';
+const FALL_IDS: readonly FallId[] = ['2011', 'spring2013', '2014', '2018', '2020', 'spring2021', '2022', '2026'];
+/** A bell that rings when so many coins of a hundred are at a loss: the first day of a fall it did, and how much further the price then fell (a share of that day's price). */
+export interface Bell { readonly day: number; readonly low: number; readonly further: number; /** It rang only after the lowest close. */ readonly late: boolean }
+/** One coin of a hundred: the day it last moved and the price of that day (day -1: from before there was a price). */
+export interface Coin { readonly day: number; readonly price: number; readonly loss: boolean }
+export interface Wall { readonly day: number; readonly price: number; readonly came: boolean; readonly broke: boolean }
+
+export class Truth {
+  /** 5 December 2026, as a place in the days. */
+  readonly x: number;
+  /** Coins of a hundred at a loss, by day. */
+  readonly seen: Int32Array;
+  readonly #chain = new Map<Series, Float64Array>();
+  /** The place of day 0 in the table of what is left of each day's coins. */
+  readonly #shift: number;
+  constructor(readonly days: Days, chain: ReadonlyMap<string, ChainSeries>, readonly cost: CostMap, readonly left: LeftTable) {
+    for (const id of SERIES) { const s = chain.get(id); if (!s) throw new Error(`the course needs ${id}`); this.#chain.set(id, onDays(s, days)); }
+    this.x = this.at(TODAY); this.#shift = Math.round((days.from - left.from) / DAY);
+    this.seen = Int32Array.from(this.of('supply_in_profit_share'), v => Number.isFinite(v) ? Math.round(100 - v) : -1);
+  }
+  of(id: Series): Float64Array { return this.#chain.get(id)!; }
+  /** What has been worked out once is kept: a question asks for the same number again with every pull of a bar. */
+  #kept = new Map<string, unknown>();
+  #keep<X>(key: string, make: () => X): X { let v = this.#kept.get(key) as X | undefined; if (v === undefined) this.#kept.set(key, v = make()); return v; }
+
+  // ---- days and prices -------------------------------------------------------------------------------------------------------------
+
+  at(iso: string): number { return this.#keep(iso, () => Math.round((Date.parse(`${iso}T00:00:00Z`) - this.days.from) / DAY)); }
+  time(day: number): number { return this.days.from + day * DAY; }
+  close(day: number): number { return this.days.c[day]!; }
+  /** The price of the day the course stands on. */
+  get now(): number { return this.days.c[this.x]!; }
+  year(day: number): number { return new Date(this.time(day)).getUTCFullYear(); }
+  /** The highest price of all days up to one, and how far that day closed under it. */
+  highest(day: number): number { let top = 0; for (let i = 0; i <= day; i++) if (this.days.h[i]! > top) top = this.days.h[i]!; return top; }
+  under(day: number): number { return 1 - this.close(day) / this.highest(day); }
+  /** The highest price of a year. */
+  topOf(year: number): number { return this.#keep(`top ${year}`, () => { let top = 0; for (let i = this.at(`${year}-01-01`), end = Math.min(this.at(`${year + 1}-01-01`), this.days.n); i < end; i++) if (this.days.h[i]! > top) top = this.days.h[i]!; return top; }); }
+  /** Of a stretch of days, how many closed over a price. */
+  over(from: number, to: number, price: number): number { let n = 0; for (let i = from; i <= to; i++) if (this.close(i) > price) n++; return n; }
+  /** The first day from one on that closed over a price, and the last day before one that closed under it. */
+  firstOver(price: number, from = 0): number { let i = from; while (i < this.days.n && !(this.close(i) > price)) i++; return i; }
+  lastUnder(price: number, before = this.x): number { let i = before - 1; while (i > 0 && !(this.close(i) < price)) i--; return i; }
+  /** The lowest and the highest close of a stretch of days, by their day. */
+  lowest(from: number, to: number): number { let k = from; for (let i = from; i <= to; i++) if (this.close(i) < this.close(k)) k = i; return k; }
+  most(from: number, to: number): number { let k = from; for (let i = from; i <= to; i++) if (this.close(i) > this.close(k)) k = i; return k; }
+
+  // ---- what the coins cost ---------------------------------------------------------------------------------------------------------
+
+  /** The coins there were, and those of them at a loss. */
+  coins(day: number): number { return this.of('circulating_supply')[day]!; }
+  lost(day: number): number { return this.coins(day) * (1 - this.of('supply_in_profit_share')[day]! / 100); }
+  /** The average sticker of all coins, and how far the price stood under it. */
+  sticker(day: number): number { return this.of('realized_price')[day]!; }
+  underSticker(day: number): number { return 1 - this.close(day) / this.sticker(day); }
+  #column(day: number): number { return this.cost.columnAt(this.time(day + 1)); }
+  /** The share at a loss there would be on the course's day at another price, no coin having moved: the map's own count, set right by what is known of that day. */
+  shareAt(price: number): number { return this.#mapShare(price) + (1 - this.of('supply_in_profit_share')[this.x]! / 100 - this.#mapShare(this.now)); }
+  #mapShare(price: number): number { const k = this.#column(this.x), { cost } = this; let all = cost.freeAt(k), under = all; for (let r = 0; r < cost.rows; r++) { const q = cost.coins(k, r); all += q; under += q * cost.under(r, price); } return 1 - under / all; }
+  seenAt(price: number): number { return Math.round(100 * this.shareAt(price)); }
+  /** The price at which so many coins of a hundred would be at a loss. */
+  priceFor(count: number): number { return this.#keep(`price for ${count}`, () => this.#priceFor(count)); }
+  #priceFor(count: number): number { let lo = 0.01, hi = 500_000; for (let i = 0; i < 60; i++) { const mid = Math.sqrt(lo * hi); if (this.shareAt(mid) * 100 > count) lo = mid; else hi = mid; } return lo; }
+  /** The average sticker of the coins at a loss, and of the rest. */
+  stickers(): { loss: number; profit: number } { return this.#keep('stickers', () => this.#heaps()); }
+  #heaps(): { loss: number; profit: number } {
+    const k = this.#column(this.x), { cost } = this; let n = 0, sum = 0, m = cost.freeAt(k), rest = 0;
+    for (let r = 0; r < cost.rows; r++) { const q = cost.coins(k, r), u = cost.under(r, this.now), p = cost.price(r); n += q * (1 - u); sum += q * (1 - u) * p; m += q * u; rest += q * u * p; }
+    return { loss: sum / n, profit: rest / m };
+  }
+  /** All losses on paper of a day in dollars: the coins at a loss, each by as much as it stands under its sticker. */
+  paper(day: number): number { const k = this.#column(day), p = this.close(day), { cost } = this; let sum = 0; for (let r = 0; r < cost.rows; r++) { const s = cost.price(r); if (s > p) sum += cost.coins(k, r) * (s - p); } return sum; }
+  worth(day: number): number { return this.coins(day) * this.close(day); }
+  /** The coins with a sticker between two prices, by the newest week known on a day. */
+  between(day: number, lo: number, hi: number): number { const k = this.#column(day), { cost } = this; let sum = 0; for (let r = 0; r < cost.rows; r++) sum += cost.coins(k, r) * (cost.under(r, hi) - cost.under(r, lo)); return sum; }
+
+  // ---- when they last moved --------------------------------------------------------------------------------------------------------
+
+  /** The month's end whose table tells of a day, and what was left then of the coins that last moved on another. */
+  month(day: number): number { return this.left.dateAt(this.time(day + 1)); }
+  leftOf(day: number, month: number): number { return this.left.left(day + this.#shift, month); }
+  /** The first month's end that knows the coins of a day. */
+  born(day: number): number { return this.left.since(day + this.#shift); }
+  /** Which days left the coins that had their sticker at a price at the end of a day, as the page dates them (here.ts), in the order of the days. */
+  makers(day: number, price: number): readonly (readonly [day: number, coins: number])[] {
+    return this.#keep(`made ${day} ${price}`, () => { const row = Math.round(this.cost.row(price)); return [...traceOf(this.days, this.left, this.cost, day + 1)?.days(row, row) ?? []].map(q => [q.day, q.coins] as const).sort((a, b) => a[0] - b[0]); });
+  }
+  /** Of all coins, the share that last moved from one day to another, by the table of a third. */
+  moved(from: number, to: number, day = this.x): number { return this.#keep(`moved ${from} ${to} ${day}`, () => { const m = this.month(day); let sum = 0; for (let i = Math.max(from, -this.#shift); i <= to; i++) sum += this.leftOf(i, m); return sum / this.left.supply[m]!; }); }
+  /** What became of the coins of one day: how many had last moved on it at that month's end, and how many of them were still there on the course's. Null where the table knows no later month. */
+  fate(day: number): { then: number; now: number; share: number } | null {
+    const first = this.born(day), m = this.month(this.x); if (!(first < m)) return null;
+    const then = this.leftOf(day, first), now = this.leftOf(day, m); return then > 0 ? { then, now, share: now / then } : null;
+  }
+  /** A hundred coins as they lay on a day, each for a hundredth of all, by the day it last moved: as many at a loss as the count says, those with the highest stickers. */
+  hundred(day: number, price = this.close(day), count = price === this.close(day) ? this.seen[day]! : this.seenAt(price)): Coin[] {
+    const m = this.month(day), all = this.left.supply[m]!, last = this.left.at[m]! - this.#shift, out: { day: number; price: number }[] = []; let sum = 0, d = -this.#shift - 1;
+    for (let k = 0; k < 100; k++) { const want = (k + 0.5) / 100 * all; while (sum < want && d < last) { d++; sum += this.leftOf(d, m); } const at = sum >= want ? d : last; out.push(at < 0 ? { day: -1, price: 0 } : { day: at, price: this.close(at) }); }
+    const dear = out.map((q, i) => [q.price, i] as const).sort((a, b) => b[0] - a[0]).slice(0, Math.max(0, count)), at = new Set(dear.map(q => q[1]));
+    return out.map((q, i) => ({ ...q, loss: at.has(i) }));
+  }
+  /** Of a hundred coins that had moved within a month before a month's end, how many moved again within the next, since 2015; and of those that had lain for five years. */
+  again(): { young: number; old: number } { return this.#keep('again', () => this.#moving()); }
+  #moving(): { young: number; old: number } {
+    const { left } = this, end = this.month(this.x), sum = { young: [0, 0], old: [0, 0] };
+    for (let m = 1; m <= end; m++) {
+      if (left.time(m - 1) < Date.UTC(2015, 0, 1) || left.at[m]! - left.at[m - 1]! < 25) continue;
+      for (let d = 0; d <= left.at[m - 1]!; d++) { const age = left.at[m - 1]! - d, q = age < 31 ? sum.young : age >= 1827 ? sum.old : null; if (!q) continue; const a = left.left(d, m - 1); q[0]! += a; q[1]! += a - left.left(d, m); }
+    }
+    return { young: 100 * sum.young[1]! / sum.young[0]!, old: 100 * sum.old[1]! / sum.old[0]! };
+  }
+
+  // ---- falls and bells -------------------------------------------------------------------------------------------------------------
+
+  #falls: Fall[] | null = null;
+  /** The falls by half or more since June 2011, as they stood on the course's day. */
+  get falls(): readonly Fall[] { return this.#falls ??= this.fallsBy(this.x).filter(f => f.top >= this.at('2011-06-01')).map((f, i) => ({ id: FALL_IDS[i]!, ...f })); }
+  fallsBy(until: number, least = 0.5, back = 2.5): Omit<Fall, 'id'>[] {
+    const { c } = this.days, out: Omit<Fall, 'id'>[] = []; let top = 0, low = 0; const end = (over: number): void => { if (low > top && 1 - c[low]! / c[top]! >= least) out.push({ top, low, over }); };
+    for (let i = 1; i <= until; i++) { if (c[i]! > c[top]! || (low > top && c[i]! >= c[low]! * back)) { end(i); top = low = i; } else if (c[i]! < c[low]!) low = i; } end(until + 1); return out;
+  }
+  depth(f: Omit<Fall, 'id'>): number { return 1 - this.close(f.low) / this.close(f.top); }
+  bell(f: Omit<Fall, 'id'>, count: number, until = this.x): Bell | null {
+    const end = Math.min(f.over, until + 1); for (let i = f.top; i < end; i++) if (this.seen[i]! >= count) { const low = this.lowest(i, end - 1); return { day: i, low, further: 1 - this.close(low) / this.close(i), late: i > f.low }; } return null;
+  }
+  /** The highest count of a fall, up to a day. */
+  peak(f: Omit<Fall, 'id'>, until = this.x): number { let top = 0; for (let i = f.top; i < Math.min(f.over, until + 1); i++) if (this.seen[i]! > top) top = this.seen[i]!; return top; }
+  /** The days since June 2011 with at least so many at a loss, and those of them whose fall had its lowest close still ahead. */
+  daysWith(count: number): { days: number[]; ahead: number } { return this.#keep(`days with ${count}`, () => this.#daysWith(count)); }
+  #daysWith(count: number): { days: number[]; ahead: number } { const out: number[] = []; for (let i = this.at('2011-06-01'); i <= this.x; i++) if (this.seen[i]! >= count) out.push(i); return { days: out, ahead: this.falls.reduce((n, f) => { for (let i = f.top; i < Math.min(f.low, this.x + 1); i++) if (this.seen[i]! >= count) n++; return n; }, 0) }; }
+  /** How much further the price fell from a day to the lowest close of its fall: 0 on that day and after it, and outside of any. */
+  toCome(day: number): number { const f = this.falls.find(q => day >= q.top && day < q.over); return f && f.low > day ? 1 - this.close(f.low) / this.close(day) : 0; }
+  /** The stretches of days with half or more at a loss that are a year behind the course's day: each stretch its days, none more than ninety apart. */
+  stretches(count = 50): number[][] { return this.#keep(`stretches ${count}`, () => this.#stretches(count)); }
+  #stretches(count: number): number[][] { const out: number[][] = []; for (const i of this.daysWith(count).days) { if (i + 365 > this.x) break; const s = out[out.length - 1]; if (s && i - s[s.length - 1]! <= 90) s.push(i); else out.push([i]); } return out; }
+  /** The year after a day: its lowest and highest close as multiples of the day's own, and where it ended. */
+  yearAfter(day: number): { lo: number; hi: number; end: number } { return this.#keep(`year ${day}`, () => { const p = this.close(day), a = this.lowest(day, day + 365), b = this.most(day, day + 365); return { lo: this.close(a) / p, hi: this.close(b) / p, end: this.close(day + 365) / p }; }); }
+
+  // ---- losses taken ----------------------------------------------------------------------------------------------------------------
+
+  /** Losses taken on a day, in dollars. */
+  taken(day: number): number { return this.of('realized_loss_sum_24h')[day]!; }
+  /** Of every hundred dollars gained or lost by the coins that moved in the thirty days up to one, how many were losses. */
+  lossPart(day: number): number { const a = this.of('realized_loss_sum_24h'), b = this.of('realized_profit_sum_24h'); let loss = 0, gain = 0; for (let i = day - 29; i <= day; i++) { loss += a[i]!; gain += b[i]!; } return 100 * loss / (loss + gain); }
+
+  // ---- walls -----------------------------------------------------------------------------------------------------------------------
+
+  /**
+   * The largest wall five to forty per cent under the price at each quarter's end since 2012 (three steps of the map together), whether the price came back to it
+   * within a year, and whether it then closed under it. `any`: of a hundred prices as far under, wall or not, how many gave way when the price came back to them.
+   */
+  walls(): { walls: Wall[]; any: number } { return this.#keep('walls', () => this.#test()); }
+  #test(): { walls: Wall[]; any: number } {
+    const { cost, days } = this, half = 1.5 / cost.per, found: (Wall & { far: number })[] = [];
+    const year = (i: number, top: number, edge: number): { came: boolean; broke: boolean } => { let came = false, broke = false; for (let j = i + 1; j <= i + 365; j++) { if (days.l[j]! <= top) came = true; if (days.c[j]! < edge) broke = true; } return { came, broke }; };
+    for (let y = 2012; y <= 2026; y++) for (const q of ['03-31', '06-30', '09-30', '12-31']) {
+      const i = this.at(`${y}-${q}`); if (i + 365 > this.x) continue; const k = this.#column(i), p = this.close(i); let best = -1, most = 0;
+      for (let r = 1; r < cost.rows - 1; r++) { const s = cost.price(r); if (s > p * 0.95 || s < p * 0.6) continue; const v = cost.coins(k, r - 1) + cost.coins(k, r) + cost.coins(k, r + 1); if (v > most) { most = v; best = r; } }
+      if (best < 0) continue; const price = cost.price(best), edge = price * 10 ** -half; found.push({ day: i, price, far: 1 - edge / p, ...year(i, price * 10 ** half, edge) });
+    }
+    let came = 0, broke = 0; for (const w of found) for (const o of found) { if (o === w) continue; const edge = this.close(w.day) * (1 - o.far), r = year(w.day, edge * 10 ** (3 / cost.per), edge); if (r.came) { came++; if (r.broke) broke++; } }
+    return { walls: found, any: 100 * broke / came };
+  }
+}

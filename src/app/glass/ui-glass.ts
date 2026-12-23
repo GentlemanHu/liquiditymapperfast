@@ -1390,6 +1390,8 @@ export class UiGlass {
     const full = ladderFull(), compact = compactBar();
     for (const [selector, kind, medium] of SURFACES) if (!full || kind === 'panel') for (const node of document.querySelectorAll<HTMLElement>(selector)) {
       if (node.closest('.look-studio')) continue;
+      // A bar of the view that is away keeps its place, out of sight (macro/switch.ts).
+      if (node.closest('#app > [inert]')) continue;
       let sheet = false;
       if (kind === 'panel') {
         if (trappedBelowCanvas(node)) continue;
@@ -1645,7 +1647,7 @@ export class UiGlass {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     // The lens, over the bar it stands in (compact bar only; none where it is not shown, nor behind a classic key's solid face).
-    const lens = !compactBar() || document.documentElement.dataset.frame === 'bevel' ? null : document.querySelector<HTMLElement>(LENS)?.getBoundingClientRect();
+    const { frame, view } = document.documentElement.dataset, lens = !compactBar() || frame === 'bevel' || view === 'macro' ? null : document.querySelector<HTMLElement>(LENS)?.getBoundingClientRect();
     if (lens && lens.width >= 1 && lens.height >= 1 && this.#surfaces.some(r => r.kind === 'bar' && lens.left >= r.x - 1 && lens.right <= r.x + r.w + 1 && lens.top >= r.y - 1 && lens.bottom <= r.y + r.h + 1)) {
       const x0 = Math.max(0, Math.floor(lens.left * dpr)), x1 = Math.min(W, Math.ceil(lens.right * dpr)), y0 = Math.max(0, Math.floor(lens.top * dpr)), y1 = Math.min(H, Math.ceil(lens.bottom * dpr));
       if (x1 > x0 && y1 > y0) {

@@ -3,9 +3,10 @@ import type { Drawn } from './candle-switch.ts';
 import { paletteOf, themeKey } from './theme.ts';
 import type { LookSnapshot } from './look.ts';
 import { openLookStudio } from './look-studio.ts';
+import type { StudioView } from './look-view.ts';
 import type { MiniLive } from './look-scene.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
-import { buildBackup, newBackupState } from './backup-panel.ts';
+import { openMyData } from './backup-panel.ts';
 import { AVAILABLE_LAYERS, flippedTheme, readCellDetails, themeChange, type Store, type AppState, type CellDetails, type Layer, type PhoneTape } from './store.ts';
 import { VPN_HINT, VenueNotice, blockedVenues, idleText, idleVenues } from './venue-notice.ts';
 import type { VenueEntry } from './source.ts';
@@ -945,6 +946,10 @@ export class Toolbar {
   miniature: () => MiniLive | null = () => null;
   /** Refit the desktop cockpit toolbar after an appearance change (e.g. switching frame or LED badge width). */
   refitAppearance(): void { this.#fit(); }
+  /** The page's other view while it shows (macro/): its part of the Design Studio. Null while this bar's own view does. */
+  otherView: () => { studio(): StudioView } | null = () => null;
+  /** The Design Studio, asked for from elsewhere than its key. */
+  openAppearance(): void { this.#openThemes(); }
   /** Hovering a row of the Chart type menu draws the map with it without keeping it (Hidden: without the price); leaving the menu puts the kept one back (null). */
   onPreviewChartType: (id: ChartChoice | null) => void = () => {};
   /** Hovering or focusing a row of a Colour scale list previews that scale on the map (`null` puts the kept one back). */
@@ -968,6 +973,9 @@ export class Toolbar {
   /** The drawing tools' button (draw/bar.ts, set by the page), in the map's corner beside Select. */
   #drawCorner: HTMLElement | null = null;
   setDrawButton(button: HTMLElement): void { this.#drawCorner = button; this.#arrange(); }
+  /** The switch between the views (macro/switch.ts): in the full bar's first deck, and by itself at the end of a phone's timeframes. */
+  #view: { deck: HTMLElement; key: HTMLElement } | null = null;
+  hostView(deck: HTMLElement, key: HTMLElement): void { this.#view = { deck, key }; this.#arrange(); }
   onSelectMarket: (id: string) => void = () => {};
   /** The person applied a venue selection (a server brings the new feeds up some seconds later). */
   onVenuesApplied: () => void = () => {};
@@ -1363,13 +1371,8 @@ export class Toolbar {
     actions.onListChanged = () => { if (panel && openedPanel() === panel) panel.render(build); };
   }
 
-  /** The Back up and restore panel (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
-  openBackup(anchor: HTMLElement): void {
-    const ui = newBackupState();
-    const build = (_tools: HTMLElement, body: HTMLElement): void => buildBackup(body, () => { if (panel && openedPanel() === panel) panel.render(build); }, ui);
-    // Opened from the Layouts panel, whose button is the same: a toggle would only close that one.
-    const panel = openPanel(anchor, { title: t('Back up and restore'), width: 420, align: 'right' }, build);
-  }
+  /** My data (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
+  openBackup(anchor: HTMLElement): void { openMyData(anchor); }
 
   /** The Data window: from its button, or a pane's own at that pane's set. Its anchor is the status bar's button, or the Plus button for someone looking at the samples. */
   openData(set?: SetId, from?: HTMLElement): void {
@@ -1631,6 +1634,7 @@ export class Toolbar {
       } else {
         this.#decks = this.#buildCustomDecks(activeSpec, inCorner, unhosted);
       }
+      if (this.#view) this.#decks.unshift(this.#view.deck);
       this.#prepareCollapsibleDecks();
       // The update notice is a line of the status bar, where it covers nothing (under the bar it would lie over the map's own buttons);
       // without a status bar it waits under the bar with the others.
@@ -1662,7 +1666,7 @@ export class Toolbar {
         // fold arrow's place (Karl, 2026-12-07: "maybe replacing the collapse button with the plus button"; nine keys did not fit, and the
         // arrow was already cut off on the Tape tab), and folding the bar is a tile of Settings there (mobile.css `.has-plus`).
         el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#installBar.root, this.#spacer, this.#tapeView, this.#waves, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
-        el('div', { class: 'tb-row tb-time' }, this.#timeframes, this.#recenter)),
+        el('div', { class: 'tb-row tb-time' }, this.#timeframes, ...(this.#view ? [this.#view.key] : []), this.#recenter)),
       this.#expand, this.#notice.root, this.#coinNotice, this.#invite.root, this.#update.root);
   }
 
@@ -2147,8 +2151,8 @@ export class Toolbar {
       return sec;
     };
     const tiles = (...children: HTMLElement[]): HTMLElement => el('div', { class: 'sheet-tiles' }, ...children);
-    // Back up and restore: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
-    const backup = button(t('Back up and restore'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
+    // My data: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
+    const backup = button(t('My data'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
     // On a phone Plus has the fold arrow's place in the bar: folding it is here.
     const fold = button(t('Hide the controls'), () => { this.#sheet?.close(); this.store.set({ barCollapsed: true }); });
     // The tab's own settings, first. On the Liq tab the levels' control itself (the one its Scales key opens), let go when the sheet closes.
@@ -2638,6 +2642,7 @@ export class Toolbar {
       onEditCustomTheme: () => this.#openThemeEditor(),
       onCustomizeBar: () => this.openBarCustomizer(),
       onApplied: () => this.refitAppearance(),
+      view: this.otherView()?.studio() ?? null,
     });
   }
 

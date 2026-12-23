@@ -52,6 +52,6 @@ test('the lens is drawn over the bar but is no piece of glass: not in the medium
   const surfaces = glass.slice(glass.indexOf('const SURFACES'), glass.indexOf('\n', glass.indexOf('const SURFACES')));
   assert.doesNotMatch(surfaces, /waves-btn/);
   assert.doesNotMatch(glass.slice(glass.indexOf('#measure(): Surface[]'), glass.indexOf('#layoutKey()')), /LENS/);
-  // A classic key's face is solid: nothing is drawn behind it.
-  assert.match(glass, /dataset\.frame === 'bevel' \? null : document\.querySelector<HTMLElement>\(LENS\)/);
+  // A classic key's face is solid: nothing is drawn behind it. The Macro view's bar has no such key.
+  assert.match(glass, /frame === 'bevel' \|\| view === 'macro' \? null : document\.querySelector<HTMLElement>\(LENS\)/);
 });

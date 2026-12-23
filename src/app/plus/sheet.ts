@@ -41,7 +41,7 @@ let first: number | null | undefined;
  * Where a demo goes: the sheet calls `mount` once its opening has started (the demo builds its numbers when it mounts), with the card that
  * hosts it and the three feature pictures' hosts; it returns what stops it. Set by plus/sheet-entry.ts (tests give their own).
  */
-export interface DemoMount { (stage: HTMLElement | null, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions?: HTMLElement | null; trades?: HTMLElement | null; heal?: HTMLElement | null }): { destroy(): void } }
+export interface DemoMount { (stage: HTMLElement | null, visuals: { history: HTMLElement; layers: HTMLElement | null; groups: HTMLElement; positions?: HTMLElement | null; trades?: HTMLElement | null; compass?: HTMLElement | null; heal?: HTMLElement | null }): { destroy(): void } }
 let mountDemo: DemoMount | null = null;
 /** The demo's module gives the sheet its mount (tests give their own). */
 export function demoWith(mount: DemoMount | null): void { mountDemo = mount; }
@@ -55,8 +55,8 @@ export function focusBack(opener: HTMLElement): HTMLElement | null {
   return [opener, document.querySelector<HTMLElement>('.toolbar .plus-btn'), document.querySelector<HTMLElement>('.toolbar .more-btn')].find(shown) ?? null;
 }
 
-/** Open the presentation sheet from `opener` (the Plus button, a lock, the pop-up's See what Plus adds): its focus comes back there. */
-export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy' | 'saveFailed' | 'keepAgain' | 'forget' | 'takesKeys'>> = plus()): void {
+/** Open the presentation sheet from `opener` (the Plus button, a lock, the pop-up's See what Plus adds): its focus comes back there. `at`: the section it opens at, for a lock whose feature has one. */
+export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'until' | 'subscribe'> & Partial<Pick<Plus, 'pass' | 'why' | 'unverified' | 'unstored' | 'unverifiedWhy' | 'saveFailed' | 'keepAgain' | 'forget' | 'takesKeys'>> = plus(), at?: string): void {
   open?.close(false);
   const close = el('button', { type: 'button', class: 'px-x', ariaLabel: t('Close') }, el('span', { class: 'px-x-mark', ariaHidden: 'true' }), el('span', { class: 'px-x-text', textContent: t('Close') }));
   const onPillText = el('span', { textContent: t('Plus is on in this browser') });
@@ -191,7 +191,10 @@ export function openSheet(opener: HTMLElement, member: Pick<Plus, 'state' | 'unt
   };
   // The demo's numbers build when it mounts: after the opening has started, so the sheet comes at once.
   let demo: { destroy(): void } | null = null;
-  const mountTimer = window.setTimeout(() => { if (mountDemo && open?.close === finish) demo = mountDemo(phone ? null : stage, feats.hosts); }, 0);
+  const mountTimer = window.setTimeout(() => { if (mountDemo && open?.close === finish) demo = mountDemo(phone ? null : stage, feats.hosts); toSection(); }, 0);
+  // The section asked for at the top of the sheet: once as it opens, and again with the pictures in, which take room above it.
+  const toSection = (): void => { const s = at ? sheet.querySelector<HTMLElement>(`#${at}`)?.closest<HTMLElement>('.px-feat') : null; if (s) body.scrollTop += s.getBoundingClientRect().top - body.getBoundingClientRect().top - 18; };
+  toSection();
   const finish = (restore: boolean): void => {
     if (open?.close !== finish) return;
     open = null;

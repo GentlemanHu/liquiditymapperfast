@@ -157,3 +157,6 @@ export function bindPassIssuer(pass: string, apiUrl: string): void {
 
 /** The issuer origin previously bound to `pass`, or `null` when not recorded by `Plus`. */
 export const boundPassIssuer = (pass: string): string | null => passIssuers.get(pass) ?? null;
+
+/** The presentation's section about the Macro view's Compass (present.ts): its locked dial there opens the sheet at it. */
+export const COMPASS_SECTION = 'px-f-compass';
