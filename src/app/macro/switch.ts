@@ -79,7 +79,7 @@ export class ViewSwitch {
     closeMenus(); closePanel();
     page.root.style.setProperty('--mc-foot', `${this.host.foot()}px`);
     this.now = 'macro'; this.host.covered(true); if (moves) main.classList.add('mc-shrinking');
-    this.#put(true); this.#say(); const ready = page.show(); this.#lineUp(); if (moves) turnOver(page.bar.root);
+    this.#put(true); this.#say(); const ready = page.show(); this.#lineUp(); if (moves) turnOver(page.bar.root, true);
     if (!moves) { await ready; return; }
     // The live view stays on top while the history loads (a moment, the first time), then shrinks into it.
     await Promise.race([ready, new Promise(done => window.setTimeout(done, 2500))]);
@@ -93,7 +93,7 @@ export class ViewSwitch {
     if (!quick && !still() && from.t1 > from.t0 && from.box.width > 1 && page.chart.days.n && !page.folded) {
       this.host.main.classList.add('mc-shrinking'); const end = over(page, from); page.chart.go(end.t0, end.t1, MS); await this.#move(page, from);
     }
-    this.now = 'live'; this.#put(false); this.#settle(); page.hide(); this.host.covered(false); this.#say(); if (!quick) turnOver(this.host.bar); return false;
+    this.now = 'live'; this.#put(false); this.#settle(); page.hide(); this.host.covered(false); this.#say(); if (!quick) turnOver(this.host.bar, false); return false;
   }
   /**
    * The Macro bar's switch stands on the very spot the live view's does, so it can be thrown back under the same finger: its deck as large as that
@@ -139,10 +139,10 @@ function address(macro: boolean): void {
   if (url.href !== location.href) window.history.replaceState(window.history.state, '', url);
 }
 /** The decks of a bar turn over one after another, as the figures of a departure board do; the switch itself stays where it is. */
-function turnOver(bar: HTMLElement): void {
+function turnOver(bar: HTMLElement, down: boolean): void {
   if (still()) return;
   [...bar.children].forEach((d, i) => { if (d instanceof HTMLElement) d.style.setProperty('--turn-at', String(i)); });
-  bar.classList.add('mc-turning'); window.setTimeout(() => bar.classList.remove('mc-turning'), TURN_MS);
+  bar.classList.toggle('up', !down); bar.classList.add('mc-turning'); window.setTimeout(() => bar.classList.remove('mc-turning', 'up'), TURN_MS);
 }
 
 const MACRO_TIP = (): string => t('The Macro view: the whole price history, what the coins cost their holders, the cycle indicators and the drawing tools');

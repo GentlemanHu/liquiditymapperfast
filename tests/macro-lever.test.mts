@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { endAt, otherView, placeAt } from '../src/app/macro/lever.ts';
+import { otherView, pulledBy } from '../src/app/macro/lever.ts';
 
-test('the lever follows a hand along its slot and stops at both ends', () => {
-  // A slot of 51 px that begins at 16, a lever of 19.
-  assert.equal(placeAt(16 + 9.5, 16, 51, 19), 0);
-  assert.equal(placeAt(16 + 51 - 9.5, 16, 51, 19), 1);
-  assert.equal(placeAt(16 + 25.5, 16, 51, 19), 0.5);
-  assert.equal(placeAt(-200, 16, 51, 19), 0);
-  assert.equal(placeAt(900, 16, 51, 19), 1);
-  // A slot no taller than its lever has no way to go, and no number that is none.
-  assert.ok(Number.isFinite(placeAt(20, 16, 19, 19)));
+test('pulled, the lever gives at half the pace of the hand, and then it is over', () => {
+  // 32 px to go.
+  assert.deepEqual(pulledBy(0, 32), { place: 0, over: false });
+  assert.deepEqual(pulledBy(8, 32), { place: 0.125, over: false });
+  assert.equal(pulledBy(21, 32).over, false);
+  assert.equal(pulledBy(22, 32).over, true);
+  // Pulled the other way, against its own end, it stays.
+  assert.deepEqual(pulledBy(-40, 32), { place: 0, over: false });
 });
 
-test('let go, it always falls to one of its two ends', () => {
-  for (let k = 0; k <= 100; k++) assert.ok(['live', 'macro'].includes(endAt(k / 100)));
-  assert.equal(endAt(0), 'live'); assert.equal(endAt(0.49), 'live'); assert.equal(endAt(0.51), 'macro'); assert.equal(endAt(1), 'macro');
+test('there is no place between its two ends the lever could be left at', () => {
+  for (let by = 0; by <= 80; by++) { const q = pulledBy(by, 32); assert.ok(q.over || q.place < 0.34, `${by} px`); assert.ok(q.place <= 1 / 3 + 1e-9); }
+  // A slot no taller than its lever has no way to go, and no number that is none.
+  assert.ok(Number.isFinite(pulledBy(3, 0).place)); assert.ok(Number.isFinite(pulledBy(0, -4).place));
 });
 
 test('there is one other end', () => {

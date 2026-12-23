@@ -19,12 +19,12 @@
 .mc-lv-lit { fill: none; stroke: var(--hi); stroke-width: 1; opacity: .75; }
 .mc-lv-ribs { stroke: color-mix(in srgb, var(--text) 60%, transparent); stroke-width: 1.2; stroke-linecap: round; }
 .mc-lv-lamp { fill: var(--bid); }
-.mc-end { align-self: center; padding: 2px 3px 2px 0; border-radius: 2px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--muted); white-space: nowrap; outline: none; }
+.mc-end { align-self: center; padding: 2px 3px 2px 0; border-radius: 2px; font-size: 12px; line-height: 15px; font-weight: 500; color: var(--text); white-space: nowrap; outline: none; }
 .mc-end::after { content: attr(data-word); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 700; }
-.mc-end[aria-checked="true"] { font-weight: 700; color: var(--text); }
+.mc-end[aria-checked="true"] { font-weight: 700; }
 .mc-end:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
 /* Under the pointer it leans the way it would go. */
-@media (hover: hover) { .mc-throw:hover .mc-end { color: var(--text); } .mc-throw:hover .mc-slot > i { background: var(--text); } .mc-throw[data-at="live"]:hover .mc-lever > svg { translate: 0 2px; } .mc-throw[data-at="macro"]:hover .mc-lever > svg { translate: 0 -2px; } }
+@media (hover: hover) { .mc-throw:hover .mc-slot > i { background: var(--text); } .mc-throw[data-at="live"]:hover .mc-lever > svg { translate: 0 2px; } .mc-throw[data-at="macro"]:hover .mc-lever > svg { translate: 0 -2px; } }
 .mc-throw.knock .mc-lever > svg { animation: mc-knock .18s ease-out; }
 .mc-throw[data-at="live"].knock { --knock: -2px; } .mc-throw[data-at="macro"].knock { --knock: 2px; }
 @keyframes mc-knock { 40% { translate: 0 var(--knock); } }
@@ -36,9 +36,11 @@ html[data-frame="textmode"] .mc-slot::before { border-radius: 0; box-shadow: ins
 /* The live view keeps its place and size while it is away, so nothing in it is laid out again. */
 html[data-view="macro"] #app > :is(.toolbar, main, .dock) { visibility: hidden; }
 html[data-view="macro"] #app > main.mc-shrinking { visibility: visible; position: relative; z-index: 45; transform-origin: 0 0; pointer-events: none; will-change: transform, opacity; }
-/* One deck after another turns over. */
+/* One deck after another turns over, down where the lever went down and up where it went up. */
 .toolbar.mc-turning > .deck:not(.deck-view) { transform-origin: 50% 0; backface-visibility: hidden; animation: mc-turn .3s cubic-bezier(.2, .8, .3, 1) calc(var(--turn-at, 0) * 24ms) both; }
 @keyframes mc-turn { from { transform: perspective(420px) rotateX(-88deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.toolbar.mc-turning.up > .deck:not(.deck-view) { transform-origin: 50% 100%; animation-name: mc-turn-up; }
+@keyframes mc-turn-up { from { transform: perspective(420px) rotateX(88deg); opacity: 0; } to { transform: none; opacity: 1; } }
 /* Thrown, and its view not there yet: the lamp on the lever runs. */
 .mc-throw[data-coming] .mc-lv-lamp { fill: var(--caution); animation: mc-wait .45s ease-in-out .3s infinite alternate; }
 @keyframes mc-wait { to { opacity: .25; } }

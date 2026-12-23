@@ -6,16 +6,18 @@ import type { ViewName } from './switch.ts';
 /**
  * The switch between the page's two views, as a thing: one lever in one slot, with a place at each end and a word beside each place. Everywhere
  * else in the bar a lamp can be lit beside another; a lever stands at one end or at the other, so it says before it is ever pressed that the page
- * shows one view at a time (Karl, 2026-12-23). A press on a word sends it there, a press on the slot to its other end, and it can be pulled. In a
- * touch screen's bar all of it is one key: its words are smaller than a finger.
+ * shows one view at a time (Karl, 2026-12-23). A press on a word sends it there, a press on the slot to its other end. Pulled, it gives against a
+ * spring and then goes over by itself, so there is no place between its two that it could be left at. In a touch screen's bar all of it is one key:
+ * its words are smaller than a finger.
  */
 export interface Lever { readonly root: HTMLElement; set(at: ViewName, coming?: boolean): void }
 
-const PULLED = 3;
-/** Where the lever stands for a pointer at `y`: 0 at the upper end, 1 at the lower (the slot's top and height, the lever's height, all as they are on the screen). */
-export const placeAt = (y: number, top: number, height: number, lever: number): number => Math.max(0, Math.min(1, (y - top - lever / 2) / Math.max(1, height - lever)));
-/** The end it falls to when it is let go: the nearer one. */
-export const endAt = (place: number): ViewName => place > 0.5 ? 'macro' : 'live';
+/** A hand that moved this far (px) pulls; a press may tremble as far as the second and is still a press. */
+const PULLED = 3, PRESSED = 8;
+/** How far of its way the lever gives before it goes over. */
+const GIVES = 1 / 3;
+/** What a pull of `by` px towards the other end does to a lever that has `way` px to go: it follows at half the hand's pace, and a third of the way along it is over. */
+export const pulledBy = (by: number, way: number): { readonly place: number; readonly over: boolean } => { const k = Math.max(0, by) / Math.max(1, way) / 2; return { place: Math.min(GIVES, k), over: k >= GIVES }; };
 export const otherView = (at: ViewName): ViewName => at === 'live' ? 'macro' : 'live';
 
 /** The lever: a ridged grip with a lamp across it and a nose towards the word it stands at. */
@@ -35,6 +37,7 @@ export function viewLever(now: ViewName, says: Readonly<Record<ViewName, { word:
   const send = (to: ViewName): void => { if (to !== at()) { pick(to); return; } root.classList.remove('knock'); void root.offsetWidth; root.classList.add('knock'); };
 
   let down: { id: number; y: number; pulled: boolean } | null = null, skip = false;
+  const loose = (): void => { root.classList.remove('held'); root.style.removeProperty('--at'); };
   // A press leaves the keyboard where it was: the arrow keys go on moving the chart, and throw the lever only for someone who came to it by Tab.
   root.addEventListener('mousedown', e => e.preventDefault());
   root.addEventListener('pointerdown', e => { if (e.button === 0) { down = { id: e.pointerId, y: e.clientY, pulled: false }; skip = false; } });
@@ -42,12 +45,14 @@ export function viewLever(now: ViewName, says: Readonly<Record<ViewName, { word:
     if (!down || e.pointerId !== down.id) return;
     // Held only once it is being pulled: a press held from the start would no longer say which word it was on.
     if (!down.pulled) { if (Math.abs(e.clientY - down.y) < PULLED) return; down.pulled = true; root.classList.add('held'); try { root.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer knows */ } }
-    const s = slot.getBoundingClientRect(); root.style.setProperty('--at', placeAt(e.clientY, s.top, s.height, grip.getBoundingClientRect().height).toFixed(3));
+    const up = at() === 'macro', q = pulledBy((e.clientY - down.y) * (up ? -1 : 1), slot.getBoundingClientRect().height - grip.getBoundingClientRect().height);
+    if (q.over) { down = null; skip = true; loose(); pick(otherView(at())); return; }
+    root.style.setProperty('--at', (up ? 1 - q.place : q.place).toFixed(3));
   });
+  /** Let go before it went over, it springs back; the press of a hand that only trembled is a press all the same. */
   const drop = (e: PointerEvent, kept: boolean): void => {
     if (!down || e.pointerId !== down.id) return;
-    const { pulled } = down, place = Number(root.style.getPropertyValue('--at')); down = null; if (!pulled) return;
-    skip = kept; root.classList.remove('held'); root.style.removeProperty('--at'); if (kept && endAt(place) !== at()) pick(endAt(place));
+    const { pulled, y } = down; down = null; if (!pulled) return; skip = kept && Math.abs(e.clientY - y) > PRESSED; loose();
   };
   root.addEventListener('pointerup', e => drop(e, true)); root.addEventListener('pointercancel', e => drop(e, false));
   root.addEventListener('click', e => {
