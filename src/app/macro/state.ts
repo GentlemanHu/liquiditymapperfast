@@ -51,6 +51,8 @@ export interface MacroSettings {
   ruler: DrawRuler;
   /** The tool last used of each family: the one its key in the rail takes up. */
   tools: Record<string, string>;
+  /** How tall a strip under the price stands where a hand has set it: a share of the chart, by its id. */
+  tall: Record<string, number>;
   /** Whether the rail of drawing tools is out (not on a phone, where it covers the chart: there it is asked for each time). */
   tray: boolean;
 }
@@ -59,7 +61,7 @@ export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
   grain: 'auto', scale: 'log', on: ['sma200w', 'realized'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
   by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
-  compass: { on: true, line: true, rails: false, stripes: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tray: true,
+  compass: { on: true, line: true, rails: false, stripes: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, tray: true,
 };
 
 /** The most indicators drawn at once and pinned to the bar: more is a chart nobody reads. */
@@ -72,9 +74,10 @@ const oneOf = <T extends string>(v: unknown, all: readonly T[], fallback: T): T 
 /** Settings from storage: what is missing or not one of the choices is the default. */
 export function readMacroSettings(saved: unknown): MacroSettings {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>, d = MACRO_DEFAULTS;
-  const by: Record<string, number> = {}, tools: Record<string, string> = {}, c = (s.catches && typeof s.catches === 'object' ? s.catches : {}) as Record<string, unknown>, q = (s.compass && typeof s.compass === 'object' ? s.compass : {}) as Record<string, unknown>;
+  const by: Record<string, number> = {}, tools: Record<string, string> = {}, tall: Record<string, number> = {}, c = (s.catches && typeof s.catches === 'object' ? s.catches : {}) as Record<string, unknown>, q = (s.compass && typeof s.compass === 'object' ? s.compass : {}) as Record<string, unknown>;
   if (s.by && typeof s.by === 'object') for (const [id, k] of Object.entries(s.by)) if (ID.test(id) && typeof k === 'number' && k >= 0.01 && k <= 10_000) by[id] = k;
   if (s.tools && typeof s.tools === 'object') for (const [family, id] of Object.entries(s.tools)) if (ID.test(family) && typeof id === 'string' && ID.test(id)) tools[family] = id;
+  if (s.tall && typeof s.tall === 'object') for (const [id, k] of Object.entries(s.tall)) if (ID.test(id) && typeof k === 'number' && k >= 0.03 && k <= 0.9) tall[id] = k;
   return {
     grain: oneOf(s.grain, ['auto', 'day', 'week', 'month'] as const, d.grain), scale: oneOf(s.scale, SCALES, d.scale),
     on: ids(s.on, MOST_ON) ?? [...d.on], pins: ids(s.pins, MOST_PINS) ?? [...d.pins], by,
@@ -84,7 +87,7 @@ export function readMacroSettings(saved: unknown): MacroSettings {
     turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke), stay: flag(s.stay, d.stay),
     compass: { on: flag(q.on, d.compass.on), line: flag(q.line, d.compass.line), rails: flag(q.rails, d.compass.rails), stripes: flag(q.stripes, d.compass.stripes) },
     draw: readDrawSettings(s.draw), catches: Object.fromEntries((Object.keys(CATCHES) as (keyof Catches)[]).map(k => [k, flag(c[k], CATCHES[k])])) as unknown as Catches,
-    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tray: flag(s.tray, d.tray),
+    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tall, tray: flag(s.tray, d.tray),
   };
 }
 

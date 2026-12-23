@@ -18,6 +18,9 @@ test('nothing saved, or nothing readable, is the defaults; each field stands by 
   assert.equal(readMacroSettings({ tint: 0.15 }).tint, 0.15); assert.equal(readMacroSettings({ on: Array.from({ length: 40 }, (_, i) => `id${i}`), pins: Array.from({ length: 40 }, (_, i) => `id${i}`) }).on.length, MOST_ON); assert.equal(readMacroSettings({ pins: Array.from({ length: 40 }, (_, i) => `id${i}`) }).pins.length, MOST_PINS);
   assert.deepEqual(readMacroSettings(JSON.parse(JSON.stringify(s))), s, 'what is written is read as it was');
 });
+test('how tall a strip was pulled is kept by its id, and only where it can be', () => {
+  assert.deepEqual(readMacroSettings({ tall: { compass: 0.4, rsiw: 0.02, puell: 2, mvrv: 'x', 'NOT AN ID': 0.3 } }).tall, { compass: 0.4 }); assert.deepEqual(readMacroSettings({ tall: 'x' }).tall, {});
+});
 test('a change is kept and told once, after all of it is made; a storage that refuses loses nothing on the page', () => {
   const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } } as unknown as Storage, s = new MacroStore(storage), heard: string[][] = []; const off = s.subscribe((_, changed) => heard.push([...changed]));
   s.set({ scale: 'linear', tint: 0.5 }); assert.deepEqual(heard, [['scale', 'tint']]); assert.equal(JSON.parse(kept.get(MACRO_KEY)!).tint, 0.5); assert.equal(new MacroStore(storage).state.scale, 'linear'); off(); s.set({ fold: 'low' }); assert.equal(heard.length, 1);

@@ -83,7 +83,8 @@ export class MacroPage {
       measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, light: id => { chart.lit = id ? chart.lines.filter(l => this.#lineOwner.get(l.id) === id).map(l => l.id) : []; chart.invalidateOver(); }, sources: short => this.#sources(short),
       asOf: () => this.#asOf === null ? null : dayWords(this.#days.from + this.#asOf * DAY),
     });
-    this.#stripTools = new StripTools(chart, { about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ on: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }) });
+    this.#stripTools = new StripTools(chart, { about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ on: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }), tall: id => this.#tall(id, null, true), isTall: id => id in chart.tall });
+    chart.onTall = (id, share, done) => this.#tall(id, share, done);
     this.bar = new MacroBar({
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, lever: () => this.#lever ??= deps.lever(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: id => this.reading(id), dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
@@ -286,7 +287,7 @@ export class MacroPage {
       if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, since: Math.max(0, r.since), ...(k === 0 && r.made.bands ? { bands: r.made.bands } : {}) }); });
       else strips.push({ id, name: r.i.name(), color, data: r.made.read.subarray(0, n), log: !!r.i.log, place: r.place.subarray(0, n), marks: r.i.marks ?? [], since: Math.max(0, r.since), say: v => r.i.say(v) });
     }
-    chart.days = this.#cut; chart.view.scale = s.scale; chart.grain = s.grain; chart.lines = lines; chart.strips = strips;
+    chart.days = this.#cut; chart.view.scale = s.scale; chart.grain = s.grain; chart.lines = lines; chart.strips = strips; chart.tall = s.tall;
     chart.cost = btc ? this.#cost : null; chart.holders = btc ? s.holders : 'off'; chart.tint = s.tint; chart.ladder = btc && s.ladder && s.holders !== 'off'; chart.halvings = s.halvings && btc;
     chart.turns = s.turns ? [...this.#range(), ...this.#turns.filter(q => q.size >= 0.35)] : []; chart.bubbles = this.#asOf === null ? this.#bubbles : this.#bubbles.filter(b => b.day < n);
     const m = s.measure ? this.ready(s.measure) : null; if (m && chart.measure) chart.measure = { name: m.i.name(), ref: times(m.made.lines[0]!.data, this.by(s.measure)).subarray(0, n) };
@@ -300,6 +301,11 @@ export class MacroPage {
     const d = this.#cut; if (d.n < 2) return [];
     let high = 0; for (let i = 1; i < d.n; i++) if (d.h[i]! > d.h[high]!) high = i; let low = high; for (let i = high; i < d.n; i++) if (d.l[i]! < d.l[low]!) low = i;
     return [{ day: high, side: 'high', p: d.h[high]!, size: Infinity }, ...(d.l[low]! < d.h[high]! * 0.85 ? [{ day: low, side: 'low', p: d.l[low]!, size: Infinity } as const] : [])];
+  }
+  /** A strip as tall as a hand has pulled it (`share` of the chart), kept when it lets go; without a share it goes from its own height to near half of the chart, or back. */
+  #tall(id: string, share: number | null, done: boolean): void {
+    const { [id]: was, ...rest } = this.settings.state.tall, tall = share !== null ? { ...rest, [id]: share } : was ? rest : { ...rest, [id]: 0.45 };
+    if (done) this.settings.set({ tall }); else { this.chart.tall = tall; this.#place(); }
   }
   #place(): void { this.chart.legendBottom = this.#legend.root.offsetHeight + 8; this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
   #say(): void {

@@ -649,7 +649,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'fig', id: 'macro-compass', caption: 'An example: a line of readings through the zones, and the dial that goes with it.' },
       { t: 'list', items: [
         '**The dial** in the bar shows the zone of the day you point at. Press it to draw the Compass. A right-click on it, or the key beside it, opens all it says in one card.',
-        '**The strip** under the price holds every reading since 2011, on a scale that never changes. The numbers in it are the highest and the lowest reading between two halvings.',
+        '**The strip** under the price holds every reading since 2011, on a scale that never changes. The numbers in it are the highest and the lowest reading between two halvings. Pull its top edge up to make it taller, or press the grip on that edge for near half of the chart; the strips of the other indicators do the same.',
         '**A disc** marks the day the reading came into *Value* or *Cycle risk*, **a diamond** the day it came into *Deep value* or *Extreme risk*. It is the day of the entry, which is hardly ever the lowest or the highest. The level runs on as a solid line for as long as that signal holds; where it is dashed, the next entry gives a new one.',
         '**The ruler** beside the price scale shows the same zones as prices of today. Point at a price there, and the dial and the strip say what a close at it would read.',
         '**Right of today** you can point at a price on a day to come, up to two years on. The strip draws the way there, as if the price grew evenly, and the ruler moves to where the zones will be by then. A press keeps it, and [[Esc]] lets it go.',

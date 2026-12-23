@@ -122,6 +122,8 @@ html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 @media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
+.mc-tall::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-tall) center / contain no-repeat; mask: var(--mark-tall) center / contain no-repeat; --mark-tall: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.2 6 1.2l3 3M3 7.8l3 3 3-3M6 1.6v8.8'/%3E%3C/svg%3E"); }
+.script-row-tool > .mc-tall[aria-pressed="true"] { opacity: 1; }
 
 /* Replay: the live map's own bar, with a slider over the years. */
 .mc-chart .mc-replay { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 11px; color: var(--text); background: var(--face, var(--panel)); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); }

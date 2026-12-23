@@ -84,14 +84,14 @@ export class Legend {
 export class StripTools {
   readonly root = el('div', { class: 'mc-striptools' });
   #built = '';
-  constructor(private chart: MacroChart, private host: Pick<LegendHost, 'about' | 'remove'>) {}
+  constructor(private chart: MacroChart, private host: Pick<LegendHost, 'about' | 'remove'> & { /** Make a strip tall, or let it stand as it would again. */ tall(id: string): void; isTall(id: string): boolean }) {}
   place(): void {
     const c = this.chart, key = c.strips.map(s => s.id).join();
     if (key !== this.#built) {
       this.#built = key;
-      this.root.replaceChildren(...c.strips.map(s => { const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); return el('span', { class: 'script-row-tool mc-tools' }, help, off); }));
+      this.root.replaceChildren(...c.strips.map(s => { const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); const tall = el('button', { type: 'button', class: 'mc-tall', ariaLabel: `${t('Taller')}: ${s.name}`, tip: t('Taller, or back again. Pull its top edge for any height.') }); tall.onclick = () => this.host.tall(s.id); return el('span', { class: 'script-row-tool mc-tools' }, tall, help, off); }));
     }
-    [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style; if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
+    [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style, on = String(this.host.isTall(c.strips[i]!.id)), b = n.firstElementChild as HTMLElement; if (b.ariaPressed !== on) b.ariaPressed = on; if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
   }
 }
 

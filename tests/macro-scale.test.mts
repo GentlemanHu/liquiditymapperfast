@@ -1,9 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MacroView, priceTicks, withRoom } from '../src/app/macro/scale.ts';
+import { FOOT_H, stripHeights } from '../src/app/macro/chart.ts';
 
 const near = (a: number, b: number, e = 1e-9): void => assert.ok(Math.abs(a - b) <= e * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
 const view = (scale: 'log' | 'linear'): MacroView => { const v = new MacroView({ t0: 0, t1: 1000, p0: 1, p1: 100 }); v.scale = scale; return v; };
+
+test('strips under the price: their own height until a hand pulls one, and the prices always keep a quarter of the chart', () => {
+  const compass = { id: 'compass', own: 104 }, rsi = { id: 'rsiw', own: 0 }, puell = { id: 'puell', own: 0 }, H = 720;
+  assert.deepEqual(stripHeights(H, [], {}), []); assert.deepEqual(stripHeights(H, [compass], {}), [104]); assert.deepEqual(stripHeights(H, [compass, rsi], {}), [104, 92]);
+  assert.deepEqual(stripHeights(H, [compass, rsi], { compass: 0.45 }), [324, 36], 'one pulled tall leaves the others what is left of half the chart');
+  assert.deepEqual(stripHeights(H, [compass, rsi], { rsiw: 0.3 }), [104, 216]); assert.deepEqual(stripHeights(H, [compass], { compass: 0.03 }), [78], 'no lower than its words need'); assert.deepEqual(stripHeights(H, [rsi], { rsiw: 0.03 }), [34]);
+  for (const h of [260, 420, 720, 1400]) for (const tall of [{ compass: 0.9 }, { compass: 0.9, rsiw: 0.9 }, { rsiw: 0.6, puell: 0.6 }] as Record<string, number>[]) { const out = stripHeights(h, [compass, rsi, puell], tall), sum = out.reduce((a, b) => a + b, 0), least = 78 + 34 + 34; assert.ok(sum <= Math.max(least + 60, h - FOOT_H - h * 0.25 + 2), `${h}: ${out}`); assert.ok(out[0]! >= 78 && out[1]! >= 34 && out[2]! >= 34); }
+});
 
 test('a doubling is as tall anywhere on the log scale, and prices and pixels go there and back', () => {
   const v = view('log');
