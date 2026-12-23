@@ -1,0 +1,88 @@
+import { t } from '../../i18n.ts';
+import { CHAPTER1 } from './ch1.ts';
+import { CHAPTER2 } from './ch2.ts';
+import { CHAPTER3 } from './ch3.ts';
+import { CHAPTER4 } from './ch4.ts';
+import { CHAPTER5 } from './ch5.ts';
+import { CHAPTER6 } from './ch6.ts';
+import { CHAPTER7 } from './ch7.ts';
+import type { Truth } from './truth.ts';
+import { join } from './say.ts';
+import { END, type Answer, type Chapter, type Ctx, type Memory, type Part, type Question, type Verdict } from './types.ts';
+
+/**
+ * How the course goes: which question is open, what has been said, what is remembered, and the way back. It knows nothing of the page, so a test can play it
+ * (tests/macro-course.test.mts), and what it holds is plain data, so it can be left in the middle of a chapter and taken up again another day.
+ */
+export const CHAPTERS: readonly Chapter[] = [CHAPTER1, CHAPTER2, CHAPTER3, CHAPTER4, CHAPTER5, CHAPTER6, CHAPTER7];
+
+/** One question as it was met, to go back to. */
+interface Step { readonly id: string; readonly tries: number; readonly m: Memory; readonly reply: string; readonly words?: readonly string[] }
+/** What is kept on the device. */
+export interface Kept {
+  readonly v: 1;
+  /** The chapters that are finished, each with the sentence as it stood at the end. */
+  readonly done: Readonly<Record<number, string>>;
+  /** The chapter somebody is in, and how they came to its open question. */
+  readonly at: { readonly n: number; readonly trail: readonly Step[] } | null;
+  readonly m: Memory;
+}
+export const NEW: Kept = { v: 1, done: {}, at: null, m: { dk: 0 } };
+
+export class Play {
+  m: Memory; done: Record<number, string>;
+  #n = 0; #trail: Step[] = []; #held: Verdict | null = null; #words: string[] = []; #row = 0;
+  constructor(readonly T: Truth, kept: Kept = NEW) { this.m = { ...kept.m }; this.done = { ...kept.done }; const of = CHAPTERS[(kept.at?.n ?? 0) - 1]?.questions; if (kept.at?.trail.length && of && kept.at.trail.every((s, i) => of[s.id] || (s.id === END && i === kept.at!.trail.length - 1))) { this.#n = kept.at.n; this.#trail = [...kept.at.trail]; this.#words = [...(this.#step!.words ?? [])]; } }
+  get kept(): Kept { const trail = this.#trail.map((s, i) => i === this.#trail.length - 1 && this.#words.length ? { ...s, words: this.#words } : s); return { v: 1, done: this.done, at: this.#n && trail.length ? { n: this.#n, trail } : null, m: this.m }; }
+
+  /** The chapter that is open; null: the first page. */
+  get chapter(): Chapter | null { return CHAPTERS[this.#n - 1] ?? null; }
+  get #step(): Step | undefined { return this.#trail[this.#trail.length - 1]; }
+  /** The open question's name; END once the chapter is through. */
+  get id(): string { return this.#step?.id ?? END; }
+  get question(): Question | null { return this.chapter?.questions[this.id] ?? null; }
+  /** What the page said to the last answer. */
+  get reply(): string { return this.#held ? this.#held.say : this.#step?.reply ?? ''; }
+  get ctx(): Ctx { return { T: this.T, m: this.m, tries: this.#step?.tries ?? 0 }; }
+  /** What was answered and is still being looked at; the next question waits. */
+  get held(): Verdict | null { return this.#held; }
+  /** The words of the sentence tapped so far. */
+  get words(): readonly string[] { return this.#words; }
+  /** How far the chapter has come: questions met, and about how many there are on any way through. */
+  get met(): number { return new Set(this.#trail.map(s => s.id)).size; }
+  /** Where to go on: the chapter that is open, or the first that isn't done yet. */
+  get next(): number { return this.#n && this.id !== END ? this.#n : CHAPTERS.find(c => !(c.n in this.done))?.n ?? 0; }
+
+  begin(n: number): void { const c = CHAPTERS[n - 1]!; this.#n = n; this.#held = null; this.#words = []; this.#trail = [{ id: c.first, tries: 0, m: { ...this.m }, reply: '' }]; }
+  /** Take up a chapter that was left, or go to the first page and leave it there. */
+  open(n: number): void { if (n && this.#n === n && this.#trail.length && this.id !== END) return; if (n) this.begin(n); }
+
+  answer(a: Answer): Verdict {
+    const q = this.question!; let v = q.judge(a, this.ctx); v = this.#nudge(a, v); if (a.kind === 'dk' && !(v.tag.startsWith('dk') && v.next === this.id)) this.m = { ...this.m, dk: this.m.dk + 1 };
+    this.m = { ...this.m, ...v.keep }; if (v.look || v.truth !== undefined) this.#held = v; else this.#go(v); return v;
+  }
+  /** Whoever says "I don't know" three times running hears what a guess is good for. Not in the chapters where nobody can know. */
+  #nudge(a: Answer, v: Verdict): Verdict {
+    this.#row = a.kind === 'dk' ? this.#row + 1 : 0; if (this.#row !== 3 || this.#n === 4 || this.#n > 5) return v; const say = t('By the way: a wrong guess is worth something here. It picks what you see next.'); return { ...v, say: v.say ? `${v.say} ${say}` : say };
+  }
+  /** On to what the last answer led to. */
+  on(): void { const v = this.#held; if (v) { this.#held = null; this.#go(v); } }
+  #go(v: Verdict): void {
+    const s = this.#step!, again = v.next === s.id; this.#words = [];
+    if (v.next === END) { const c = this.chapter!; this.done = { ...this.done, [c.n]: c.own(this.ctx) }; this.#trail = [...this.#trail, { id: END, tries: 0, m: { ...this.m }, reply: '' }]; return; }
+    this.#trail = [...this.#trail, { id: v.next, tries: again ? s.tries + 1 : 0, m: { ...this.m }, reply: v.say }];
+  }
+  get canBack(): boolean { return this.#held !== null || this.#trail.length > 1; }
+  /** Back to the question before, as if it had not been answered. */
+  back(): void { if (this.#held) { this.#held = null; this.m = { ...this.#step!.m }; return; } if (this.#trail.length < 2) return; this.#trail = this.#trail.slice(0, -1); this.m = { ...this.#step!.m }; this.#words = [...(this.#step!.words ?? [])]; }
+  /** A word of the sentence tapped. */
+  tap(id: string): void { this.#words = this.#words.includes(id) ? this.#words : [...this.#words, id]; }
+  /** One of the words that go too far and weren't tapped, with what there is to say to it. */
+  passed(): string {
+    const p = this.#parts.find(z => z.far === 'yes' && z.id && !this.#words.includes(z.id)); if (!p) return ''; const word = { word: p.text.replace(/[.,:]$/, '') };
+    return join(this.#words.length ? t('You let one pass: “{word}”.', word) : t('You let them all pass. Take “{word}”.', word), p.say);
+  }
+  /** What the page says to a tapped word. */
+  word(id: string): string { const p = this.#parts.find(z => z.id === id); return p ? join(p.far === 'yes' && t('Yes.'), p.say) : ''; }
+  get #parts(): readonly Part[] { const k = this.question?.control(this.ctx); return k?.do === 'words' ? k.parts : []; }
+}
