@@ -211,7 +211,7 @@ export const CHAPTER1: Chapter = {
       },
     },
     high: {
-      ask: c => t('Now the opposite day: {day}, the highest close ever, {price}. How many of 100 coins were at a loss?', { day: day(c.T, from(c, HIGH)), price: usd(c.T.close(from(c, HIGH))) }),
+      ask: c => t('Now the opposite day: {day}, a new record at {price}. How many of 100 coins were at a loss?', { day: day(c.T, from(c, HIGH)), price: usd(c.T.close(from(c, HIGH))) }),
       control: () => ({ do: 'coins' }),
       scene: c => see(c, '2013-01-01', HIGH, [{ k: 'flag', day: from(c, HIGH), words: `${short(c.T, from(c, HIGH))} · ${usd(c.T.close(from(c, HIGH)))}` }], { cut: from(c, HIGH) }),
       judge(a, c) {
@@ -228,7 +228,7 @@ export const CHAPTER1: Chapter = {
       judge(a, c) {
         const at = from(c, HIGH), base = this.scene(c), look: Scene = { ...base, marks: [...base.marks!, { k: 'hundred', day: at }] };
         if (a.kind === 'day' && !c.tries) return a.day === at ? { tag: 'the day itself', next: 'none', say: t('That’s the day itself. Look before it.') } : { tag: 'a day', next: 'none', say: t('{day}: {price}. Lower, so its coins are in profit.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }) };
-        return { tag: a.kind === 'none' ? 'there-is-none' : a.kind === 'dk' ? 'dk' : 'a-second-one', next: 'words', truth: 0, look, say: join(a.kind === 'day' && a.day !== at && t('{day}: {price}, lower again.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }), t('There is none: it was the highest close ever. Not even 1 of 100 coins was at a loss. On such a day it can’t be otherwise, so it’s no news.')) };
+        return { tag: a.kind === 'none' ? 'there-is-none' : a.kind === 'dk' ? 'dk' : 'a-second-one', next: 'words', truth: 0, look, say: join(a.kind === 'day' && a.day !== at && t('{day}: {price}, lower again.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }), t('There is none: never before had it closed higher. Not even 1 of 100 coins was at a loss. On such a day it can’t be otherwise, so it’s no news.')) };
       },
     },
     words: {

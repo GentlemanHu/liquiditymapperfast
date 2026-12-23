@@ -1,6 +1,6 @@
 import { t, tn } from '../../i18n.ts';
 import { history, rings } from './ch2.ts';
-import { FALL_OF, about, day, daysWords, fallName, fallOf, join, list, lowDay, month, pct, short, usd } from './say.ts';
+import { FALL_OF, about, day, daysWords, fallName, fallOf, join, list, lowDay, month, near, pct, short, usd } from './say.ts';
 import type { Bell, FallId } from './truth.ts';
 import { END, type Chapter, type Ctx, type Mark, type Pick, type Scene, type Verdict } from './types.ts';
 
@@ -96,8 +96,8 @@ export const CHAPTER3: Chapter = {
       },
     },
     good: {
-      lead: c => t('Say a bell rings when half of all coins are at a loss for the first time in a fall. Since 2011 the price fell by half or more eight times. In six of those falls the bell rang, in spring 2013 ({a}) and in spring 2021 ({b}) it didn’t.', { a: deep(c, 'spring2013'), b: deep(c, 'spring2021') }),
-      ask: () => t('Each of the six shows how much further the price fell. Tap the ones you’d call a good sign.'),
+      lead: c => t('Say a bell rings when half of all coins are at a loss for the first time in a fall. Since 2011 the price fell by half or more eight times. Six times the bell rang; in spring 2013 ({a}) and spring 2021 ({b}) it didn’t.', { a: deep(c, 'spring2013'), b: deep(c, 'spring2021') }),
+      ask: c => t('Each of the six shows how much further the price fell, for 2026 up to {day}. Tap the ones you’d call a good sign.', { day: near(c.T, c.T.x) }),
       control: c => ({ do: 'pick', of: tapped(c, HALF), many: true }), scene: c => history(c, [strip(HALF)]),
       judge(a, c) {
         const L = limit(c), fits = within(c), names = (ids: readonly FallId[]): string => list(ids.map(name)), w = { limit: L, k: fits.length, years: names(fits) };
@@ -160,7 +160,7 @@ export const CHAPTER3: Chapter = {
         const first = a.kind === 'count' ? '' : t('Then take {n}, as at the last two.', w);
         if (!b) return { tag: 'never', next, keep, look, say: join(first, t('Silent again, with {seen} of 100 at a loss and the price {deep} % lower.', w), sum) };
         const d = { day: day(c.T, b.day), price: price(c, b.day), f: pct(b.further), ...w };
-        return { tag: a.kind !== 'count' ? 'dk' : good(c, b) ? 'within-the-limit' : 'too-early', next, keep, look, say: join(first, b.further < 0.005 ? t('It rang on {day}, the day of the lowest close so far.', d) : t('It rang on {day} at {price}, and by {now} the price had fallen another {f} %.', d), sum) };
+        return { tag: a.kind !== 'count' ? 'dk' : good(c, b) ? 'within-the-limit' : 'too-early', next, keep, look, say: join(first, b.further < 0.005 ? t('It rang on {day}, the day of the lowest close up to then.', d) : t('It rang on {day} at {price}, and by {now} the price had fallen another {f} %.', d), sum) };
       },
     },
     eighty: {

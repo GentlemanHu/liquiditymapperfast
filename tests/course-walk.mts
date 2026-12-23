@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Days } from '../src/app/macro/candles.ts';
 import { CHAPTERS, NEW, Play } from '../src/app/macro/course/play.ts';
 import { SERIES, Truth } from '../src/app/macro/course/truth.ts';
 import type { Answer, Control, Ctx, Memory, Question } from '../src/app/macro/course/types.ts';
@@ -8,10 +9,22 @@ import { readChain, readCost, readLeft, readPrices, type ChainSeries } from '../
 const at = (path: string): string => `src/app/public/macro/${path}`;
 const bytes = (path: string): ArrayBuffer => { const b = readFileSync(at(path)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 const json = (path: string): unknown => JSON.parse(readFileSync(at(path), 'utf8'));
-/** The course's numbers, from the files the page itself loads. */
-export async function truth(): Promise<Truth> {
+/**
+ * The same days with more behind them, made up: for half of them the price stands far under every close of this fall, then over every one there ever was; hardly a coin is
+ * in profit, then every one, and each day more losses are taken than on any before.
+ */
+function grown(days: Days, chain: ReadonlyMap<string, ChainSeries>, more: number): [Days, Map<string, ChainSeries>] {
+  const n = days.n + more, late = (i: number): number => i < days.n + more / 2 ? 15_000 : 400_000, on = (a: Float64Array, v: (i: number) => number): Float64Array => Float64Array.from({ length: n }, (_, i) => i < days.n ? a[i]! : v(i)), DAY = 86_400_000;
+  const value = (id: string, i: number, last: number): number => id === 'supply_in_profit_share' ? late(i) < 100_000 ? 15 : 100 : id === 'realized_loss_sum_24h' ? 9e10 : last * 1.1;
+  return [{ from: days.from, n, o: on(days.o, late), h: on(days.h, late), l: on(days.l, late), c: on(days.c, late), v: on(days.v, () => 1e12) }, new Map([...chain].map(([id, s]) => {
+    const ends = Math.round((days.from - s.from) / DAY) + n, last = s.data[s.data.length - 1]!; return [id, { ...s, data: Float64Array.from({ length: ends }, (_, k) => k < s.data.length ? s.data[k]! : value(id, k - (ends - n), last)) }];
+  }))];
+}
+/** The course's numbers, from the files the page itself loads; `more`: that many made-up days later. */
+export async function truth(more = 0): Promise<Truth> {
   const chain = new Map<string, ChainSeries>(SERIES.map(id => [id, readChain(json(`chain/${id}.json`))!]));
-  return new Truth(readPrices(json('prices/BTC.json'))!.days, chain, (await readCost(bytes('cost.bin')))!, (await readLeft(bytes('left.bin')))!);
+  const days = readPrices(json('prices/BTC.json'))!.days, [d, on] = more ? grown(days, chain, more) : [days, chain];
+  return new Truth(d, on, (await readCost(bytes('cost.bin')))!, (await readLeft(bytes('left.bin')))!);
 }
 
 export const DK: Answer = { kind: 'dk' }, NONE: Answer = { kind: 'none' };

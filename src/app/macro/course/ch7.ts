@@ -1,6 +1,6 @@
 import { t, tn } from '../../i18n.ts';
 import { LOWS_LIT, LAMPS } from './lamps.ts';
-import { about, day, join, list, lowMonth, near, pct, short, times, usd } from './say.ts';
+import { about, day, inner, join, list, lowMonth, near, pct, short, times, usd } from './say.ts';
 import { END, type Answer, type Card, type CardId, type Chapter, type Ctx, type Edges, type Scene, type Verdict } from './types.ts';
 
 /**
@@ -121,11 +121,11 @@ export const CHAPTER7: Chapter = {
       judge(a, c) {
         const next = 'twin'; if (a.kind !== 'key') return { tag: 'dk', next, say: t('Then take all three along. Here comes another day.') };
         if (a.key === 'none') return { tag: 'none', next, say: t('None? Then see whether the next day treats you differently.') };
-        const q = chosen(c).find(z => z.id === a.key)!; return { tag: 'a card', next, keep: { held: q.id }, say: t('“{asks} {says}” Hold on to it. Here comes another day.', { asks: q.asks, says: q.says! }) };
+        const q = chosen(c).find(z => z.id === a.key)!; return { tag: 'a card', next, keep: { held: q.id }, say: t('“{asks} {says}” Hold on to it. Here comes another day.', { asks: inner(q.asks), says: inner(q.says!) }) };
       },
     },
     twin: {
-      lead: c => { const q = c.m.held && chosen(c, true).find(z => z.id === c.m.held); return q ? t('You held on to one answer. “{asks}” On the first day: {says}. Here: {second}.', { asks: q.asks, says: q.says!, second: q.second! }) : ''; },
+      lead: c => { const q = c.m.held && chosen(c, true).find(z => z.id === c.m.held); return q ? t('You held on to one answer. “{asks}” On the first day: {says}. Here: {second}.', { asks: inner(q.asks), says: q.says!, second: q.second! }) : ''; },
       ask: () => t('Your three questions again, and another unknown day. Set the lowest and the highest for the next twelve months.'),
       control: c => ({ do: 'edges', ...REACH, cards: chosen(c, true).map(q => ({ id: q.id, asks: q.asks, says: q.second! })) }), scene: c => blind(c, b1(c), { ...(c.m.knew ? { bare: true } : {}), ...(c.m.first ? { pale: c.m.first } : {}) }),
       judge(a, c) { const e = edgesOf(a); return e ? liftSecond(c, e) : { tag: 'dk', next: 'low2', say: t('Then one step at a time again.') }; },
@@ -202,7 +202,7 @@ export const CHAPTER7: Chapter = {
           1: () => t('The first thing you worked out: {n} of 100, and it was the price of their day that decided, not their age.', { n: c.T.seen[c.T.x]! }),
           2: () => c.m.worst ? t('As with the six lows: you called {month} the worst, and then had to say by what.', { month: lowMonth(c.T, c.m.worst) }) : t('As with the six lows: which was the worst depended on what you measured.'),
           3: () => c.m.bell === undefined ? t('As with the bell at half: it rang six times, and five times the price still fell by more than a quarter.') : t('As with your bell of {n}: every number either came too early or stayed silent.', { n: c.m.bell }),
-          4: () => t('As on December 17, 2026: the largest losses ever, and nobody can say who gave up.'),
+          4: () => t('As on December 17, 2026: more losses than on any day before, and nobody can say who gave up.'),
           5: () => t('As with the wall at $84,000: one exchange, one Saturday.'),
           6: () => t('As with the 28 lamps: 25 went out with the price alone.'),
           7: () => { const q = after(c); return t('As with the five stretches: from {f} % lower to {k} times as high. Somebody who shows you one day has picked it.', { f: pct(1 - q.lo), k: Math.round(q.hi) }); },

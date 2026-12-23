@@ -2,7 +2,7 @@ import { t, tn } from '../../i18n.ts';
 import { indicator } from '../catalog.ts';
 import { history } from './ch2.ts';
 import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from './lamps.ts';
-import { about, day, join, near, pct, short, usd } from './say.ts';
+import { about, day, join, month, near, pct, short, usd } from './say.ts';
 import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from './types.ts';
 
 /** 6 · "28 signals say low. They can't all be wrong." How many of them look at anything but the price, and when they were made. */
@@ -79,7 +79,7 @@ export const CHAPTER6: Chapter = {
       },
     },
     highs: {
-      ask: c => t('The lamps say “high” too: {a} of them on the highest close of 2013, {b} on that of 2017, {d} on that of April 2021, {e} on that of November 2021. And on {day}, the highest close ever?', { a: HIGHS_LIT['2013-12-04'], b: HIGHS_LIT['2017-12-16'], d: HIGHS_LIT['2021-04-13'], e: HIGHS_LIT['2021-11-08'], day: day(c.T, at(c, HIGH)) }),
+      ask: c => t('The lamps say “high” too: {a} of them on the highest close of 2013, {b} on that of 2017, {d} on that of April 2021, {e} on that of November 2021. And on that of {month}?', { a: HIGHS_LIT['2013-12-04'], b: HIGHS_LIT['2017-12-16'], d: HIGHS_LIT['2021-04-13'], e: HIGHS_LIT['2021-11-08'], month: month(c.T, at(c, HIGH)) }),
       control: () => ({ do: 'bar', min: 0, max: 30, says: lampCount }), scene: c => highs(c, false),
       judge(a, c) {
         const n = HIGHS_LIT[HIGH], w = { n, b: HIGHS_LIT['2017-12-16'] }, shown = { next: 'when', truth: n, look: highs(c, true) };

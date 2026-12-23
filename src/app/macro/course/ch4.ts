@@ -103,14 +103,14 @@ export const CHAPTER4: Chapter = {
       control: c => ({ do: 'day', from: at(c, D0), to: at(c, D1) }), scene: c => december(c),
       judge(a, c) {
         const most = at(c, MOST), rise = pct(c.T.close(most) / c.T.close(most - 1) - 1), w = { most: near(c.T, most), sum: bn(c.T.taken(most)), rise }, look = december(c, [losses(c)]), next = 'what';
-        if (a.kind !== 'day') return { tag: 'dk', next, look, say: t('It was {most}: ${sum} billion, more than on any day in history. And the price rose {rise} % that day.', w) };
-        if (a.day === most) return { tag: 'right', next, look, say: t('Yes, {most}: ${sum} billion, more than on any day in Bitcoin’s history. And on that day the price rose {rise} %.', w) };
+        if (a.kind !== 'day') return { tag: 'dk', next, look, say: t('It was {most}: ${sum} billion, more than on any day before. And the price rose {rise} % that day.', w) };
+        if (a.day === most) return { tag: 'right', next, look, say: t('Yes, {most}: ${sum} billion, more than on any day before. And on that day the price rose {rise} %.', w) };
         const move = c.T.close(a.day) / c.T.close(a.day - 1) - 1, q = { ...w, day: near(c.T, a.day), x: change(move), y: bn(c.T.taken(a.day)) };
-        return move < -0.01 ? { tag: 'a day of falling prices', next, look, say: t('You looked for a day of fear: {day}, {x}, ${y} billion. The most came on {most}: ${sum} billion, more than on any day in history. And the price rose {rise} %.', q) } : { tag: 'another day', next, look, say: t('{day}: ${y} billion. The most came on {most}: ${sum} billion, more than on any day in history. And the price rose {rise} %.', q) };
+        return move < -0.01 ? { tag: 'a day of falling prices', next, look, say: t('You looked for a day of fear: {day}, {x}, ${y} billion. The most came on {most}: ${sum} billion, more than on any day before. And the price rose {rise} %.', q) } : { tag: 'another day', next, look, say: t('{day}: ${y} billion. The most came on {most}: ${sum} billion, more than on any day before. And the price rose {rise} %.', q) };
       },
     },
     what: {
-      ask: () => t('The largest losses ever, on a quiet day. What could that be?'),
+      ask: () => t('The largest losses up to then, on a quiet day. What could that be?'),
       control: () => ({ do: 'keys', keys: [{ key: 'up', words: t('People gave up') }, { key: 'own', words: t('Somebody moved their own coins') }] }), scene: c => december(c, [losses(c)]),
       judge(a) {
         if (a.kind !== 'key') return { tag: 'dk', next: 'then', say: t('Try the first thing that comes to mind: people gave up. Then an enormous number of coins changed hands.') };

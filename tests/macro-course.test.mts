@@ -43,7 +43,7 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/Most of the time the price was between \$16,000 and \$31,000/, () => share('2022-01-01', '2023-12-31', p => p >= 16_000 && p <= 31_000) > 0.6],
   [/lder than any coin of 2022/, () => T.firstOver(T.now) < at('2022-01-01')],
   [/younger than any coin of 2021/, () => T.lastUnder(T.now) > at('2021-12-31')],
-  [/the highest close ever|On the day of a new high almost every coin/i, () => iso(T.most(0, T.days.n - 1)) === '2025-10-06' && T.shareAt !== undefined && 100 - T.of('supply_in_profit_share')[at('2025-10-06')]! < 1],
+  [/a new record at|never before had it closed higher|On the day of a new high almost every coin/i, () => iso(T.most(0, at('2025-10-06'))) === '2025-10-06' && T.shareAt !== undefined && 100 - T.of('supply_in_profit_share')[at('2025-10-06')]! < 1],
   [/Never before were so many at a loss at a low/, () => LOW_IDS.every(id => T.lost(low(id)) <= T.lost(x))],
   [/In July 2021 the price was/, () => T.under(at('2021-07-20')) > 0.5 && seen('2021-07-20') < HALF],
   [/A day before 2021|a day before 2021|from the years before 2021|hasn’t moved since 2020|have moved since 2020|haven’t moved since 2020/, () => T.highest(at('2020-12-31')) < T.now],
@@ -68,7 +68,7 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/Here are the lowest days of six great falls|At which of the six lows|which of the six was the worst|six lows/, () => LOW_IDS.length === 6 && LOW_IDS.every(id => T.falls.some(f => f.low === low(id)))],
   [/January 2026\. First the price fell/, () => true],
   // Chapter 3
-  [/Since 2011 the price fell by half or more eight times\. In six of those falls the bell rang|all eight falls|of 8 falls/, () => T.falls.length === 8 && bells(HALF).filter(Boolean).length === 6 && !T.bell(fall('spring2013'), HALF) && !T.bell(fall('spring2021'), HALF)],
+  [/Since 2011 the price fell by half or more eight times\. Six times the bell rang;|all eight falls|of 8 falls/, () => T.falls.length === 8 && bells(HALF).filter(Boolean).length === 6 && !T.bell(fall('spring2013'), HALF) && !T.bell(fall('spring2021'), HALF)],
   [/Each of the six shows|of 6[:,.]|^All six, by a limit/, () => bells(HALF).filter(Boolean).length === 6],
   [/Nobody had seen more than 56 by then/, () => T.peak(fall('2011')) === 56],
   [/So now it’s January 2012\. One fall lies behind you/, () => T.falls.filter(f => f.low < at('2012-01-01')).length === 1],
@@ -91,7 +91,7 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/A year later the price is the same again/, () => near(at('2025-11-17') - at('2024-11-19'), 365, 5) && near(close('2025-11-17') / close('2024-11-19'), 1, 0.005)],
   [/In that year the price was mostly higher|The price was mostly higher in between|the price was mostly higher in between/, () => T.over(at('2024-11-20'), at('2025-11-16'), close('2024-11-19')) / (at('2025-11-16') - at('2024-11-20') + 1) > 0.75],
   [/but most coins didn’t move/, () => T.moved(at('2024-11-20'), at('2025-11-17'), at('2025-11-17')) < 0.5],
-  [/more than on any day in (Bitcoin’s )?history|The largest losses ever|the largest losses ever/, () => { const most = at('2026-12-17'); for (let i = 0; i < T.days.n; i++) if (lossOf(i) > lossOf(most)) return false; return true; }],
+  [/more (losses )?than on any day before|The largest losses up to then/, () => { const most = at('2026-12-17'); for (let i = 0; i < most; i++) if (lossOf(i) > lossOf(most)) return false; return true; }],
   [/on a quiet day/, () => Math.abs(close('2026-12-17') / close('2026-12-16') - 1) < 0.03],
   // Told by the exchanges themselves in December 2026, looked up on 23 December 2026: Coinbase's second round began on the 16th, Upbit's move was on the 10th.
   [/Coinbase had said it would move more of its coins to new wallets from the 16th on, and Upbit moved its own on the 10th/, () => true],
@@ -136,6 +136,8 @@ test('every number written into a sentence of the course has a fact behind it, a
   const bare = (s: string): string => s.replace(/\{[^}]*\}/g, '').replace(/\$?\b100\b/g, '').replace(/\b20[12]\d(?:\/\d\d)?\b/g, '');
   const loose = SENTENCES.filter(q => NUMBER.test(bare(q.text)) && !CLAIMS.some(([words]) => words.test(q.text)));
   assert.deepEqual(loose.map(q => `${q.n}: ${q.text}`), [], 'a number nobody has checked');
+  // Records are told as of their own day: the next one, whenever it comes, makes no sentence false.
+  assert.deepEqual(SENTENCES.filter(q => /\b(highest|lowest|largest|most|deepest|longest)\b[^.?!]*\b(ever|so far|in (Bitcoin’s )?history)\b/i.test(q.text)).map(q => `${q.n}: ${q.text}`), [], 'true only until the next record');
   for (const [words, holds] of CLAIMS) { assert.ok(SENTENCES.some(q => words.test(q.text)), `no sentence says ${words} any more`); assert.ok(holds(), `the data no longer says ${words}`); }
 });
 
@@ -205,6 +207,7 @@ const crowd = met(T, 45, 11);
 /** A text somebody reads: nothing left over from the making of it, and no longer than a panel holds. */
 function reads(where: string, text: string, most: number): void {
   assert.doesNotMatch(text, /undefined|NaN|Infinity|null|\[object|\{|\}| {2}|\$-| \.|\.\.|−−|“”/, `${where}: ${text}`); assert.equal(text, text.trim(), where); assert.ok(text.length <= most, `${where}: ${text.length} characters: ${text}`);
+  assert.doesNotMatch(text, /“[^”]*“/, `${where}, quotation marks within quotation marks: ${text}`);
   assert.doesNotMatch(text, /\b1 (days|times|coins|lamps|months|billion coins)\b/, `${where}: ${text}`); if (text) assert.match(text, /[.?!:”)]$/, `${where} ends without a stop: ${text}`);
 }
 /** Nothing here may read as advice, and the members' Compass is not for these pages. */
@@ -236,6 +239,17 @@ for (const ch of CHAPTERS) test(`chapter ${ch.n}: every answer to every question
     // Two kinds of answer never get the same words: that would be a stock reply.
     const texts = [...said].filter(([, s]) => s.size === 1).map(([tag, s]) => [tag, [...s][0]!] as const).filter(([, s]) => s); for (const [tag, s] of texts) for (const [other, z] of texts) if (tag !== other) assert.notEqual(s, z, `${key}: <${tag}> and <${other}> are told the same`);
   }
+});
+
+test('a lower low, a new record and larger losses in the weeks after change nothing of what the course says about its own days', async () => {
+  const later = await truth(60); assert.equal(later.days.n, T.days.n + 60); assert.ok(later.close(T.days.n + 5) < T.now && later.close(later.days.n - 1) > later.highest(T.days.n - 1) && later.taken(later.days.n - 1) > lossOf(at('2026-12-17')));
+  // What has come since is the one question that looks further (7.since).
+  for (const [key, places] of crowd) if (key !== '7.since') { const [n, id] = key.split('.') as [string, string], q = CHAPTERS[Number(n) - 1]!.questions[id]!; for (const c of places.filter((_, i) => i % Math.ceil(places.length / 5) === 0)) {
+    const z = { ...c, T: later }; assert.equal(q.ask(z), q.ask(c), key); assert.equal(q.lead?.(z) ?? '', q.lead?.(c) ?? '', key);
+    for (const a of answers(q, c, 41)) { const v = q.judge(a, c), w = q.judge(a, z); assert.deepEqual([w.tag, w.next, w.truth, w.say], [v.tag, v.next, v.truth, v.say], `${key} ${JSON.stringify(a)}`); }
+    const [s, u] = [q.scene(c), q.scene(z)]; assert.deepEqual([u.from, u.to, u.cut], [s.from, s.to, s.cut], `${key}: what the chart shows`);
+    const ch = CHAPTERS[Number(n) - 1]!; assert.deepEqual([ch.end(z), ch.own(z), ch.names(z), ch.on(z)], [ch.end(c), ch.own(c), ch.names(c), ch.on(c)], `the end of chapter ${n}`);
+  } }
 });
 
 test('four people who have nothing in common come to the end of all seven, and each to a sentence of their own', () => {

@@ -38,6 +38,9 @@ export const hundred = (from: number, to: number): string => { const v = 100 * t
 export const times = (k: number): string => k >= 10 ? plain(k) : String(Number(k.toFixed(1)));
 /** "2022 and 2023", as the language joins them. */
 export const list = (items: readonly string[]): string => new Intl.ListFormat(language(), { type: 'conjunction' }).format(items);
+/** A text that is put between quotation marks: those it has itself become single ones. */
+const INNER: Readonly<Record<string, string>> = { '“': '‘', '”': '’', '„': '‚', '「': '『', '」': '』' };
+export const inner = (s: string): string => s.replace(/[“”„「」]/g, q => INNER[q]!);
 /** Whole sentences one after the other; the empty ones left out. */
 export const join = (...sentences: readonly (string | false | undefined | null)[]): string => sentences.filter(Boolean).join(' ');
 
