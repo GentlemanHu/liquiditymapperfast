@@ -12,6 +12,7 @@ export const PAST: readonly number[] = [-1.05, -0.8, -0.95, -0.42, -0.6, 0.1, 0.
 export const opened = (u: number): number => Math.sqrt(u);
 /** Where a way is at a share of the year: it wanders, and comes to its end. */
 export function wayAt(way: number, u: number): number {
+  if (u <= 0) return 0;
   const a = way * 2.4, wander = 0.62 * Math.sin(5.1 * u + a) + 0.34 * Math.sin(11.7 * u + 1.7 * a) + 0.2 * Math.sin(23.3 * u + 2.9 * a);
   return opened(u) * (ENDS_AT[way]! * u + wander * (1 - u) ** 0.8);
 }
