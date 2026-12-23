@@ -72,9 +72,9 @@ export class AheadView implements ChartGuest {
   /** What all signals would say at the place supposed: the reading and the four votes. */
   get all(): { readonly read: number; readonly votes: readonly number[] } | null { const s = this.supposed, r = s ? this.rows : null; return r ? { read: r.way.read(r.way.days), votes: [0, 1, 2, 3].map(k => r.way.vote(k, r.way.days)) } : null; }
 
-  /** The page draws again: the chart keeps its room after today while something drawn can speak of it. */
+  /** The page draws again: the chart keeps its room after today while something drawn can speak of it, or soon will. */
   refresh(): void {
-    const { page } = this, on = page.asOf === null && (this.compass.on || page.mapped); if (!on) { this.#aim = this.#kept = null; } const to = on ? ROOM_DAYS : 0; if (to === this.ahead) return;
+    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0; if (to === this.ahead) return;
     // Where the chart stood at one of its spans it stands at it still, with the other room.
     const was = page.days.n ? page.spanNow() : null; this.ahead = to; if (was) page.span(was);
   }

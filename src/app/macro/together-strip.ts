@@ -49,7 +49,8 @@ export class AllStrip implements StripArt {
   #scale(r: StripRoom, l: Lane): (v: number) => number { const top = r.top + l.y + 4, foot = r.top + l.y + l.h - 5; return v => foot - v * (foot - top); }
 
   paint(ctx: CanvasRenderingContext2D, r: StripRoom): void {
-    const { page } = this, q = page.votes, all = page.ready(TOGETHER); if (!q || !all) return;
+    const { page } = this, q = page.votes, all = page.ready(TOGETHER);
+    if (!q || !all) { ctx.fillStyle = r.p.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t('Loading…'), r.plotW / 2, r.top + r.h / 2); return; }
     const { p, view: v, days, plotW: pw } = r, room = this.#room(ctx, r), { inks, lut } = this.#colours(p), y = this.#scale(r, room.line), top = y(1), foot = y(0), x = (d: number): number => v.xOf(days.from + (d + 0.5) * DAY, pw);
     const hue = ctx.createLinearGradient(0, top, 0, foot); for (let k = 0; k <= 12; k++) hue.addColorStop(k / 12, inkOf(1 - k / 12, inks));
     ctx.save(); ctx.beginPath(); ctx.rect(0, r.top + 1, pw, r.h - 1); ctx.clip();

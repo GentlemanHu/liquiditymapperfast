@@ -2,6 +2,7 @@ import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import { candleInk } from '../candle-colours.ts';
+import { compactBar } from '../device.ts';
 import { closeMenus, openMenu, type MenuItem } from '../menu.ts';
 import { closePanel, openPanel, rangeRow, segmented, switchRow, type Panel } from '../ui.ts';
 import { dismissToast, toast } from '../toast.ts';
@@ -70,7 +71,7 @@ export interface Ready { readonly i: Indicator; readonly made: Made; readonly pl
  */
 export class MacroPage {
   readonly root = el('section', { class: 'macro', hidden: true, ariaLabel: t('Macro view') });
-  readonly settings = new MacroStore();
+  readonly settings = new MacroStore(undefined, compactBar());
   readonly tour: TourDoor;
   readonly chart: MacroChart; readonly bar: MacroBar;
   readonly #legend: Legend; readonly #stripTools: StripTools; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly ahead: AheadView; readonly #compassKey: CompassKey; readonly #allKey: AllKey; readonly #allStrip = new AllStrip(this);
@@ -187,8 +188,9 @@ export class MacroPage {
   }
   #ends: { of: Together; day: number; ends: AllOn['ends'] } | null = null; #votes: Together | null = null;
   get votes(): Together | null { return this.#votes; }
-  /** Whether the strip of all signals is on the chart with its readings: then a price to come can be asked of it. */
-  get mapped(): boolean { return this.#coin === 'BTC' && this.settings.state.on.includes(TOGETHER) && this.ready(TOGETHER) !== null; }
+  /** Whether the strip of all signals is drawn; `mapped`: with its readings here, so that a price to come can be asked of it. */
+  get maps(): boolean { return this.#coin === 'BTC' && this.settings.state.on.includes(TOGETHER); }
+  get mapped(): boolean { return this.maps && this.ready(TOGETHER) !== null; }
   /** All the signals are worked out from, up to today; `of` changes with everything but the last price. */
   grounds(): Grounds & { readonly of: string } { const x = this.#input(); return { of: `${this.#days.n}|${this.#grown}`, days: this.#days, chain: id => x.chain(id), read: id => this.held(id)?.made.read ?? null, cost: this.#cost }; }
   #grown = 0;
@@ -345,7 +347,10 @@ export class MacroPage {
     this.#lineOwner.clear(); this.#inks = inksOf(s.on.flatMap(id => { const i = indicator(id); return i?.over && hasFor(i, this.#coin) ? [i] : []; }), this.#inks);
     const compass = this.compass.strip(); if (compass) strips.push(compass);
     for (const id of this.#drawn) {
-      const r = this.#make(id); if (!r) continue;
+      const r = this.#make(id);
+      // The heat map's room is kept while its signals are on their way, so the chart does not jump when they come.
+      if (!r && id === TOGETHER && this.maps) { const none = new Float64Array(n).fill(NaN); strips.push({ id, name: ALL_SIGNALS.name(), color: this.colorOf(ALL_SIGNALS), data: none, log: false, place: none, marks: [], since: 0, say: () => '', art: this.#allStrip }); }
+      if (!r) continue;
       const by = this.by(id), home = this.home(id), color = this.colorOf(r.i), since = Math.max(0, r.since);
       if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, home, since, ...(k === 0 && r.made.bands ? { bands: r.made.bands } : {}) });
         if (home === 1 && by !== 1) ghosts.push({ id: l.key + GHOST, name: l.name, color, width: k ? 1.1 : 1.8, dashed: false, data: l.data.subarray(0, n), by: 1, home, since, ghost: true }); });

@@ -22,7 +22,7 @@ const reads = new Map(VOTERS.map(i => [i.id, i.make(x).read])), grounds: Grounds
 function stand(row = 'mvrv') {
   const view = new MacroView({ t0: end - 500 * DAY, t1: end + 500 * DAY, p0: last / 20, p1: last * 20 }); let drawn = 0;
   const chart = { view, plotW: W, plotH: H, flat: 0, pointer: null, stripAt: (y: number) => y >= H ? { id: TOGETHER } : null, roomOf: () => ({}), regionAt: (_: number, y: number) => y < H ? 'plot' : 'strip', invalidateOver: () => { drawn++; } };
-  const page = { days, asOf: null as number | null, day: days.n - 1, mapped: true, chart, grounds: () => ({ ...grounds, of: 'one' }), spanNow: () => 'all', span() { /* where it stood */ } };
+  const page = { days, asOf: null as number | null, day: days.n - 1, maps: true, mapped: true, chart, grounds: () => ({ ...grounds, of: 'one' }), spanNow: () => 'all', span() { /* where it stood */ } };
   const compass = { on: false, edge: 0, reaches: null, rowed: false, ahead: () => null, press: () => false }, map = { asks: (y: number) => y < H + 100 ? { id: TOGETHER, level: 1 - (y - H) / 100 } : { id: row, level: null } };
   const view_ = new AheadView(page as never, compass as never, map as never); return { page, chart, ahead: view_, drawn: () => drawn };
 }
@@ -45,8 +45,8 @@ test('on a row it is the nearest price at which the signal is among its lowest o
   const none = stand('sopr'); assert.equal(none.ahead.click(700, H + 150, false), false); assert.equal(none.ahead.kept, null);
 });
 test('it is there only while something drawn can speak of a day to come', () => {
-  const { ahead, page, chart } = stand(); ahead.refresh(); assert.ok(ahead.click(800, 100, false)); page.mapped = false; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.kept, null); assert.equal(ahead.click(800, 100, false), false);
-  page.mapped = true; page.asOf = end; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.fan, null); page.asOf = null; chart.flat = 1; assert.equal(ahead.click(800, 100, false), false);
+  const { ahead, page, chart } = stand(); ahead.refresh(); assert.ok(ahead.click(800, 100, false)); const room = ahead.ahead; page.mapped = false; ahead.refresh(); assert.equal(ahead.ahead, room, 'its room stands before its readings are here'); assert.equal(ahead.kept, null); page.maps = false; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.kept, null); assert.equal(ahead.click(800, 100, false), false);
+  page.maps = page.mapped = true; page.asOf = end; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.fan, null); page.asOf = null; chart.flat = 1; assert.equal(ahead.click(800, 100, false), false);
 });
 test('a mouse shows it after a moment’s rest, a finger never by pointing', async () => {
   const { ahead, drawn } = stand(), q = { x: 800, y: 100, region: 'plot' as const, touch: false, alt: false }; ahead.see(q); assert.equal(ahead.to, null); await new Promise(done => setTimeout(done, 190)); assert.equal(drawn(), 1, 'drawn again once it has rested'); ahead.see(q); assert.equal(ahead.to!.at, end + 300 * DAY);
