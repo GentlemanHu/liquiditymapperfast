@@ -21,9 +21,9 @@ export class AllDial {
     this.root = svg('svg', { class: `mc-gauge mc-alldial ${size}`, viewBox: `0 0 ${M.w} ${M.h}`, 'aria-hidden': 'true' }, this.#scale, this.#ends, svg('path', { class: 'mc-ticks', d: [0.25, 0.5, 0.75].map(p => tickOf(M, p, 3)).join('') }), needle('mc-needle was', 1.2), needle('mc-needle', 0), ...this.#beads);
     this.root.dataset.kind = 'window';
   }
-  /** Turn it to a day, and the faint needle to one before it. Written only where it changes. */
-  turn(look: GaugeLook, now: AllOn | null, before: AllOn | null): void {
-    const g = this.root, shown = now && !Number.isFinite(now.place) ? { state: now.early ? 'early' : 'known', end: '' } as const : shownOf(now && { place: now.place, early: now.early, ready: true }), low = now?.ends?.low ?? 0, high = now?.ends?.high ?? 1, was = before && !before.early && shown.state === 'known' ? before : null;
+  /** Turn it to a day, and the faint needle to one before it; or to what a price to come would read (`supposed`), and the faint one to the day's own. Written only where it changes. */
+  turn(look: GaugeLook, now: AllOn | null, before: AllOn | null, supposed = false): void {
+    const g = this.root; put(g, 'supposed', supposed ? 'yes' : null); const shown = now && !Number.isFinite(now.place) ? { state: now.early ? 'early' : 'known', end: '' } as const : shownOf(now && { place: now.place, early: now.early, ready: true }), low = now?.ends?.low ?? 0, high = now?.ends?.high ?? 1, was = before && !before.early && shown.state === 'known' ? before : null;
     put(g, 'face', look.face); put(g, 'state', shown.state); put(g, 'end', shown.end); put(g, 'was', was ? 'yes' : 'no'); put(g, 'lit', litOf(shown, look.light, 1) || null);
     draw(this.#scale, 'd', arcOf(M, low, high)); draw(this.#ends, 'd', now?.ends ? `${arcOf(M, 0, low)}${arcOf(M, high, 1)}` : '');
     const turn = (name: string, q: AllOn | null): void => { if (!q) return; const v = `${turnOf(M, q.read).toFixed(1)}deg`; if (g.style.getPropertyValue(name) !== v) g.style.setProperty(name, v); }; turn('--now', now); turn('--was', was);
@@ -36,6 +36,8 @@ export interface AllHost {
   look(): GaugeLook;
   /** All the signals on the day shown, or some days before it; null while they are worked out. */
   on(back?: number): AllOn | null;
+  /** What they would read at a price supposed on a day to come; null while none is. */
+  ahead?(): Pick<AllOn, 'read' | 'votes'> | null;
   drawn(): boolean; toggle(): void; about(at: HTMLElement): void; dayWords(day: number): string;
 }
 
@@ -48,8 +50,8 @@ export class AllKey {
     b.onpointerenter = e => { if (e.pointerType !== 'touch') { this.#under = true; this.#say(); } }; b.onpointerleave = () => this.#hide();
   }
   turn(): void {
-    const { host, button: b } = this, look = host.look(), now = host.on(), lit = host.drawn() ? 'on' : 'off', text = now ? hundred(now.read) : '···';
-    this.#dial.turn(look, now, look.back ? host.on(look.back) : null); if (this.#read.textContent !== text) this.#read.textContent = text;
+    const { host, button: b } = this, look = host.look(), day = host.on(), then = day ? host.ahead?.() ?? null : null, now = then ? { ...day!, ...then, early: false, place: !day!.ends ? NaN : then.read <= day!.ends.low ? 0 : then.read >= day!.ends.high ? 1 : 0.5 } : day, lit = host.drawn() ? 'on' : 'off', text = now ? hundred(now.read) : '···';
+    this.#dial.turn(look, now, then ? day : look.back ? host.on(look.back) : null, then !== null); if (this.#read.textContent !== text) this.#read.textContent = text;
     if (b.dataset.state !== lit) { b.dataset.state = lit; b.setAttribute('aria-pressed', String(lit === 'on')); } if (now) b.removeAttribute('aria-busy'); else b.setAttribute('aria-busy', 'true');
     const said = now ? `${ALL_SIGNALS.name()}: ${text}. ${votesSaid(now.votes)}` : ALL_SIGNALS.name(); if (b.ariaLabel !== said) b.ariaLabel = said; if (this.#under) this.#say();
   }

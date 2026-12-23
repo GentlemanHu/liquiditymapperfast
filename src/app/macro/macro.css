@@ -382,7 +382,7 @@ html[data-bar="compact"] .mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 1
 /* All signals (together-key.ts), beside the panel of lamps: a bead over the scale for each of the four families. */
 .deck-mc-all > .deck-row { align-items: stretch; gap: 4px; }
 .mc-gauge.mc-alldial.key { width: 54px; height: 26px; } html[data-bar="compact"] .mc-swipe .mc-gauge.mc-alldial { width: 46px; height: 22px; } .mc-gauge.mc-alldial.card { width: 112px; height: 53px; border-radius: 3px; }
-.mc-gauge.mc-alldial :is(.mc-scale, .mc-ticks) { stroke-width: .8; } .mc-gauge.mc-alldial .mc-ends { stroke-width: 2.8; } .mc-gauge.mc-alldial .mc-needle { stroke-width: 1.8; } .mc-gauge.mc-alldial .mc-needle.was { stroke-width: 1.4; }
+.mc-gauge.mc-alldial :is(.mc-scale, .mc-ticks) { stroke-width: .8; } .mc-gauge.mc-alldial .mc-ends { stroke-width: 2.8; } .mc-gauge.mc-alldial .mc-needle { stroke-width: 1.8; } .mc-gauge.mc-alldial .mc-needle.was { stroke-width: 1.4; } .mc-gauge.mc-alldial[data-supposed] .mc-needle:not(.was) { stroke-dasharray: 4 2; }
 .mc-bead { fill: var(--g-hand); stroke: var(--g-face); stroke-width: .5; } .mc-gauge[data-state="none"] .mc-bead, .mc-gauge:not([data-state]) .mc-bead { display: none; } .mc-gauge[data-state="early"] .mc-bead { fill: var(--g-print); }
 
 /* Its pop-up's picture: every signal on a scale from as low as ever to as high as ever, a row for each family, and a line through the average of the four. */
