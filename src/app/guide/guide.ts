@@ -53,7 +53,7 @@ function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: n
   switch (block.t) {
     case 'p': { const p = el('p'); p.dataset.b = at(); p.append(inline(tg(block.text))); return p; }
     case 'list': { const ul = el('ul'); block.items.forEach((item, i) => { const li = el('li'); li.dataset.b = at(i); li.append(inline(tg(item))); ul.append(li); }); return ul; }
-    case 'note': { const n = el('aside', { class: `note ${block.kind ?? 'tip'}` }); n.dataset.b = at(); n.append(el('b', { textContent: block.kind === 'warn' ? t('Keep in mind') : t('Tip') }), inline(tg(block.text))); return n; }
+    case 'note': { const n = el('aside', { class: block.kind === 'warn' ? 'note warn' : 'note' }); n.dataset.b = at(); n.append(el('b', { textContent: block.kind === 'warn' ? t('Keep in mind') : t('Tip') }), inline(tg(block.text))); return n; }
     case 'fig': { const f = createFigure(block.id, tg(block.caption)); figures.push(f); f.root.dataset.b = at(); return f.root; }
     case 'keys': {
       const table = el('table', { class: 'keys' });

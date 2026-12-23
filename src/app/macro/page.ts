@@ -23,6 +23,7 @@ import { Cards } from './cards.ts';
 import { Replay } from './replay.ts';
 import { FoldChart } from './fold-chart.ts';
 import { Survived } from './survived.ts';
+import { openMyData } from '../backup-panel.ts';
 import { HereCard } from './here-card.ts';
 import { MacroDraw } from './draw.ts';
 import { pressed } from './keys.ts';
@@ -32,6 +33,8 @@ export interface MacroDeps {
   readonly store: Store;
   /** The coin of the live view, and going back to that view (to another coin where the one shown here is another). */
   coin(): string; leave(coin: string): void;
+  /** Open the page's guide at this view's part of it. */
+  guide(): void;
 }
 /** An indicator made for the days on the chart: its lines and reading, where each day's reading stood, and the day it was published. */
 export interface Ready { readonly i: Indicator; readonly made: Made; readonly place: Float64Array; readonly since: number }
@@ -72,7 +75,7 @@ export class MacroPage {
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, live: () => this.toLive(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: id => this.reading(id), dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
-      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: () => {}, guide: () => {}, picture: () => this.picture(),
+      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), picture: () => this.picture(),
     });
     chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
     this.#stage.append(this.drawing.rail, chart.root, this.#fold.root); this.root.append(this.bar.root, this.#stage, this.drawing.root);
@@ -377,6 +380,8 @@ export class MacroPage {
     const k = out.width / Math.max(1, c.width); g.scale(k, k); g.font = '600 12px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'top'; g.fillStyle = this.#palette.text;
     const last = this.#cut.n - 1; g.fillText(`${this.#coin} ${macroPrice(this.#cut.c[last]!)} · ${dayWords(this.#cut.from + last * DAY)}`, 10, 8);
     c.lines.forEach((l, i) => { g.fillStyle = l.color; g.fillRect(10, 28 + i * 16, 9, 9); g.fillStyle = this.#palette.text; g.fillText(`${l.name}${l.by !== 1 ? ` ${multipleText(l.by)}` : ''}`, 24, 26 + i * 16); });
+    // Where the figures are from goes with the picture.
+    g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.fillStyle = this.#palette.muted; g.fillText(this.#sources(false), 10, 30 + c.lines.length * 16);
     out.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${this.#coin}-macro-${isoDay(Date.now())}.png`; a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000); });
   }
 }

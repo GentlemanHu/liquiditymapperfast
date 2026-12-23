@@ -16,7 +16,7 @@ import { Store, autoTheme, initialState, knownHere, slotsFor, themeChange, type 
 import { paletteOf, resolveThemeId } from './theme.ts';
 import { applyLook, type LookSettings } from './look.ts';
 import { CUSTOM_THEMES_KEY, loadCustomThemes, registerCustomThemes } from './custom-themes.ts';
-import { RESTORED_KEY, restoreResult } from './backup.ts';
+import { RESTORED_KEY, restoreResult, restoreSaid } from './backup.ts';
 import { UiGlass } from './glass/ui-glass.ts';
 import { LiqRim, RIM_MIN_USD, rimHeight } from './glass/liq-rim.ts';
 import { Sounds } from './sound/sounds.ts';
@@ -140,6 +140,8 @@ import './liq-band/liq-band.css';
 import './chrome/analytics.css';
 import './chrome/overlays.css';
 import './macro/switch.css';
+import { showGuide } from './help.ts';
+import './my-data.css';
 import { ViewSwitch, asksForMacro } from './macro/switch.ts';
 import './chrome/panels.css';
 import './chrome/dialogs.css';
@@ -270,7 +272,7 @@ async function main(): Promise<void> {
   // The page's second view, Macro (macro/switch.ts): the whole price history over the live view, which stays awake behind it but draws nothing.
   const views = new ViewSwitch({
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
-    covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); },
+    covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, guide: () => showGuide('macro'),
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
@@ -1049,7 +1051,7 @@ async function main(): Promise<void> {
   toolbar.liqScaleOf = () => heat.liqMapScale;
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
-  if (restored) toast(restored === 'ok' ? t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
+  if (restored) toast(restored === 'ok' ? restoreSaid() || t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
   window.addEventListener('storage', e => {
     // Another tab restored a backup: this one holds the setup from before in memory, and anything it wrote (its settings, its scripts, the panes'
     // sizes) would undo part of the restore. Nothing but memory is lost by starting again, so it reloads, and opens with the restored setup.

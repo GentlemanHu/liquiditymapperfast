@@ -43,7 +43,7 @@ export class ViewSwitch {
   #load(): Promise<MacroPage | null> {
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
       if (!m) { this.#loading = null; return null; }
-      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); } });
+      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: () => this.host.guide() });
       document.body.append(page.root); return page;
     });
   }

@@ -5,7 +5,7 @@ import type { LookSnapshot } from './look.ts';
 import { openLookStudio } from './look-studio.ts';
 import type { MiniLive } from './look-scene.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
-import { buildBackup, newBackupState } from './backup-panel.ts';
+import { openMyData } from './backup-panel.ts';
 import { AVAILABLE_LAYERS, flippedTheme, readCellDetails, themeChange, type Store, type AppState, type CellDetails, type Layer, type PhoneTape } from './store.ts';
 import { VPN_HINT, VenueNotice, blockedVenues, idleText, idleVenues } from './venue-notice.ts';
 import type { VenueEntry } from './source.ts';
@@ -1366,13 +1366,8 @@ export class Toolbar {
     actions.onListChanged = () => { if (panel && openedPanel() === panel) panel.render(build); };
   }
 
-  /** The Back up and restore panel (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
-  openBackup(anchor: HTMLElement): void {
-    const ui = newBackupState();
-    const build = (_tools: HTMLElement, body: HTMLElement): void => buildBackup(body, () => { if (panel && openedPanel() === panel) panel.render(build); }, ui);
-    // Opened from the Layouts panel, whose button is the same: a toggle would only close that one.
-    const panel = openPanel(anchor, { title: t('Back up and restore'), width: 420, align: 'right' }, build);
-  }
+  /** My data (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
+  openBackup(anchor: HTMLElement): void { openMyData(anchor); }
 
   /** The Data window: from its button, or a pane's own at that pane's set. Its anchor is the status bar's button, or the Plus button for someone looking at the samples. */
   openData(set?: SetId, from?: HTMLElement): void {
@@ -2151,8 +2146,8 @@ export class Toolbar {
       return sec;
     };
     const tiles = (...children: HTMLElement[]): HTMLElement => el('div', { class: 'sheet-tiles' }, ...children);
-    // Back up and restore: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
-    const backup = button(t('Back up and restore'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
+    // My data: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
+    const backup = button(t('My data'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
     // On a phone Plus has the fold arrow's place in the bar: folding it is here.
     const fold = button(t('Hide the controls'), () => { this.#sheet?.close(); this.store.set({ barCollapsed: true }); });
     // The tab's own settings, first. On the Liq tab the levels' control itself (the one its Scales key opens), let go when the sheet closes.
