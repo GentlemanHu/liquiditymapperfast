@@ -104,7 +104,9 @@ const life: Scene = {
   play: async k => {
     const { f, film, stage, page } = k; k.say('life'); stage.hand = f.last; await film.over(700);
     for (const [i, day] of f.stops.slice(0, -1).entries()) { await glide(k, day, 540); if (!i) await oneDial(k, day); await answer(k, day, 780); }
-    await glide(k, f.last, 540); const w = todayWords(f, page); k.say('today', w.title, w.body); await answer(k, f.last, 1500); await k.read();
+    await glide(k, f.last, 540); const today = (): void => { const w = todayWords(f, page); k.say('today', w.title, w.body); }; let of = page.tally(f.last).of; today();
+    // Where the tour got here before all the indicators were worked out, the count goes on with them.
+    k.stage.add(() => { const n = page.tally(f.last).of; if (n !== of) { of = n; today(); } }); await answer(k, f.last, 1500); await k.read();
   },
 };
 function todayWords(f: Facts, page: MacroPage): { title: string; body: string } {

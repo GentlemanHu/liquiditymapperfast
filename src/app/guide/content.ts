@@ -583,7 +583,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: 'What the tour leaves out, each a few presses long:' },
       { t: 'list', items: [
         '**Which indicators call the price high or low today?** Press the panel of lamps (or [[I]]). They come first there, by name.',
-        '**What did one of them say before?** Press its name, or right-click its dial: its card lists what it read on each great high and low. What is marked hollow was before its rule was published, by someone who had seen how it went on.',
+        '**What did one of them say before?** Press its name, or right-click its dial: its card lists what it read on each great high and low. What is hollow there lies before the day its rule was published: its author had seen it already.',
         '**One level, both views.** Press [[Alt]] + [[H]] and set a level near today\'s price, where many coins last moved: the magnet catches such a price. Then throw the lever. The level lies on the Live map too, among the orders that wait there now.',
       ] },
       { t: 'note', kind: 'tip', text: 'Back to today: take the pointer off the chart, or touch the same day again. With Replay on, press [[P]].' },

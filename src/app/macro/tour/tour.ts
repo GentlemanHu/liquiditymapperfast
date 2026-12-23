@@ -55,7 +55,7 @@ export class MacroTour {
     if (!this.#scenes.length) { this.end('left'); return; }
     const open = { open: (id: SceneId) => this.#open(id), guide: () => this.#home(), end: () => this.end('done') };
     this.strip.fill([...new Set([...this.#scenes, ...(one ? [] : Object.values(LOOKS).filter(s => s.can?.(page, f) !== false))])].flatMap(s => s.captions(f, page, open)), this.#scenes.filter(s => s.id !== 'more').length);
-    this.strip.root.classList.add('on'); this.#listen(); this.#stopMode = onLayoutMode(() => this.end('left', true)); this.#last = performance.now(); this.#frame = requestAnimationFrame(now => this.#tick(now)); 
+    this.strip.root.classList.add('on'); this.#listen(); this.#stopMode = onLayoutMode(() => this.end('left', true)); this.#last = performance.now(); this.#frame = requestAnimationFrame(now => this.#tick(now));
     const at = from ? this.#scenes.findIndex(s => s.id === from.scene) : 0; if (at >= 0) this.#go(at); else { this.#i = this.#scenes.length - 1; this.#open(from!.scene); }
   }
 
