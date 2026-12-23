@@ -6,6 +6,7 @@ import {
   GLASS_DEFAULTS, GLASS_OWN, SURFACE_GLASSES, lightOf, readGlass,
   type GlassSettings, type SurfaceGlass,
 } from '../src/app/glass/surface.ts';
+import { HAND_DEFAULTS } from '../src/app/glass/hand.ts';
 import { DEFAULT_LOOK, resolveLook, type LookSnapshot } from '../src/app/look.ts';
 import {
   CUSTOM_THEMES_KEY, exportThemes, importThemes, loadCustomThemes, mergeThemes,
@@ -276,7 +277,7 @@ test('Design Studio Glass tab: every glass listed whatever Waves is, hover previ
     assert.equal(tileOf('satin').getAttribute('aria-pressed'), 'false');
     tileOf('fluted').click();
     assert.equal(wavesBtns()[1]!.getAttribute('aria-pressed'), 'true', 'picking a glass switches Waves on');
-    assert.equal(h.pg.body.querySelectorAll('.ls-glass-slider').length, 4, 'the four sliders are in sight, not folded');
+    assert.equal(h.pg.body.querySelectorAll('.ls-glass-tune .ls-glass-slider').length, 4, 'the four sliders are in sight, not folded');
 
     // 2. Close without Apply writes nothing to store.state.glass or store.state.material.
     h.pg.body.querySelector('.ls-glass-tile[data-glass-kind="frosted"]')!.click();
@@ -643,6 +644,28 @@ test('glassSwatchVars mirrors lightOf signatures and Studio CSS honors no backdr
   assert.ok(studioCss.includes('@media (prefers-reduced-motion: reduce)'), 'studio.css honours prefers-reduced-motion');
 });
 
+test('Pointer ripples: Rings first, sliders only for them, seen before it is chosen, kept by Apply alone, and Off leaves Waves as it is', () => {
+  const h = installStudioHarness(false);
+  try {
+    const anchor = document.createElement('button');
+    const store = new Store(initialState());
+    store.set({ material: 'solid', hand: { ...HAND_DEFAULTS } });
+    const open = (): void => openLookStudio(anchor, store, { onEditCustomTheme() {}, onApplied() {} });
+    const btn = (s: string): FakeElement => h.pg.body.querySelector(`.ls-hand-seg button[data-hand="${s}"]`)!;
+    const tune = (): FakeElement => h.pg.body.querySelector('.ls-hand-block .ls-glass-tune-body')!, dirty = (): string | undefined => h.pg.body.querySelector('.ls-dirty-pip')!.dataset.dirty;
+    open();
+    assert.deepEqual(h.pg.body.querySelectorAll('.ls-hand-seg button').map(b => b.dataset.hand), ['rings', 'wake', 'off']);
+    btn('off').click(); assert.equal(dirty(), '1'); assert.equal(tune().hidden, true);
+    assert.equal(h.pg.body.querySelector('.ls-waves-desc')!.hidden, false);
+    btn('rings').click(); assert.equal(tune().hidden, false); assert.equal(btn('rings').getAttribute('aria-pressed'), 'true', 'rings asked for are glass asked for');
+    const reach = h.pg.body.querySelector('[data-hand-slider="reach"]')! as unknown as FakeElement & { oninput(): void };
+    reach.value = '80'; reach.oninput();
+    closeLookStudio(); assert.deepEqual(store.state.hand, HAND_DEFAULTS, 'Close keeps nothing'); assert.equal(store.state.material, 'solid');
+    open(); btn('wake').click(); h.pg.body.querySelectorAll('button').find(b => b.textContent === 'Apply')!.click();
+    assert.equal(store.state.hand.style, 'wake'); assert.equal(store.state.material, 'glass');
+  } finally { closeLookStudio(); h.teardown(); }
+});
+
 test('the miniature\'s waves start at the price and at the flow rows\' ends, and the pointer lays its own only where it is', () => {
   const h = installStudioHarness(false);
   try {
@@ -652,7 +675,7 @@ test('the miniature\'s waves start at the price and at the flow rows\' ends, and
       (rec.ctx as unknown as { arc: (x: number, y: number, r: number) => void }).arc = (x, y) => { seen.add(`${Math.round(x)},${Math.round(y)}`); };
       (waves.canvas as unknown as { getContext: () => unknown }).getContext = () => rec.ctx;
       waves.resetClock(0);
-      if (touch) waves.touch(touch.x, touch.y, 0.7, elapsed);
+      if (touch) waves.hand.press(touch.x, touch.y, elapsed);
       waves.draw({
         now: elapsed, width: 768, height: 450, dpr: 1, mapRect: { x: 155, y: 48, w: 480, h: 360 }, rects: [],
         palette: PALETTES.nightfall!, chrome: resolveChrome(PALETTES.nightfall!, resolveLook(PALETTES.nightfall!, DEFAULT_LOOK), 'glass'), reducedMotion: false, flowEnds,

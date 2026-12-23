@@ -14,6 +14,7 @@ import {
 } from './look.ts';
 import type { ResolvedChrome, SurfaceMaterial } from './chrome-profile.ts';
 import { GLASS_DEFAULTS, readGlass, type GlassSettings, type SurfaceLight } from './glass/surface.ts';
+import { sameHand, type HandSettings } from './glass/hand.ts';
 import { TIMEFRAMES } from '../shared/series.ts';
 import { LED_H, LED_W, drawLed, ledSprites, type LedSprites } from './fps/led.ts';
 import { StreamRing, drawStream } from './fps/stream.ts';
@@ -46,6 +47,8 @@ export interface LookPreviewController {
   update(snapshot: LookSnapshot, material: SurfaceMaterial): void;
   /** Update pop-up glass settings (`glass/surface.ts`) for the miniature without redrawing the map. */
   setGlass(glass: GlassSettings, redraw?: boolean): void;
+  /** The pointer's rings as set (`glass/hand.ts`); `show`: one runs from the top bar, so a choice is seen without going there. */
+  setHand(hand: HandSettings, show?: boolean): void;
   /** Switch visible preview overlay mode (`app` default, `panel` floating settings, `states` open menu + 3x2 button matrix). */
   setMode(mode: PreviewMode): void;
   /** Show or hide a live simulated focus indicator on an authentic control in the active `app` or `panel` preview mode. */
@@ -101,8 +104,8 @@ ls-scope.ls-scope.ls-mini-scope {
 }
 `;
 
-/** How far the pointer moves over the miniature's glass between two rings of its wake (CSS px). */
-const HAND_STEP = 12;
+/** The least time between two rings a moved slider shows (ms). */
+const SHOW_HAND_MS = 320;
 
 /** How often the miniature follows the page behind it: often enough to be the live chart, seldom enough that trying a look stays smooth. */
 const LIVE_EVERY_MS = 2_000;
@@ -655,7 +658,6 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   };
 
   // The pointer over the miniature's bars, splitters and pop-ups leaves a wake, and a press a ring, as on the page's glass; its chart takes none.
-  let wakeAt: { x: number; y: number } | null = null;
   const handOn = (e: PointerEvent): { x: number; y: number } | null => {
     if (destroyed || activeMaterial !== 'glass' || reducedMotionQuery?.matches) return null;
     const r = shell.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -663,14 +665,19 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
   };
   host.onpointermove = e => {
     const at = handOn(e);
-    if (!at) { wakeAt = null; return; }
-    const px = wakeAt ? Math.hypot(at.x - wakeAt.x, at.y - wakeAt.y) : 0;
-    if (wakeAt && px < HAND_STEP) return;
-    if (wakeAt) waves.touch(at.x, at.y, Math.min(0.42, 0.2 + px * 0.006), performance.now());
-    wakeAt = at;
+    if (!at || e.pointerType === 'touch') waves.hand.lift(); else waves.hand.move(at.x, at.y, performance.now());
   };
-  host.onpointerleave = () => { wakeAt = null; };
-  host.onpointerdown = e => { const at = handOn(e); if (at) waves.touch(at.x, at.y, 0.7, performance.now()); };
+  host.onpointerleave = () => { waves.hand.lift(); };
+  host.onpointerdown = e => { const at = handOn(e); if (at) waves.hand.press(at.x, at.y, performance.now()); };
+  let handShownAt = -Infinity;
+  const setHand = (next: HandSettings, show = false): void => {
+    if (destroyed) return;
+    if (!sameHand(next, waves.hand.settings)) waves.hand.settings = next;
+    const now = performance.now(), bar = cachedGlassRects.find(g => g.kind === 'bar');
+    if (!show || !bar || activeMaterial !== 'glass' || reducedMotionQuery?.matches || now - handShownAt < SHOW_HAND_MS) return;
+    handShownAt = now;
+    waves.hand.press(bar.x + bar.w * 0.62, bar.y + bar.h / 2, now);
+  };
 
   if (fpsCtx) {
     sizeFpsCanvas();
@@ -925,6 +932,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     setFocusPreview,
     setGlassPreview,
     get glassLights() { return { bar: waves.lastBarLight, panel: waves.lastPanelLight }; },
+    setHand,
     setCompact,
     syncDocumentMeta,
     resize,

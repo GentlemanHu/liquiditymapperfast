@@ -874,6 +874,7 @@ async function main(): Promise<void> {
   glass.onWave = strength => toolbar.flashWaves(strength);
   glass.setStrength(store.state.waveStrength);
   glass.setGlass(store.state.glass);
+  glass.setHand(store.state.hand);
   // Blurred backdrop for frosted pop-up panels: the live heatmap canvas and its window box (null while hidden or covered on a phone).
   glass.backdrop = () => {
     if (heat.root.hidden || mapCovered()) return null;
@@ -1195,6 +1196,7 @@ async function main(): Promise<void> {
     // The page's glass draws its next frame with the new strength; the Tape's reads it with each frame it draws.
     if (changed.has('waveStrength')) { glass.setStrength(state.waveStrength); candle.invalidate(); }
     if (changed.has('glass')) glass.setGlass(state.glass);
+    if (changed.has('hand')) glass.setHand(state.hand);
     if (changed.has('cvd')) cvd.settingsChanged();
     if (changed.has('flowView') || changed.has('phoneFlow')) cvd.viewChanged();
     if (changed.has('phoneTapeTab')) layout();
