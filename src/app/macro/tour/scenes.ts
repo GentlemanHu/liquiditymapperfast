@@ -1,9 +1,10 @@
 import { t, tn } from '../../i18n.ts';
 import { el } from '../../dom.ts';
 import { LANDSCAPE_MAX_HEIGHT, compactBar, isCoarse } from '../../device.ts';
-import { gauge, lampOf, turnGauge } from '../bar.ts';
+import { lampOf } from '../bar.ts';
+import { gauge, turnGauge } from '../meter.ts';
 import { DAY } from '../candles.ts';
-import { indicator } from '../catalog.ts';
+import { indicator, leansOf } from '../catalog.ts';
 import { LOSS } from '../scale.ts';
 import { changeText, dayWords, lengthWords, macroPrice, shareText } from '../dates.ts';
 import { weightAt } from '../here.ts';
@@ -80,10 +81,10 @@ async function answer({ page, film, stage }: Take, day: number, ms: number): Pro
 /** What one dial says on a day, large beside it: the one that stands highest of those in sight (on a phone, of all in the bar, with its light to the lamps). */
 async function oneDial({ page, film, stage }: Take, day: number): Promise<void> {
   const high = page.settings.state.pins.flatMap(id => { const i = indicator(id), r = page.readingAt(id, day), key = page.bar.dialOf(id) ?? null; return i && lampOf(i, r) === 'high' ? [{ i, r, key, seen: stage.box(key) !== null }] : []; }), one = high.sort((a, b) => Number(b.seen) - Number(a.seen) || b.r.place - a.r.place)[0]; if (!one) return;
-  const said = t('higher than {share} of the days before', { share: shareText(one.r.place) }), dial = gauge(), card = el('div', { class: 'mc-tour-dial' }, el('b', { textContent: one.i.name() }), dial as unknown as Node, el('span', { textContent: said })), to = one.seen ? one.key : page.bar.lampsAt; turnGauge(dial, { place: 0.5, early: false, ready: true }); stage.root.append(card);
+  const said = t('higher than {share} of the days before', { share: shareText(one.r.place) }), dial = gauge(page.look, 'large', leansOf(one.i.id)), card = el('div', { class: 'mc-tour-dial' }, el('b', { textContent: one.i.name() }), dial as unknown as Node, el('span', { textContent: said })), to = one.seen ? one.key : page.bar.lampsAt; turnGauge(dial, back => back ? null : { place: 0.5, early: false, ready: true }); stage.root.append(card);
   let k = 0, top = { x: 0, y: 0 }; const off = [stage.add((_g, s) => { const q = s.on(day), p = s.plot, w = card.offsetWidth, h = card.offsetHeight, x = Math.max(p.x + 6, Math.min(p.x + p.w - w - 6, q.x + 26)), y = Math.min(q.y + 34, p.y + p.h - h - 8); card.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; card.style.opacity = k.toFixed(2); top = { x: x + w / 2, y }; }),
     stage.add(wires(() => top, () => [stage.box(to)], () => k)), stage.add(ring(() => stage.box(to), () => k))];
-  await film.over(280, v => { k = rest(v); }); turnGauge(dial, one.r); await film.over(Math.max(2300, readMs(one.i.name() + said) * 0.8)); await film.over(180, v => { k = 1 - v; }); for (const f of off) f(); card.remove();
+  await film.over(280, v => { k = rest(v); }); turnGauge(dial, back => back ? page.readingAt(one.i.id, day - back) : one.r); await film.over(Math.max(2300, readMs(one.i.name() + said) * 0.8)); await film.over(180, v => { k = 1 - v; }); for (const f of off) f(); card.remove();
 }
 async function glide({ film, stage }: Take, to: number, ms: number): Promise<void> { const from = stage.hand ?? to; await film.over(ms, k => { stage.hand = from + (to - from) * ease(k); }); stage.hand = to; }
 /** The hand goes to a key of the bar and presses it. */
@@ -99,7 +100,7 @@ const topKey = (page: MacroPage, word: string): HTMLElement | null => [...page.b
 const life: Scene = {
   id: 'life', ms: 16_500,
   captions: (f, page) => [
-    { id: 'life', title: f.coin === 'BTC' ? t('The whole life of Bitcoin') : t('The life of {coin} so far', { coin: f.coin }), body: narrow(page) ? t('Every great high and low since {year}. Watch which lamps light up at each of them.', { year: String(f.year) }) : t('Every great high and low since {year}. Watch which dials light up at each of them.', { year: String(f.year) }) },
+    { id: 'life', title: f.coin === 'BTC' ? t('The whole life of Bitcoin') : t('The life of {coin} so far', { coin: f.coin }), body: narrow(page) ? t('Every great high and low since {year}. Watch which lamps light up at each of them.', { year: String(f.year) }) : t('Every great high and low since {year}. Watch which gauges light up at each of them.', { year: String(f.year) }) },
     { id: 'today', ...todayWords(f, page) }],
   play: async k => {
     const { f, film, stage, page } = k; k.say('life'); stage.hand = f.last; await film.over(700);
@@ -117,7 +118,7 @@ function todayWords(f: Facts, page: MacroPage): { title: string; body: string } 
 const yours: Scene = {
   id: 'yours', ms: 11_000,
   captions: (f, page) => [
-    { id: 'yours', title: isCoarse() ? t('Touch a day you remember') : t('Point at a day you remember'), body: t('The day you first bought, or the high of {year}. Every dial turns to it and uses only what was known by then.', { year: yearOf(page, famousOf(page, f)) }) },
+    { id: 'yours', title: isCoarse() ? t('Touch a day you remember') : t('Point at a day you remember'), body: t('The day you first bought, or the high of {year}. Every gauge turns to it and uses only what was known by then.', { year: yearOf(page, famousOf(page, f)) }) },
     { id: 'pointed', ...pointedWords(page, f.last) }],
   play: async k => {
     const { page, f, story, stage } = k, famous = famousOf(page, f), high = page.allDays.h[famous]!; let mine = true, at: number | null = null; k.say('yours'); stage.add(yourTurn(t('Your turn'), () => mine));
@@ -205,7 +206,7 @@ function lowestSo(page: MacroPage, { day, fall }: LikeDay): number { const d = p
 function beforeWords(page: MacroPage, f: Facts, q: LikeDay | null): { title: string; body: string } {
   const at = { day: dayText(page, q?.day ?? f.last), under: shareText(q?.under ?? f.like.under), low: macroPrice(q ? page.allDays.l[lowestSo(page, q)]! : f.price) };
   return f.like.today ? { title: t('Have we been here before?'), body: t('{day}: {under} under its high, about as far as today. What came after is hidden. Its lowest so far: {low}. Was that the low?', at) }
-    : { title: t('A day in the middle of a fall'), body: t('{day}: {under} under its high. What came after is hidden, from the dials too. Its lowest so far: {low}. Was that the low?', at) };
+    : { title: t('A day in the middle of a fall'), body: t('{day}: {under} under its high. What came after is hidden, from the gauges too. Its lowest so far: {low}. Was that the low?', at) };
 }
 
 const after: Scene = {
@@ -269,7 +270,7 @@ const more: Scene = {
 
 const dial: Scene = {
   id: 'dial', ms: 9_000, set: { on: [] },
-  captions: () => [{ id: 'dial', title: t('One dial, one indicator'), body: t('Needle to the right: higher than on nearly all days before. To the left: lower. A press draws the indicator itself.') }],
+  captions: () => [{ id: 'dial', title: t('One gauge, one indicator'), body: t('To the right it is higher than on nearly all days before, to the left lower, and near either end it lights up. A press draws the indicator itself.') }],
   play: async k => {
     const { page, film, stage, f } = k, id = ['lossshare', 'mvrv', 'rsiw', 'rsim'].find(q => page.ready(q) && page.bar.dialOf(q)) ?? page.settings.state.pins.find(q => page.bar.dialOf(q)) ?? ''; k.say('dial'); const at = page.bar.dialOf(id); if (at) page.bar.slideTo(at); await film.over(400);
     await pressKey(k, () => stage.box(at), () => page.settings.lend({ on: [id] })); stage.at = null; const [a, b] = [famousOf(page, f), f.last]; stage.hand = a; await film.over(700); await glide(k, b, 2600); await k.read();
@@ -303,7 +304,7 @@ const data: Scene = {
 };
 const compass: Scene = {
   id: 'compass', ms: 9_000, can: page => page.compass.held !== null,
-  captions: () => [{ id: 'compass', title: t('The Compass'), body: t('One dial for where the price stands in its cycle, from Deep value to Extreme risk. Its strip under the chart shows every day of it.') }],
+  captions: () => [{ id: 'compass', title: t('The Compass'), body: t('One gauge for where the price stands in its cycle, from Deep value to Extreme risk. Its strip under the chart shows every day of it.') }],
   play: async k => {
     const { page, film, stage, f } = k; k.say('compass'); const key = page.bar.root.querySelector('.mc-compass'); if (key) page.bar.slideTo(key); await film.over(300); let u = 0; stage.add(ring(() => stage.box(key), () => u)); await film.over(400, v => { u = rest(v); }); page.settings.lend({ compass: { ...page.settings.state.compass, on: true } }); stage.hand = f.last; await film.over(600);
     for (const day of f.stops.slice(0, -1).slice(-4)) { await glide(k, day, 700); await film.over(900); } await glide(k, f.last, 700); await k.read();

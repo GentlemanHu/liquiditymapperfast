@@ -4,8 +4,9 @@ import { HoverCard } from '../hovercard.ts';
 import { closePanel, heading, note, openPanel } from '../ui.ts';
 import type { InfoLine } from '../infobox.ts';
 import { DAY, type Days } from './candles.ts';
-import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, type Indicator } from './catalog.ts';
-import { gauge, lampOf, turnGauge } from './bar.ts';
+import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, leansOf, type Indicator } from './catalog.ts';
+import { lampOf } from './bar.ts';
+import { earlierName, gauge, shownOf, turnGauge } from './meter.ts';
 import { casesOf, type Case } from './record.ts';
 import { changeText, dayWords, macroPrice, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
@@ -26,12 +27,17 @@ export class Cards {
     if (!id || !at) { this.#hover?.hide(); return; }
     const i = indicator(id); if (!i) return;
     const r = this.page.ready(id), day = r ? knownDay(r.made.read, this.page.day) : this.page.day, box = at.getBoundingClientRect(), lines: InfoLine[] = [{ text: i.name(), bold: true }, { text: i.asks(), color: 'muted', wrap: true }];
-    if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) lines.push({ label: t('Higher than'), text: t('{share} of the days before', { share: shareText(place) }) }); }
+    if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) lines.push({ label: t('Higher than'), text: t('{share} of the days before', { share: shareText(place) }) }, ...this.#marks(id)); }
     else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
     lines.push({ label: t('Published'), text: published(i) });
-    if (r && r.since > 0 && day < r.since) lines.push({ text: t('Its needle is hollow: on this day the rule did not exist yet.'), color: 'muted', wrap: true });
+    if (r && r.since > 0 && day < r.since) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights.'), color: 'muted', wrap: true });
     lines.push({ text: t('Press to draw it. A right click opens its past and record.'), color: 'muted', rule: true, wrap: true });
     (this.#hover ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
+  }
+  /** What the faint mark on its gauge says, and what it means that it is lit. */
+  #marks(id: string): InfoLine[] {
+    const { back } = this.page.look, { state, end } = shownOf(this.page.reading(id)), was = back && state === 'known' ? this.page.reading(id, back) : null;
+    return [...(was && shownOf(was).state === 'known' ? [{ label: earlierName(back), text: shareText(was.place) }] : []), ...(state === 'known' && end ? [{ text: end === 'high' ? t('Lit: it is among its highest twentieth so far.') : t('Lit: it is among its lowest twentieth so far.'), wrap: true }] : [])];
   }
   /** The card of the panel of lamps: the day, how many readings stand at an edge, and what to make of that. */
   sayAll(lines: readonly string[] | null, at: HTMLElement): void {
@@ -39,16 +45,21 @@ export class Cards {
     const box = at.getBoundingClientRect(); (this.#hover ??= new HoverCard()).show(lines.map((text, i): InfoLine => i === 0 ? { text, bold: true } : i === lines.length - 1 && i > 1 ? { text, color: 'muted', rule: true, wrap: true } : { text, wrap: true }), box.left - 6, box.bottom - 8);
   }
   close(): void { this.#hover?.hide(); if (this.#open) closePanel(); }
+  /** An indicator's gauge as it looks now, turned to the day shown where its past is here. */
+  #gauge(id: string): SVGElement { const g = gauge(this.page.look, 'card', leansOf(id)); g.dataset.of = id; turnGauge(g, back => this.page.reading(id, back)); return g; }
+  #turn(root: Element): void { const g = root.querySelector<SVGElement>('.mc-gauge[data-of]'); if (g) turnGauge(g, back => this.page.reading(g.dataset.of!, back)); }
+  /** Those of a pop-up that is open, in another look. */
+  dress(): void { if (this.#open) for (const g of document.querySelectorAll<SVGElement>('.panel .mc-gauge[data-of]')) g.replaceWith(this.#gauge(g.dataset.of!)); }
 
   /** The pop-up of one indicator. */
   open(id: string, at: HTMLElement): void {
     const i = indicator(id); if (!i) return; this.#hover?.hide(); this.page.want(id); this.#open = id;
     openPanel(at, { title: i.name(), width: 470, align: 'left', stays: true, onClose: () => { if (this.#open === id) this.#open = null; } }, (_tools, body) => {
-      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = gauge(), tags = el('canvas', { class: 'mc-spark mc-tags', role: 'img' }), tagged = el('p', { class: 'panel-note' }), great = el('div', {}, heading(t('On the great highs and lows')), tags, tagged);
+      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = el('span', { class: 'mc-said-dial' }, this.#gauge(id) as unknown as Node), tags = el('canvas', { class: 'mc-spark mc-tags', role: 'img' }), tagged = el('p', { class: 'panel-note' }), great = el('div', {}, heading(t('On the great highs and lows')), tags, tagged);
       const fill = (): boolean => {
         const r = this.page.make(id); if (!r) return false;
-        const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!; paintSpark(spark, r, this.page.days, day, this.page, true); turnGauge(dial, this.page.reading(id));
-        said.replaceChildren(dial as unknown as Node, el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}`);
+        const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!; paintSpark(spark, r, this.page.days, day, this.page, true); this.#turn(dial);
+        said.replaceChildren(dial, el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}`);
         const own = tagsOf(this.page.turnsFrom(GREAT), r.made.read, this.page.days.n); setHidden(great, own.length < 2); if (own.length >= 2) { const words = tagsSaid(own, v, i.say); tags.setAttribute('aria-label', words); tagged.textContent = `${words} ${t('Which days they were is known only now.')}`; paintTags(tags, own, this.page.days, v, r.since, !!i.log || i.over, this.page.palette, i.say); }
         record.replaceChildren(...this.#record(r)); return true;
       };
@@ -107,12 +118,12 @@ export class Cards {
   }
   #card(i: Indicator): HTMLElement {
     const s = this.page.settings.state, name = el('button', { type: 'button', class: 'mc-card-name', textContent: i.name(), tip: t('Its past, how it is made and its record') });
-    const root = el('div', { class: 'mc-card' }, el('div', { class: 'mc-card-head' }, name, gauge() as unknown as Node), el('canvas', { class: 'mc-spark' }), el('p', { textContent: i.asks() }), el('div', { class: 'mc-card-foot' }, toggle(t('Draw'), s.on.includes(i.id), on => this.page.setOn(i.id, on)), toggle(t('In the bar'), s.pins.includes(i.id), on => this.page.setPin(i.id, on)), el('span', { class: 'mc-when', textContent: i.since.sure === 'none' || i.since.sure === 'old' ? '' : published(i, true) })));
+    const root = el('div', { class: 'mc-card' }, el('div', { class: 'mc-card-head' }, name, this.#gauge(i.id) as unknown as Node), el('canvas', { class: 'mc-spark' }), el('p', { textContent: i.asks() }), el('div', { class: 'mc-card-foot' }, toggle(t('Draw'), s.on.includes(i.id), on => this.page.setOn(i.id, on)), toggle(t('In the bar'), s.pins.includes(i.id), on => this.page.setPin(i.id, on)), el('span', { class: 'mc-when', textContent: i.since.sure === 'none' || i.since.sure === 'old' ? '' : published(i, true) })));
     root.dataset.id = i.id; name.onclick = () => this.open(i.id, name); return root;
   }
   #fill(root: HTMLElement): void {
     const id = root.dataset.id!; this.page.want(id);
-    const draw = (): boolean => { const r = this.page.make(id); if (!r) return false; paintSpark(root.querySelector('canvas')!, r, this.page.days, knownDay(r.made.read, this.page.day), this.page, false); turnGauge(root.querySelector('.mc-gauge')!, this.page.reading(id)); return true; };
+    const draw = (): boolean => { const r = this.page.make(id); if (!r) return false; paintSpark(root.querySelector('canvas')!, r, this.page.days, knownDay(r.made.read, this.page.day), this.page, false); this.#turn(root); return true; };
     if (!draw()) { const wait = window.setInterval(() => { if (!root.isConnected || draw()) window.clearInterval(wait); }, 150); }
   }
 }
@@ -135,7 +146,7 @@ function publishedLong(i: Indicator): string {
   const { sure } = i.since;
   if (sure === 'old') return t('A rule older than Bitcoin itself: nothing on this chart was used to make it.');
   if (sure === 'none') return `${published(i)}. ${t('Without one, nobody can say which part of its past it was made from, so none of it is marked here.')}`;
-  return `${published(i)}. ${t('What is faint on the chart and hollow on the dial was before that day: the rule was made knowing it.')}`;
+  return `${published(i)}. ${t('What is faint on the chart and dashed on its gauge was before that day: the rule was made knowing it.')}`;
 }
 
 /** A reading over all its days: solid from the day it was published, with the lines its author drew and the day pointed at. */

@@ -469,6 +469,7 @@ html[data-material="glass"] .pd button:is(.pd-scene, .pd-lv-row):hover { --pd-fa
 .pd-cp .pd-cway { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 2.5 3; }
 .pd-cp .pd-cring { fill: var(--bg); stroke: var(--text); stroke-width: 1.6; }
 .pd-cp .pd-chand { fill: var(--text); stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
-.pd-cp .pd-carc { fill: none; stroke: var(--z); stroke-width: 9; }
-.pd-cp .pd-cneedle { fill: var(--text); }
+.pd-cp .pd-cface { fill: var(--bg); stroke: var(--edge, var(--line)); }
+.pd-cp .pd-carc { fill: none; stroke: var(--z); stroke-width: 8; }
+.pd-cp .pd-cneedle { stroke: var(--text); stroke-width: 2.6; }
 .pd-cp text.pd-chere { fill: var(--text); font-size: 13px; font-weight: 650; }

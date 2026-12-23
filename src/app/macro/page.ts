@@ -9,7 +9,8 @@ import type { Store } from '../store.ts';
 import type { BatchInk, CandleKind } from '../candle-paint.ts';
 import { DAY, dayAt, emptyDays, firstDays, type Days } from './candles.ts';
 import { MacroChart, type Bubble, type ChartLine, type ChartStrip, type Region } from './chart.ts';
-import { MacroBar, lampOf, type Reading, type SpanChoice } from './bar.ts';
+import { MacroBar, lampOf, type SpanChoice } from './bar.ts';
+import type { GaugeLook, Reading } from './meter.ts';
 import { Legend, StripTools, type LegendLine } from './legend.ts';
 import { INDICATORS, WOKE_SERIES, hasFor, indicator, inksOf, sinceDay, wokeBy, type Indicator, type Input, type Made, type Pair } from './catalog.ts';
 import { onDays, type ChainSeries, type CostMap, type PriceFile } from './data.ts';
@@ -77,7 +78,7 @@ export class MacroPage {
     const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: section => deps.guide(section), hint: () => this.bar.hintTour() });
     this.#cards = new Cards(this);
     this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
-    const compass = this.compass = new CompassView(this, deps.members), key = this.#compassKey = new CompassKey(compass, () => this.#palette, at => this.about(COMPASS, at)); chart.guest = compass; compass.tell(() => key.turn());
+    const compass = this.compass = new CompassView(this, deps.members), key = this.#compassKey = new CompassKey(compass, () => this.#palette, () => this.look, at => this.about(COMPASS, at)); chart.guest = compass; compass.tell(() => key.turn());
     this.#legend = new Legend(chart, {
       coin: () => this.#coin, title: () => this.#coin, about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ line: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }),
       measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, light: id => { chart.lit = id ? chart.lines.filter(l => this.#lineOwner.get(l.id) === id).map(l => l.id) : []; chart.invalidateOver(); }, sources: short => this.#sources(short),
@@ -87,7 +88,7 @@ export class MacroPage {
     chart.onTall = (id, share, done) => this.#tall(id, share, done);
     this.bar = new MacroBar({
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
-      span: to => this.span(to), spanNow: () => this.spanNow(), reading: id => this.reading(id), dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
+      span: to => this.span(to), spanNow: () => this.spanNow(), reading: (id, back) => this.reading(id, back), look: () => this.look, dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
       toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), tour: () => { void this.tour.take(); }, picture: () => this.picture(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
     });
@@ -140,11 +141,17 @@ export class MacroPage {
     const r = this.ready(id); if (!r?.i.through) return 1;
     return lastOf(r.made.read, this.#cut.n - 1)?.v ?? 1;
   }
-  reading(id: string): Reading | null { return this.readingAt(id, this.day); }
+  reading(id: string, back = 0): Reading | null { return this.readingAt(id, this.day - back); }
   readingAt(id: string, at: number): Reading {
     const r = this.#ready.get(id) ?? this.#before.get(id); if (!r) return { place: NaN, early: false, ready: false };
     const day = knownDay(r.made.read, at); return { place: r.place[day] ?? NaN, early: r.since > 0 && day < r.since, ready: true };
   }
+
+  /** How the gauges look: as set, or as they are being tried (null: no longer). */
+  get look(): GaugeLook { return this.#tried ?? this.settings.state.gauge; }
+  #tried: GaugeLook | null = null;
+  tryLook(look: GaugeLook | null): void { this.#tried = look; this.#dress(); }
+  #dress(): void { this.bar.sync(); this.#cards.dress(); }
 
   /** How many of the indicators known on a day say the price stands high, how many low, as the lamps show it. */
   tally(day: number): { high: number; low: number; of: number } {
@@ -325,6 +332,7 @@ export class MacroPage {
     if (changed.has('woke')) this.#makeBubbles();
     if (changed.has('scale')) this.chart.auto = true;
     if (changed.has('draw')) this.drawing.settingsChanged();
+    if (changed.has('gauge') && changed.size === 1) { this.#dress(); return; }
     if ([...changed].every(k => k === 'draw' || k === 'tools' || k === 'catches' || k === 'ruler')) { this.drawing.sync(); this.bar.sync(); this.chart.invalidate(); return; }
     if (changed.has('on') && this.settings.state.measure && this.settings.state.measure !== COMPASS && !this.settings.state.on.includes(this.settings.state.measure)) { this.measure(''); return; }
     this.refresh();
