@@ -8,8 +8,9 @@ import { deviceLength, pixelRatio, screenRatio, sharpens } from '../pixel-ratio.
 import { paintWatermark } from '../watermark.ts';
 import { TAG_H, paintKeyTags, placeKeyTags, type KeyTag } from '../keylevels/paint.ts';
 import { distToSegment, type Projection } from '../draw/geometry.ts';
+import { macMenuClick, macPointer, travelled } from '../heatmap/cell-menu.ts';
 import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
-import { LOSS, MacroView, PROFIT, priceTicks, withRoom, type Scale } from './scale.ts';
+import { LOSS, MacroView, PROFIT, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress, type Scale, type ZoomPress } from './scale.ts';
 import type { CostMap, Holders } from './data.ts';
 import { HALVINGS } from './fold.ts';
 import { knownDay } from './math.ts';
@@ -118,7 +119,7 @@ export interface Measure { readonly name: string; readonly ref: Float64Array }
 export class MacroChart {
   readonly root = el('div', { class: 'mc-chart' });
   readonly base = el('canvas', { class: 'mc-base' });
-  readonly over = el('canvas', { class: 'mc-over', tabIndex: 0, ariaLabel: t('The whole price history: drag to move, scroll to zoom, double-click for all of it') });
+  readonly over = el('canvas', { class: 'mc-over', tabIndex: 0, ariaLabel: t('The whole price history: drag to move, scroll or drag with the right button to zoom, double-click for all of it') });
   readonly view = new MacroView({ t0: 0, t1: 1, p0: 1, p1: 2 });
   days: Days = emptyDays();
   decimals = 2;
@@ -300,6 +301,13 @@ export class MacroChart {
     this.invalidate();
   }
   #stop(): void { this.#move = null; if (this.flat !== 0 && this.flat !== 1) { this.flat = Math.round(this.flat); if (!this.flat) this.measure = null; } }
+  /** The highest price there has been. */
+  get #top(): number { let top = 0; for (const p of this.days.h) if (p > top) top = p; return top; }
+  #zoomPrices(factor: number, y: number): void { this.auto = false; this.view.zoomPrice(priceZoom(this.view, factor, this.#top), y, this.plotH); }
+  /** The price a zoom pressed at a place of the plot holds still: the one there where a line is drawn, else near the candle of its day (scale.ts). */
+  #still(x: number, y: number, region: Region): number {
+    const b = this.bars(), i = region !== 'plot' || !b.n || this.lineUnder(x, y) ? -1 : Math.max(0, barAt(b, Math.min(this.view.tOf(x, this.plotW), b.end[b.n - 1]! - 1))); return steadyPrice(this.view, y, this.plotH, i < 0 ? null : { h: b.h[i]!, l: b.l[i]! });
+  }
   #allowed(factor: number): number { const days = (this.view.t1 - this.view.t0) / DAY; return clamp(days * factor, SPAN_LEAST, SPAN_MOST) / days; }
   /** Never so far that no day is left in view: a fifth of the plot at the least keeps some. */
   #hold(): void {
@@ -788,9 +796,15 @@ export class MacroChart {
     let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 }, drew = -Infinity, aiming = 0;
     // The day a finger chose, by a tap or by being held on the chart: it stays shown when the finger is gone, until the next touch.
     let kept: { x: number; y: number } | null = null;
+    // The right button (Ctrl and a click on a Mac): dragged it zooms, let go where it was pressed it opens the menu.
+    let right: { id: number; region: Region; x: number; y: number; zoom: ZoomPress; moved: boolean } | null = null;
     const v = this.view, unaim = (): void => { window.clearTimeout(aiming); aiming = 0; this.#aim = null; };
     over.addEventListener('pointerdown', e => {
-      if (e.button > 0) return;
+      if ((e.button === 2 || macMenuClick(e, macPointer())) && !held.size && !right) {
+        this.#stop(); this.#point(e); const { x, y, region } = this.pointer!; right = { id: e.pointerId, region, x, y, moved: false, zoom: zoomPress(v, x, y, this.#still(x, y, region), { time: region !== 'axis' && region !== 'ladder', price: region !== 'strip' && region !== 'foot' }, this.auto) };
+        try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ } over.focus({ preventScroll: true }); this.#line = null; this.#edge = -1; this.#tellPrice(false); this.invalidateOver(); return;
+      }
+      if (e.button > 0 || right) return;
       this.#stop(); this.#point(e); const q = this.pointer!; held.set(e.pointerId, { x: q.x, y: q.y }); try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ }
       over.focus({ preventScroll: true });
       if (held.size === 2) {
@@ -809,6 +823,11 @@ export class MacroChart {
       this.invalidateOver();
     });
     over.addEventListener('pointermove', e => {
+      if (right?.id === e.pointerId) {
+        // The pointer shown stays on the place pressed, which stands still: the day the page tells of is that one all the way.
+        const at = this.#at(e); if (!(right.moved = travelled(right.moved, right, at))) return;
+        dragZoom(v, right.zoom, at, this.plotW, this.plotH, f => this.#allowed(f), this.#top); if (right.zoom.held) this.auto = false; this.#hold(); this.#changedView(); return;
+      }
       this.#point(e); const q = this.pointer!, was = held.get(e.pointerId), pw = this.plotW, ph = this.plotH;
       if (was) held.set(e.pointerId, { x: q.x, y: q.y });
       if (pinch && held.size >= 2) {
@@ -830,7 +849,7 @@ export class MacroChart {
           // A hand that means up or down takes the prices off the candles' lead.
           else if (Math.abs(q.y - hand.y) > 46 && Math.abs(q.y - hand.y) > 2 * Math.abs(q.x - hand.x)) { this.auto = false; }
           const now = performance.now(); speed = { v: 0.6 * speed.v + 0.4 * dx / Math.max(1, now - speed.at), at: now };
-        } else if (hand.mode === 'price') { this.auto = false; v.zoomPrice(Math.exp(dy * 0.006), ph / 2, ph); }
+        } else if (hand.mode === 'price') this.#zoomPrices(Math.exp(dy * 0.006), ph / 2);
         else if (hand.mode === 'time') v.zoomTime(this.#allowed(Math.exp(-dx * 0.005)), pw, pw);
         else if (hand.mode === 'band') { const p = v.pOf(clamp(q.y, 0, ph), ph); this.onBand(Math.min(hand.from, p), Math.max(hand.from, p), false); return; }
         else if (hand.mode === 'pull') { const p = v.pOf(clamp(q.y, 0, ph), ph); this.onPull(hand.line!.id, hand.by! * p / hand.from, false); return; }
@@ -841,6 +860,12 @@ export class MacroChart {
       this.#edge = q.touch || this.tools?.cursor() ? -1 : this.edgeAt(q.x, q.y); this.#showCursor(); this.#tellPrice(true); this.invalidateOver();
     });
     const end = (e: PointerEvent, taken: boolean): void => {
+      if (right?.id === e.pointerId) {
+        const { moved, region } = right; right = null; this.#point(e); this.invalidate();
+        // Windows asks for the browser's menu only now, and wherever the pointer is, over ours too; a Mac did at the press.
+        const stop = (m: Event): void => { m.preventDefault(); m.stopPropagation(); }; window.addEventListener('contextmenu', stop, true); window.setTimeout(() => window.removeEventListener('contextmenu', stop, true), 300);
+        if (!taken && !moved) this.onMenu(e, region); return;
+      }
       const h = hand, aim = this.#aim, before = kept; kept = null; unaim(); held.delete(e.pointerId); if (held.size < 2) pinch = null; if (held.size) return;
       hand = null; if (!h) { if (e.pointerType === 'touch') this.pointer = null; this.invalidateOver(); return; }
       this.#point(e); const q = this.pointer!, p = v.pOf(clamp(q.y, 0, this.plotH), this.plotH);
@@ -858,16 +883,16 @@ export class MacroChart {
     };
     over.addEventListener('pointerup', e => end(e, false));
     over.addEventListener('pointercancel', e => end(e, true));
-    over.addEventListener('pointerleave', e => { if (held.size || (kept && e.pointerType === 'touch')) return; this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });
+    over.addEventListener('pointerleave', e => { if (held.size || right || (kept && e.pointerType === 'touch')) return; this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });
     over.addEventListener('wheel', e => {
       e.preventDefault(); this.#stop(); const { x, y } = this.#at(e), region = this.regionAt(x, y), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1, dy = clamp(e.deltaY * unit, -240, 240), dx = clamp(e.deltaX * unit, -240, 240);
       if (Math.abs(dx) > Math.abs(dy) && !e.shiftKey) v.pan(-dx, 0, this.plotW, this.plotH);
-      else if (region === 'axis' || e.shiftKey) { this.auto = false; v.zoomPrice(Math.exp((dy || dx) * 0.0016), clamp(y, 0, this.plotH), this.plotH); }
+      else if (region === 'axis' || e.shiftKey) this.#zoomPrices(Math.exp((dy || dx) * 0.0016), clamp(y, 0, this.plotH));
       else v.zoomTime(this.#allowed(Math.exp(dy * 0.0016)), clamp(x, 0, this.plotW), this.plotW);
       this.#hold(); this.#changedView();
     }, { passive: false });
     over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (this.edgeAt(x, y) >= 0 && !this.tools?.cursor()) return; if (region === 'axis') { this.auto = true; this.#changedView(); } else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
-    over.addEventListener('contextmenu', e => { if (this.#aim) { e.preventDefault(); return; } const { x, y } = this.#at(e); this.onMenu(e, this.regionAt(x, y)); });
+    over.addEventListener('contextmenu', e => { if (this.#aim || right) { e.preventDefault(); return; } const { x, y } = this.#at(e); this.onMenu(e, this.regionAt(x, y)); });
   }
   /** The colour of a rising or a falling candle's body, as the chart draws it. */
   bodyInk(up: boolean): string { return this.host.candles().ink(up).body; }

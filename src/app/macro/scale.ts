@@ -1,3 +1,4 @@
+import { DRAG_ZOOM_K } from '../panes/heat-zoom.ts';
 import { View } from '../view.ts';
 
 /**
@@ -35,6 +36,46 @@ export class MacroView extends View {
     const anchor = Math.log(this.pOf(y, height)), f = y / height, span = Math.log(this.p1 / this.p0) * factor;
     const top = anchor + f * span; this.p1 = Math.exp(top); this.p0 = Math.exp(top - span);
   }
+}
+
+/**
+ * A zoom of the prices as far as there is something to see: no thinner than a five-hundredth of a price, no wider than sixteen tenfolds, or than
+ * fifty times the highest price there has been (`top`) where equal steps are equal dollars.
+ */
+export function priceZoom(v: MacroView, factor: number, top: number): number {
+  const log = v.scale === 'log', span = log ? Math.log(v.p1 / v.p0) : v.p1 - v.p0, least = log ? 0.002 : 0.002 * Math.abs(v.p1), most = log ? Math.log(1e16) : 50 * top; if (!(span > 0) || !Number.isFinite(factor)) return 1;
+  return Math.min(Math.max(span, most), Math.max(Math.min(span, least), span * factor)) / span;
+}
+
+/**
+ * The price a zoom holds still that was pressed at `y`: the one there, unless the day's candle is further off than `near` px; then the middle of
+ * the candle. The live map has something at every price; under these candles there is much room with nothing in it, and a zoom about a place in it
+ * would throw them off the chart.
+ */
+export function steadyPrice(v: MacroView, y: number, h: number, candle: { h: number; l: number } | null, near = 24): number {
+  const at = Math.max(0, Math.min(h, y)); if (!candle) return v.pOf(at, h);
+  const top = v.yOf(candle.h, h), foot = v.yOf(candle.l, h); return v.pOf(at > top - near && at < foot + near ? at : Math.max(0, Math.min(h, (top + foot) / 2)), h);
+}
+
+/** A press of the right button, which zooms as it is dragged: where it went down, the price it holds still, the window it began with, and the axes it has a say in. */
+export interface ZoomPress {
+  readonly x: number; readonly y: number; readonly still: number; readonly time: boolean; readonly price: boolean; readonly t0: number; readonly t1: number;
+  /** Where on its way it took the prices in hand, and their window then; null while they follow the candles in view. */
+  held: { readonly y: number; readonly p0: number; readonly p1: number } | null;
+  /** Where the hand was before that: the way it goes on from there is the prices'. */
+  last: number;
+}
+export const zoomPress = (v: MacroView, x: number, y: number, still: number, axes: { time: boolean; price: boolean }, follows: boolean): ZoomPress => ({ x, y, still, ...axes, t0: v.t0, t1: v.t1, last: y, held: axes.price && !(follows && axes.time) ? { y, p0: v.p0, p1: v.p1 } : null });
+/** How far (px) a hand must go up or down, and what part of its way sideways that must be, before it takes prices that follow the candles in hand. */
+const TAKES = 12, SLANT = 0.35;
+/**
+ * The window for the hand at `at`: to the right zooms time in and up zooms prices in, to the left and down out, about the day it was pressed on
+ * and the price it holds still, as fast as on the live map (panes/heat-zoom.ts). While the prices follow the candles a drag along the days leaves them to it.
+ */
+export function dragZoom(v: MacroView, z: ZoomPress, at: { x: number; y: number }, w: number, h: number, days: (factor: number) => number, top: number): void {
+  if (z.time) { v.t0 = z.t0; v.t1 = z.t1; v.zoomTime(days(Math.exp((z.x - at.x) * DRAG_ZOOM_K)), z.x, w); }
+  const up = Math.abs(at.y - z.y); if (z.price && !z.held && up >= TAKES && up >= SLANT * Math.abs(at.x - z.x)) z.held = { y: z.last, p0: v.p0, p1: v.p1 }; z.last = at.y;
+  if (z.held) { v.p0 = z.held.p0; v.p1 = z.held.p1; v.zoomPrice(priceZoom(v, Math.exp((at.y - z.held.y) * DRAG_ZOOM_K), top), Math.max(0, Math.min(h, v.yOf(z.still, h))), h); }
 }
 
 /** The prices of a window around `lo` to `hi` with room above and below (shares of the plot's height), on this scale. */
