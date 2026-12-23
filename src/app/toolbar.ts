@@ -3,6 +3,7 @@ import type { Drawn } from './candle-switch.ts';
 import { paletteOf, themeKey } from './theme.ts';
 import type { LookSnapshot } from './look.ts';
 import { openLookStudio } from './look-studio.ts';
+import type { MiniLive } from './look-scene.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
 import { buildBackup, newBackupState } from './backup-panel.ts';
 import { AVAILABLE_LAYERS, flippedTheme, readCellDetails, themeChange, type Store, type AppState, type CellDetails, type Layer, type PhoneTape } from './store.ts';
@@ -423,10 +424,13 @@ function settingsKey(name: string): HTMLButtonElement {
  *  more would widen the deck, and the bar would zoom or break sooner. */
 const ALIGNED_DECKS = new Set(['market', 'heat', 'chart', 'alerts', 'plus']), ALIGN_SLACK_PX = 0.5;
 
+/** The page's mark: LMF reversed out of a small plate, the full name as its tip (styles.css `.lmf-plate`). */
+const lmfPlate = (): HTMLElement => el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' });
+
 function deck(id: string, title: string, ...rows: HTMLElement[][]): HTMLElement {
   const legend = id === 'tools'
     ? el('legend', { class: 'tools-legend' },
-      el('span', { class: 'lmf-plate', textContent: title, tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }),
+      lmfPlate(),
       el('span', { class: 'tools-legend-rule', ariaHidden: 'true' }))
     : el('legend', { textContent: title });
   const box = el('fieldset', { class: `deck deck-${id}` }, legend,
@@ -866,7 +870,8 @@ export class Toolbar {
   #open: { panel: Panel; redraw: () => void } | null = null;
   #language = el('button', { class: 'language-btn', ariaLabel: t('Language'), tip: t('Language: the page uses the language of your browser unless you choose another here') }, el('span', { textContent: language().toUpperCase() }));
   #status = el('span', { class: 'status', tip: t('Connection to the data source: live when frames are arriving.') });
-  #brand = el('span', { class: 'brand', textContent: 'LiquidityMapperFast' });
+  /** The page's mark in the phone's and tablet's bar: the desktop's LMF plate at every width (Karl, 2026-12-22; the whole name stood there over 760 px). */
+  #brand = el('span', { class: 'brand' }, lmfPlate());
   #venuesButton: HTMLElement | null = null;
   /** The Venues button's word, and on the full bar how many of the venues with a book are switched on. */
   #venuesLabel = el('span', { textContent: t('Venues') });
@@ -914,6 +919,8 @@ export class Toolbar {
   #spanned: HTMLElement[] = [];
   /** Settings' "Keep screen on" switch (only where the browser can hold the screen awake). */
   #awake = el('input', { type: 'checkbox' });
+  /** A phone's Tape tab on its bar or not (`phoneTapeTab`). */
+  #tapeTab = el('input', { type: 'checkbox' });
   #recenter = el('button', { textContent: t('Recenter'), tip: t('Jump back to the live edge and fit the price range to the recent candles (or double-click the price scale).') });
   onRecenter: () => void = () => {};
   /**
@@ -934,6 +941,8 @@ export class Toolbar {
   onPreviewTheme: (id: string | null) => void = () => {};
   /** Preview a full appearance snapshot (design + theme + component anatomy) from the Design Studio without saving it (`null` restores). */
   onPreviewLook: (snapshot: LookSnapshot | null) => void = () => {};
+  /** The page's chart and figures for the Design Studio's miniature (look-live.ts), null until the map has drawn. */
+  miniature: () => MiniLive | null = () => null;
   /** Refit the desktop cockpit toolbar after an appearance change (e.g. switching frame or LED badge width). */
   refitAppearance(): void { this.#fit(); }
   /** Hovering a row of the Chart type menu draws the map with it without keeping it (Hidden: without the price); leaving the menu puts the kept one back (null). */
@@ -1203,6 +1212,7 @@ export class Toolbar {
     this.#fillHeatControls();
     this.#more.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
     this.#more.onclick = () => this.#toggleSheet();
+    this.#tapeTab.onchange = () => this.store.set({ phoneTapeTab: this.#tapeTab.checked });
     this.#awake.onchange = () => this.store.set({ keepAwake: this.#awake.checked });
     this.#tabPrice.onchange = () => this.store.set({ tabPrice: this.#tabPrice.checked });
     this.#tabIcon.onchange = () => this.store.set({ tabIcon: this.#tabIcon.checked });
@@ -1466,7 +1476,7 @@ export class Toolbar {
     let top = 4;
     for (const notice of this.#notices()) {
       // One that lies elsewhere (the update notice in the status bar) is not stacked; nor is the tour's invitation on a phone, which waits above
-      // the tab bar (mobile.css): a phone opens on Liq, whose buttons are right under the bar (2026-11-29).
+      // the tab bar (mobile.css): the open tab's own buttons are right under the bar.
       if (notice.hidden || notice.parentElement !== this.root || (notice === this.#invite.root && isPhone())) { notice.style.top = ''; continue; }
       notice.style.top = `calc(100% + ${top}px)`; notice.style.setProperty('--stacked', `${top}px`);
       top += notice.offsetHeight + 4;
@@ -2167,15 +2177,15 @@ export class Toolbar {
     body.replaceChildren(
       ...own,
       section('tools', t('Tools'), [tiles(this.#tour, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
-      section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') })]),
+      section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats each add a tab to the bar under the map.') }),
+        ...(isPhone() ? [field(t('Tape'), el('label', { class: 'switch', tip: t('A tab with every order as it arrives.') }, this.#tapeTab, el('i')))] : [])]),
       // A phone arranges its panes by tab; a touch tablet that keeps the desktop's arrangement has the layouts here, its map's corner being clear of buttons.
       ...(isPhone() ? [] : [section('layouts', t('Layouts'), [tiles(button(t('Layouts'), () => { this.#sheet?.close(); this.#openLayouts(this.#more); }, t('Layouts: choose a ready-made arrangement of the panels, or save your own')), backup)])]),
       // A tab that covers the map: its sections are on the Map tab, one press away (the sheet stays open, filled for the map).
       ...(plan.toMap ? [section('map', t('Map'), [el('p', { class: 'sheet-note', textContent: t('The chart and heatmap settings are on the Map tab.') }),
         tiles(button(t('Open the map'), () => { this.showMap?.(); this.#sheet?.body.querySelector('[data-sec="chart"]')?.scrollIntoView({ block: 'start' }); }))])] : []),
-      // The PnL positions (under the tiers alone) after Liq levels, as in the Chart deck, where the panes keep the desktop's arrangement: a
-      // touch-first wide screen has this sheet and not the deck, and the layer is drawn there (a phone leaves it out).
-      ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions && !isPhone() ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
+      // The PnL positions (under the tiers alone) after Liq levels, as in the Chart deck; on a phone too since 2026-12-22 (Karl), without their pane.
+      ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions ? [this.#positions] : []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
       ...(plan.map ? [section('heatmap', t('Heatmap'), [
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
@@ -2269,6 +2279,7 @@ export class Toolbar {
     for (const b of this.#layer.children) { const on = (b as HTMLElement).dataset.layer === state.layer; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     this.#toggleButtons.forEach((b, i) => b.classList.toggle('on', state.show[PANE_TOGGLES[i]![0]]));
     lamp(this.#trades, state.show.bubbles); lamp(this.#liquidations, state.liquidations.on); lamp(this.#liqLevels, state.liqLevels.on); lamp(this.#absorption, state.absorption.on); lamp(this.#highlights, state.highlight.on); lamp(this.#traded, state.show.traded); lamp(this.#keyLevels, state.keyLevels.on); lamp(this.#vwap, state.vwap.on); lamp(this.#tpo, state.tpo.on); lamp(this.#scripts, state.show.script); lamp(this.#footprint, state.show.footprint); lamp(this.#range, state.rangeTool || state.range !== null); lamp(this.#rangeCorner, state.rangeTool || state.range !== null);
+    if (this.#tapeTab.checked !== state.phoneTapeTab) this.#tapeTab.checked = state.phoneTapeTab;
     if (this.#awake.checked !== state.keepAwake) this.#awake.checked = state.keepAwake;
     if (this.#tabPrice.checked !== state.tabPrice) this.#tabPrice.checked = state.tabPrice;
     if (this.#tabIcon.checked !== state.tabIcon) this.#tabIcon.checked = state.tabIcon;
@@ -2623,6 +2634,7 @@ export class Toolbar {
   #openThemes(): void {
     openLookStudio(this.#theme, this.store, {
       onPreview: snap => this.onPreviewLook(snap),
+      miniature: () => this.miniature(),
       onEditCustomTheme: () => this.#openThemeEditor(),
       onCustomizeBar: () => this.openBarCustomizer(),
       onApplied: () => this.refitAppearance(),

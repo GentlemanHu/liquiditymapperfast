@@ -16,6 +16,9 @@ import {
 } from './glass/surface.ts';
 import { recommendedThemes, themeMenuGroups } from './theme-pairings.ts';
 import { createLookPreview, type PreviewMode } from './look-preview.ts';
+import type { MiniLive } from './look-scene.ts';
+import { HAND_DEFAULTS, HAND_STYLES, readHand, sameHand, type HandSettings, type HandStyle } from './glass/hand.ts';
+import { createStudioGlass } from './studio-glass.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES, PHILOSOPHIES,
   LookSession, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook,
@@ -26,6 +29,8 @@ import {
 export interface LookStudioCallbacks {
   /** Optional callback for callers observing transient previews (Design Studio previews locally in its isolated miniature until Apply). */
   onPreview?: (snapshot: LookSnapshot | null) => void;
+  /** The page's chart and figures for the miniature (look-live.ts): asked every couple of seconds while the studio is open; without it, sample data. */
+  miniature?: () => MiniLive | null;
   /** Open the existing custom theme colour editor panel. */
   onEditCustomTheme(): void;
   /** Open the live in-place desktop top-bar customizer (`BarEditor`) after closing the studio. */
@@ -312,6 +317,7 @@ const GLASS_NOTE: Readonly<Record<SurfaceGlass, () => string>> = {
   smoked: () => t('Darker glass, quietest inside, crisp rim.'),
   fluted: () => t('Vertical ribs bend the blurred chart sideways.'),
 };
+const HAND_LABEL: Readonly<Record<HandStyle, () => string>> = { rings: () => t('Rings'), wake: () => t('Fine line'), off: () => t('Off') };
 type StudioTab = 'style' | 'glass' | 'customize';
 const STUDIO_TABS: readonly StudioTab[] = ['style', 'glass', 'customize'];
 
@@ -400,8 +406,11 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   let stagedGlass: GlassSettings = { ...initialGlass };
   let hoverGlass: GlassSettings | null = null;
   const activeGlass = (): GlassSettings => hoverGlass ?? stagedGlass;
+  const initialHand: HandSettings = readHand(store.state.hand);
+  let stagedHand: HandSettings = { ...initialHand };
+  let hoverHand: HandSettings | null = null;
   const session = new LookSession(initial);
-  const isDirty = (): boolean => session.dirty() || stagedMaterial !== initialMaterial || !sameGlass(stagedGlass, initialGlass);
+  const isDirty = (): boolean => session.dirty() || stagedMaterial !== initialMaterial || !sameGlass(stagedGlass, initialGlass) || !sameHand(stagedHand, initialHand);
   let closed = false;
   let openDrop: { close(): void } | null = null;
   let suppressBackdropClick = false;
@@ -680,6 +689,56 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       wavesDesc,
     ),
   );
+  // ---- The pointer's own light on the glass (glass/hand.ts): what it sends out, how strongly, how far ----
+  const handTip = t('What the glass does as your pointer moves over the bars, panels and menus. A click sends a stronger ring.');
+  const handReadout = el('span', { class: 'ls-anat-val ls-hand-val' });
+  const handSeg = el('div', { class: 'seg plain ls-seg ls-hand-seg', role: 'group', ariaLabel: t('Pointer ripples') });
+  handSeg.dataset.count = String(HAND_STYLES.length);
+  /** A choice hovered or made is shown on glass, as a pop-up glass is. */
+  const previewHand = (style: HandStyle | null): void => {
+    const next = style === null ? null : { ...stagedHand, style }, mat: SurfaceMaterial | null = style === null ? null : 'glass';
+    if (next?.style === hoverHand?.style && hoverMaterial === mat) return;
+    hoverHand = next; hoverMaterial = mat;
+    applySnapshot(session.active());
+    if (next) requestAnimationFrame(() => { if (hoverHand === next && !closed) preview.setHand(next, true); });
+  };
+  const stageHand = (next: HandSettings): void => {
+    hoverHand = null; hoverMaterial = null;
+    stagedHand = next;
+    if (next.style !== 'off') stagedMaterial = 'glass';
+    if (comparing && useTouchCompare()) comparing = false;
+    applySnapshot(session.active(), true);
+    preview.setHand(next, true);
+  };
+  const handBtns = new Map<HandStyle, HTMLButtonElement>();
+  handSeg.onpointerleave = () => previewHand(null);
+  for (const style of HAND_STYLES) {
+    const b = el('button', { type: 'button', textContent: HAND_LABEL[style]() });
+    b.dataset.hand = style;
+    b.onpointerenter = e => { if (e.pointerType !== 'touch') previewHand(style); };
+    b.onfocus = () => previewHand(style);
+    b.onblur = e => { if (!handSeg.contains(e.relatedTarget as Node | null)) previewHand(null); };
+    b.onclick = () => stageHand({ ...stagedHand, style });
+    handBtns.set(style, b); handSeg.append(b);
+  }
+  const handRow = (key: 'strength' | 'reach', label: string): { row: HTMLElement; input: HTMLInputElement; readout: HTMLElement } => {
+    const readout = el('span', { class: 'ls-anat-val ls-glass-slider-val' });
+    const input = el('input', { type: 'range', class: 'ls-glass-slider', min: '0', max: '100', step: '5', ariaLabel: label });
+    input.dataset.handSlider = key;
+    input.oninput = () => stageHand(readHand({ ...stagedHand, [key]: Number(input.value) }));
+    input.ondblclick = () => stageHand({ ...stagedHand, [key]: HAND_DEFAULTS[key] });
+    return { row: el('div', { class: 'ls-glass-slider-row' }, el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-glass-slider-k', textContent: label }), readout), input), input, readout };
+  };
+  const handStrength = handRow('strength', t('Strength')), handReach = handRow('reach', t('Reach'));
+  const handTune = el('div', { class: 'ls-glass-tune-body' }, handStrength.row, handReach.row);
+  const handBlock = el('section', { class: 'ls-sec ls-surface-section ls-hand-block' },
+    el('div', { class: 'ls-anat-row' },
+      el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Pointer ripples') }), handReadout),
+      handSeg,
+      el('div', { class: 'ls-waves-desc', textContent: handTip }),
+    ),
+    handTune,
+  );
   const glassBlock = el('section', { class: 'ls-sec ls-surface-section ls-glass-block' },
     el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Pop-up glass') }), glassReadout),
     glassTiles,
@@ -688,7 +747,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Fine-tune') }), glassResetBtn),
     tuneBody,
   );
-  const glassPane = el('div', { class: 'ls-tab-pane ls-pane-glass', role: 'tabpanel', hidden: true }, wavesSection, glassBlock, tuneBlock);
+  const glassPane = el('div', { class: 'ls-tab-pane ls-pane-glass', role: 'tabpanel', hidden: true }, wavesSection, handBlock, glassBlock, tuneBlock);
 
   const customBtn = el('button', { type: 'button', class: 'ls-tool-btn ls-custom-btn', textContent: t('Make your own…'), tip: t('Create or edit a custom colour theme') });
   const stylePane = el('div', { class: 'ls-tab-pane ls-pane-style', role: 'tabpanel' },
@@ -881,8 +940,17 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     css: previewBundle?.css ?? '',
     tokenResetCss: PREVIEW_TOKEN_RESET_CSS,
     initialCompact: isNarrow(),
+    ...(cb.miniature ? { live: cb.miniature } : {}),
+    onLive: () => { sampleBadge.style.display = 'none'; },
   });
   stageCanvas.append(preview.host);
+
+  // The page behind, seen through the glass on trial (the miniature's own, so hover, sliders and Hold to compare show on both).
+  const pagePalette = paletteOf(session.committed.theme);
+  const sheet = createStudioGlass(backdrop, {
+    bg: pagePalette.bg, dark: pagePalette.dark, bid: pagePalette.bid, ask: pagePalette.ask, strength: () => store.state.waveStrength,
+    studio: () => { const r = root.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
+  });
 
   function syncFocusPreview(): void {
     const show = activeTab === 'customize' && (focusHovered || (!otherAnatHovered && !otherAnatFocused && (focusFocused || focusSticky)));
@@ -951,6 +1019,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       }
     }
     preview.resize();
+    sheet.place(narrow);
   };
 
   // ---- Diff-Guarded Control Synchronization (ZERO layout reads!) ----
@@ -1131,6 +1200,22 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
     if (glassResetBtn.hidden !== !glassMod) glassResetBtn.hidden = !glassMod;
 
+    // Pointer ripples: the fine line has no sliders of its own (its height is the hand's speed), nor has Off.
+    const hand = hoverHand ?? stagedHand;
+    setText(handReadout, glass ? HAND_LABEL[hand.style]() : t('Solid'));
+    setData(handReadout, 'custom', glass && !sameHand(hand, HAND_DEFAULTS) ? '1' : '0');
+    for (const [style, b] of handBtns) {
+      const isStaged = stagedMaterial === 'glass' && stagedHand.style === style;
+      setClass(b, 'on', glass && hand.style === style);
+      setData(b, 'staged', isStaged ? '1' : '0');
+      setAria(b, 'aria-pressed', isStaged ? 'true' : 'false');
+    }
+    if (handTune.hidden !== (stagedHand.style !== 'rings')) handTune.hidden = stagedHand.style !== 'rings';
+    for (const [row, v] of [[handStrength, hand.strength], [handReach, hand.reach]] as const) {
+      if (row.input.value !== String(v)) row.input.value = String(v);
+      setText(row.readout, `${v}%`);
+    }
+
     // Customize tab modified indicator (based strictly on staged anatomy overrides).
     const anatMod = hasAnatomyOverrides(staged.look);
     if (lastCtrlAnatMod !== anatMod) {
@@ -1194,6 +1279,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     const snapMatKey = `${resolvedThemeKey}|${displaySnap.themePicked ? 1 : 0}|${displaySnap.look.design}|${displaySnap.look.led}|${displaySnap.look.ledGlow}|${displaySnap.look.focus}|${displaySnap.look.cap}|${displaySnap.look.finish}|${displaySnap.look.fps}|${displaySnap.look.backlight}|${displayMat}`;
     const gKey = glassKey(displayGlass);
     const snapChanged = snapMatKey !== lastSnapMatKey;
+    preview.setHand(comparing ? initialHand : hoverHand ?? stagedHand);
     const glassChanged = gKey !== lastGlassKey;
     if (glassChanged) {
       lastGlassKey = gKey;
@@ -1203,6 +1289,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       lastSnapMatKey = snapMatKey;
       preview.update(displaySnap, displayMat);
     }
+    sheet.show(displayMat, displayGlass);
     syncControls(snap);
   };
 
@@ -1435,6 +1522,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     hoverMaterial = null;
     stagedGlass = { ...GLASS_DEFAULTS };
     hoverGlass = null;
+    stagedHand = { ...HAND_DEFAULTS };
+    hoverHand = null;
     focusSticky = false;
     syncFocusPreview();
     applySnapshot(session.reset(auto), true);
@@ -1520,6 +1609,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
     openDrop?.close();
     preview.destroy();
+    sheet.destroy();
     drag.reset();
     stopShadowTips?.();
     stopMode();
@@ -1537,6 +1627,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         look: finalSnap.look,
         material: stagedMaterial,
         glass: { ...stagedGlass },
+        hand: { ...stagedHand },
       });
       cb.onApplied();
     } else if (!commit) {
