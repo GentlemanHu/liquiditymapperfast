@@ -117,7 +117,7 @@ import { DRAG_MIN_PX, MINUTE, selects, type RangeSelection } from '../range/sele
 import { distancePct } from './ladder-info.ts';
 import { LevelSelect, type BandRegion } from '../liq-band/select.ts';
 import { bigOnes, largestOne, type BandRead } from '../liq-band/model.ts';
-import { HOLD_CADENCES, LEADS, hotShare, contrastLut, liqMapOff, heatGrid, heatStrengths, hotColour, usableHeatScale, whoColours, whoHolds, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
+import { HOLD_CADENCES, LEADS, hotShare, contrastLut, liqMapOff, pictureOf, heatGrid, heatStrengths, hotColour, usableHeatScale, whoColours, whoHolds, withGlow, type GlowInput, type HeatGrid, type HeatInput, type HeatScaleUsed } from '../liq-heat.ts';
 import type { LaneShading } from '../liq-math.ts';
 import { keepSides, keptArray, layerKeyShown, layerTip, liqBoxSum, liqMapCaption, liqMapReading, liqMapShown, pairRows, sidesGrid, type LiqBoxSum, type LiqHeatPicture, type LiqScaleDrawn, type LiqSides } from '../liq-map.ts';
 import { gapText, liqMapGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
@@ -864,6 +864,8 @@ export class HeatPane {
   /** How long the last one took, in ms. */
   #heatTook = 0; #sharpTimer = 0;
   #heatTimer = 0;
+  /** The redraw for when a day's true prices are waited for no longer (price-days.ts `awaited`). */
+  #awaitTimer = 0;
   readonly #liqHistory = el('button', { class: 'liq-history', type: 'button', hidden: true, tip: plusFree() && !plusTiers() ? t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane.') : t('How the levels shown here changed over time, whatever kinds the button at the top of the column shows (liquidations, stops, take profits): opens them in the Depth pane. The last {n} days are free; older history is part of Plus.', { n: FREE_DAYS }) }, t('History'));
   /** The lock where the Liquidations layer's history is closed to this visitor (Plus), at the closed stretch's near end, as in the Depth pane; Plus opens only from a press on it. */
   readonly #liqLock = el('button', { type: 'button', class: 'plus-lock', hidden: true });
@@ -4093,6 +4095,10 @@ export class HeatPane {
     const prices = sharedPriceDays(), fineOf = (of: LiqView): HistoryRow[][] => s.wide ? [] : prices.days(of, familiesFor(compare ? needs : of), v.t0, v.t1, wallNow, liqHistoryChanged);
     const fine = fineOf(view), atPrices = fine.some(d => d.length > 0);
     if (atPrices) s.rows = withPriceRows(s.rows, fine);
+    // A day whose true prices are on their way is left empty for a moment, not drawn as the distance rows' smear first.
+    const soon = s.wide ? { spans: [], until: 0 } : prices.awaited(familiesFor(needs), v.t0, v.t1, wallNow), comes = (from: number, to: number): boolean => soon.spans.some(([a, b]) => from < b && to >= a);
+    window.clearTimeout(this.#awaitTimer);
+    if (soon.spans.length) { s.rows = s.rows.filter(r => r.cells || !comes(r.asOf, r.asOf)); this.#awaitTimer = window.setTimeout(() => this.invalidate(), Math.max(0, soon.until - wallNow) + 20); }
     // Comparing: the snapshots both have, one for one (liq-map.ts `pairRows`).
     let plusRows: HistoryRow[] | null = null;
     if (compare) {
@@ -4108,7 +4114,7 @@ export class HeatPane {
     const checkFrom = Math.max(v.t0, closed ?? -Infinity, index?.first ?? -Infinity), checkTo = Math.min(v.t1, wallNow);
     const pendingDays = !s.wide && !s.rows.length && checkTo > checkFrom && !history.holds(needs, checkFrom, checkTo);
     const absentOnly = !s.rows.length && !view.liq && history.ordersAbsent(needs, v.t0, v.t1);
-    if (!s.edges || (!s.rows.length && (shape.failed || absentOnly || pendingDays))) {
+    if (!s.edges || (!s.rows.length && (shape.failed || absentOnly || pendingDays || soon.spans.length > 0))) {
       this.#clearLiqHeat();
       if (closed !== null && Math.min(v.t1, wallNow) <= closed) { this.#sayHeat(ctx, pw, ph, t('This stretch of the liquidation levels\' history is part of Plus.')); return; }
       this.#sayHeat(ctx, pw, ph, shape.failed ? readFailed(shape.failed, needs) : history.ordersAbsent(needs, v.t0, v.t1) ? ordersAbsent(needs.group) : t('The liquidation levels\' history is loading…'));
@@ -4119,7 +4125,7 @@ export class HeatPane {
     // The map's own shading (liq-map.ts). Local measures a bucket against its neighbours, which the 4-hour rollups' 13 wide buckets do not
     // have: there Balanced is drawn and the key says why (the three advisers, 2026-12-18).
     const chosen = state.liqMap.shading, shading: LaneShading = s.wide && chosen === 'local' ? 'balanced' : chosen;
-    const cols = Math.max(1, Math.min(1200, Math.round(pw / 2))), cells = Math.max(1, atPrices ? Math.min(1400, Math.round(ph)) : Math.min(1000, Math.round(ph / 2)));
+    const { cols, cells, up: sharp } = pictureOf(pw, ph, this.#dpr, isCoarse(), atPrices);
     const takesAlone = view.takes && !view.liq && !view.stops, coins = inCoins(), sides = state.liqMap.sides;
     // Compare over time and Longs and shorts (liq-map.ts): Local compares each level with its neighbours and has neither; one side has its own scale.
     const moment = shading !== 'local' && state.liqMap.across === 'moment', each = shading !== 'local' && sides === 'both' && state.liqMap.sideScale === 'each';
@@ -4164,7 +4170,7 @@ export class HeatPane {
       : scale;
     const sameGridWindow = !!heat && heat.baseKey === baseKey && Math.abs(v.t0 - heat.grid.t0) < dt && Math.abs(v.t1 - heat.grid.t1) < dt;
     // The glow's rows a pixel: two on a sharp screen, one while the view moves (a picture just made is being made again), two again at rest.
-    const sharp = !isCoarse() && this.#dpr >= 1.25 ? 2 : 1, still = !moving && performance.now() - this.#heatAt >= HEAT_REST_MS;
+    const still = !moving && performance.now() - this.#heatAt >= HEAT_REST_MS;
     if (sameGridWindow && heat) {
       if (heat.glow && heat.glow.up !== sharp && still) { heat.glow.up = sharp; heat.paintKey = ''; }
       // Sub-column live-edge shift or contrast/palette-only change: keep the cached grid/strengths instead of rebuilding ~20 MB every 150 ms.
@@ -4201,7 +4207,7 @@ export class HeatPane {
         keepSides(grid, sides, takesAlone);
         // Where nothing could be recorded (depth-gaps.ts `liqMapGaps`), read as the Depth pane reads them.
         const gaps = liqMapGaps(needs, s.rows, { rows: (t0, t1, of) => history.rows(t0, t1, of), holds: (of, from, to) => history.holds(of, from, to),
-          ensure: (t0, t1, of) => history.ensure(t0, t1, wallNow, liqHistoryChanged, of) }, { t0: v.t0, t1: v.t1, now, capMs, closedTo: closed ?? -Infinity });
+          ensure: (t0, t1, of) => history.ensure(t0, t1, wallNow, liqHistoryChanged, of) }, { t0: v.t0, t1: v.t1, now, capMs, closedTo: closed ?? -Infinity }).filter(g => !comes(g.from, g.to));
         // Nothing in force anywhere in view: said in words (below), as the Depth pane says it.
         const empty = grid.rowAt.every(k => k < 0);
         // The other group's grid doubles a redraw (some 45 ms more over 20 days): made only to fit the scale, not while one is held (Hold, or
