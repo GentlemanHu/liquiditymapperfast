@@ -1,10 +1,11 @@
 /**
- * The picture of the Macro view's Compass: seven zones, an example line through them with the marks of its signals, and the dial that goes
- * with it; then a price of a day to come and what the dial would say to that (compass-line.ts: all of it invented). It is one movement, run by
+ * The picture of the Macro view's Compass: seven zones, an example line through them with the marks of its signals, and the gauge that goes
+ * with it; then a price of a day to come and what the gauge would say to that (compass-line.ts: all of it invented). It is one movement, run by
  * the picture's own clock (SMIL, no script); who asked for no movement gets the picture as it stands once the line has come to today.
  */
 import { t } from '../../i18n.ts';
 import { zoneName } from '../../macro/compass-words.ts';
+import { arcOf, meter, turnOf } from '../../macro/meter-shape.ts';
 import { ANEW, ASKS, ENDS, FADES, LEGS, LINE, SUPPOSED, TODAY, ZONES, ZONE_COUNT, eased, passes, signals, zoneAt } from './compass-line.ts';
 import { add, text } from './svg.ts';
 
@@ -33,7 +34,7 @@ export function compassPicture(s: SVGSVGElement): void {
   }
   for (const z of ZONES.slice(1)) add(s, 'line', { x1: x0, x2: x1, y1: f1(y(z / ZONE_COUNT)), y2: f1(y(z / ZONE_COUNT)), class: 'pd-hl-grid' });
 
-  // The line: every day of it pale, and in the zones' colours up to the day the dial is at, with the marks of the signals it has passed.
+  // The line: every day of it pale, and in the zones' colours up to the day the gauge is at, with the marks of the signals it has passed.
   const steps = 14, at = (k: number, u: number): string => `${f1(from + (now - from) * (k + u) / (LINE.length - 1))},${f1(y(LINE[k]! + (LINE[k + 1]! - LINE[k]!) * eased(u)))}`;
   const d = `M${at(0, 0)}${LINE.slice(1).flatMap((_, k) => Array.from({ length: steps }, (_x, i) => `L${at(k, (i + 1) / steps)}`)).join('')}`, wide = now - from + 2;
   add(s, 'path', { d, class: 'pd-cline pd-cpale' });
@@ -56,15 +57,16 @@ export function compassPicture(s: SVGSVGElement): void {
   // The dot stays on today while a price after it is asked about.
   along(dot, 'translate', [...LINE, TODAY, LINE[0]!, LINE[0]!].map(q => `0 ${f1(y(q))}`), [...LINE.map((_, i) => ENDS * i / (LINE.length - 1)), ANEW, ANEW, 1]);
 
-  // The dial: the zone the needle is in alight, and its name under it.
-  const cx = 331, cy = 113, r = 50, on = (q: number): string => `${f1(cx - r * Math.cos(Math.PI * q))} ${f1(cy - r * Math.sin(Math.PI * q))}`, names = add(s, 'g');
+  // The gauge: a window as the bar has it, the zone the needle is in alight, and its name under it.
+  const gx = 269, gy = 58, m = meter(127, 62, 13, 11, 38), cx = gx + m.w / 2, names = add(s, 'g');
+  add(s, 'rect', { x: gx, y: gy, width: m.w, height: m.h, rx: 3, class: 'pd-cface' }); add(add(defs, 'clipPath', { id: `${uid}-in` }), 'rect', { x: 0, y: 0, width: m.w, height: m.h, rx: 3 });
+  const inside = add(add(s, 'g', { transform: `translate(${gx} ${gy})` }), 'g', { 'clip-path': `url(#${uid}-in)` });
   for (const z of ZONES) {
-    const arc = add(s, 'path', { d: `M${on(z / ZONE_COUNT + (z ? 0.007 : 0))}A${r} ${r} 0 0 1 ${on((z + 1) / ZONE_COUNT - (z < 6 ? 0.007 : 0))}`, class: `pd-c${z} pd-carc`, opacity: z === rest ? 1 : 0.38 });
-    const name = text(names, zoneName(z), { x: cx, y: cy + 30, 'text-anchor': 'middle', class: 'pd-chere', opacity: z === rest ? 1 : 0 });
+    const arc = add(inside, 'path', { d: arcOf(m, z / ZONE_COUNT + (z ? 0.006 : 0), (z + 1) / ZONE_COUNT - (z < 6 ? 0.006 : 0)), class: `pd-c${z} pd-carc`, opacity: z === rest ? 1 : 0.38 });
+    const name = text(names, zoneName(z), { x: cx, y: gy + m.h + 19, 'text-anchor': 'middle', class: 'pd-chere', opacity: z === rest ? 1 : 0 });
     switched(arc, passed.map(p => ({ at: p.at, on: p.zone === z ? '1' : '.38' }))); switched(name, passed.map(p => ({ at: p.at, on: p.zone === z ? '1' : '0' })));
   }
-  const turn = (q: number): string => `${f1(q * 180)} ${cx} ${cy}`, needle = add(s, 'g', { transform: `rotate(${turn(TODAY)})` });
-  add(needle, 'path', { d: `M${cx - r + 9},${cy}L${cx},${cy - 2.6}L${cx},${cy + 2.6}Z`, class: 'pd-cneedle' }); along(needle, 'rotate', [turn(LINE[0]!), ...LEGS.map(l => turn(l.b))], [0, ...LEGS.map(l => l.t1)]);
-  add(s, 'circle', { cx, cy, r: 4.2, class: 'pd-cneedle' });
+  const turn = (q: number): string => `${f1(turnOf(m, q))} ${f1(m.x)} ${f1(m.y)}`, needle = add(inside, 'g', { transform: `rotate(${turn(TODAY)})` });
+  add(needle, 'line', { x1: f1(m.x), x2: f1(m.x), y1: f1(m.y), y2: f1(m.y - m.r), class: 'pd-cneedle' }); along(needle, 'rotate', [turn(LINE[0]!), ...LEGS.map(l => turn(l.b))], [0, ...LEGS.map(l => l.t1)]);
   text(s, t('Where every day stood, and what any price would read'), { x: x0, y: 206, class: 'pd-hl-foot' });
 }

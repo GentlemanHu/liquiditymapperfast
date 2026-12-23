@@ -45,8 +45,7 @@
 /* One dial large beside its day, before all of them speak at once. */
 .mc-tour-dial { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 3px; width: 186px; box-sizing: border-box; padding: 9px 12px 10px; font-size: 13px; line-height: 1.3; text-align: center; text-wrap: balance; color: var(--text); background: var(--panel); border: 1.5px solid var(--text); border-radius: var(--radius); box-shadow: 0 3px 12px rgba(0, 0, 0, .28); }
 .mc-tour-over.lent > .mc-tour-dial { visibility: hidden; }
-.mc-tour-dial > .mc-gauge { width: 104px; height: 60px; margin: 2px 0; } .mc-tour-dial > .mc-gauge path { stroke-width: 1.7; } .mc-tour-dial > .mc-gauge[data-end="high"] .high, .mc-tour-dial > .mc-gauge[data-end="low"] .low { stroke-width: 3; }
-.mc-tour-dial > .mc-gauge .mc-needle { stroke-width: 1; transition: transform .8s cubic-bezier(.3, 1.35, .5, 1); }
+.mc-tour-dial > .mc-gauge { margin: 4px 0 3px; } .mc-tour-dial > .mc-gauge :is(.mc-needle, .mc-along) { transition: transform .8s cubic-bezier(.3, 1.35, .5, 1); }
 /* The question's two answers stand on the two sides of the day it is asked of: what was, and what was to come. */
 .mc-tour-ask { position: absolute; display: grid; grid-template-columns: 1fr 1fr; width: max-content; max-width: calc(100% - 8px); gap: 26px; transform: translateX(-50%); pointer-events: auto; animation: mc-ask-in .3s ease-out; }
 @keyframes mc-ask-in { from { opacity: 0; } }
@@ -93,4 +92,4 @@ html[data-bar="compact"] .mc-tour-take { min-height: 40px; }
 }
 /* Keys a finger finds, on a screen of any size. */
 html[data-bar="compact"] .mc-tour .mc-tour-key { width: 44px; height: 40px; min-height: 40px; } html[data-bar="compact"] .mc-tour :is(.mc-tour-guide, .mc-tour-next.worded) { width: auto; } html[data-bar="compact"] .mc-tour-more > button { height: 40px; min-height: 40px; }
-@media (prefers-reduced-motion: reduce) { .mc-tour-key.asks, .mc-tour-ask, .mc-tour-over.asks > .mc-tour-take, .mc-bar .mc-hint { animation: none; } .mc-tour-say, .mc-tour-depths *, .mc-tour-dial > .mc-gauge .mc-needle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mc-tour-key.asks, .mc-tour-ask, .mc-tour-over.asks > .mc-tour-take, .mc-bar .mc-hint { animation: none; } .mc-tour-say, .mc-tour-depths *, .mc-tour-dial > .mc-gauge :is(.mc-needle, .mc-along) { transition: none; } }

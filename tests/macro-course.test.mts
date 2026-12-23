@@ -240,7 +240,7 @@ for (const ch of CHAPTERS) test(`chapter ${ch.n}: every answer to every question
 
 test('four people who have nothing in common come to the end of all seven, and each to a sentence of their own', () => {
   const r = rng(7), sure = (k: Control, c: Ctx): Answer => { switch (k.do) { case 'coins': return { kind: 'count', n: k.most ?? 100 - (k.locked?.tone === 'profit' ? k.locked.n : 0) }; case 'bar': return { kind: 'count', n: k.max }; case 'day': return { kind: 'day', day: k.to }; case 'price': return { kind: 'price', price: k.hi }; case 'keys': return { kind: 'key', key: k.keys[0]!.key }; default: return guess(k, r); } };
-  const best = (play: Play): Answer => { const q = play.question!, c = play.ctx; for (let i = 0; i < 300; i++) { const a = guess(q.control(c), r), v = q.judge(a, c); if (/^(right|exact|close|about right|near|the same|fits|there is none|holds all|inside)/.test(v.tag)) return a; } return guess(q.control(c), r); };
+  const best = (play: Play): Answer => { const q = play.question!, c = play.ctx; for (let i = 0; i < 300; i++) { const a = guess(q.control(c), r), v = q.judge(a, c); if (/^(right|exact|close|about right|near|the same|fits|there.is.none|holds all|inside)/.test(v.tag)) return a; } return guess(q.control(c), r); };
   const people: Record<string, (play: Play) => Answer> = { believer: p => sure(p.question!.control(p.ctx), p.ctx), guesser: p => guess(p.question!.control(p.ctx), r), expert: best, never: p => p.question!.dk?.(p.ctx) === '' ? guess(p.question!.control(p.ctx), r) : DK };
   const ends: string[] = [];
   for (const [who, answer] of Object.entries(people)) {

@@ -7,6 +7,8 @@ import { setMacroTours, setTourStarter } from '../src/app/help.ts';
 import { LOOKS, STORY, type SceneId } from '../src/app/macro/tour/scenes.ts';
 import { CHAPTERS } from '../src/app/macro/course/play.ts';
 import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, macroParts, partText, partTitle } from '../src/app/guide/macro-map.ts';
+import { INDICATORS } from '../src/app/macro/catalog.ts';
+import { VOTERS, votersOf } from '../src/app/macro/together.ts';
 import { plusTiers } from '../src/app/plus/config.ts';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 
@@ -47,10 +49,15 @@ const shows = SECTIONS.flatMap(s => s.blocks.flatMap((b: Block) => b.t === 'p' &
 
 test('each view has a guide of its own, and only what is true of both stands in both', () => {
   const live = sectionsOf('live', true).map(s => s.id), macro = sectionsOf('macro', true).map(s => s.id);
-  assert.deepEqual(macro, ['macro-tour', 'macro', 'macro-try', 'macro-chart', 'macro-cost', 'macro-dials', 'macro-compass', 'macro-tools', 'my-data']); assert.deepEqual(live.filter(id => macro.includes(id)), ['my-data']); assert.equal(live[0], 'start');
+  assert.deepEqual(macro, ['macro-tour', 'macro', 'macro-try', 'macro-chart', 'macro-cost', 'macro-dials', 'macro-all', 'macro-compass', 'macro-tools', 'my-data']); assert.deepEqual(live.filter(id => macro.includes(id)), ['my-data']); assert.equal(live[0], 'start');
   assert.equal(live.length + macro.length - 1, SECTIONS.length, 'none is lost'); for (const b of ['live', 'macro'] as const) assert.ok(sectionsOf(b, true)[0]!.part, 'its contents begin with a heading');
   assert.equal(bookOf('macro-dials'), 'macro'); assert.equal(bookOf('my-data', 'macro'), 'macro'); assert.equal(bookOf('my-data'), 'live'); assert.equal(bookOf('heatmap', 'macro'), 'live');
   const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 15, `${minutes} minutes`);
+});
+
+test('the numbers in the chapter on all signals are those of the page', () => {
+  const s = SECTIONS.find(q => q.id === 'macro-all')!, first = s.blocks[0]!, last = s.blocks.at(-1)!; assert.ok(first.t === 'p' && last.t === 'note'); const has = (text: string, ...words: string[]): void => { for (const w of words) assert.ok(text.includes(w), w); };
+  has(first.text, `${VOTERS.length} of the ${INDICATORS.length} indicators`, `The other ${INDICATORS.length - VOTERS.length} have no vote`); has(last.text, `of the ${VOTERS.length} signals`); const list = s.blocks[1]!; assert.ok(list.t === 'list'); assert.equal(votersOf('cost').length, 14); assert.equal(votersOf('miners').length, 2); has(list.items[0]!, 'fourteen signals', 'the two about miners');
 });
 
 test('every "Show me" stands at a line, names a part of the tour, and whatever the tour can show by itself has one', () => {
@@ -68,14 +75,14 @@ test('it opens at the guide to the view that shows, turns to the other, and find
     // A chapter of both has its number in the guide it is read in.
     const num = (): string => d.querySelector('#guide-my-data')!.querySelector('.num')!.textContent; assert.equal(Number(num()), sectionsOf('live', tiers).findIndex(s => s.id === 'my-data') + 1);
     const find = d.querySelector('.guide-q')!; find.value = 'thermocap'; find.dispatchEvent(new FakeEvent('input')); const hit = d.querySelector('.guide-hit')!; assert.match(hit.textContent, /In the Macro view/, 'one of the other view says so');
-    hit.click(); assert.equal(d.dataset.book, 'macro'); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(num(), '9');
+    hit.click(); assert.equal(d.dataset.book, 'macro'); assert.deepEqual(shown(d), sectionsOf('macro', tiers).map(s => s.id)); assert.equal(num(), '10');
   });
   await withGuide('live', async ({ open, dialog }) => { await open(); assert.equal(dialog().dataset.book, 'live'); await open('macro-cost'); assert.equal(dialog().dataset.book, 'macro', 'asked for a chapter of the other, it turns to it'); });
 });
 
 test('what the guide says of the course is what the course is', () => {
   const told = SECTIONS.find(s => s.id === 'macro-tour')!.blocks.flatMap(b => b.t === 'p' && b.go === 'course' ? [b.text] : []); assert.equal(told.length, 1);
-  assert.match(told[0]!, new RegExp(`its ${['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][CHAPTERS.length]} chapters`)); assert.ok(CHAPTERS.some(c => told[0]!.includes(`“${c.belief()}”`)), 'the sentence it names is one of theirs');
+  assert.match(told[0]!, new RegExp(`${['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][CHAPTERS.length]} chapters`, 'i')); assert.ok(CHAPTERS.some(c => told[0]!.includes(`“${c.belief()}”`)), 'the sentence it names is one of theirs');
 });
 
 test('"Show me" makes way for the tour, and the key there leads back to the same line', async () => {

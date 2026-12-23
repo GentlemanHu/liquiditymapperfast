@@ -88,7 +88,7 @@
 .mc-course-chips > button.on, .mc-course-cards > button.on { color: var(--on-ui, #fff); background: var(--ui); border-color: var(--ui); }
 .mc-course-lamps { gap: 5px; } .mc-course-lamps > button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 9px 0 7px; font-size: 12.5px; }
 :is(.mc-course-lamps, .mc-board-lamps) i { flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid var(--muted); border-radius: 2px; }
-:is(.mc-course-lamps, .mc-board-lamps) [data-is="lit"] > i { background: var(--accent); border-color: var(--accent); } .mc-board-lamps [data-is="half"] > i { border-style: dashed; }
+:is(.mc-course-lamps, .mc-board-lamps) [data-is="lit"] > i { background: var(--c-lamp, var(--accent)); border-color: var(--c-lamp, var(--accent)); } .mc-board-lamps [data-is="half"] > i { border-style: dashed; }
 .mc-course-cards { display: grid; gap: 7px; } .mc-course-cards > button { min-height: 38px; padding-block: 7px; }
 .mc-course-both { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin-top: 3px; font-size: 13px; color: var(--muted); } .mc-course-cards > button.on > .mc-course-both { color: inherit; } .mc-course-cards > .mc-course-heads { margin: 0; padding: 0 15px; font-weight: 600; color: var(--text); }
 .mc-course-edges { display: grid; gap: 4px; } .mc-course-edge { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; font-variant-numeric: tabular-nums; } .mc-course-edge > .asks { font-weight: 500; color: var(--muted); }

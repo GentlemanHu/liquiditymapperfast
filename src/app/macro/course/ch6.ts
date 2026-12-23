@@ -94,7 +94,7 @@ export const CHAPTER6: Chapter = {
       judge(a, c) {
         const w = { n: LOW_2018.known.length, most: LOW_2018.known.length + LOW_2018.undated.length, later: LOW_2018.later.length }, shown = { next: 'most', truth: w.n, look: then2018(c, true) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('{n} for certain, {most} at most. The other {later} were invented later, by people who had that low in front of them.', w) };
-        if (a.n > w.most) return { tag: a.n >= 25 ? 'nearly all' : 'too many', ...shown, say: a.n >= 25 ? t('Only {n} for certain, {most} at most. The other {later} didn’t exist yet: they were invented later, by people who had that low in front of them.', w) : t('Fewer: {n} for certain, {most} at most. The other {later} were invented later, by people who had that low in front of them.', w) };
+        if (a.n > w.most) return { tag: a.n >= 25 ? 'nearly-all' : 'too-many', ...shown, say: a.n >= 25 ? t('Only {n} for certain, {most} at most. The other {later} didn’t exist yet: they were invented later, by people who had that low in front of them.', w) : t('Fewer: {n} for certain, {most} at most. The other {later} were invented later, by people who had that low in front of them.', w) };
         return { tag: 'about right', ...shown, say: t('{n} for certain, {most} at most. The other {later} were invented later. No wonder they burn at that low: whoever built them could see it.', w) };
       },
     },

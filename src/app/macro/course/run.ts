@@ -20,7 +20,7 @@ import { END, type Answer, type Scene } from './types.ts';
  */
 export interface CourseHow { /** `restore`: the page is to be as it was before; otherwise it has already gone on to something else. */ ended(restore: boolean): void }
 /** The price alone, as one line on a scale of multiples: a coin that doubles goes up by as much anywhere on it. */
-const PLAIN: Partial<MacroSettings> = { on: [], holders: 'off', ladder: false, turns: false, halvings: false, woke: false, stay: false, fold: '', measure: '', scale: 'log', grain: 'auto', tray: false, compass: { on: false, line: false, rails: false, stripes: false } };
+const PLAIN: Partial<MacroSettings> = { on: [], dyed: false, holders: 'off', ladder: false, turns: false, halvings: false, woke: false, stay: false, fold: '', measure: '', scale: 'log', grain: 'auto', tray: false, compass: { on: false, line: false, rails: false, stripes: false } };
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class MacroCourse {

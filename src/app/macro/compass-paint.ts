@@ -6,7 +6,7 @@ import { ENTERS, SIGNALS, zoneOf, type Compass, type Crest, type Signal, type St
 /**
  * The Compass's pictures. One ruler makes them all: the seven zones on a scale where equal steps are equal growth, from a little under the lowest
  * level to a little over the highest. The strip under the price is that ruler laid along the days, the one beside the price axis is the same at
- * tonight's prices, and the dial is it bent to a half circle. Colour says how high a reading is and nothing else; ink is for the signals: their marks,
+ * tonight's prices, and the gauge in the bar has it for a scale. Colour says how high a reading is and nothing else; ink is for the signals: their marks,
  * how long each held, and the days beyond their levels.
  */
 export type ZoneInks = readonly string[];

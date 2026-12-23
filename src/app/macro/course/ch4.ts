@@ -43,7 +43,7 @@ export const CHAPTER4: Chapter = {
       judge(a, c) {
         const none = t('There is none: on none of the {n} days in between did it close higher. So no coin got out because of the price.', { n: at(c, Q) - at(c, P) - 1 });
         if (a.kind === 'day' && !c.tries) return { tag: 'a day', next: 'helped', say: t('{day}: {price}. Lower.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }) };
-        return { tag: a.kind === 'none' ? 'there is none' : a.kind === 'day' ? 'a second one' : 'dk', next: 'move', say: a.kind === 'day' ? join(t('{day}: {price}. Lower again.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }), none) : none };
+        return { tag: a.kind === 'none' ? 'there-is-none' : a.kind === 'day' ? 'a-second-one' : 'dk', next: 'move', say: a.kind === 'day' ? join(t('{day}: {price}. Lower again.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }), none) : none };
       },
     },
     still: {

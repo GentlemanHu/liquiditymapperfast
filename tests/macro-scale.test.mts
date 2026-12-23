@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MacroView, priceTicks, withRoom } from '../src/app/macro/scale.ts';
+import { MacroView, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress } from '../src/app/macro/scale.ts';
 import { FOOT_H, stripHeights } from '../src/app/macro/chart.ts';
 
 const near = (a: number, b: number, e = 1e-9): void => assert.ok(Math.abs(a - b) <= e * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
@@ -44,4 +44,41 @@ test('room above and below is the share asked for on either scale', () => {
   const g = withRoom(10, 1000, 'log', 0.1, 0.2); near(Math.log(1000 / g.p0) / Math.log(g.p1 / g.p0), 0.9); near(Math.log(10 / g.p0) / Math.log(g.p1 / g.p0), 0.2);
   const f = withRoom(100, 200, 'linear', 0.1, 0.1); near((200 - f.p0) / (f.p1 - f.p0), 0.9);
   assert.ok(withRoom(5, 5, 'log').p1 > 5, 'a price that never moved still has a window');
+});
+
+const zoomed = (scale: 'log' | 'linear', follows: boolean, axes = { time: true, price: true }) => {
+  const v = new MacroView({ t0: 0, t1: 4000, p0: 1, p1: 10_000 }); v.scale = scale; const z = zoomPress(v, 300, 100, v.pOf(100, 400), axes, follows), to = (x: number, y: number): void => dragZoom(v, z, { x, y }, 1000, 400, f => f, 12_000);
+  return { v, z, to };
+};
+test('a drag with the right button zooms about the place pressed: right and up in, left and down out, as far on the way back as on the way there', () => {
+  for (const scale of ['log', 'linear'] as const) {
+    const { v, to } = zoomed(scale, false), day = v.tOf(300, 1000), price = v.pOf(100, 400), wide = (): number => scale === 'log' ? Math.log(v.p1 / v.p0) : v.p1 - v.p0, before = wide();
+    to(420, -20); assert.ok(Math.abs((v.t1 - v.t0) / 4000 - Math.exp(-0.72)) < 1e-9); assert.ok(Math.abs(wide() / before - Math.exp(-0.72)) < 1e-9); assert.ok(Math.abs(v.xOf(day, 1000) - 300) < 1e-6 && Math.abs(v.yOf(price, 400) - 100) < 1e-6, 'the place stands still');
+    to(180, 220); assert.ok(v.t1 - v.t0 > 8000 && wide() > 2 * before); assert.ok(Math.abs(v.xOf(day, 1000) - 300) < 1e-6 && Math.abs(v.yOf(price, 400) - 100) < 1e-6);
+    to(300, 100); assert.ok(Math.abs(v.t0) < 1e-6 && Math.abs(v.t1 - 4000) < 1e-6 && Math.abs(v.p1 / 10_000 - 1) < 1e-9 && Math.abs(v.p0 - 1) < 1e-6);
+  }
+});
+test('along the days alone it leaves the prices to the candles, until the hand goes up or down', () => {
+  const { v, z, to } = zoomed('log', true); to(500, 104); assert.equal(z.held, null); assert.deepEqual([v.p0, v.p1], [1, 10_000]);
+  // The candles have been followed meanwhile; taken in hand, the prices go on from there and do not jump.
+  v.p0 = 50; v.p1 = 5000; to(500, 140); assert.equal(z.held, null, 'forty down on a way of two hundred is still along the days'); to(500, 31); assert.equal(z.held, null); to(500, 30); assert.deepEqual(z.held, { y: 31, p0: 50, p1: 5000 }); assert.ok(Math.abs(v.p0 / 50 - 1) < 0.03 && Math.abs(v.p1 / 5000 - 1) < 0.03);
+  to(500, -40); assert.ok(v.p1 / v.p0 < 100 && v.p0 > 50); const up = zoomed('log', true); up.to(304, 80); assert.notEqual(up.z.held, null);
+});
+test('pressed far from the candle of its day it holds on to the candle, which so stays on the chart', () => {
+  const v = new MacroView({ t0: 0, t1: 4000, p0: 1, p1: 10_000 }), candle = { h: 5000, l: 3000 }, top = v.yOf(5000, 400), foot = v.yOf(3000, 400), y = (p: number): number => v.yOf(p, 400);
+  for (const far of [390, foot + 25, 0]) assert.ok(Math.abs(y(steadyPrice(v, far, 400, candle)) - (top + foot) / 2) < 1e-6, `${far}`); for (const by of [foot + 10, foot - 5, top - 20]) assert.ok(Math.abs(y(steadyPrice(v, by, 400, candle)) - by) < 1e-6, `${by}`); assert.ok(Math.abs(y(steadyPrice(v, 390, 400, null)) - 390) < 1e-6);
+  const z = zoomPress(v, 300, 390, steadyPrice(v, 390, 400, candle), { time: true, price: true }, true); dragZoom(v, z, { x: 500, y: 378 }, 1000, 400, f => f, 12_000); dragZoom(v, z, { x: 500, y: 190 }, 1000, 400, f => f, 12_000);
+  assert.ok(v.p1 / v.p0 < 60 && y(5000) > 0 && y(3000) < 400, 'three times as near, and the candle is still there');
+});
+test('on the scale of prices it has a say in the prices alone, on the dates in the days alone', () => {
+  const axis = zoomed('log', true, { time: false, price: true }); axis.to(600, 40); assert.deepEqual([axis.v.t0, axis.v.t1], [0, 4000]); assert.ok(axis.v.p1 / axis.v.p0 < 10_000);
+  const foot = zoomed('log', false, { time: true, price: false }); foot.to(400, 0); assert.deepEqual([foot.v.p0, foot.v.p1], [1, 10_000]); assert.ok(foot.v.t1 - foot.v.t0 < 4000);
+});
+test('no zoom of the prices goes to nothing or without end', () => {
+  for (const scale of ['log', 'linear'] as const) {
+    const v = new MacroView({ t0: 0, t1: 1, p0: 1, p1: 10_000 }); v.scale = scale;
+    for (let i = 0; i < 400; i++) v.zoomPrice(priceZoom(v, 0.5, 12_000), 120, 400); assert.ok(v.p1 > v.p0 && v.p1 / v.p0 > 1.0009, `${scale} in: ${v.p0} ${v.p1}`);
+    for (let i = 0; i < 400; i++) v.zoomPrice(priceZoom(v, 2, 12_000), 120, 400); assert.ok(Number.isFinite(v.p0) && Number.isFinite(v.p1) && v.p1 > v.p0, `${scale} out: ${v.p0} ${v.p1}`);
+    if (scale === 'log') assert.ok(Math.log10(v.p1 / v.p0) < 16.01); else assert.ok(v.p1 - v.p0 < 600_001);
+  }
 });

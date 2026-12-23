@@ -46,7 +46,7 @@ function lift(c: Ctx, e: Edges, dk = false): Verdict {
   if (y.under >= 0 && y.over >= 0) return { tag: 'out at both', ...base, say: join(t('{day}. First it went over your upper edge, on {up}. Then through the lower one: down to {low} after {n} days, {f} % lower.', w), after) };
   if (y.under >= 0) return { tag: 'out at the bottom', ...base, say: join(t('{day}. It fell through your lower edge on {out}, and down to {low} after {n} days: {f} % lower.', w), after) };
   if (y.over >= 0) return { tag: 'out at the top', ...base, say: join(t('{day}. It went over your upper edge on {up}. Then it fell to {low} after {n} days: {f} % lower.', w), after) };
-  return e.hi / e.lo > 6 ? { tag: dk ? 'dk, inside' : 'inside, with room', ...base, say: join(t('{day}. Down {f} % after {n} days, to {low}: within your edges. You’d left it a lot of room.', w), after) } : { tag: 'inside', ...base, say: join(t('{day}. It stayed within your edges: {f} % down after {n} days, to {low}.', w), after) };
+  return e.hi / e.lo > 6 ? { tag: dk ? 'dk-inside' : 'inside-with-room', ...base, say: join(t('{day}. Down {f} % after {n} days, to {low}: within your edges. You’d left it a lot of room.', w), after) } : { tag: 'inside', ...base, say: join(t('{day}. It stayed within your edges: {f} % down after {n} days, to {low}.', w), after) };
 }
 function liftSecond(c: Ctx, e: Edges): Verdict {
   const i = b1(c), y = year(c, i, e), before = c.m.first, deeper = !!before && e.lo <= before.lo - 0.05, w = { day: day(c.T, i), f: pct(1 - y.low), k: Math.round(y.end), up: day(c.T, y.over) }, look = blind(c, i, { open: true, set: e }), base = { next: 'same', look, keep: { second: e } };

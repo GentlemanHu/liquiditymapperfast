@@ -140,7 +140,7 @@ export const CHAPTER3: Chapter = {
       control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('bell at {n} of 100', { n }), live: (n, c) => until(c, T0, n, [], '2011-01-01', T1) }), scene: c => until(c, T0, undefined, [], '2011-01-01', T1),
       judge(a, c) {
         const n = a.kind === 'count' ? a.n : c.T.peak(fallOf(c.T, '2011')), say = from2012(c, n), keep = { bells: [n] }, look = until(c, T1, n, ['spring2013', '2014']);
-        const b = rang(c, '2014', n); return a.kind === 'count' ? { tag: !b ? 'never' : b.late ? 'after the low' : good(c, b) ? 'within the limit' : 'too early', next: 'y2016', keep, look, say } : { tag: 'dk', next: 'y2016', keep, look, say: join(t('Then take what you’ve seen: {n}.', { n }), say) };
+        const b = rang(c, '2014', n); return a.kind === 'count' ? { tag: !b ? 'never' : b.late ? 'after-the-low' : good(c, b) ? 'within-the-limit' : 'too-early', next: 'y2016', keep, look, say } : { tag: 'dk', next: 'y2016', keep, look, say: join(t('Then take what you’ve seen: {n}.', { n }), say) };
       },
     },
     y2016: {
@@ -148,7 +148,7 @@ export const CHAPTER3: Chapter = {
       control: () => ({ do: 'bar', min: 20, max: 80, says: n => t('bell at {n} of 100', { n }), live: (n, c) => until(c, T2, n, [], '2012-01-01', T3) }), scene: c => until(c, T2, undefined, [], '2012-01-01', T3),
       judge(a, c) {
         const n = a.kind === 'count' ? a.n : c.T.seen[lowDay(c.T, '2015')]!, say = from2016(c, n), keep = { bells: [c.m.bells?.[0] ?? HALF, n] }, look = until(c, T3, n, ['2018', '2020', 'spring2021', '2022'], '2012-01-01');
-        const b = rang(c, '2018', n); return a.kind === 'count' ? { tag: !b ? 'never' : b.late ? 'after the low' : good(c, b) ? 'within the limit' : 'too early', next: 'y2024', keep, look, say } : { tag: 'dk', next: 'y2024', keep, look, say: join(t('Then take {n}, as in January 2015.', { n }), say) };
+        const b = rang(c, '2018', n); return a.kind === 'count' ? { tag: !b ? 'never' : b.late ? 'after-the-low' : good(c, b) ? 'within-the-limit' : 'too-early', next: 'y2024', keep, look, say } : { tag: 'dk', next: 'y2024', keep, look, say: join(t('Then take {n}, as in January 2015.', { n }), say) };
       },
     },
     y2024: {
@@ -160,7 +160,7 @@ export const CHAPTER3: Chapter = {
         const first = a.kind === 'count' ? '' : t('Then take {n}, as at the last two.', w);
         if (!b) return { tag: 'never', next, keep, look, say: join(first, t('Silent again, with {seen} of 100 at a loss and the price {deep} % lower.', w), sum) };
         const d = { day: day(c.T, b.day), price: price(c, b.day), f: pct(b.further), ...w };
-        return { tag: a.kind !== 'count' ? 'dk' : good(c, b) ? 'within the limit' : 'too early', next, keep, look, say: join(first, b.further < 0.005 ? t('It rang on {day}, the day of the lowest close so far.', d) : t('It rang on {day} at {price}, and by {now} the price had fallen another {f} %.', d), sum) };
+        return { tag: a.kind !== 'count' ? 'dk' : good(c, b) ? 'within-the-limit' : 'too-early', next, keep, look, say: join(first, b.further < 0.005 ? t('It rang on {day}, the day of the lowest close so far.', d) : t('It rang on {day} at {price}, and by {now} the price had fallen another {f} %.', d), sum) };
       },
     },
     eighty: {
@@ -183,7 +183,7 @@ export const CHAPTER3: Chapter = {
         const old = Math.round(100 * c.T.moved(-9999, c.T.at('2020-12-31'))), n = wanted(c), w = { old, n, price: about(c.T.priceFor(n), n > 85 ? 1 : 2) }, next = 'turned', look = lower(c, Number(c.T.priceFor(n).toPrecision(2)));
         const tail = join(t('Most of their stickers show less than $10,000. For {n} of 100 the price would have to go to {price}.', w), stops(c));
         if (a.kind !== 'count') return { tag: 'dk', next, truth: old, look, say: join(t('{old} of them.', w), tail) };
-        return Math.abs(a.n - old) <= 5 ? { tag: 'about right', next, truth: old, look, say: join(t('About that: {old}.', w), tail) } : { tag: a.n > old ? 'too many' : 'too few', next, truth: old, look, say: join(a.n > old ? t('Fewer: {old}.', w) : t('More: {old}.', w), tail) };
+        return Math.abs(a.n - old) <= 5 ? { tag: 'about right', next, truth: old, look, say: join(t('About that: {old}.', w), tail) } : { tag: a.n > old ? 'too-many' : 'too-few', next, truth: old, look, say: join(a.n > old ? t('Fewer: {old}.', w) : t('More: {old}.', w), tail) };
       },
     },
     turned: {

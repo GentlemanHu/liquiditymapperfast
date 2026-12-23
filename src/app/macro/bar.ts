@@ -7,25 +7,28 @@ import { closePanel, heading, openPanel, segmented } from '../ui.ts';
 import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, leansOf, type Group, type Indicator } from './catalog.ts';
 import type { Grain } from './candles.ts';
 import type { FoldBy } from './fold.ts';
+import { HIGH, LOW, gauge, lampInks, sameGaugeLook, turnGauge, type GaugeLook, type Reading } from './meter.ts';
 import { viewDeck } from './switch.ts';
 import { MACRO_COINS, type MacroCoin, type MacroSettings } from './state.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 
 /**
  * The Macro view's top bar: the same framed decks, lamps and keys as the live view's, but its indicators are instruments. Each is a button whose
- * lamp says it is drawn and whose small dial says where its reading stands among all its own days up to the one pointed at: the needle at the
- * left end is the lowest it has ever been, at the right the highest. Before the day a rule was published its needle is hollow. The panel of
- * lamps beside them holds every indicator there is, so the state of all of them is seen at once, on any day the pointer rests on.
+ * lamp says it is drawn and whose gauge (meter.ts) says where its reading stands among all its own days up to the one pointed at: at the left end
+ * it is the lowest it has ever been, at the right the highest, and near either the gauge is lit. The panel of lamps beside them holds every
+ * indicator there is, so the state of all of them is seen at once, on any day the pointer rests on.
  */
 export type SpanChoice = 'all' | 8 | 4 | 1;
-export interface Reading { /** 0 to 1 among the days so far; NaN: none yet. */ readonly place: number; /** Before the rule was published. */ readonly early: boolean; readonly ready: boolean }
 export interface BarHost {
   state(): MacroSettings; set(patch: Partial<MacroSettings>): void; palette(): Palette;
   coin(): MacroCoin; setCoin(coin: MacroCoin): void;
   /** The switch between the page's two views, the same one each time. */
   knob(): HTMLElement;
   span(to: SpanChoice): void; spanNow(): SpanChoice | null;
-  reading(id: string): Reading | null;
+  /** An indicator's reading on the day shown, or some days before it. */
+  reading(id: string, back?: number): Reading | null;
+  /** How the gauges look: as set, or as they are tried in the Design Studio. */
+  look(): GaugeLook;
   /** The day the needles stand on, in words. */
   dayWords(): string;
   /** The card of an instrument under the pointer (null: none), and its pop-up. */
@@ -40,28 +43,12 @@ export interface BarHost {
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
   myData(at: HTMLElement): void; guide(): void; course(): void; picture(): void;
+  /** The page's Design Studio, which has a part of this view's; on a computer its key is in the bar along the foot. */
+  appearance(): void;
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
   compass(): HTMLElement | null; turnCompass(): void; compassCard(at: HTMLElement): void;
-}
-
-const SVG = 'http://www.w3.org/2000/svg';
-const svg = (tag: string, a: Record<string, string>, ...kids: Element[]): SVGElement => { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); n.append(...kids); return n; };
-/** A half dial 24 px wide: its two outer twentieths drawn apart, the needle turned by `--turn`. */
-export function gauge(): SVGElement {
-  const arc = (a: number, b: number): string => { const p = (q: number): string => `${(12 - 9.5 * Math.cos(Math.PI * q)).toFixed(2)} ${(12.5 - 9.5 * Math.sin(Math.PI * q)).toFixed(2)}`; return `M${p(a)}A9.5 9.5 0 0 1 ${p(b)}`; };
-  return svg('svg', { class: 'mc-gauge', viewBox: '0 0 24 14', 'aria-hidden': 'true' },
-    svg('path', { class: 'mc-arc', d: arc(0.11, 0.89) }), svg('path', { class: 'mc-end low', d: arc(0, 0.06) }), svg('path', { class: 'mc-end high', d: arc(0.94, 1) }),
-    svg('line', { class: 'mc-needle', x1: '12', y1: '12.5', x2: '3.6', y2: '12.5' }), svg('circle', { class: 'mc-hub', cx: '12', cy: '12.5', r: '1.4' }));
-}
-/** The outer twentieths: a reading there has been higher, or lower, on fewer than one in twenty of the days before. */
-export const HIGH = 0.95, LOW = 0.05;
-/** Turn a dial to a reading; written only where it changes. */
-export function turnGauge(g: Element, r: Reading | null): void {
-  const state = !r || !r.ready || !Number.isFinite(r.place) ? 'none' : r.early ? 'early' : 'known', turn = state === 'none' ? '' : `${(r!.place * 180).toFixed(0)}deg`;
-  const end = state === 'none' ? '' : r!.place >= HIGH ? 'high' : r!.place <= LOW ? 'low' : '', h = g as SVGElement;
-  if (h.dataset.state !== state) h.dataset.state = state;
-  if (h.dataset.end !== end) h.dataset.end = end;
-  if (turn && h.style.getPropertyValue('--turn') !== turn) h.style.setProperty('--turn', turn);
+  /** The gauge of all signals (together-key.ts), beside the panel of lamps; null where the coin has too few of them. */
+  all(): HTMLElement | null; turnAll(): void;
 }
 
 /** What a lamp of the panel says: the price stands high or low by this measure, the reading is rare but says nothing about the price, or neither. */
@@ -75,7 +62,8 @@ export function lampOf(i: Indicator, r: Reading | null): Lamp {
 /**
  * The panel of lamps: a cell for every indicator, in the order of their questions. The upper third lights where the price stands among the highest
  * twentieth by that measure, the lower third where it stands among the lowest, the middle where the reading is rare but says nothing of the
- * price. A lamp is an outline on days before its rule was published. At a great low or high the whole panel lights at one edge.
+ * price. They have the colour of a lit gauge, and are an outline on days before their rule was published. At a great low or high the whole panel
+ * lights at one edge.
  */
 class LampPanel {
   readonly root = el('button', { type: 'button', class: 'mc-lamps', ariaLabel: t('All the indicators') });
@@ -98,7 +86,7 @@ class LampPanel {
     const rows = this.#rows, tall = rows.length === 1 ? 24 : Math.floor((this.#h - 6) / 2), part = Math.floor((tall - 2) / 3), gap = rows.length === 1 ? 0 : this.#h - 2 * tall, words = said && 2 * (part + 1) * k > 10.5;
     const ratio = pixelRatio() * k, side = words ? 40 : 0, w = Math.round(this.#w * ratio + side * pixelRatio()), h = Math.round(this.#h * ratio); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
     if (said || k !== 1) { const wide = `${(this.#w * k + side).toFixed(1)}px`; if (c.style.width !== wide) { c.style.width = wide; c.style.height = `${(this.#h * k).toFixed(1)}px`; } }
-    const g = c.getContext('2d')!, p = this.host.palette();
+    const g = c.getContext('2d')!, p = this.host.palette(), inks = lampInks(this.host.look().light, p);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
     if (words) {
       g.setTransform(pixelRatio(), 0, 0, pixelRatio(), 0, 0); g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.fillStyle = p.muted; g.textAlign = 'right'; g.textBaseline = 'middle';
@@ -112,7 +100,7 @@ class LampPanel {
         const r = this.host.reading(i.id), lamp = lampOf(i, r), lit = lamp === 'high' ? 0 : lamp === 'rare' ? 1 : lamp === 'low' ? 2 : -1;
         for (let q = 0; q < 3; q++) {
           const y = top + q * (part + 1);
-          if (q === lit) { g.globalAlpha = 1; if (r!.early) { g.strokeStyle = p.text; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 2, part - 1); } else { g.fillStyle = lamp === 'rare' ? p.text : p.accent; g.fillRect(x, y, 3, part); } }
+          if (q === lit) { g.globalAlpha = 1; if (r!.early) { g.strokeStyle = p.text; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 2, part - 1); } else { g.globalAlpha = lamp === 'rare' ? 0.6 : 1; g.fillStyle = inks[lamp as 'high' | 'low' | 'rare']; g.fillRect(x, y, 3, part); } }
           else { g.globalAlpha = lamp === 'none' ? 0.16 : 0.34; g.fillStyle = p.muted; g.fillRect(x, y, 3, part); }
         }
         x += 4;
@@ -139,7 +127,7 @@ const deck = (id: string, title: string, ...rows: HTMLElement[][]): HTMLElement 
 
 export class MacroBar {
   readonly root = el('div', { class: 'toolbar mc-bar' });
-  #inst = new Map<string, { button: HTMLButtonElement; gauge: Element }>();
+  #inst = new Map<string, { button: HTMLButtonElement; gauge: SVGElement }>(); #look: GaugeLook;
   #coins = new Map<MacroCoin, HTMLButtonElement>(); #coinPick: HTMLSelectElement | null = null; #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
   #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement; #guide?: HTMLButtonElement;
   readonly #lamps: LampPanel;
@@ -150,7 +138,7 @@ export class MacroBar {
   #slid: { was: number; put: number } | null = null;
 
   constructor(private host: BarHost) {
-    this.#lamps = new LampPanel(host);
+    this.#lamps = new LampPanel(host); this.#look = host.look();
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (this.#one !== oneRow()) this.sync(); this.fit(); }).observe(this.root);
     this.sync();
   }
@@ -162,7 +150,7 @@ export class MacroBar {
     return el('div', { class: 'seg' }, key('all', t('All'), t('The whole history')), key(8, t('8Y'), t('The last eight years')), key(4, t('4Y'), t('The last four years')), key(1, t('1Y'), t('The last year')));
   }
   #instrument(id: string): HTMLButtonElement {
-    const i = indicator(id)!, dial = gauge(), b = el('button', { type: 'button', class: 'led-btn mc-inst', ariaLabel: `${i.name()}. ${i.asks()}` }, el('span', { textContent: i.short() }), dial as unknown as Node);
+    const i = indicator(id)!, dial = gauge(this.#look, 'key', leansOf(id)), b = el('button', { type: 'button', class: 'led-btn mc-inst', ariaLabel: `${i.name()}. ${i.asks()}` }, el('span', { textContent: i.short() }), dial as unknown as Node);
     b.dataset.id = id; b.onclick = () => { const s = this.host.state(), on = s.on.includes(id); this.host.set({ on: on ? s.on.filter(x => x !== id) : [...s.on, id].slice(-12) }); };
     b.oncontextmenu = e => { e.preventDefault(); this.host.open(id, b); };
     b.onpointerenter = e => { if (e.pointerType !== 'touch') { this.#under = id; this.host.hover(id, b); } }; b.onpointerleave = () => { this.#under = ''; this.host.hover(null, null); };
@@ -178,7 +166,7 @@ export class MacroBar {
     const h = this.host;
     this.#log = this.#key(t('Log'), t('Equal steps up the chart are equal growth; off, they are equal dollars'), () => h.set({ scale: h.state().scale === 'log' ? 'linear' : 'log' }), 'led-btn');
     this.#fold = this.#key(t('Fold'), t('Lay the four-year stretches of the history over one another'), () => h.set({ fold: h.state().fold ? '' : 'halving' }), 'led-btn');
-    this.#replay = this.#key(t('Replay'), t('Go back to any day and see only what was known then: the chart, the coins’ cost and every needle'), () => h.toggleReplay(), 'led-btn');
+    this.#replay = this.#key(t('Replay'), t('Go back to any day and see only what was known then: the chart, the coins’ cost and every gauge'), () => h.toggleReplay(), 'led-btn');
     this.#cost = this.#key(t('Coins’ cost'), t('Where the coins there are last moved, by price, behind the candles and in the column at the right'), () => h.set({ holders: h.state().holders === 'off' ? 'all' : 'off' }), 'led-btn');
     this.#draw = this.#key(t('Draw'), t('The drawing tools, down the left side'), () => h.toggleDraw(), 'led-btn');
     this.#magnet = this.#key(t('Magnet'), t('A point you draw goes to the high, low or line it is near: to the very day, even on monthly candles'), () => { const d = h.state().draw; h.set({ draw: { ...d, magnet: d.magnet === 'off' ? 'weak' : 'off' } }); }, 'led-btn');
@@ -202,7 +190,7 @@ export class MacroBar {
       const ids = this.#pinned(coin).filter(id => indicator(id)!.group === g); if (!ids.length) continue;
       const box = el('fieldset', { class: `deck deck-mc-inst deck-mc-${g}` }, el('legend', { textContent: groupName(g), tip: groupAsks(g) }), el('div', { class: 'mc-insts' }, ...ids.map(id => this.#instrument(id)))); box.dataset.deck = `mc-${g}`; decks.push(box);
     }
-    decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root])); const compass = h.compass();
+    const all = h.all(); decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root, ...(all ? [all] : [])])); const compass = h.compass();
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
       el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#guide = this.#key(t('Guide'), t('What the Macro view shows and how to use it, with its tour'), () => h.guide())),
@@ -220,7 +208,7 @@ export class MacroBar {
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
     const insts = this.#pinned(coin).map(id => this.#instrument(id));
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
-    const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.compass() ? [h.compass()!] : []), ...insts);
+    const lamps = this.#lamps.root, swipe = el('div', { class: 'mc-swipe' }, ...(this.#one ? [] : [lamps]), ...(h.all() ? [h.all()!] : []), ...(h.compass() ? [h.compass()!] : []), ...insts);
     this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
   }
   #sheet(at: HTMLElement): void {
@@ -230,13 +218,14 @@ export class MacroBar {
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')], ...(h.valueFold() ? [['value', t('Value')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn')));
+        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
     });
   }
 
   /** Make the bar say what is set: rebuilt only where its keys changed. */
   sync(): void {
     const h = this.host, s = h.state(), coin = h.coin(), one = this.#one = oneRow(), key = `${coin}|${s.pins.join()}|${compactBar()}|${one}|${h.compass() !== null}`;
+    if (!sameGaugeLook(this.#look, h.look())) { this.#look = h.look(); for (const [id, k] of this.#inst) { const next = gauge(this.#look, 'key', leansOf(id)); k.gauge.replaceWith(next); k.gauge = next; } }
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
     for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin;
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
@@ -261,7 +250,7 @@ export class MacroBar {
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }
   /** Turn every needle, and light every lamp, to the day pointed at. */
   needles(): void {
-    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, this.host.reading(id)); this.#lamps.paint(); this.host.turnCompass();
+    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, back => this.host.reading(id, back)); this.#lamps.paint(); this.host.turnAll(); this.host.turnCompass();
     const under = this.#under && this.#inst.get(this.#under); if (under) this.host.hover(this.#under, under.button);
   }
 
@@ -272,7 +261,7 @@ export class MacroBar {
   fit(): void {
     const root = this.root; if (!root.clientWidth || compactBar()) { root.style.removeProperty('--bar-zoom'); return; }
     const keys = this.#pinned(this.host.coin()).reverse().flatMap(id => { const k = this.#inst.get(id); return k ? [k.button] : []; });
-    const decks = [...root.children] as HTMLElement[], one = (): boolean => { const a = decks[0], b = decks[decks.length - 1]; return !a || !b || Math.abs(a.offsetTop - b.offsetTop) < 12; };
+    const decks = [...root.children] as HTMLElement[], one = (): boolean => { const seen = decks.filter(d => d.offsetWidth > 0), a = seen[0], b = seen[seen.length - 1]; return !a || !b || Math.abs(a.offsetTop - b.offsetTop) < 12; };
     const show = (away: number): void => { keys.forEach((k, i) => setHidden(k, i < away)); for (const d of decks) { const own = d.querySelectorAll<HTMLElement>('.mc-inst'); if (own.length) setHidden(d, [...own].every(k => k.hidden)); } };
     let zoom = 1, away = 0; root.style.setProperty('--bar-zoom', '1'); show(0);
     while (!one() && zoom > 0.91) { zoom -= 0.03; root.style.setProperty('--bar-zoom', zoom.toFixed(2)); }

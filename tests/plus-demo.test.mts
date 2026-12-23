@@ -1098,7 +1098,7 @@ test('the module asks nothing of the network and touches none of the app\'s sett
   const dir = path.join(process.cwd(), 'src', 'app', 'plus', 'demo');
   const files = fs.readdirSync(dir).filter(f => /\.(ts|css)$/.test(f));
   assert.ok(files.includes('demo.ts') && files.includes('demo.css') && files.includes('data.ts'));
-  const allowed = new Set(['../../i18n.ts', '../../format.ts', '../name.ts', '../../macro/compass-words.ts', './demo.css']);
+  const allowed = new Set(['../../i18n.ts', '../../format.ts', '../name.ts', '../../macro/compass-words.ts', '../../macro/meter-shape.ts', './demo.css']);
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     const code = text.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '');
@@ -1112,7 +1112,7 @@ test('the module asks nothing of the network and touches none of the app\'s sett
     }
   }
   // What it borrows from the app imports nothing more.
-  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts', 'src/app/macro/compass-words.ts']) {
+  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts', 'src/app/macro/compass-words.ts', 'src/app/macro/meter-shape.ts']) {
     const imports = [...fs.readFileSync(borrowed, 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
     assert.ok(imports.every(s => /^\.\.?\/i18n\.ts$/.test(s!)), `${borrowed}: ${imports.join(', ')}`);
   }

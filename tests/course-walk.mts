@@ -58,7 +58,7 @@ export function guess(k: Control, r: () => number): Answer {
   }
 }
 
-const RIGHT = /^(right|exact|close|about right|near|the same|fits|exactly|there is none|holds all)/;
+const RIGHT = /^(right|exact|close|about right|near|the same|fits|exactly|there.is.none|holds all)/;
 /** Where people stand when they meet a question: what they have said so far, as a crowd of random ones comes to it. Every third enters at some later chapter, every fifth is good at it. */
 export function met(T: Truth, people: number, seed = 1): Map<string, Ctx[]> {
   const r = rng(seed), out = new Map<string, Ctx[]>(), seen = new Set<string>();

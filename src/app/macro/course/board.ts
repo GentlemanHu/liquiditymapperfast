@@ -3,6 +3,7 @@ import { el } from '../../dom.ts';
 import { DAY, firstDays } from '../candles.ts';
 import { INDICATORS, indicator } from '../catalog.ts';
 import type { ChartGuest, GuestRoom } from '../chart.ts';
+import { lampInks } from '../meter.ts';
 import type { MacroPage } from '../page.ts';
 import { withRoom } from '../scale.ts';
 import { paintBlind, paper, type Paper } from './blind.ts';
@@ -125,7 +126,7 @@ export class Board implements ChartGuest {
   #come(m: Mark): number { const at = this.#born.get(keyOf(m)) ?? -Infinity; return at === -Infinity ? 1 : clamp((this.#t - at) / GROW, 0, 1); }
   behind(g: CanvasRenderingContext2D, box: GuestRoom): void { const s = this.#scene; if (!s || s.blind) return; const r = this.#room(g, box); for (const m of s.marks ?? []) if (m.k === 'days' || m.k === 'band') behind(r, m, this.#come(m)); }
   over(g: CanvasRenderingContext2D, box: GuestRoom): void {
-    const s = this.#scene; if (!s) return; this.#box = box; const size = `${box.w}|${box.h}`, r = this.#room(g, box);
+    const s = this.#scene; if (!s) return; this.#box = box; this.#light(box.p); const size = `${box.w}|${box.h}`, r = this.#room(g, box);
     // Another size (a turned screen, a panel of another height): the same scene, laid out anew.
     if (size !== this.#size) { this.#size = size; this.#b = this.#fit(s); this.#move = 0; this.#sides.clear(); this.#placed = false; this.#lay(); } if (!this.#placed) this.#settle(box);
     if (s.blind) { paintBlind(r, box, s.blind, !s.blind.open ? 0 : this.#open ? ease(clamp(this.#t / this.#open, 0, 1)) : 1); g.save(); g.beginPath(); g.rect(0, 0, box.w, box.h); g.clip(); this.#words(r, s, () => 1); g.restore(); this.#place(); return; }
@@ -147,6 +148,9 @@ export class Board implements ChartGuest {
 
   // ---- lamps -----------------------------------------------------------------------------------------------------------------------
 
+  /** They burn as the page's own do, in the light of its gauges (meter.ts). */
+  #light(p: GuestRoom['p']): void { const ink = lampInks(this.page.look.light, p).low; if (ink !== this.#lamp) { this.#lamp = ink; this.page.root.style.setProperty('--c-lamp', ink); } }
+  #lamp = '';
   /** The lamps over the chart, each with its name where there is the width for it: those lit, those nobody can say it of, those that are out. */
   #buildLamps(s: Scene): void {
     const m = s.blind ? undefined : s.marks?.find(q => q.k === 'lamps'), row = this.#lamps; if (!m) { row.hidden = true; row.dataset.of = ''; return; }
@@ -191,5 +195,5 @@ export class Board implements ChartGuest {
 
   // The chart's own hands are not on it while the course runs: the glass lies over it.
   grab(): boolean { return false; } pull(): void { /* never held */ } drop(): void { /* never held */ } click(): boolean { return false; } cursor(): string { return ''; }
-  end(): void { this.#gone = true; cancelAnimationFrame(this.#frame); this.root.remove(); }
+  end(): void { this.#gone = true; cancelAnimationFrame(this.#frame); this.root.remove(); this.page.root.style.removeProperty('--c-lamp'); }
 }

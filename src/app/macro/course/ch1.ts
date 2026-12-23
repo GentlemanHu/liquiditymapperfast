@@ -46,7 +46,7 @@ export const CHAPTER1: Chapter = {
         if (a.kind !== 'key') return { tag: 'dk', next, say: loss ? t('Look at the two prices: {price} when it moved, {today} now. So it’s at a loss.', { price, today }) : t('Look at the two prices: {price} when it moved, {today} now. So it’s in profit.', { price, today }) };
         if ((a.key === 'loss') !== loss) return { tag: 'the other way round', next, say: loss ? t('Compare the two: {price} on its sticker, {today} now. It’s worth less than on the day it moved, so it’s at a loss.', { price, today }) : t('Compare the two: {price} on its sticker, {today} now. It’s worth more than on the day it moved, so it’s in profit.', { price, today }) };
         if (even) return { tag: 'as good as even', next, say: loss ? t('At a loss, if only just: it came in at {price}.', { price }) : t('In profit, if only just: it came in at {price}.', { price }) };
-        return { tag: loss ? 'at a loss' : 'in profit', next, say: loss ? t('At a loss: it came in at {price}, and of every $100 only {left} are left.', { price, left: hundred(p, c.T.now) }) : t('In profit: it came in at {price}, and every $100 has become {much}.', { price, much: hundred(p, c.T.now) }) };
+        return { tag: loss ? 'at-a-loss' : 'in-profit', next, say: loss ? t('At a loss: it came in at {price}, and of every $100 only {left} are left.', { price, left: hundred(p, c.T.now) }) : t('In profit: it came in at {price}, and every $100 has become {much}.', { price, much: hundred(p, c.T.now) }) };
       },
     },
     guess: {
@@ -194,7 +194,7 @@ export const CHAPTER1: Chapter = {
         const p = c.T.close(a.day), d = { day: day(c.T, a.day), price: usd(p), ...w };
         if (p > c.T.now && a.day <= first + 35) return { tag: 'right', next, look: { ...look, marks: [...look.marks!.slice(0, 2), coin(c, a.day)] }, say: t('From {day}, at {price}: older than any coin of 2022 or 2023, and at a loss. So it isn’t age that decides, but the price of its day.', d) };
         if (c.tries < 1 || (c.tries < 2 && p <= c.T.now)) return p > c.T.now ? { tag: 'at a loss, but younger', next: 'oldest', say: t('{day}: at a loss, yes. But there are older ones.', d) } : c.tries ? { tag: 'in profit again', next: 'oldest', say: t('{day}: {price}, in profit too. Look for the first place where the price runs above today’s line.', d) } : { tag: 'in profit', next: 'oldest', say: t('{day}: {price}. That coin is in profit.', d) };
-        return { tag: p > c.T.now ? 'at a loss, but younger, again' : 'in profit, a third time', next, look, say: join(p > c.T.now ? t('At a loss as well, and still not the oldest.') : t('{day}: in profit again.', d), t('That one is from {first}, the first day above today’s price. It’s older than any coin of 2022: age doesn’t decide, the price of its day does.', w)) };
+        return { tag: p > c.T.now ? 'at-a-loss-but-younger-again' : 'in-profit-a-third-time', next, look, say: join(p > c.T.now ? t('At a loss as well, and still not the oldest.') : t('{day}: in profit again.', d), t('That one is from {first}, the first day above today’s price. It’s older than any coin of 2022: age doesn’t decide, the price of its day does.', w)) };
       },
     },
     youngest: {
@@ -207,7 +207,7 @@ export const CHAPTER1: Chapter = {
         const p = c.T.close(a.day), d = { day: day(c.T, a.day), price: usd(p), ...w };
         if (p < c.T.now && a.day >= last - 65) return { tag: 'right', next, look: { ...look, marks: [...look.marks!.slice(0, 2), coin(c, a.day)] }, say: t('From {day}, at {price}: younger than any coin of 2021, and in profit. Everything that moved later is at a loss, {n} of 100 coins.', { ...d }) };
         if (c.tries < 1 || (c.tries < 2 && p >= c.T.now)) return p < c.T.now ? { tag: 'in profit, but older', next: 'youngest', say: t('{day}: in profit, yes. But there are younger ones.', d) } : c.tries ? { tag: 'at a loss again', next: 'youngest', say: t('{day}: {price}, at a loss too. Look for the last place where the price runs under today’s line.', d) } : { tag: 'at a loss', next: 'youngest', say: t('{day}: {price}. That coin is at a loss.', d) };
-        return { tag: p < c.T.now ? 'in profit, but older, again' : 'at a loss, a third time', next, look, say: join(p < c.T.now ? t('In profit as well, and still not the youngest.') : t('{day}: at a loss again.', d), t('That one is from {last}. Everything that moved later is at a loss, {n} of 100 coins: age doesn’t decide, the price of its day does.', w)) };
+        return { tag: p < c.T.now ? 'in-profit-but-older-again' : 'at-a-loss-a-third-time', next, look, say: join(p < c.T.now ? t('In profit as well, and still not the youngest.') : t('{day}: at a loss again.', d), t('That one is from {last}. Everything that moved later is at a loss, {n} of 100 coins: age doesn’t decide, the price of its day does.', w)) };
       },
     },
     high: {
@@ -228,7 +228,7 @@ export const CHAPTER1: Chapter = {
       judge(a, c) {
         const at = from(c, HIGH), base = this.scene(c), look: Scene = { ...base, marks: [...base.marks!, { k: 'hundred', day: at }] };
         if (a.kind === 'day' && !c.tries) return a.day === at ? { tag: 'the day itself', next: 'none', say: t('That’s the day itself. Look before it.') } : { tag: 'a day', next: 'none', say: t('{day}: {price}. Lower, so its coins are in profit.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }) };
-        return { tag: a.kind === 'none' ? 'there is none' : a.kind === 'dk' ? 'dk' : 'a second one', next: 'words', truth: 0, look, say: join(a.kind === 'day' && a.day !== at && t('{day}: {price}, lower again.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }), t('There is none: it was the highest close ever. Not even 1 of 100 coins was at a loss. On such a day it can’t be otherwise, so it’s no news.')) };
+        return { tag: a.kind === 'none' ? 'there-is-none' : a.kind === 'dk' ? 'dk' : 'a-second-one', next: 'words', truth: 0, look, say: join(a.kind === 'day' && a.day !== at && t('{day}: {price}, lower again.', { day: day(c.T, a.day), price: usd(c.T.close(a.day)) }), t('There is none: it was the highest close ever. Not even 1 of 100 coins was at a loss. On such a day it can’t be otherwise, so it’s no news.')) };
       },
     },
     words: {

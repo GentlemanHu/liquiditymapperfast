@@ -21,8 +21,9 @@
 .mc-chart > .mc-over { touch-action: none; outline: none; }
 .mc-chart.folded { visibility: hidden; }
 
-/* An instrument: its lamp, its name, its dial. A deck of them fills two rows, column by column, each as wide as its longest name. */
-.mc-bar .mc-inst { display: inline-flex; align-items: center; justify-content: space-between; gap: 4px; padding-right: 4px; white-space: nowrap; }
+/* An instrument: its lamp, its name, its meter. A deck of them fills two rows, column by column, each as wide as its longest name. */
+.mc-bar .mc-inst { display: inline-flex; align-items: center; justify-content: space-between; gap: 4px; white-space: nowrap; }
+.toolbar.mc-bar .mc-inst { padding-right: 1px; }
 .mc-bar .mc-inst[hidden], .mc-bar > .deck[hidden] { display: none; }
 .mc-insts { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 3px; }
 /* The panel of lamps: a recessed plate with a cell for every indicator. */
@@ -30,39 +31,73 @@
 .mc-bar .mc-lamps:hover { border-color: var(--accent); }
 .mc-lamps > canvas { display: block; }
 .deck-mc-all > .deck-row { flex: 1 1 auto; }
-.mc-gauge { width: 24px; height: 14px; flex: none; overflow: visible; }
-.mc-gauge path { fill: none; stroke-width: 2.6; stroke: var(--edge, var(--line)); }
-.mc-gauge .mc-end { stroke: var(--muted); }
-.mc-gauge .mc-needle { stroke: var(--text); stroke-width: 1.7; stroke-linecap: round; transform-origin: 12px 12.5px; transform: rotate(var(--turn, 90deg)); transition: transform .16s ease-out; }
-.mc-gauge .mc-hub { fill: var(--text); }
-.mc-gauge[data-state="none"] .mc-needle, .mc-gauge[data-state="none"] .mc-hub { opacity: .18; }
-/* Before the rule was published there was nobody to read it: a thin, pale needle. */
-.mc-gauge[data-state="early"] .mc-needle { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 1.6; }
-.mc-gauge[data-state="early"] .mc-hub { fill: var(--bg); stroke: var(--muted); }
-.mc-gauge[data-state="known"][data-end="low"] .low, .mc-gauge[data-state="known"][data-end="high"] .high { stroke: var(--accent); stroke-width: 4; }
-.mc-gauge[data-state="known"]:is([data-end="low"], [data-end="high"]) .mc-needle { stroke: var(--accent); }
+/* A gauge (meter.ts): where a reading stands among all its days so far. It is painted with four colours: its face, the rim, what is printed on the
+   face, and the hand that moves over it. Among its highest or lowest twentieth a light behind the face changes all four, and is the same in every
+   theme, as a lamp's is. The six types differ only in what is drawn; a row of lights is lit bulb by bulb, on a face that stays dark. */
+.mc-gauge, .mc-dial { --g-face: var(--bg); --g-rim: var(--edge, var(--line)); --g-print: var(--muted); --g-hand: var(--text); box-sizing: border-box; flex: none; overflow: hidden; background: var(--g-face); border: 1px solid var(--g-rim); border-radius: 2px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .28); }
+:is(.mc-gauge, .mc-dial)[data-face="paper"] { --g-face: #f4ecd6; --g-rim: #a8986c; --g-print: #82724c; --g-hand: #1f1a10; }
+:is(.mc-gauge, .mc-dial)[data-face="black"] { --g-face: #0c0e11; --g-rim: #454c56; --g-print: #8b939e; --g-hand: #f2f4f7; }
+.mc-gauge[data-lit="amber"] { --l-top: #ffdd80; --l-face: #ffc233; --l-rim: #a8720f; --l-print: #6b4a08; --l-hand: #1d1604; --l-deep: #d07c00; --l-glow: rgba(255, 184, 46, .55); }
+.mc-gauge[data-lit="green"] { --l-top: #bdf5ab; --l-face: #7fe06a; --l-rim: #33802a; --l-print: #1f5a17; --l-hand: #07200a; --l-deep: #2f9a22; --l-glow: rgba(96, 214, 76, .5); }
+.mc-gauge[data-lit="cyan"] { --l-top: #baeefb; --l-face: #6fd7f0; --l-rim: #1a7f9a; --l-print: #0b566b; --l-hand: #03212b; --l-deep: #0c87a6; --l-glow: rgba(74, 202, 236, .5); }
+.mc-gauge[data-lit="theme"] { --l-top: color-mix(in srgb, var(--ui) 72%, #fff); --l-face: var(--ui); --l-rim: color-mix(in srgb, var(--ui) 62%, #000); --l-print: color-mix(in srgb, var(--on-ui, #fff) 72%, var(--ui)); --l-hand: var(--on-ui, #fff); --l-deep: var(--ui); --l-glow: color-mix(in srgb, var(--ui) 52%, transparent); }
+.mc-gauge[data-lit="plain"] { --l-top: #fff; --l-face: #e3e8ef; --l-rim: #87909d; --l-print: #59616d; --l-hand: #10141a; --l-deep: #3d4550; --l-glow: rgba(214, 224, 238, .42); }
+/* White light says nothing on a light page: there such a reading is a dark window among light ones. */
+:is(.mc-gauge[data-face="paper"], :root[data-theme="light"] .mc-gauge[data-face="theme"])[data-lit="plain"] { --l-top: #6b7481; --l-face: #47505c; --l-rim: #2c333c; --l-print: #c9d0d9; --l-hand: #fff; --l-glow: rgba(60, 70, 84, .3); }
+.mc-gauge[data-lit]:not([data-kind="lights"]) { --g-face: var(--l-face); --g-rim: var(--l-rim); --g-print: var(--l-print); --g-hand: var(--l-hand); background: linear-gradient(var(--l-top), var(--l-face)); box-shadow: 0 0 5px var(--l-glow), inset 0 0 4px color-mix(in srgb, var(--l-rim) 42%, transparent); }
+.mc-gauge.key { width: 28px; height: 18px; } .mc-gauge.card { width: 56px; height: 36px; } .mc-gauge.large { width: 142px; height: 88px; border-radius: 4px; }
+.mc-gauge path { fill: none; stroke: var(--g-print); }
+.mc-gauge .mc-scale { stroke-width: .7; opacity: .75; } .mc-gauge .mc-ticks { stroke-width: .8; opacity: .75; } .mc-gauge .mc-ends { stroke-width: 2.2; }
+.mc-gauge.card:is([data-kind="window"], [data-kind="half"]) .mc-scale { stroke-width: 1; } .mc-gauge.card[data-kind="window"] .mc-ticks { stroke-width: 1.1; } .mc-gauge.card:is([data-kind="window"], [data-kind="half"]) .mc-ends { stroke-width: 3.6; }
+.mc-gauge.large:is([data-kind="window"], [data-kind="half"]) .mc-scale { stroke-width: 1.6; } .mc-gauge.large .mc-ticks { stroke-width: 1.6; } .mc-gauge.large .mc-ticks.fine { stroke-width: 1; } .mc-gauge.large:is([data-kind="window"], [data-kind="half"]) .mc-ends { stroke-width: 7; }
+.mc-gauge[data-lit]:not([data-kind="lights"]) :is(.mc-scale, .mc-ticks, .mc-ends) { opacity: 1; }
+/* What moves: a needle about its point, or a straight hand along the face; the faint one says where it stood some weeks before. */
+.mc-gauge .mc-needle { stroke: var(--g-hand); stroke-width: 1.5; transform: rotate(var(--now, 0deg)); transition: transform .16s ease-out; } .mc-gauge.card .mc-needle { stroke-width: 2; } .mc-gauge.large .mc-needle { stroke-width: 2.6; }
+.mc-gauge .mc-needle.was { opacity: .32; transform: rotate(var(--was, 0deg)); } .mc-gauge.key .mc-needle.was { stroke-width: 1.2; }
+.mc-gauge .mc-along { stroke: var(--g-hand); stroke-width: 1.5; transform: translateX(var(--now, 0px)); transition: transform .16s ease-out; }
+.mc-gauge .mc-along.was { opacity: .34; transform: translateX(var(--was, 0px)); }
+.mc-gauge:not([data-was="yes"]) .was, .mc-gauge:is([data-state="none"], :not([data-state])) :is(.mc-needle, .mc-along, .mc-hub, .mc-nib) { display: none; }
+/* Before the rule was published there was nobody to read it: dashed, and nothing lights. */
+.mc-gauge[data-state="early"] :is(.mc-needle, .mc-along, .mc-year) { stroke: var(--g-print); stroke-dasharray: 2.2 1.6; } .mc-gauge.key[data-state="early"] .mc-needle { stroke-width: 1.1; } .mc-gauge:is(.card, .large)[data-state="early"] .mc-needle { stroke-dasharray: 4 3; }
+/* The half dial is a face without a frame, as large as its scale. */
+.mc-gauge[data-kind="half"], .mc-gauge[data-kind="half"][data-lit] { overflow: visible; background: none; border-color: transparent; box-shadow: none; }
+.mc-gauge .mc-disc { fill: var(--g-face); stroke: var(--g-rim); stroke-width: .9; } .mc-gauge .mc-hub { fill: var(--g-hand); }
+.mc-gauge[data-kind="half"][data-lit] .mc-disc { filter: drop-shadow(0 0 2px var(--l-glow)); }
+/* A row of lights: as many as the reading stands high, in the light's colour only at an end. */
+.mc-gauge .mc-bulb { fill: var(--g-print); opacity: .26; } .mc-gauge .mc-bulb.on { fill: var(--g-hand); opacity: .78; }
+.mc-gauge[data-lit] .mc-bulb.on { fill: var(--l-face); opacity: 1; } :is(.mc-gauge[data-face="paper"], :root[data-theme="light"] .mc-gauge[data-face="theme"])[data-lit] .mc-bulb.on { fill: var(--l-deep); } .mc-gauge[data-kind="lights"][data-lit] { box-shadow: 0 0 4px var(--l-glow), inset 0 1px 2px rgba(0, 0, 0, .28); }
+.mc-gauge[data-state="early"] .mc-bulb.on { fill: none; stroke: var(--g-print); stroke-width: .6; stroke-dasharray: 1.4 .8; opacity: 1; }
+.mc-gauge[data-kind="lights"] .mc-along.was { fill: var(--g-hand); stroke: none; opacity: .6; }
+.mc-gauge .mc-number { fill: var(--g-hand); font: 700 10px/1 ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; } .mc-gauge[data-state="early"] .mc-number { fill: var(--g-print); font-weight: 500; }
+/* The last year as a pen draws it, the two outer twentieths marked by a line each. */
+.mc-gauge .mc-year { stroke: var(--g-hand); stroke-width: 1.1; stroke-linejoin: round; } .mc-gauge .mc-edges { stroke-width: .5; stroke-dasharray: 1.4 1.4; opacity: .8; } .mc-gauge .mc-nib { fill: var(--g-hand); }
 
-/* The Compass: a dial of its seven zones over the reading, as tall as the deck's two rows. */
+/* The Compass: the same window with its seven zones for a scale, over the reading, as tall as the deck's two rows. */
 .deck-mc-compass > .deck-row { flex: 1 1 auto; align-items: stretch; }
 .deck-mc-compass .split { display: flex; align-items: stretch; } .toolbar .deck-mc-compass .split > .split-cfg { height: auto; }
-.toolbar.mc-bar .mc-compass { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 74px; padding: 2px 8px 2px 18px; line-height: 1.15; }
-.mc-compass > b { font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The lamp stands beside the reading, under the window, which has the key's whole width. */
+.toolbar.mc-bar :is(.mc-compass, .mc-all) { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 64px; padding: 2px 4px; line-height: 1.15; }
+:root:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-all)::before { translate: 0 12px; } .mc-compass.locked::before { display: none; }
+.mc-bar :is(.mc-compass, .mc-all) > b { margin-left: 11px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .mc-compass > .plus-tag { margin-left: 0; } .mc-compass > [hidden] { display: none; }
 /* Without a pass there is nothing to set. */
 .split > .mc-compass.locked + .split-cfg { display: none; }
-.mc-dial { width: 48px; height: 26px; flex: none; overflow: visible; }
-.mc-zone { fill: none; stroke: var(--muted); stroke-width: 4; opacity: .35; }
+.mc-dial { width: 54px; height: 26px; }
+.mc-zone { fill: none; stroke: var(--g-print); stroke-width: 3; opacity: .35; }
 .mc-zone.here { stroke-width: 6; }
-.mc-cneedle { stroke: var(--text); stroke-width: 2; stroke-linecap: round; transform-origin: 24px 23px; transform: rotate(var(--turn, 90deg)); transition: transform .16s ease-out; }
-.mc-chub { fill: var(--text); }
-.mc-dial[data-state="none"] :is(.mc-cneedle, .mc-chub) { opacity: 0; }
-.mc-dial[data-state="early"] .mc-cneedle { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 1.6; }
-.mc-dial[data-state="supposed"] .mc-cneedle { stroke-dasharray: 3 2; }
-.mc-dial[data-state="supposed"] .mc-chub { fill: var(--bg); stroke: var(--text); stroke-width: 1.4; }
+.mc-cneedle { stroke: var(--g-hand); stroke-width: 1.8; transform: rotate(var(--now, 0deg)); transition: transform .16s ease-out; }
+.mc-cneedle.was { stroke-width: 1.4; opacity: .32; transform: rotate(var(--was, 0deg)); }
+.mc-dial:not([data-was="yes"]) .was, .mc-dial:is([data-state="none"], :not([data-state])) .mc-cneedle { display: none; }
+.mc-dial[data-state="early"] .mc-cneedle { stroke: var(--g-print); stroke-width: 1.3; stroke-dasharray: 2.2 1.6; }
+.mc-dial[data-state="supposed"] .mc-cneedle:not(.was) { stroke-dasharray: 4 2; }
 .mc-cname { display: none; }
-html[data-bar="compact"] .mc-bar .mc-swipe > .mc-compass { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; }
-html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-cname { display: inline; }
-html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-dial { width: 37px; height: 20px; }
+/* The bevelled frame gives every key of a bar one height; these two are as tall as their deck. */
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-lamps, .mc-compass, .mc-all) { height: auto; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-all) { padding: 2px 4px; } :root[data-frame="bevel"]:not([data-bar="compact"]) .mc-bar :is(.mc-compass, .mc-all) > b { margin-left: 16px; }
+/* On a phone the lamp is at the left again. All signals have no name there: their gauge follows the lamps it adds up, in sight beside them. */
+html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 4px 0 16px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }
+html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-cname { display: inline; } html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-all) > b { margin-left: 0; }
+html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-dial { width: 48px; height: 23px; }
 
 /* A touch screen's bar: one row to choose with, one of instruments that slides sideways under it. The switch between the views stands where the
    live view's bar has it: on an upright phone in the second row before the last key, which is there the same 44 px wide (mobile.css .tb-time);
@@ -87,11 +122,11 @@ html[data-bar="compact"] .mc-bar .mc-one > .mc-lamps { grid-area: lamps; height:
 html[data-bar="compact"] .mc-one > .mc-swipe { align-self: center; margin: 0; padding: 0 14px 0 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
 html[data-bar="compact"] .mc-swipe::-webkit-scrollbar { display: none; }
 html[data-bar="compact"] .mc-swipe > button { flex: none; }
-html[data-bar="compact"] .mc-swipe > .mc-inst { padding: 0 8px 0 22px; gap: 7px; }
-html[data-bar="compact"] .mc-swipe > .mc-lamps { padding: 0 8px; }
+html[data-bar="compact"] .mc-swipe > .mc-inst { padding: 0 6px 0 22px; gap: 7px; } html[data-bar="compact"] .mc-swipe .mc-gauge { width: 34px; height: 22px; }
+html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 0 8px; }
 .mc-sheet-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .mc-sheet-row .split { display: inline-flex; }
-@media (prefers-reduced-motion: reduce) { .mc-gauge .mc-needle, .mc-cneedle { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mc-gauge :is(.mc-needle, .mc-along), .mc-cneedle { transition: none; } }
 
 /* What is written over the chart. */
 .mc-legend { position: absolute; left: 10px; top: 8px; max-width: calc(100% - 250px); display: flex; flex-direction: column; gap: 3px; font-size: 12px; pointer-events: none; }
@@ -110,6 +145,14 @@ html[data-bar="compact"] .mc-swipe > .mc-lamps { padding: 0 8px; }
 .mc-key { display: inline-block; width: 12px; height: 0; border-top: 3px solid var(--key); }
 .mc-key.dashed { border-top-style: dashed; }
 .mc-by { min-height: 0; height: 17px; padding: 0 4px; font-size: 11px; font-weight: 600; }
+/* A line off its own place: its multiple stands out, with the way back beside it. */
+.mc-place { display: inline-flex; gap: 2px; }
+.mc-line.moved .mc-by { color: var(--bg); background: var(--text); border-color: var(--text); }
+.mc-home { position: relative; min-height: 0; width: 20px; height: 17px; padding: 0; }
+.mc-reset { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 20px; margin-top: 2px; padding: 0 7px 0 5px; font-size: 11px; font-weight: 600; }
+.mc-reset[hidden], .mc-home[hidden] { display: none; }
+:is(.mc-home, .mc-reset)::before { content: ""; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-back) center / contain no-repeat; mask: var(--mark-back) center / contain no-repeat; --mark-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.2 3.4A4.6 4.6 0 1 1 1.4 6.6M2 .9v2.7h2.7'/%3E%3C/svg%3E"); }
+.mc-home::before { position: absolute; inset: 0; margin: auto; }
 .mc-value { font-weight: 600; }
 .mc-line > .mc-tools { position: static; }
 .mc-measure[aria-pressed="true"] { opacity: 1 !important; color: var(--bg); background: var(--text); border-color: var(--text); }
@@ -118,12 +161,17 @@ html[data-bar="compact"] .mc-swipe > .mc-lamps { padding: 0 8px; }
 html[data-bar="compact"] .mc-legend { left: 6px; top: 6px; max-width: calc(100% - 156px); font-size: 11px; }
 html[data-bar="compact"] .mc-legend .mc-name { min-height: 0; height: 24px; padding: 0 6px; background: none; border-color: transparent; font: inherit; color: var(--text); }
 html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
+html[data-bar="compact"] .mc-legend .mc-home { width: 30px; height: 24px; }
+html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 /* A phone held sideways: the lines' names beside one another, not under one another. */
 @media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
 .mc-tall::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-tall) center / contain no-repeat; mask: var(--mark-tall) center / contain no-repeat; --mark-tall: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.2 6 1.2l3 3M3 7.8l3 3 3-3M6 1.6v8.8'/%3E%3C/svg%3E"); }
-.script-row-tool > .mc-tall[aria-pressed="true"] { opacity: 1; }
+.script-row-tool > :is(.mc-tall, .mc-dye)[aria-pressed="true"] { opacity: 1; }
+/* A line that goes from hollow to full: the price drawn in the strip's colours. */
+.mc-dye::before { content: ""; position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; background: currentColor; -webkit-mask: var(--mark-dye) center / contain no-repeat; mask: var(--mark-dye) center / contain no-repeat; --mark-dye: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.4 9.6 4.6 6' stroke-width='1.2'/%3E%3Cpath d='M4.6 6 7 7.6' stroke-width='2.1'/%3E%3Cpath d='M7 7.6 10.4 2.6' stroke-width='3'/%3E%3C/svg%3E"); }
+.script-row-tool > .mc-dye[aria-pressed="true"] { color: var(--bg); background: var(--text); border-color: var(--text); }
 
 /* Replay: the live map's own bar, with a slider over the years. */
 .mc-chart .mc-replay { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 11px; color: var(--text); background: var(--face, var(--panel)); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); }
@@ -175,7 +223,8 @@ html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; m
 .panel .mc-in-guide { align-self: flex-start; margin-top: 12px; }
 .panel .mc-asks { color: var(--text); }
 .mc-said { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; }
-.mc-said .mc-gauge { width: 34px; height: 20px; }
+.mc-said-dial { flex: none; display: inline-flex; margin-right: 3px; }
+.mc-card .mc-gauge { width: 42px; height: 27px; }
 .mc-choices { display: flex; gap: 6px; margin: 6px 0 10px; }
 .mc-case-head { display: flex; justify-content: space-between; margin: 8px 0 2px; }
 .mc-case-head span { color: var(--muted); }
@@ -329,3 +378,28 @@ html[data-bar="compact"] .mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 1
 .mc-zone-row.here > :is(span, .mc-zone-range) { color: var(--text); }
 .mc-signals td:nth-child(2) { width: 74px; } .mc-signals td:nth-child(4) { color: var(--muted); }
 .mc-parts { flex-wrap: wrap; }
+
+/* All signals (together-key.ts), beside the panel of lamps: a bead over the scale for each of the four families. */
+.deck-mc-all > .deck-row { align-items: stretch; gap: 4px; }
+.mc-gauge.mc-alldial.key { width: 54px; height: 26px; } html[data-bar="compact"] .mc-swipe .mc-gauge.mc-alldial { width: 46px; height: 22px; } .mc-gauge.mc-alldial.card { width: 112px; height: 53px; border-radius: 3px; }
+.mc-gauge.mc-alldial :is(.mc-scale, .mc-ticks) { stroke-width: .8; } .mc-gauge.mc-alldial .mc-ends { stroke-width: 2.8; } .mc-gauge.mc-alldial .mc-needle { stroke-width: 1.8; } .mc-gauge.mc-alldial .mc-needle.was { stroke-width: 1.4; }
+.mc-bead { fill: var(--g-hand); stroke: var(--g-face); stroke-width: .5; } .mc-gauge[data-state="none"] .mc-bead, .mc-gauge:not([data-state]) .mc-bead { display: none; } .mc-gauge[data-state="early"] .mc-bead { fill: var(--g-print); }
+
+/* Its pop-up's picture: every signal on a scale from as low as ever to as high as ever, a row for each family, and a line through the average of the four. */
+.mc-recipe { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 2.2em; column-gap: 12px; align-items: center; margin: 8px 0 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.mc-recipe > span { color: var(--text); } .mc-recipe > span > i { margin-left: 5px; color: var(--muted); font-style: normal; font-size: 11px; } .mc-recipe > b { text-align: right; }
+.mc-recipe-row { position: relative; height: 26px; cursor: pointer; touch-action: pan-y; } .mc-recipe-row::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line); }
+.mc-recipe-row > :is(i, u) { position: absolute; left: calc(var(--p, .5) * 100%); transition: left .16s ease-out; }
+.mc-recipe-row > i { width: 2px; height: 13px; top: 6.5px; margin-left: -1px; border-radius: 1px; background: var(--muted); opacity: .62; } .mc-recipe-row > i[hidden] { display: none; }
+.mc-recipe-row > i.end { background: var(--ink); opacity: 1; } .mc-recipe-row > i.near { height: 21px; top: 2.5px; width: 4px; margin-left: -2px; opacity: 1; background: var(--accent); }
+.mc-recipe-row > u { box-sizing: border-box; width: 11px; height: 11px; top: 7.5px; margin-left: -5.5px; border: 2px solid var(--text); border-radius: 50%; background: var(--panel); pointer-events: none; }
+.mc-recipe-all { font-weight: 600; } .mc-recipe-row.mc-recipe-all { height: 30px; cursor: default; } .mc-recipe-row.mc-recipe-all > u { width: 15px; height: 15px; top: 7.5px; margin-left: -7.5px; background: var(--text); }
+.mc-recipe-row > s { position: absolute; top: 50%; height: 5px; margin-top: -2px; background: var(--muted); opacity: .75; } .mc-recipe-row > s.low { left: 0; width: calc(var(--p, 0) * 100%); } .mc-recipe-row > s.high { right: 0; width: calc((1 - var(--p, 1)) * 100%); }
+.mc-recipe-ends { grid-column: 2; display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+/* The line lies in the marks' own column, from the middle of the first row to that of the last. */
+.mc-recipe-line { position: absolute; inset: 0; grid-column: 2 / 3; grid-row: 1 / 6; pointer-events: none; } .mc-recipe-line > i { position: absolute; left: calc(var(--p, .5) * 100%); top: 13px; bottom: 15px; width: 2px; margin-left: -1px; background: var(--text); opacity: .42; transition: left .16s ease-out; }
+.mc-recipe.none :is(.mc-recipe-row > *, .mc-recipe-line) { visibility: hidden; }
+.mc-recipe.born .mc-recipe-row > i { transition: left .55s cubic-bezier(.2, .8, .25, 1); } .mc-recipe.born .mc-recipe-row > u { animation: mc-ring .3s .42s ease-out both; } .mc-recipe.born .mc-recipe-line > i { transform-origin: top; animation: mc-run .4s .68s ease-in-out both; } .mc-recipe.born .mc-recipe-row.mc-recipe-all > u { animation-delay: 1.02s; }
+@keyframes mc-ring { from { transform: scale(0); } } @keyframes mc-run { from { transform: scaleY(0); } }
+.panel .mc-recipe + .mc-recipe-said { display: block; width: 100%; min-height: 34px; margin: 4px 0 8px; padding: 0; background: none; border: 0; box-shadow: none; font-size: 12px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; color: var(--muted); opacity: 1; } .panel .mc-recipe + .mc-recipe-said:not(:disabled) { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .mc-recipe-row > :is(i, u), .mc-recipe.born .mc-recipe-row > i, .mc-recipe-line > i { transition: none; } .mc-recipe.born :is(.mc-recipe-row > u, .mc-recipe-line > i) { animation: none; } }

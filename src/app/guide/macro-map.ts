@@ -38,15 +38,15 @@ export function macroParts(w: number, h: number): Readonly<Record<PartId, Part>>
   return { knob: at('knob', x0, 6, knob, bar), market: at('market', x0 + knob + gap, 6, market, bar), dials: at('dials', dials, 6, ends - dials, bar), lamps: at('lamps', x1 - compass - gap - lamps, 6, lamps, bar), compass: at('compass', x1 - compass, 6, compass, bar),
     tools: at('tools', x0, top, rail, body), chart: at('chart', x0 + rail + gap, top, x1 - coins - x0 - rail - gap, body), coins: at('coins', x1 - coins, top, coins, body) };
 }
-export const partTitle = (id: PartId): string => ({ knob: () => tg('The view knob'), market: () => tg('Coin and time'), dials: () => tg('The dials'), lamps: () => tg('The panel of lamps'), compass: () => t('The Compass'), tools: () => tg('The drawing tools'), chart: () => tg('The whole history'), coins: () => tg('What the coins cost') })[id]();
+export const partTitle = (id: PartId): string => ({ knob: () => tg('The view knob'), market: () => tg('Coin and time'), dials: () => tg('The gauges'), lamps: () => tg('The panel of lamps'), compass: () => t('The Compass'), tools: () => tg('The drawing tools'), chart: () => tg('The whole history'), coins: () => tg('What the coins cost') })[id]();
 export const partText = (id: PartId): string => ({
   knob: () => tg('The view knob: Live is the last hours, Macro all of history. It points at one view at a time.'),
   market: () => tg('Which coin, and how far back you see.'),
-  dials: () => tg('The dials, one for each indicator you keep in the bar: to the left the reading is low, to the right high, against all the days before. A press draws the indicator.'),
+  dials: () => tg('The gauges, one for each indicator you keep in the bar: to the left the reading is low, to the right high, against all the days before, and near either end the gauge lights up. A press draws the indicator.'),
   lamps: () => tg('The panel of lamps, one for each indicator there is: lit at the top where it calls the price high, at the bottom where it calls it low. A press lists them all.'),
   compass: () => tg('The Compass, for Plus members: how far the price is from a balance of its own.'),
   tools: () => tg('The drawing tools, in families. Point at one, and the chart shows what it would draw.'),
-  chart: () => tg('Every day of the coin\'s life. Point at one, and the whole page goes there: watch the dials, the lamps and the column at the right.'),
+  chart: () => tg('Every day of the coin\'s life. Point at one, and the whole page goes there: watch the gauges, the lamps and the column at the right.'),
   coins: () => tg('Every coin at the price it last moved at, on the day you point at: teal is in profit, purple at a loss.'),
 })[id]();
 /** The order the parts come forward in when nobody points, and the turn the hand rests on meanwhile (null: it is not on the chart). */

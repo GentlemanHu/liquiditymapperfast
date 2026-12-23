@@ -3,6 +3,7 @@ import type { Drawn } from './candle-switch.ts';
 import { paletteOf, themeKey } from './theme.ts';
 import type { LookSnapshot } from './look.ts';
 import { openLookStudio } from './look-studio.ts';
+import type { StudioView } from './look-view.ts';
 import type { MiniLive } from './look-scene.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
 import { openMyData } from './backup-panel.ts';
@@ -945,6 +946,10 @@ export class Toolbar {
   miniature: () => MiniLive | null = () => null;
   /** Refit the desktop cockpit toolbar after an appearance change (e.g. switching frame or LED badge width). */
   refitAppearance(): void { this.#fit(); }
+  /** The page's other view while it shows (macro/): its part of the Design Studio. Null while this bar's own view does. */
+  otherView: () => { studio(): StudioView } | null = () => null;
+  /** The Design Studio, asked for from elsewhere than its key. */
+  openAppearance(): void { this.#openThemes(); }
   /** Hovering a row of the Chart type menu draws the map with it without keeping it (Hidden: without the price); leaving the menu puts the kept one back (null). */
   onPreviewChartType: (id: ChartChoice | null) => void = () => {};
   /** Hovering or focusing a row of a Colour scale list previews that scale on the map (`null` puts the kept one back). */
@@ -2637,6 +2642,7 @@ export class Toolbar {
       onEditCustomTheme: () => this.#openThemeEditor(),
       onCustomizeBar: () => this.openBarCustomizer(),
       onApplied: () => this.refitAppearance(),
+      view: this.otherView()?.studio() ?? null,
     });
   }
 
