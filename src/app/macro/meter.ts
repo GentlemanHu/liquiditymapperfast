@@ -1,5 +1,7 @@
 import { t } from '../i18n.ts';
 import type { Palette } from '../theme.ts';
+import { arcOf, discOf, held, meter, spotOf, tickOf, turnOf, type Meter } from './meter-shape.ts';
+export * from './meter-shape.ts';
 
 /**
  * The Macro view's gauges. Each shows one thing: where a reading stands among all its own days so far, from the lowest ever at the left to the
@@ -31,22 +33,6 @@ export function readGaugeLook(v: unknown): GaugeLook {
 export const earlierName = (back: GaugeBack): string => back === 7 ? t('A week earlier') : back === 365 ? t('A year earlier') : t('Four weeks earlier');
 export const sameGaugeLook = (a: GaugeLook, b: GaugeLook): boolean => a.kind === b.kind && a.light === b.light && a.face === b.face && a.back === b.back;
 
-/** A window's inside and its scale: a circle about `x`, `y` (under the window) of radius `r`, used from `swing` degrees left of upright to as much right. */
-export interface Meter { readonly w: number; readonly h: number; readonly x: number; readonly y: number; readonly r: number; readonly swing: number }
-/** A window `w` by `h` whose scale has its highest point `top` under the upper edge and ends `side` from the sides. A half dial swings by 90. */
-export function meter(w: number, h: number, top: number, side: number, swing: number): Meter { const r = (w / 2 - side) / Math.sin(swing * Math.PI / 180); return { w, h, x: w / 2, y: top + r, r, swing }; }
-const held = (place: number): number => Math.min(1, Math.max(0, place));
-/** How far a place of the scale (0 to 1) is turned from upright, in degrees. */
-export const turnOf = (m: Meter, place: number): number => (2 * held(place) - 1) * m.swing;
-/** Where a place of the scale is on the window, `r` from the turning point. */
-export function spotOf(m: Meter, place: number, r = m.r): { x: number; y: number } { const a = turnOf(m, place) * Math.PI / 180; return { x: m.x + Math.sin(a) * r, y: m.y - Math.cos(a) * r }; }
-const words = (m: Meter, place: number, r: number): string => { const q = spotOf(m, place, r); return `${q.x.toFixed(2)} ${q.y.toFixed(2)}`; };
-/** The scale from one place to another, as a path. */
-export const arcOf = (m: Meter, from: number, to: number, r = m.r): string => `M${words(m, from, r)}A${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${words(m, to, r)}`;
-/** A mark across the scale at a place, from its line inward. */
-export const tickOf = (m: Meter, place: number, long: number, r = m.r): string => `M${words(m, place, r)}L${words(m, place, r - long)}`;
-/** The face of a half dial: the half disc `over` larger than its scale, closed `under` its middle. */
-export const discOf = (m: Meter, over: number, under: number): string => { const r = m.r + over, y = m.y.toFixed(2); return `M${(m.x - r).toFixed(2)} ${y}A${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${(m.x + r).toFixed(2)} ${y}v${under}H${(m.x - r).toFixed(2)}Z`; };
 
 /** What a gauge shows for a reading: nothing yet, a day before its rule was published, or known; and the end it stands in. */
 export interface Shown { readonly state: 'none' | 'early' | 'known'; readonly end: '' | 'low' | 'high' }
@@ -117,7 +103,9 @@ export function gauge(look: GaugeLook = GAUGE_LOOK, size: GaugeSize = 'key', lea
     const line = mark('mc-year', ''), tip = svg('circle', { class: 'mc-nib', cx: String(PEN.x + PEN.long), cy: '8', r: '1.5' }); pen = [line, tip];
     parts.push(mark('mc-edges', `M1 ${penOf(HIGH).toFixed(2)}H25M1 ${penOf(LOW).toFixed(2)}H25`), line, tip);
   }
-  const box = m ? `0 0 ${m.w} ${m.h}` : `0 0 ${FACE_W} ${FACE_H}`, g = svg('svg', { class: `mc-gauge ${size}`, viewBox: box, preserveAspectRatio: kind === 'window' ? 'xMidYMin slice' : 'xMidYMid meet', 'aria-hidden': 'true' }, ...parts);
+  const box = m ? `0 0 ${m.w} ${m.h}` : `0 0 ${FACE_W} ${FACE_H}`, g = svg('svg', { class: `mc-gauge ${size}`, viewBox: box, 'aria-hidden': 'true' }, ...parts);
+  // A window fills its frame from the top edge down, whatever the frame's shape; every other face stands whole in the middle.
+  if (kind === 'window') g.setAttribute('preserveAspectRatio', 'xMidYMin slice');
   g.dataset.kind = kind; g.dataset.face = look.face; kept.set(g, { look, leans, m, bulbs, number, pen }); return g;
 }
 

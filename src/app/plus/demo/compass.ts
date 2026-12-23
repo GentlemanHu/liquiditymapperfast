@@ -5,7 +5,7 @@
  */
 import { t } from '../../i18n.ts';
 import { zoneName } from '../../macro/compass-words.ts';
-import { arcOf, meter, turnOf } from '../../macro/meter.ts';
+import { arcOf, meter, turnOf } from '../../macro/meter-shape.ts';
 import { ANEW, ASKS, ENDS, FADES, LEGS, LINE, SUPPOSED, TODAY, ZONES, ZONE_COUNT, eased, passes, signals, zoneAt } from './compass-line.ts';
 import { add, text } from './svg.ts';
 

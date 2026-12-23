@@ -78,7 +78,7 @@ export class MacroStudio implements StudioView {
 
   /** One choice: its name, what is shown now, and a key for each way there is. Pointed at or come to by keyboard a key is tried; pressed it is chosen. */
   #row<K extends keyof GaugeLook>(key: K, title: string, all: readonly GaugeLook[K][], name: (v: GaugeLook[K]) => string, says: (v: GaugeLook[K]) => string, make: (v: GaugeLook[K], name: string) => HTMLButtonElement): Row<GaugeLook[K]> {
-    const keys = new Map<GaugeLook[K], HTMLButtonElement>(), said = el('span', { class: 'ls-anat-val' }), box = el('div', { class: key === 'kind' ? 'mc-kinds' : 'seg plain ls-seg', role: 'group', ariaLabel: title }); box.dataset.count = String(all.length); box.dataset.gauge = key;
+    const keys = new Map<GaugeLook[K], HTMLButtonElement>(), said = el('span', { class: 'ls-anat-val' }), box = el('div', { class: 'seg plain ls-seg', role: 'group', ariaLabel: title }); if (key === 'kind') box.className = 'mc-kinds'; box.dataset.count = String(all.length); box.dataset.gauge = key;
     const attempt = (v: GaugeLook[K] | null): void => { this.#tried = v === null ? null : { [key]: v } as Partial<GaugeLook>; this.#tell?.say(v === null ? null : `${name(v)} — ${says(v)}`); this.#show(); };
     for (const v of all) {
       const b = make(v, name(v)); keys.set(v, b); box.append(b);
