@@ -14,5 +14,5 @@ export { MacroPage } from './page.ts';
  */
 export async function warm(coin: string): Promise<void> {
   const c = isMacroCoin(coin) ? coin : 'BTC', { on, pins } = new MacroStore().state, chain = (ids: readonly string[]): Promise<unknown>[] => [...new Set(ids.flatMap(id => indicator(id)?.chain ?? []))].map(name => loadChain(name));
-  if (c !== 'BTC') { await loadPrices(c); return; } await Promise.all([loadPrices(c), loadCost('cost'), ...chain([...on, ...pins])]); courseAhead(true); await Promise.all(chain(INDICATORS.map(i => i.id)));
+  if (c !== 'BTC') { await loadPrices(c); return; } const first = [loadPrices(c), loadCost('cost'), ...chain([...on, ...pins])]; courseAhead(true); await Promise.all(first); await Promise.all(chain(INDICATORS.map(i => i.id)));
 }
