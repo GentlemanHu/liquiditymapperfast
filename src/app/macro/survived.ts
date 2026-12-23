@@ -8,7 +8,7 @@ import type { MacroPage } from './page.ts';
 
 /**
  * What survived: a band of prices pulled out on the column at the right lights up every time the price stood there, and for each of those visits
- * says how many coins changed hands and how many of them have not moved since. A support is said to be where people bought: this is what is left
+ * says how many coins moved then and how many of them have not moved since. A support is said to be where people bought: this is what is left
  * of them. A coin that moved is not a coin that was sold (exchanges move their own), so it is called moved, never bought.
  */
 export interface Visit { /** The first and last day, and the days within the band between them. */ readonly from: number; readonly to: number; readonly days: number; /** Coins that last moved there when the visit was over, and those still there at the date asked about. */ readonly moved: number; readonly left: number; /** The largest day's part of what is left. */ readonly largest: number }
@@ -54,7 +54,7 @@ export class Survived {
     if (!this.#left) { this.root.replaceChildren(head, el('p', { textContent: t('Counting the coins…') })); return; }
     const visits = survivorsOf(days, this.#left, b.lo, b.hi); if (!visits.length) { this.root.replaceChildren(head, el('p', { textContent: t('No day closed in this band.') })); return; }
     const now = visits[visits.length - 1]!, live = now.to >= days.n - 11, past = live ? visits.slice(0, -1) : visits, moved = past.reduce((s, v) => s + v.moved, 0), left = past.reduce((s, v) => s + v.left, 0), all = visits.reduce((s, v) => s + v.left, 0), most = Math.max(...visits.map(v => v.moved), 1);
-    const said = past.length && moved ? t('Of the {moved} coins that changed hands here on earlier visits, {left} ({share}) have not moved since.', { moved: coinsText(moved), left: coinsText(left), share: shareText(left / moved) }) : t('The price is here for the first time.');
+    const said = past.length && moved ? t('Of the {moved} coins that moved here on earlier visits, {left} ({share}) have not moved since.', { moved: coinsText(moved), left: coinsText(left), share: shareText(left / moved) }) : t('The price is here for the first time.');
     const rows = [...visits].sort((x, y) => y.moved - x.moved).slice(0, 8).sort((x, y) => x.from - y.from).map(v => {
       const bar = el('span', { class: 'mc-sv-bar' }, el('i', {}), el('b', {})), wide = Math.sqrt(v.moved / most) * 100; bar.style.setProperty('--all', `${wide.toFixed(1)}%`); bar.style.setProperty('--left', `${(v.moved ? v.left / v.moved * 100 : 0).toFixed(1)}%`);
       const one = v.left > 5000 && v.largest > v.left * 0.6;
