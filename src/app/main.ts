@@ -278,7 +278,7 @@ async function main(): Promise<void> {
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
-  toolbar.hostView(views.deck(), views.key());
+  toolbar.hostView(views.deck(), views.lever());
   if (asksForMacro(location.search)) document.documentElement.dataset.view = 'macro';
   if (isLoopbackOrigin()) views.warm();
   // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from. Connect AI

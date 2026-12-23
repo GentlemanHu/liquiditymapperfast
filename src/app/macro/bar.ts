@@ -1,6 +1,7 @@
 import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { compactBar } from '../device.ts';
+import { glyph } from '../draw/bar.ts';
 import type { Palette } from '../theme.ts';
 import { heading, openPanel, segmented } from '../ui.ts';
 import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, leansOf, type Group, type Indicator } from './catalog.ts';
@@ -21,7 +22,8 @@ export interface Reading { /** 0 to 1 among the days so far; NaN: none yet. */ r
 export interface BarHost {
   state(): MacroSettings; set(patch: Partial<MacroSettings>): void; palette(): Palette;
   coin(): MacroCoin; setCoin(coin: MacroCoin): void;
-  live(): void;
+  /** The switch between the page's two views, the same one each time. */
+  lever(): HTMLElement;
   span(to: SpanChoice): void; spanNow(): SpanChoice | null;
   reading(id: string): Reading | null;
   /** The day the needles stand on, in words. */
@@ -126,7 +128,7 @@ export class MacroBar {
   readonly root = el('div', { class: 'toolbar mc-bar' });
   #inst = new Map<string, { button: HTMLButtonElement; gauge: Element }>();
   #coins = new Map<MacroCoin, HTMLButtonElement>(); #coinPick: HTMLSelectElement | null = null; #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
-  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement;
+  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement;
   readonly #lamps: LampPanel;
   /** The instrument under the pointer: what its card says follows the day. */
   #under = '';
@@ -175,7 +177,7 @@ export class MacroBar {
     const coins = MACRO_COINS.map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(c)); this.#coins.set(c, b); return b; });
     const grain = (id: Grain | 'auto', label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.set({ grain: id })); this.#grains.set(id, b); return b; };
     const decks: HTMLElement[] = [
-      viewDeck('macro', to => { if (to === 'live') h.live(); }),
+      viewDeck(h.lever()),
       deck('market', t('Market'), [el('div', { class: 'seg' }, ...coins.slice(0, 5))], [el('div', { class: 'seg' }, ...coins.slice(5))]),
       deck('time', t('Time'), [el('div', { class: 'seg' }, grain('auto', t('Auto'), t('Candles of the length that suits the zoom: months, weeks, then days')), grain('day', t('D'), t('A candle a day')), grain('week', t('W'), t('A candle a week, from Monday')), grain('month', t('M'), t('A candle a month')))], [this.#spanKeys()]),
       deck('chart', t('Chart'), [this.#log!, this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at)), this.#key(t('Marks'), t('The great highs and lows by name, the halvings, and the days old coins moved'), b => h.marksMenu(b))], [this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), at => h.costMenu(at))] : [])]),
@@ -193,12 +195,16 @@ export class MacroBar {
     this.root.replaceChildren(...decks);
   }
 
-  /** A phone's bar: back to Live, the coin, the span and a sheet with the rest; under them the instruments, which slide sideways. */
+  /**
+   * A phone's bar: the coin, the span and a sheet with the rest; under them the instruments, which slide sideways, the switch between the views
+   * and the drawing tools' pencil. The switch stands where the live view's does, so it goes back under the same finger (macro.css, switch.ts).
+   */
   #buildCompact(coin: MacroCoin, s: MacroSettings): void {
     const h = this.host, pick = this.#coinPick = el('select', { class: 'mc-coin', ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
     const insts = this.#pinned(coin).map(id => this.#instrument(id));
-    this.root.replaceChildren(el('div', { class: 'tb-bar' }, el('div', { class: 'tb-row tb-main mc-row' }, this.#key(t('Live'), t('Back to the Live view'), () => h.live(), 'mc-back'), pick, this.#spanKeys(), more), el('div', { class: 'mc-swipe' }, this.#lamps.root, ...(h.compass() ? [h.compass()!] : []), ...insts)));
+    const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
+    this.root.replaceChildren(el('div', { class: 'tb-bar mc-rows' }, pick, this.#spanKeys(), more, el('div', { class: 'mc-swipe' }, this.#lamps.root, ...(h.compass() ? [h.compass()!] : []), ...insts), h.lever(), pen));
   }
   #sheet(at: HTMLElement): void {
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
@@ -217,7 +223,7 @@ export class MacroBar {
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
     for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin;
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
-    lamp(this.#log, s.scale === 'log'); lamp(this.#fold, s.fold !== ''); lamp(this.#replay, h.replaying()); lamp(this.#cost, s.holders !== 'off'); lamp(this.#draw, h.drawing()); lamp(this.#magnet, s.draw.magnet !== 'off');
+    lamp(this.#log, s.scale === 'log'); lamp(this.#fold, s.fold !== ''); lamp(this.#replay, h.replaying()); lamp(this.#cost, s.holders !== 'off'); lamp(this.#draw, h.drawing()); lamp(this.#pen, h.drawing()); lamp(this.#magnet, s.draw.magnet !== 'off');
     for (const [id, { button }] of this.#inst) { const on = s.on.includes(id); lamp(button, on); button.setAttribute('aria-pressed', String(on)); }
     this.spans(); this.needles();
   }

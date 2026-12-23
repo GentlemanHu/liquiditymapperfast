@@ -8,6 +8,9 @@
 .macro > .toolbar { flex: none; }
 /* As tall as the live view's decks, so nothing under the bar moves when the view changes. */
 .macro > .toolbar > .deck { min-height: var(--mc-deck, 0); }
+/* The switch's deck is as large as the live view's own, however much this bar is drawn in to fit: the lever does not jump when the bars change places. */
+.macro > .toolbar.cockpit > .deck-view { zoom: calc(var(--mc-view-zoom, 1) / var(--bar-zoom, 1)); }
+.macro > .toolbar.cockpit > .deck-view > .mc-throw { flex: none; height: var(--mc-throw, 46px); }
 /* The drawing tools, and beside them (over them on a phone) one place that the chart and the fold share. */
 .mc-stage { position: relative; z-index: 40; flex: 1 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); background: var(--bg); }
 .mc-stage > .mc-rail { grid-area: 1 / 1; }
@@ -60,15 +63,23 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-compass { flex-direction: row; 
 html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-cname { display: inline; }
 html[data-bar="compact"] .mc-swipe > .mc-compass > .mc-dial { width: 37px; height: 20px; }
 
-/* A phone's bar: one row to choose with, one row of instruments that slides sideways under it. */
-html[data-bar="compact"] .mc-bar .tb-bar { flex-direction: column; align-items: stretch; gap: 0; padding: 0; }
-html[data-bar="compact"] .mc-bar .mc-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 10px; }
-html[data-bar="compact"] .mc-bar .mc-row > .mc-back { flex: none; font-weight: 600; }
-html[data-bar="compact"] .mc-bar .mc-row > .mc-coin { flex: 0 1 auto; min-width: 68px; font-size: 16px; font-weight: 600; }
-html[data-bar="compact"] .mc-bar .mc-row > .seg { display: flex; flex: 1 1 0; min-width: 0; max-width: 320px; }
-html[data-bar="compact"] .mc-bar .mc-row > .seg > button { flex: 1 1 0; min-width: 0; padding: 0; }
-html[data-bar="compact"] .mc-bar .mc-row > .mc-more { flex: none; width: 44px; margin-left: auto; padding: 0; font-size: 18px; font-weight: 700; }
-html[data-bar="compact"] .mc-swipe { display: flex; align-items: center; gap: 6px; padding: 0 10px 7px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+/* A touch screen's bar: one row to choose with, one of instruments that slides sideways under it. The switch between the views stands where the
+   live view's bar has it: on an upright phone in the second row before the last key, which is there the same 44 px wide (mobile.css .tb-time);
+   where the live bar is one row, in the first, moved along to the very place (switch.ts #lineUp). */
+html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin spans lever . pen more" 46px "swipe swipe swipe swipe swipe swipe" 44px / auto minmax(0, 320px) auto minmax(0, 1fr) 44px 44px; gap: 0 8px; align-items: center; padding: 0 10px; }
+html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; min-width: 68px; font-size: 16px; font-weight: 600; }
+html[data-bar="compact"] .mc-rows > .seg { grid-area: spans; display: flex; min-width: 0; }
+html[data-bar="compact"] .mc-rows > .seg > button { flex: 1 1 0; min-width: 0; padding: 0; }
+html[data-bar="compact"] .mc-rows > .mc-throw { grid-area: lever; margin-left: var(--mc-lever-on, 0px); }
+html[data-bar="compact"] .mc-rows > .mc-pen { grid-area: pen; width: 44px; padding: 0 0 0 14px; display: inline-flex; align-items: center; justify-content: center; }
+html[data-bar="compact"] .mc-rows > .mc-pen::before { left: 7px; }
+html[data-bar="compact"] .mc-rows > .mc-more { grid-area: more; width: 44px; padding: 0; font-size: 18px; font-weight: 700; }
+html[data-bar="compact"] .mc-swipe { grid-area: swipe; align-self: start; display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+@media (max-width: 680px) {
+  html[data-layout="phone"][data-bar="compact"] .mc-bar .mc-rows { grid-template: "coin spans spans more" 46px "swipe swipe lever pen" 44px / auto minmax(0, 1fr) auto 44px; }
+  html[data-layout="phone"][data-bar="compact"] .mc-rows > :is(.mc-throw, .mc-pen) { align-self: start; margin-left: 0; }
+  html[data-layout="phone"][data-bar="compact"] .mc-swipe { margin-right: 0; padding-right: 0; }
+}
 html[data-bar="compact"] .mc-swipe::-webkit-scrollbar { display: none; }
 html[data-bar="compact"] .mc-swipe > button { flex: none; }
 html[data-bar="compact"] .mc-swipe > .mc-inst { padding: 0 8px 0 22px; gap: 7px; }

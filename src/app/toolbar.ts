@@ -968,7 +968,7 @@ export class Toolbar {
   /** The drawing tools' button (draw/bar.ts, set by the page), in the map's corner beside Select. */
   #drawCorner: HTMLElement | null = null;
   setDrawButton(button: HTMLElement): void { this.#drawCorner = button; this.#arrange(); }
-  /** The switch to the Macro view (macro/switch.ts): the full bar's first deck, and a phone's key at the end of its timeframes. */
+  /** The switch between the views (macro/switch.ts): in the full bar's first deck, and by itself at the end of a phone's timeframes. */
   #view: { deck: HTMLElement; key: HTMLElement } | null = null;
   hostView(deck: HTMLElement, key: HTMLElement): void { this.#view = { deck, key }; this.#arrange(); }
   onSelectMarket: (id: string) => void = () => {};
