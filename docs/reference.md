@@ -453,7 +453,8 @@ The page has two views. **Live** is what the rest of this document is about. **M
 - **Drawings** are Live's own (`src/app/draw/`), with a larger set of tools: one made in either view lies on the other's chart too. The view's tour and its course of seven chapters are files of their own, fetched apart from it.
 - **The Compass** (Plus, Bitcoin): the Compass's readings come from the members' server. The page reads them as one file a day through the tab's data link, asks nothing without a pass that opens it, and lets go of what it read when the pass ends.
 
-<!-- members: Horizon, Skiron, Argus -->
+- **Horizon** (Plus, Bitcoin): the range the price could move in over the next year, as two bands ahead of the day's close, a wide one and a narrow one. It is made anew after every daily close from what followed days like it in Bitcoin's own past, and stands beside its record: at 30 days, 90 days, half a year and a year, how many of 100 prices ended inside such a range, next to the number it aims at. It is a range, never a target. It comes as the Compass does, one file a day through the same link, under the same rules.
+- **The highest tier** has two readings of its own on the Live chart (`src/app/inner/`), from the same server by a link of its own. Without a pass that opens them the page asks for nothing of theirs and says nothing of them (docs/plus.md).
 
 **Where the figures come from.** Prices are joined end to end from exchanges, the oldest first, each until the next begins; the line under the coin's name says so, and so does the file.
 
@@ -497,7 +498,7 @@ By hand, `npm run macro:files -- --out src/app/public/macro` brings the reposito
 - **Its own files**: the coin's prices; for Bitcoin the cost map and the series of the indicators drawn and pinned, the others a moment later; `left.bin` when something needs it (what is left of each day's coins, a price's card, the course). Each once while the page is open.
 - **Binance** (`data-api.binance.vision`): the coin's days since its file, one question on opening and one a minute while the view shows and the tab is not hidden.
 - **Bitview**: the day under way, in four questions: two for all the series the view may draw, two for today's column of what the coins cost. An answer is kept for 20 minutes, not past midnight UTC, in which opening the view again, loading the page again or drawing another indicator asks nothing (`Bitview` in `load.ts`). The questions are the same for every visitor, whatever is on, since the copies Bitview's servers keep go by the question; for the day under way those last a second, so they help only where many open the view at once. Where the files lag behind, the questions begin at the first day they lack, up to 400 days back. A press on a day old coins moved asks where those had lain: one question a day, and one for the days of all blocks the first time.
-- **The members' server**: the Compass, as said above.
+- **The members' server**: the Compass and Horizon, as said above.
 
 None of them is waited for: the files are drawn as soon as they are there and grow by their newest days when those come. Where a source cannot be reached, the view shows what the files hold.
 
@@ -514,6 +515,7 @@ None of them is waited for: the files are drawn as soon as they are there and gr
 | What a price means, and what is left of a day's coins | `here.ts`, `here-card.ts`, `survived.ts` |
 | Drawing | `draw*.ts`, `magnet.ts` |
 | The Compass's file and its strip | `compass*.ts` |
+| Horizon's file, its bands and its record | `horizon*.ts` |
 | The tour, the course | `tour/`, `course/` |
 
 All of these are in `src/app/macro/`. Tests: `tests/macro-*.test.mts`; the files' run in `tests/macro-files.test.mts`, what the page asks in `tests/macro-load.test.mts`, and the files as they are in `tests/macro-data.test.mts`.

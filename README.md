@@ -153,6 +153,7 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **All signals together**: 33 of those indicators vote in one reading, four groups with one vote each, with a heat map that has a row for every signal.
 - **Replay, Fold, and a drawing toolbox**: cut the whole page at any past day and run history on from there, lay the four-year stretches over one another, and draw with channels, pitchforks, Fibonacci, Gann, waves, and forecasts that also lie on the live chart. A two-minute tour and a seven-chapter course come with it.
 - **The Compass** (*Plus*, BTC): how far the price stands from a balance of its own, in seven zones.
+- **Horizon** (*Plus*, BTC): the range the price could move in over the next year, made anew after every daily close, with its record beside it.
 
 ### Alerts, Personalization & Mobile
 
