@@ -1,0 +1,12 @@
+/* The switch between the page's two views and the movement between them (macro/switch.ts). Loaded with the page: the Macro view's own styles
+   come with it. */
+.toolbar .deck-view .deck-row > .mc-view { flex: 1 1 auto; justify-content: flex-start; font-weight: 600; }
+/* The live view keeps its place and size while it is away, so nothing in it is laid out again. */
+html[data-view="macro"] #app > :is(.toolbar, main, .dock) { visibility: hidden; }
+html[data-view="macro"] #app > main.mc-shrinking { visibility: visible; position: relative; z-index: 45; transform-origin: 0 0; pointer-events: none; will-change: transform, opacity; }
+/* One deck after another turns over. */
+.toolbar.mc-turning > .deck:not(.deck-view) { transform-origin: 50% 0; backface-visibility: hidden; animation: mc-turn .3s cubic-bezier(.2, .8, .3, 1) calc(var(--turn-at, 0) * 24ms) both; }
+@keyframes mc-turn { from { transform: perspective(420px) rotateX(-88deg); opacity: 0; } to { transform: none; opacity: 1; } }
+/* A phone's key, at the end of the timeframes: the whole history is the longest of them. */
+html[data-bar="compact"] .tb-time > button.mc-view-key { width: auto; padding: 0 9px; font-size: 12px; font-weight: 600; }
+html[data-bar="compact"] .tb-time > button.mc-view-key::before { content: none; }

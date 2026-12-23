@@ -1,26 +1,34 @@
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
-import { setTip } from '../tip.ts';
-import { GROUPS, groupAsks, groupName, hasFor, indicator, type Group } from './catalog.ts';
+import { compactBar } from '../device.ts';
+import type { Palette } from '../theme.ts';
+import { heading, openPanel, segmented } from '../ui.ts';
+import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, leansOf, type Group, type Indicator } from './catalog.ts';
 import type { Grain } from './candles.ts';
+import type { FoldBy } from './fold.ts';
 import { viewDeck } from './switch.ts';
 import { MACRO_COINS, type MacroCoin, type MacroSettings } from './state.ts';
 
 /**
  * The Macro view's top bar: the same framed decks, lamps and keys as the live view's, but its indicators are instruments. Each is a button whose
  * lamp says it is drawn and whose small dial says where its reading stands among all its own days up to the one pointed at: the needle at the
- * left end is the lowest it has ever been, at the right the highest. Before the day a rule was published its needle is hollow.
+ * left end is the lowest it has ever been, at the right the highest. Before the day a rule was published its needle is hollow. The panel of
+ * lamps beside them holds every indicator there is, so the state of all of them is seen at once, on any day the pointer rests on.
  */
 export type SpanChoice = 'all' | 8 | 4 | 1;
 export interface Reading { /** 0 to 1 among the days so far; NaN: none yet. */ readonly place: number; /** Before the rule was published. */ readonly early: boolean; readonly ready: boolean }
 export interface BarHost {
-  state(): MacroSettings; set(patch: Partial<MacroSettings>): void;
+  state(): MacroSettings; set(patch: Partial<MacroSettings>): void; palette(): Palette;
   coin(): MacroCoin; setCoin(coin: MacroCoin): void;
   live(): void;
   span(to: SpanChoice): void; spanNow(): SpanChoice | null;
   reading(id: string): Reading | null;
+  /** The day the needles stand on, in words. */
+  dayWords(): string;
   /** The card of an instrument under the pointer (null: none), and its pop-up. */
   hover(id: string | null, at: HTMLElement | null): void;
+  /** The card of the panel of lamps: what it says as a whole. */
+  sayAll(lines: readonly string[] | null, at: HTMLElement): void;
   open(id: string, at: HTMLElement): void;
   catalogue(at: HTMLElement): void;
   toggleReplay(): void; replaying(): boolean;
@@ -38,113 +46,195 @@ export function gauge(): SVGElement {
     svg('path', { class: 'mc-arc', d: arc(0.11, 0.89) }), svg('path', { class: 'mc-end low', d: arc(0, 0.06) }), svg('path', { class: 'mc-end high', d: arc(0.94, 1) }),
     svg('line', { class: 'mc-needle', x1: '12', y1: '12.5', x2: '3.6', y2: '12.5' }), svg('circle', { class: 'mc-hub', cx: '12', cy: '12.5', r: '1.4' }));
 }
+/** The outer twentieths: a reading there has been higher, or lower, on fewer than one in twenty of the days before. */
+export const HIGH = 0.95, LOW = 0.05;
 /** Turn a dial to a reading; written only where it changes. */
 export function turnGauge(g: Element, r: Reading | null): void {
   const state = !r || !r.ready || !Number.isFinite(r.place) ? 'none' : r.early ? 'early' : 'known', turn = state === 'none' ? '' : `${(r!.place * 180).toFixed(0)}deg`;
-  const end = state === 'none' ? '' : r!.place >= 0.95 ? 'high' : r!.place <= 0.05 ? 'low' : '', h = g as SVGElement;
+  const end = state === 'none' ? '' : r!.place >= HIGH ? 'high' : r!.place <= LOW ? 'low' : '', h = g as SVGElement;
   if (h.dataset.state !== state) h.dataset.state = state;
   if (h.dataset.end !== end) h.dataset.end = end;
   if (turn && h.style.getPropertyValue('--turn') !== turn) h.style.setProperty('--turn', turn);
 }
 
-const lamp = (b: HTMLElement, on: boolean): void => { const s = on ? 'on' : 'off'; if (b.dataset.state !== s) b.dataset.state = s; };
+/** What a lamp of the panel says: the price stands high or low by this measure, the reading is rare but says nothing about the price, or neither. */
+export type Lamp = 'high' | 'low' | 'rare' | 'calm' | 'none';
+export function lampOf(i: Indicator, r: Reading | null): Lamp {
+  if (!r || !r.ready || !Number.isFinite(r.place)) return 'none';
+  const end = r.place >= HIGH ? 1 : r.place <= LOW ? -1 : 0, leans = leansOf(i.id); if (!end) return 'calm';
+  return leans === 0 ? 'rare' : end * leans > 0 ? 'high' : 'low';
+}
+
+/**
+ * The panel of lamps: a cell for every indicator, in the order of their questions. The upper third lights where the price stands among the highest
+ * twentieth by that measure, the lower third where it stands among the lowest, the middle where the reading is rare but says nothing of the
+ * price. A lamp is an outline on days before its rule was published. At a great low or high the whole panel lights at one edge.
+ */
+class LampPanel {
+  readonly root = el('button', { type: 'button', class: 'mc-lamps', ariaLabel: t('All the indicators') });
+  #canvas = el('canvas', {}); #under = false; #rows: Indicator[][] = []; #w = 0; #h = 48;
+  constructor(private host: BarHost) {
+    this.root.append(this.#canvas); this.root.onclick = () => { host.sayAll(null, this.root); host.catalogue(this.root); };
+    this.root.onpointerenter = e => { if (e.pointerType !== 'touch') { this.#under = true; host.sayAll(this.#says(), this.root); } }; this.root.onpointerleave = () => { this.#under = false; host.sayAll(null, this.root); };
+  }
+  get all(): number { return this.#rows.reduce((n, r) => n + r.length, 0); }
+  build(coin: MacroCoin): void {
+    const of = (...g: Group[]): Indicator[] => INDICATORS.filter(i => g.includes(i.group) && hasFor(i, coin)), all = of(...GROUPS);
+    // Two rows as even as the questions allow; a coin with fewer has them side by side in one.
+    this.#rows = coin === 'BTC' ? [of('price', 'cost'), of('moves', 'miners', 'curves')] : [all];
+    this.#h = compactBar() ? 32 : 48; this.#w = Math.max(...this.#rows.map(r => width(r))); this.#canvas.style.width = `${this.#w}px`; this.#canvas.style.height = `${this.#h}px`; this.paint();
+  }
+  paint(): void {
+    const ratio = Math.max(1, window.devicePixelRatio || 1) * 1.0, c = this.#canvas, w = Math.round(this.#w * ratio), h = Math.round(this.#h * ratio); if (c.width !== w) c.width = w; if (c.height !== h) c.height = h;
+    const g = c.getContext('2d')!, p = this.host.palette(), rows = this.#rows, tall = rows.length === 1 ? 24 : Math.floor((this.#h - 6) / 2), part = Math.floor((tall - 2) / 3), gap = rows.length === 1 ? 0 : this.#h - 2 * tall;
+    g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, this.#w, this.#h);
+    rows.forEach((row, k) => {
+      let x = 0, was = ''; const top = rows.length === 1 ? (this.#h - tall) / 2 : k * (tall + gap);
+      for (const i of row) {
+        if (was && was !== i.group) x += 3; was = i.group;
+        const r = this.host.reading(i.id), lamp = lampOf(i, r), lit = lamp === 'high' ? 0 : lamp === 'rare' ? 1 : lamp === 'low' ? 2 : -1;
+        for (let q = 0; q < 3; q++) {
+          const y = top + q * (part + 1);
+          if (q === lit) { g.globalAlpha = 1; if (r!.early) { g.strokeStyle = p.text; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 2, part - 1); } else { g.fillStyle = lamp === 'rare' ? p.text : p.accent; g.fillRect(x, y, 3, part); } }
+          else { g.globalAlpha = lamp === 'none' ? 0.16 : 0.34; g.fillStyle = p.muted; g.fillRect(x, y, 3, part); }
+        }
+        x += 4;
+      }
+    });
+    g.globalAlpha = 1; if (this.#under) this.host.sayAll(this.#says(), this.root);
+  }
+  #says(): string[] {
+    const n = { high: 0, low: 0, rare: 0, calm: 0, none: 0 }; for (const row of this.#rows) for (const i of row) n[lampOf(i, this.host.reading(i.id))]++;
+    const known = n.high + n.low + n.rare + n.calm; if (!known) return [t('Loading their past…')];
+    return [t('{n} indicators on {day}', { n: known, day: this.host.dayWords() }), tn(n.high, '{n} says the price stands high: among its highest twentieth so far', '{n} say the price stands high: among their highest twentieth so far'), tn(n.low, '{n} says it stands low: among its lowest twentieth so far', '{n} say it stands low: among their lowest twentieth so far'), tn(n.rare, '{n} is rare without saying either', '{n} are rare without saying either'), t('Many of them are made from the same prices, so they are not as many opinions. Press to see them all.')];
+  }
+}
+const width = (row: readonly Indicator[]): number => row.length * 4 - 1 + 3 * (new Set(row.map(i => i.group)).size - 1);
+
+const lamp = (b: HTMLElement | undefined, on: boolean): void => { if (!b) return; const s = on ? 'on' : 'off'; if (b.dataset.state !== s) b.dataset.state = s; };
 const deck = (id: string, title: string, ...rows: HTMLElement[][]): HTMLElement => {
   const box = el('fieldset', { class: `deck deck-mc-${id}` }, el('legend', { textContent: title }), ...rows.filter(r => r.length).map(r => el('div', { class: 'deck-row' }, ...r)));
   box.dataset.deck = `mc-${id}`; return box;
 };
 
 export class MacroBar {
-  readonly root = el('div', { class: 'toolbar cockpit mc-bar' });
+  readonly root = el('div', { class: 'toolbar mc-bar' });
   #inst = new Map<string, { button: HTMLButtonElement; gauge: Element }>();
-  #coins = new Map<MacroCoin, HTMLButtonElement>(); #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
-  #log!: HTMLButtonElement; #fold!: HTMLButtonElement; #replay!: HTMLButtonElement; #cost!: HTMLButtonElement; #marks!: HTMLButtonElement; #draw!: HTMLButtonElement; #magnet!: HTMLButtonElement;
-  #more = el('button', { type: 'button', class: 'mc-more' });
-  #built = ''; #hidden = 0;
+  #coins = new Map<MacroCoin, HTMLButtonElement>(); #coinPick: HTMLSelectElement | null = null; #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
+  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement;
+  readonly #lamps: LampPanel;
+  /** The instrument under the pointer: what its card says follows the day. */
+  #under = '';
+  #built = '';
 
   constructor(private host: BarHost) {
-    this.#more.onclick = () => this.host.catalogue(this.#more);
+    this.#lamps = new LampPanel(host);
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.fit()).observe(this.root);
     this.sync();
   }
 
   #key(label: string, tip: string, onclick: (b: HTMLButtonElement) => void, cls = ''): HTMLButtonElement { const b = el('button', { type: 'button', textContent: label, tip, class: cls }); b.onclick = () => onclick(b); return b; }
   #split(main: HTMLButtonElement, name: string, open: (at: HTMLElement) => void): HTMLElement { const label = `${t('Settings')}: ${name}`, cfg = el('button', { type: 'button', class: 'split-cfg', ariaLabel: label, tip: label }); cfg.onclick = () => open(cfg); return el('span', { class: 'split' }, main, cfg); }
-
-  #build(): void {
-    const h = this.host, s = h.state(), coin = h.coin();
-    this.#inst.clear(); this.#coins.clear(); this.#grains.clear(); this.#spans.clear();
-    const coins = MACRO_COINS.map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(c)); this.#coins.set(c, b); return b; });
-    const grain = (id: Grain | 'auto', label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.set({ grain: id })); this.#grains.set(id, b); return b; };
-    const span = (to: SpanChoice, label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.span(to)); this.#spans.set(to, b); return b; };
+  #spanKeys(): HTMLElement {
+    const h = this.host, key = (to: SpanChoice, label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.span(to)); this.#spans.set(to, b); return b; };
+    return el('div', { class: 'seg' }, key('all', t('All'), t('The whole history')), key(8, t('8Y'), t('The last eight years')), key(4, t('4Y'), t('The last four years')), key(1, t('1Y'), t('The last year')));
+  }
+  #instrument(id: string): HTMLButtonElement {
+    const i = indicator(id)!, dial = gauge(), b = el('button', { type: 'button', class: 'led-btn mc-inst', ariaLabel: `${i.name()}. ${i.asks()}` }, el('span', { textContent: i.short() }), dial as unknown as Node);
+    b.dataset.id = id; b.onclick = () => { const s = this.host.state(), on = s.on.includes(id); this.host.set({ on: on ? s.on.filter(x => x !== id) : [...s.on, id].slice(-12) }); };
+    b.oncontextmenu = e => { e.preventDefault(); this.host.open(id, b); };
+    b.onpointerenter = e => { if (e.pointerType !== 'touch') { this.#under = id; this.host.hover(id, b); } }; b.onpointerleave = () => { this.#under = ''; this.host.hover(null, null); };
+    this.#inst.set(id, { button: b, gauge: dial }); return b;
+  }
+  /** The instruments of the bar: those pinned; a coin whose chain is not read has a dozen in all, so they are all there, the pinned ones first. */
+  #pinned(coin: MacroCoin): string[] {
+    const mine = this.host.state().pins.filter(id => { const i = indicator(id); return i !== null && hasFor(i, coin); });
+    return coin === 'BTC' ? mine : [...mine, ...INDICATORS.filter(i => hasFor(i, coin) && !mine.includes(i.id)).map(i => i.id)];
+  }
+  /** The keys that switch what the chart shows, the same in both bars. */
+  #switches(): void {
+    const h = this.host;
     this.#log = this.#key(t('Log'), t('Equal steps up the chart are equal growth; off, they are equal dollars'), () => h.set({ scale: h.state().scale === 'log' ? 'linear' : 'log' }), 'led-btn');
     this.#fold = this.#key(t('Fold'), t('Lay the four-year stretches of the history over one another'), () => h.set({ fold: h.state().fold ? '' : 'halving' }), 'led-btn');
     this.#replay = this.#key(t('Replay'), t('Go back to any day and see only what was known then: the chart, the coins’ cost and every needle'), () => h.toggleReplay(), 'led-btn');
     this.#cost = this.#key(t('Coins’ cost'), t('Where the coins there are last moved, by price, behind the candles and in the column at the right'), () => h.set({ holders: h.state().holders === 'off' ? 'all' : 'off' }), 'led-btn');
-    this.#marks = this.#key(t('Marks'), t('The great highs and lows by name, the halvings, and the days old coins moved'), b => h.marksMenu(b));
     this.#draw = this.#key(t('Draw'), t('The drawing tools, down the left side'), () => h.toggleDraw(), 'led-btn');
     this.#magnet = this.#key(t('Magnet'), t('A point you draw goes to the high, low or line it is near: to the very day, even on monthly candles'), () => { const d = h.state().draw; h.set({ draw: { ...d, magnet: d.magnet === 'off' ? 'weak' : 'off' } }); }, 'led-btn');
-    const chain = coin === 'BTC';
+  }
+
+  #build(): void {
+    const h = this.host, s = h.state(), coin = h.coin(), chain = coin === 'BTC';
+    this.#inst.clear(); this.#coins.clear(); this.#coinPick = null; this.#grains.clear(); this.#spans.clear(); this.#switches(); this.#lamps.build(coin);
+    this.root.classList.toggle('cockpit', !compactBar());
+    if (compactBar()) { this.#buildCompact(coin, s); return; }
+    const coins = MACRO_COINS.map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(c)); this.#coins.set(c, b); return b; });
+    const grain = (id: Grain | 'auto', label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.set({ grain: id })); this.#grains.set(id, b); return b; };
     const decks: HTMLElement[] = [
       viewDeck('macro', to => { if (to === 'live') h.live(); }),
       deck('market', t('Market'), [el('div', { class: 'seg' }, ...coins.slice(0, 5))], [el('div', { class: 'seg' }, ...coins.slice(5))]),
-      deck('time', t('Time'), [el('div', { class: 'seg' }, grain('auto', t('Auto'), t('Candles of the length that suits the zoom: months, weeks, then days')), grain('day', t('D'), t('A candle a day')), grain('week', t('W'), t('A candle a week, from Monday')), grain('month', t('M'), t('A candle a month')))],
-        [el('div', { class: 'seg' }, span('all', t('All'), t('The whole history')), span(8, t('8Y'), t('The last eight years')), span(4, t('4Y'), t('The last four years')), span(1, t('1Y'), t('The last year')))]),
-      deck('chart', t('Chart'), [this.#log, this.#split(this.#fold, t('Fold'), at => h.foldMenu(at)), this.#marks], [this.#replay, ...(chain ? [this.#split(this.#cost, t('Coins’ cost'), at => h.costMenu(at))] : [])]),
+      deck('time', t('Time'), [el('div', { class: 'seg' }, grain('auto', t('Auto'), t('Candles of the length that suits the zoom: months, weeks, then days')), grain('day', t('D'), t('A candle a day')), grain('week', t('W'), t('A candle a week, from Monday')), grain('month', t('M'), t('A candle a month')))], [this.#spanKeys()]),
+      deck('chart', t('Chart'), [this.#log!, this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at)), this.#key(t('Marks'), t('The great highs and lows by name, the halvings, and the days old coins moved'), b => h.marksMenu(b))], [this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), at => h.costMenu(at))] : [])]),
+      deck('draw', t('Drawing'), [this.#draw!], [this.#split(this.#magnet!, t('Magnet'), at => h.magnetMenu(at))]),
     ];
     for (const g of GROUPS) {
-      const ids = s.pins.filter(id => { const i = indicator(id); return i?.group === g && hasFor(i, coin); });
-      if (ids.length) decks.push(this.#instruments(g, ids));
+      const ids = this.#pinned(coin).filter(id => indicator(id)!.group === g); if (!ids.length) continue;
+      const box = el('fieldset', { class: `deck deck-mc-inst deck-mc-${g}` }, el('legend', { textContent: groupName(g), tip: groupAsks(g) }), el('div', { class: 'mc-insts' }, ...ids.map(id => this.#instrument(id)))); box.dataset.deck = `mc-${g}`; decks.push(box);
     }
-    this.#more.textContent = '+'; setTip(this.#more, t('All the indicators: what each asks, when it was published, and which stand in this bar'));
-    const tools = el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
+    decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root]));
+    decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
       el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#key(t('Guide'), t('What the Macro view shows and how to use it'), () => h.guide())),
-      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture())));
-    decks.push(deck('more', t('More'), [this.#more]), deck('draw', t('Drawing'), [this.#draw], [this.#split(this.#magnet, t('Magnet'), at => h.magnetMenu(at))]), tools);
+      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()))));
     this.root.replaceChildren(...decks);
   }
 
-  #instruments(g: Group, ids: readonly string[]): HTMLElement {
-    const keys = ids.map(id => {
-      const i = indicator(id)!, dial = gauge(), b = el('button', { type: 'button', class: 'led-btn mc-inst', ariaLabel: `${i.name()}. ${i.asks()}` }, el('span', { textContent: i.short() }), dial as unknown as Node);
-      b.dataset.id = id; b.onclick = () => { const s = this.host.state(), on = s.on.includes(id); this.host.set({ on: on ? s.on.filter(x => x !== id) : [...s.on, id].slice(-12) }); };
-      b.oncontextmenu = e => { e.preventDefault(); this.host.open(id, b); };
-      b.onpointerenter = e => { if (e.pointerType !== 'touch') this.host.hover(id, b); }; b.onpointerleave = () => this.host.hover(null, null);
-      this.#inst.set(id, { button: b, gauge: dial }); return b;
+  /** A phone's bar: back to Live, the coin, the span and a sheet with the rest; under them the instruments, which slide sideways. */
+  #buildCompact(coin: MacroCoin, s: MacroSettings): void {
+    const h = this.host, pick = this.#coinPick = el('select', { class: 'mc-coin', ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
+    const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
+    const insts = this.#pinned(coin).map(id => this.#instrument(id));
+    this.root.replaceChildren(el('div', { class: 'tb-bar' }, el('div', { class: 'tb-row tb-main mc-row' }, this.#key(t('Live'), t('Back to the Live view'), () => h.live(), 'mc-back'), pick, this.#spanKeys(), more), el('div', { class: 'mc-swipe' }, this.#lamps.root, ...insts)));
+  }
+  #sheet(at: HTMLElement): void {
+    const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
+    openPanel(at, { title: t('Macro view'), width: 340, align: 'right' }, (_tools, body) => {
+      body.append(heading(t('Chart')), row(this.#log!, this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), a => h.costMenu(a))] : []), this.#key(t('Marks'), '', b => h.marksMenu(b))),
+        heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
+        heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')]], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
+        heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
+        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide())));
     });
-    const box = deck(g, groupName(g), keys.filter((_, i) => i % 2 === 0), keys.filter((_, i) => i % 2 === 1)); setTip(box.querySelector('legend')!, groupAsks(g)); return box;
   }
 
   /** Make the bar say what is set: rebuilt only where its keys changed. */
   sync(): void {
-    const h = this.host, s = h.state(), coin = h.coin(), key = `${coin}|${s.pins.join()}`;
-    if (key !== this.#built) { this.#built = key; this.#build(); this.#hidden = -1; this.fit(); }
-    for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin);
+    const h = this.host, s = h.state(), coin = h.coin(), key = `${coin}|${s.pins.join()}|${compactBar()}`;
+    if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
+    for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin;
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
     lamp(this.#log, s.scale === 'log'); lamp(this.#fold, s.fold !== ''); lamp(this.#replay, h.replaying()); lamp(this.#cost, s.holders !== 'off'); lamp(this.#draw, h.drawing()); lamp(this.#magnet, s.draw.magnet !== 'off');
     for (const [id, { button }] of this.#inst) { const on = s.on.includes(id); lamp(button, on); button.setAttribute('aria-pressed', String(on)); }
     this.spans(); this.needles();
   }
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }
-  /** Turn every needle to the day pointed at. */
-  needles(): void { for (const [id, { gauge }] of this.#inst) turnGauge(gauge, this.host.reading(id)); }
-  /** The day the needles stand on is said once, on the bar itself, so a hollow needle is understood. */
-  get instruments(): number { return this.#inst.size - Math.max(0, this.#hidden); }
+  /** Turn every needle, and light every lamp, to the day pointed at. */
+  needles(): void {
+    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, this.host.reading(id)); this.#lamps.paint();
+    const under = this.#under && this.#inst.get(this.#under); if (under) this.host.hover(this.#under, under.button);
+  }
 
   /**
-   * One line of decks where that can be had: smaller by up to 15 % first, then without the last instruments pinned (the More key says how many
-   * are left out). A window too narrow even for that lets the decks wrap.
+   * One line of decks where that can be had: a little smaller first, then without the last instruments pinned (the panel of lamps still holds
+   * them all). A window too narrow even for that lets the decks wrap.
    */
   fit(): void {
-    const root = this.root, width = root.clientWidth; if (!width || !this.#inst.size && this.#hidden === 0) { if (!width) return; }
-    const keys = [...this.host.state().pins].reverse().flatMap(id => { const k = this.#inst.get(id); return k ? [k.button] : []; });
-    for (const k of keys) setHidden(k, false);
-    const decks = [...root.children] as HTMLElement[], one = (): boolean => { const a = decks[0], b = decks[decks.length - 1]; return !a || !b || Math.abs(a.offsetTop - b.offsetTop) < 8; };
-    const showDecks = (): void => { for (const d of decks) if (d.querySelector('.mc-inst')) setHidden(d, ![...d.querySelectorAll<HTMLElement>('.mc-inst')].some(k => !k.hidden)); };
-    let zoom = 1; root.style.setProperty('--bar-zoom', '1'); showDecks();
-    while (!one() && zoom > 0.86) { zoom -= 0.05; root.style.setProperty('--bar-zoom', zoom.toFixed(2)); }
-    let away = 0;
-    while (!one() && away < keys.length) { setHidden(keys[away]!, true); away++; showDecks(); }
-    if (!one()) { for (const k of keys) setHidden(k, false); showDecks(); away = 0; }
-    this.#hidden = away; const text = away ? `+${away}` : '+'; if (this.#more.textContent !== text) this.#more.textContent = text;
+    const root = this.root; if (!root.clientWidth || compactBar()) { root.style.removeProperty('--bar-zoom'); return; }
+    const keys = this.#pinned(this.host.coin()).reverse().flatMap(id => { const k = this.#inst.get(id); return k ? [k.button] : []; });
+    const decks = [...root.children] as HTMLElement[], one = (): boolean => { const a = decks[0], b = decks[decks.length - 1]; return !a || !b || Math.abs(a.offsetTop - b.offsetTop) < 12; };
+    const show = (away: number): void => { keys.forEach((k, i) => setHidden(k, i < away)); for (const d of decks) { const own = d.querySelectorAll<HTMLElement>('.mc-inst'); if (own.length) setHidden(d, [...own].every(k => k.hidden)); } };
+    let zoom = 1, away = 0; root.style.setProperty('--bar-zoom', '1'); show(0);
+    while (!one() && zoom > 0.91) { zoom -= 0.03; root.style.setProperty('--bar-zoom', zoom.toFixed(2)); }
+    while (!one() && away < keys.length) show(++away);
+    while (!one() && zoom > 0.85) { zoom -= 0.03; root.style.setProperty('--bar-zoom', zoom.toFixed(2)); }
+    if (!one()) show(0);
   }
 }

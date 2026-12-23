@@ -968,6 +968,9 @@ export class Toolbar {
   /** The drawing tools' button (draw/bar.ts, set by the page), in the map's corner beside Select. */
   #drawCorner: HTMLElement | null = null;
   setDrawButton(button: HTMLElement): void { this.#drawCorner = button; this.#arrange(); }
+  /** The switch to the Macro view (macro/switch.ts): the full bar's first deck, and a phone's key at the end of its timeframes. */
+  #view: { deck: HTMLElement; key: HTMLElement } | null = null;
+  hostView(deck: HTMLElement, key: HTMLElement): void { this.#view = { deck, key }; this.#arrange(); }
   onSelectMarket: (id: string) => void = () => {};
   /** The person applied a venue selection (a server brings the new feeds up some seconds later). */
   onVenuesApplied: () => void = () => {};
@@ -1631,6 +1634,7 @@ export class Toolbar {
       } else {
         this.#decks = this.#buildCustomDecks(activeSpec, inCorner, unhosted);
       }
+      if (this.#view) this.#decks.unshift(this.#view.deck);
       this.#prepareCollapsibleDecks();
       // The update notice is a line of the status bar, where it covers nothing (under the bar it would lie over the map's own buttons);
       // without a status bar it waits under the bar with the others.
@@ -1662,7 +1666,7 @@ export class Toolbar {
         // fold arrow's place (Karl, 2026-12-07: "maybe replacing the collapse button with the plus button"; nine keys did not fit, and the
         // arrow was already cut off on the Tape tab), and folding the bar is a tile of Settings there (mobile.css `.has-plus`).
         el('div', { class: 'tb-row tb-main' }, this.#brand, this.#coin, this.#installBar.root, this.#spacer, this.#tapeView, this.#waves, this.#status, this.#flip, this.#more, ...(plusPlaced() ? [this.#plus] : []), this.#collapse),
-        el('div', { class: 'tb-row tb-time' }, this.#timeframes, this.#recenter)),
+        el('div', { class: 'tb-row tb-time' }, this.#timeframes, ...(this.#view ? [this.#view.key] : []), this.#recenter)),
       this.#expand, this.#notice.root, this.#coinNotice, this.#invite.root, this.#update.root);
   }
 

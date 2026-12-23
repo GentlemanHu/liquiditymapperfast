@@ -91,8 +91,8 @@ export class MacroChart {
   /** Whether the prices follow the candles in view; off once a hand has moved them. */
   auto = true;
   pointer: Pointer | null = null;
-  /** The legend's foot over the plot (px), which labels and controls keep clear of. */
-  legendBottom = 0;
+  /** The legend's foot and right edge over the plot (px), which labels and controls keep clear of. */
+  legendBottom = 0; legendRight = 0;
   /** Called with the day pointed at, when it changes (the last day when the pointer is off the chart). */
   onPoint: (day: number) => void = () => {};
   onView: () => void = () => {};
@@ -112,7 +112,7 @@ export class MacroChart {
   #pointed = -2;
   #bars: { days: Days; grain: Grain; bars: Bars } | null = null;
   #measured: { days: Days; ref: Float64Array | null; flat: number; out: Days; k: Float64Array | null } | null = null;
-  #map: { cost: CostMap; who: Holders; dark: boolean; image: HTMLCanvasElement } | null = null;
+  #map: { cost: CostMap; who: Holders; dark: boolean; images: { profit: HTMLCanvasElement; loss: HTMLCanvasElement } } | null = null;
   #tags: KeyTag[] = [];
   #move: { id: number; until: (now: number) => boolean } | null = null;
   #moving = 0;
@@ -299,7 +299,7 @@ export class MacroChart {
     const v = this.view; let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < bars.n; i++) { if (bars.end[i]! < v.t0) continue; if (bars.t[i]! > v.t1) break; if (bars.l[i]! < lo) lo = bars.l[i]!; if (bars.h[i]! > hi) hi = bars.h[i]!; }
     if (!(hi > 0) || !(lo > 0)) return;
-    const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + 10) / this.plotH, 0.07, 0.3), 0.07); v.p0 = p0; v.p1 = p1;
+    const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), 0.07); v.p0 = p0; v.p1 = p1;
   }
 
   #paintCandles(ctx: CanvasRenderingContext2D, bars: Bars, p: Palette, pw: number, ph: number): void {
@@ -347,10 +347,11 @@ export class MacroChart {
 
   #paintHalvings(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
     const v = this.view; ctx.save(); ctx.font = SMALL; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
+    const wide = ctx.measureText(t('Halving {year}', { year: '2024' })).width + 12, close = HALVINGS.some((at, i) => i > 0 && v.xOf(at, pw) - v.xOf(HALVINGS[i - 1]!, pw) < wide);
     for (const at of HALVINGS) {
       const x = Math.round(v.xOf(at, pw)) + 0.5; if (x < -2 || x > pw + 2) continue;
       ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.75; ctx.setLineDash([2, 4]); line(ctx, x, 0, x, ph); ctx.setLineDash([]);
-      ctx.fillStyle = p.muted; ctx.globalAlpha = 1; ctx.fillText(t('Halving {year}', { year: String(new Date(at).getUTCFullYear()) }), x + 4, ph - 5);
+      ctx.fillStyle = p.muted; ctx.globalAlpha = 1; ctx.fillText(close ? '½' : t('Halving {year}', { year: String(new Date(at).getUTCFullYear()) }), x + 4, ph - 5);
     }
     ctx.restore();
   }
@@ -367,7 +368,7 @@ export class MacroChart {
       let text = macroPrice(q.p);
       if (!up) { let top = 0; for (let i = 0; i < q.day; i++) if (h[i]! > top) top = h[i]!; if (top > q.p) text += ` ${changeText(q.p / top - 1)}`; }
       const w = ctx.measureText(text).width + 8, cx = clamp(x, w / 2 + 2, pw - w / 2 - 2), cy = y + (up ? -13 : 13), box = { x0: cx - w / 2 - 3, x1: cx + w / 2 + 3, y0: cy - 9, y1: cy + 9 };
-      if (cy < this.legendBottom || cy > ph - 16 || taken.some(o => o.x0 < box.x1 && o.x1 > box.x0 && o.y0 < box.y1 && o.y1 > box.y0)) continue;
+      if (cy < 9 || (cy < this.legendBottom && box.x0 < this.legendRight) || cy > ph - 16 || taken.some(o => o.x0 < box.x1 && o.x1 > box.x0 && o.y0 < box.y1 && o.y1 > box.y0)) continue;
       taken.push(box);
       ctx.globalAlpha = 0.78; ctx.fillStyle = p.bg; ctx.fillRect(cx - w / 2, cy - 7.5, w, 15); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(text, cx, cy + 0.5);
     }
@@ -416,14 +417,30 @@ export class MacroChart {
 
   // ---- what the coins cost ---------------------------------------------------------------------------------------------------------
 
+  /**
+   * The coins there by what they last cost, week by week. The same map is laid twice, in the colour of a loss above the price and in that of a
+   * profit under it, each cut along the days' own closes: the edge between them is the price itself, never a blend of the two colours.
+   */
   #paintHolders(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
     const cost = this.cost!, who = this.holders as Holders, v = this.view, end = this.days.from + this.days.n * DAY;
-    if (!this.#map || this.#map.cost !== cost || this.#map.who !== who || this.#map.dark !== p.dark) this.#map = { cost, who, dark: p.dark, image: holderImage(cost, who, p.dark) };
-    const image = this.#map.image, x0 = v.xOf(cost.time(0) - cost.every / 2, pw), x1 = v.xOf(cost.time(cost.cols - 1) + cost.every / 2, pw), y = (q: number): number => v.yOf(q, ph);
-    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    if (end < cost.time(cost.cols - 1)) { ctx.beginPath(); ctx.rect(-10, -10, v.xOf(end, pw) + 10, ph + 20); ctx.clip(); }
-    const top = 10 ** (cost.low + (cost.rows - 0.5) / cost.per), foot = 10 ** (cost.low - 0.5 / cost.per);
-    if (this.flat === 0 && v.scale === 'log') ctx.drawImage(image, x0, y(top), x1 - x0, y(foot) - y(top));
+    if (!this.#map || this.#map.cost !== cost || this.#map.who !== who || this.#map.dark !== p.dark) this.#map = { cost, who, dark: p.dark, images: holderImages(cost, who, p.dark) };
+    const x0 = v.xOf(cost.time(0) - cost.every / 2, pw), x1 = v.xOf(cost.time(cost.cols - 1) + cost.every / 2, pw), y = (q: number): number => v.yOf(q, ph), right = Math.min(pw + 2, v.xOf(Math.min(end, cost.time(cost.cols - 1) + cost.every / 2), pw));
+    const closes = this.#closes(pw, ph); if (closes.length < 2 || right <= 0) return;
+    for (const [image, edge] of [[this.#map.images.loss, -20], [this.#map.images.profit, ph + 20]] as const) {
+      const cut = new Path2D(); cut.moveTo(closes[0]![0], edge); for (const [x, at] of closes) cut.lineTo(x, at); const last = closes[closes.length - 1]!; cut.lineTo(Math.max(last[0], right), last[1]); cut.lineTo(Math.max(last[0], right), edge); cut.closePath();
+      ctx.save(); ctx.clip(cut); ctx.beginPath(); ctx.rect(-10, -20, right + 10, ph + 40); ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      this.#layMap(ctx, image, x0, x1, y, pw, ph); ctx.restore();
+    }
+  }
+  /** The days' closes in view, as drawn, at most one a pixel. */
+  #closes(pw: number, ph: number): [number, number][] {
+    const v = this.view, d = this.#measuredDays().out, perDay = pw * DAY / (v.t1 - v.t0), step = Math.max(1, Math.floor(0.9 / perDay)), a = clamp(Math.floor((v.t0 - d.from) / DAY) - step, 0, d.n), b = clamp(Math.ceil((v.t1 - d.from) / DAY) + step, 0, d.n), out: [number, number][] = [];
+    for (let i = a; i < b; i += step) { const q = d.c[i]!; if (q > 0) out.push([v.xOf(d.from + (i + 0.5) * DAY, pw), clamp(v.yOf(q, ph), -1e5, 1e5)]); }
+    return out;
+  }
+  #layMap(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement, x0: number, x1: number, y: (q: number) => number, pw: number, ph: number): void {
+    const cost = this.cost!, top = 10 ** (cost.low + (cost.rows - 0.5) / cost.per), foot = 10 ** (cost.low - 0.5 / cost.per);
+    if (this.flat === 0 && this.view.scale === 'log') ctx.drawImage(image, x0, y(top), x1 - x0, y(foot) - y(top));
     else if (this.flat === 0) {
       // Dollars evenly spaced: each price step as tall as it is there.
       const step = 2; for (let r = 0; r < cost.rows; r += step) { const a = y(10 ** (cost.low + (r - 0.5) / cost.per)), b = y(10 ** (cost.low + (r + step - 0.5) / cost.per)); if (a < -2 || b > ph + 2) continue; ctx.drawImage(image, 0, Math.max(0, cost.rows - r - step), cost.cols, step, x0, b, x1 - x0, a - b + 0.5); }
@@ -431,7 +448,6 @@ export class MacroChart {
       // Turned to multiples: each week moves up or down as its measure stood then.
       const wide = (x1 - x0) / cost.cols; for (let c = 0; c < cost.cols; c++) { const x = x0 + c * wide; if (x > pw || x + wide < 0) continue; const k = this.factor(dayAt(this.days, cost.time(c) - DAY)); if (!Number.isFinite(k)) continue; const a = y(top * k), b = y(foot * k); ctx.drawImage(image, c, 0, 1, cost.rows, x, a, wide + 0.6, b - a); }
     }
-    ctx.restore();
   }
 
   /** The coins there by what they last cost, on the day pointed at: in profit under the price, at a loss above it. */
@@ -669,28 +685,22 @@ export class MacroChart {
 const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
 
 /**
- * The holder map as a picture: a pixel a week and price step, as strong as the share of all coins then that last moved there (on a scale that
- * lets a hundredth of the largest still be seen), in one hue under that week's price and another above it.
+ * The holder map as two pictures, one in the hue of a profit and one in that of a loss: a pixel a week and price step, as strong as the share of
+ * all coins then that last moved there (on a scale that lets a hundredth of the largest still be seen).
  */
-export function holderImage(cost: CostMap, who: Holders, dark: boolean): HTMLCanvasElement {
-  const image = document.createElement('canvas'); image.width = cost.cols; image.height = cost.rows;
-  const g = image.getContext('2d')!, px = g.createImageData(cost.cols, cost.rows), out = px.data;
-  // From nothing to the hue itself at two thirds, then toward the page's far end (light on a dark page, deep on a light one).
-  const ramp = (rgb: readonly [number, number, number], far: readonly [number, number, number]): Uint8ClampedArray => {
-    const a = new Uint8ClampedArray(256 * 4);
-    for (let k = 0; k < 256; k++) { const s = k / 255, m = clamp((s - 0.62) / 0.38, 0, 1); for (let c = 0; c < 3; c++) a[4 * k + c] = rgb[c]! + (far[c]! - rgb[c]!) * m; a[4 * k + 3] = 255 * Math.min(1, s / 0.62) * (dark ? 0.9 : 0.72); }
-    return a;
-  };
-  const profit = ramp([13, 148, 136], dark ? [178, 245, 234] : [4, 66, 60]), loss = ramp([147, 51, 234], dark ? [240, 205, 255] : [66, 10, 110]);
-  for (let c = 0; c < cost.cols; c++) {
-    let all = 0; for (let r = 0; r < cost.rows; r++) all += cost.coins(c, r, who);
-    if (!(all > 0)) continue;
-    const close = cost.close[c]!;
-    for (let r = 0; r < cost.rows; r++) {
-      const share = cost.coins(c, r, who) / all; if (!(share > 1e-5)) continue;
-      const k = Math.min(255, Math.round(255 * Math.min(1, (share / 0.035) ** 0.42))), from = cost.price(r) > close ? loss : profit, o = 4 * ((cost.rows - 1 - r) * cost.cols + c);
-      out[o] = from[4 * k]!; out[o + 1] = from[4 * k + 1]!; out[o + 2] = from[4 * k + 2]!; out[o + 3] = from[4 * k + 3]!;
-    }
+export function holderImages(cost: CostMap, who: Holders, dark: boolean): { profit: HTMLCanvasElement; loss: HTMLCanvasElement } {
+  const { cols, rows } = cost, level = new Uint8Array(cols * rows);
+  for (let c = 0; c < cols; c++) {
+    let all = 0; for (let r = 0; r < rows; r++) all += cost.coins(c, r, who);
+    if (all > 0) for (let r = 0; r < rows; r++) { const share = cost.coins(c, r, who) / all; if (share > 1e-5) level[(rows - 1 - r) * cols + c] = Math.min(255, Math.round(255 * Math.min(1, (share / 0.035) ** 0.42))); }
   }
-  g.putImageData(px, 0, 0); return image;
+  const picture = (rgb: readonly [number, number, number], far: readonly [number, number, number]): HTMLCanvasElement => {
+    const image = document.createElement('canvas'); image.width = cols; image.height = rows; const g = image.getContext('2d')!, px = g.createImageData(cols, rows), out = px.data, ramp = new Uint8ClampedArray(256 * 4);
+    // From nothing to the hue itself at two thirds, then toward the page's far end (light on a dark page, deep on a light one).
+    for (let k = 0; k < 256; k++) { const s = k / 255, m = clamp((s - 0.62) / 0.38, 0, 1); for (let c = 0; c < 3; c++) ramp[4 * k + c] = rgb[c]! + (far[c]! - rgb[c]!) * m; ramp[4 * k + 3] = 255 * Math.min(1, s / 0.62) * (dark ? 0.9 : 0.72 + 0.22 * m); }
+    // An empty step keeps the hue without its strength, so that smoothing never pulls black into an edge.
+    for (let i = 0; i < level.length; i++) { const k = 4 * level[i]!; out[4 * i] = ramp[k]!; out[4 * i + 1] = ramp[k + 1]!; out[4 * i + 2] = ramp[k + 2]!; out[4 * i + 3] = ramp[k + 3]!; }
+    g.putImageData(px, 0, 0); return image;
+  };
+  return { profit: picture([13, 148, 136], dark ? [178, 245, 234] : [0, 84, 77]), loss: picture([147, 51, 234], dark ? [240, 205, 255] : [82, 6, 158]) };
 }

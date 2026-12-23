@@ -1,5 +1,6 @@
 import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
+import { compactBar } from '../device.ts';
 import type { ChartLine, MacroChart } from './chart.ts';
 import { barWords, changeText, lengthOf, macroPrice, multipleText } from './dates.ts';
 import type { Grain } from './candles.ts';
@@ -13,12 +14,12 @@ export interface LegendHost {
   /** The indicator a curve belongs to, its name and how many of its days the price closed above it. */
   about(at: HTMLElement, id: string): void; remove(id: string): void; measure(id: string): void; multiple(at: HTMLElement, id: string): void;
   measuring(): string;
-  /** Where the prices and the on-chain figures are from, in a line. */
-  sources(): string;
+  /** Where the prices and the on-chain figures are from, in a line; `short`: their names alone. */
+  sources(short: boolean): string;
   /** The day the chart is cut at, in words; null: today. */
   asOf(): string | null;
 }
-export interface LegendLine { readonly id: string; readonly name: string; readonly by: number; readonly lines: readonly ChartLine[]; readonly early: boolean }
+export interface LegendLine { readonly id: string; readonly name: string; readonly short: string; readonly by: number; readonly lines: readonly ChartLine[]; readonly early: boolean }
 
 export class Legend {
   readonly root = el('div', { class: 'mc-legend' });
@@ -34,10 +35,13 @@ export class Legend {
     const q = chart.pointer, under = q && q.region !== 'ladder' && q.region !== 'axis' ? chart.barUnder(q.x) : null, bars = under?.bars ?? chart.bars(), i = under?.i ?? bars.n - 1;
     const o = bars.o[i]!, h = bars.h[i]!, l = bars.l[i]!, c = bars.c[i]!, flat = chart.flat === 1, say = (v: number): string => flat ? multipleText(v / chart.unit) : macroPrice(v), up = c >= o;
     const part = (label: string, text: string, cls = ''): HTMLElement => el('span', { class: `mc-part ${cls}` }, el('i', { textContent: label }), el('b', { textContent: text }));
-    this.#candle.replaceChildren(el('strong', { textContent: host.coin() }), el('span', { class: 'mc-grain', textContent: `${grainName(bars.grain)} · ${barWords(bars.t[i]!, bars.grain)}` }),
+    // A phone has no room for the whole candle: when it was, its close and its change; all of it while a finger rests on one.
+    const slim = compactBar();
+    if (slim) this.#candle.replaceChildren(el('span', { class: 'mc-grain', textContent: barWords(bars.t[i]!, bars.grain) }), ...(under ? [part(t('O'), say(o)), part(t('H'), say(h)), part(t('L'), say(l))] : []), part(under ? t('C') : '', say(c)), part('', changeText(c / o - 1), up ? 'up' : 'down'), ...this.#fromHigh(day));
+    else this.#candle.replaceChildren(el('strong', { textContent: host.coin() }), el('span', { class: 'mc-grain', textContent: `${grainName(bars.grain)} · ${barWords(bars.t[i]!, bars.grain)}` }),
       part(t('O'), say(o)), part(t('H'), say(h)), part(t('L'), say(l)), part(t('C'), say(c)), part('', changeText(c / o - 1), up ? 'up' : 'down'), ...this.#fromHigh(day));
-    const key = lines.map(x => `${x.id}:${x.name}`).join('|');
-    if (key !== this.#built) { this.#built = key; this.#build(lines); }
+    const key = `${slim}|${lines.map(x => `${x.id}:${x.name}`).join('|')}`;
+    if (key !== this.#built) { this.#built = key; this.#build(lines, slim); }
     for (const x of lines) {
       const at = this.#values.get(x.id); if (!at) continue;
       const v = x.lines[0]!.data[day], text = v !== undefined && Number.isFinite(v) ? macroPrice(v) : '–', by = x.by === 1 ? '×1' : multipleText(x.by);
@@ -45,7 +49,7 @@ export class Legend {
       if (at.by.textContent !== by) at.by.textContent = by;
       at.row.classList.toggle('early', x.early); at.measure.setAttribute('aria-pressed', String(host.measuring() === x.id));
     }
-    const asOf = host.asOf(), note = [asOf ? t('Cut at {day}: nothing after it was known', { day: asOf }) : '', host.sources()].filter(Boolean).join(' · ');
+    const asOf = host.asOf(), note = [asOf ? t('Cut at {day}: nothing after it was known', { day: asOf }) : '', host.sources(slim)].filter(Boolean).join(' · ');
     if (this.#note.textContent !== note) this.#note.textContent = note;
     this.#note.classList.toggle('cut', asOf !== null);
   }
@@ -55,14 +59,16 @@ export class Legend {
     const ago = lengthOf(day - at), n = ago.n, when = ago.unit === 'day' ? tn(n, '{n} day', '{n} days') : ago.unit === 'month' ? tn(n, '{n} month', '{n} months') : tn(n, '{n} year', '{n} years');
     return [el('span', { class: 'mc-part mc-off', tip: t('Below the highest price up to that day, and how long after it') }, el('i', { textContent: t('from the high') }), el('b', { textContent: changeText(days.c[day]! / top - 1) }), el('i', { textContent: when }))];
   }
-  #build(lines: readonly LegendLine[]): void {
+  #build(lines: readonly LegendLine[], slim: boolean): void {
     this.#values.clear();
     this.#rows.replaceChildren(...lines.map(x => {
       const l = x.lines[0]!, value = el('span', { class: 'mc-value' }), by = el('button', { type: 'button', class: 'mc-by', tip: t('The multiple it is drawn at. Drag the line, or its tag on the price axis, to any other') });
       const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${x.name}`, tip: t('What this shows') }), measure = el('button', { type: 'button', class: 'mc-measure', textContent: '÷', tip: t('Measure the price against it: the line lies flat and the axis counts how many times it') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${x.name}`, tip: t('Remove') });
       by.onclick = () => this.host.multiple(by, x.id); help.onclick = () => this.host.about(help, x.id); measure.onclick = () => this.host.measure(x.id); off.onclick = () => this.host.remove(x.id);
       const key = el('span', { class: `mc-key${l.dashed ? ' dashed' : ''}` }); key.style.setProperty('--key', l.color);
-      const row = el('div', { class: 'mc-line' }, key, el('span', { class: 'mc-name', textContent: x.name }), by, value, el('span', { class: 'script-row-tool mc-tools' }, help, measure, off));
+      // On a phone the name opens the card, which holds the rest.
+      const name = slim ? el('button', { type: 'button', class: 'mc-name', textContent: x.short, ariaLabel: `${t('What this shows')}: ${x.name}` }) : el('span', { class: 'mc-name', textContent: x.name }); if (slim) name.onclick = () => this.host.about(name, x.id);
+      const row = el('div', { class: 'mc-line' }, key, name, by, value, ...(slim ? [] : [el('span', { class: 'script-row-tool mc-tools' }, help, measure, off)]));
       this.#values.set(x.id, { value, by, row, measure }); return row;
     }));
     setHidden(this.#rows, !lines.length);

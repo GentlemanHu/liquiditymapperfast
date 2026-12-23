@@ -37,7 +37,8 @@ export function dateTicks(t0: number, t1: number, width: number, minPx = 74): Da
       if (k % 12 % months === 0 && t >= t0) out.push({ t, text: k % 12 === 0 ? String(k / 12) : month(t), strong: k % 12 === 0 });
     }
   }
-  const years = [1, 2, 4, 5, 10, 20].find(n => n * 365 * DAY >= need) ?? 50;
+  // A year's four figures need less room than a month's name beside a day.
+  const years = [1, 2, 4, 10, 20].find(n => n * 365 * DAY >= need * Math.min(1, 50 / minPx)) ?? 50;
   for (let y = Math.ceil(first / years) * years; ; y += years) { const t = Date.UTC(y, 0, 1); if (t > t1) return out; if (t >= t0) out.push({ t, text: String(y), strong: true }); }
 }
 

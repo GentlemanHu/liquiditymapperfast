@@ -30,6 +30,11 @@ export class Cards {
     lines.push({ text: t('Press to draw it. A right click opens its past and record.'), color: 'muted', rule: true, wrap: true });
     (this.#hover ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
+  /** The card of the panel of lamps: the day, how many readings stand at an edge, and what to make of that. */
+  sayAll(lines: readonly string[] | null, at: HTMLElement): void {
+    if (!lines) { this.#hover?.hide(); return; }
+    const box = at.getBoundingClientRect(); (this.#hover ??= new HoverCard()).show(lines.map((text, i): InfoLine => i === 0 ? { text, bold: true } : i === lines.length - 1 && i > 1 ? { text, color: 'muted', rule: true, wrap: true } : { text, wrap: true }), box.left - 6, box.bottom - 8);
+  }
   close(): void { this.#hover?.hide(); if (this.#open) closePanel(); }
 
   /** The pop-up of one indicator. */
@@ -128,10 +133,10 @@ export function paintSpark(canvas: HTMLCanvasElement, r: Ready, days: Days, day:
   const f = (v: number): number => log ? Math.log(Math.max(1e-12, v)) : v, seen = Array.from(d.subarray(first, n)).filter(v => Number.isFinite(v) && (!log || v > 0)).map(f).sort((a, b) => a - b);
   // The scale leaves out the wildest two hundredths at each end, which would flatten all the rest.
   let lo = seen[Math.floor(seen.length * 0.004)]!, hi = seen[Math.ceil(seen.length * 0.996) - 1]!; for (const m of r.i.marks ?? []) { if (log && !(m > 0)) continue; lo = Math.min(lo, f(m)); hi = Math.max(hi, f(m)); } if (!(hi > lo)) hi = lo + 1;
-  const left = 2, right = w - (big ? 48 : 2), top = 5, foot = h - (big ? 16 : 4), x = (i: number): number => left + (i - first) / Math.max(1, n - 1 - first) * (right - left), y = (v: number): number => foot - (Math.min(hi, Math.max(lo, f(v))) - lo) / (hi - lo) * (foot - top);
+  const left = 2, right = w - (big ? 54 : 2), top = 5, foot = h - (big ? 16 : 4), x = (i: number): number => left + (i - first) / Math.max(1, n - 1 - first) * (right - left), y = (v: number): number => foot - (Math.min(hi, Math.max(lo, f(v))) - lo) / (hi - lo) * (foot - top);
   g.font = '10px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.lineWidth = 1;
   const marks = r.i.over ? [1] : r.i.marks ?? [];
-  for (const m of marks) { if (log && !(m > 0)) continue; g.strokeStyle = p.muted; g.globalAlpha = 0.6; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(left, y(m)); g.lineTo(right, y(m)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; if (big) { g.fillStyle = p.muted; g.fillText(r.i.say(m), right + 4, y(m)); } }
+  for (const m of marks) { if (log && !(m > 0)) continue; g.strokeStyle = p.muted; g.globalAlpha = 0.6; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(left, y(m)); g.lineTo(right, y(m)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; if (big) { g.fillStyle = p.muted; g.fillText(r.i.say(m), right + 9, y(m)); } }
   const step = Math.max(1, Math.floor((n - first) / (w * 2)));
   const run = (a: number, b: number, alpha: number): void => { g.globalAlpha = alpha; g.beginPath(); let on = false; for (let i = a; i < b; i += step) { const v = d[i]!; if (!Number.isFinite(v) || (log && !(v > 0))) { on = false; continue; } if (on) g.lineTo(x(i), y(v)); else { g.moveTo(x(i), y(v)); on = true; } } g.stroke(); g.globalAlpha = 1; };
   g.strokeStyle = page.colorOf(r.i); g.lineWidth = big ? 1.6 : 1.2; g.lineJoin = 'round'; const since = Math.max(first, Math.min(n, r.since)); run(first, since + 1, 0.4); run(since, n, 1);

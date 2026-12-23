@@ -56,13 +56,15 @@ export async function newerChain(series: readonly ChainSeries[]): Promise<ChainS
   const oldest = Math.min(...out.map(s => s.from + s.data.length * DAY)), days = Math.min(400, Math.ceil((Date.now() - oldest) / DAY) + 3);
   // Three daily series an answer is what Bitview gives at once.
   const groups: number[][] = []; for (let i = 0; i < out.length; i += 3) groups.push(out.slice(i, i + 3).map((_, k) => i + k));
-  await Promise.all(groups.map(async places => {
+  // Four questions under way at a time: a visitor's page asks no more of a free service than it must.
+  const ask = async (places: readonly number[]): Promise<void> => {
     try {
       const names = places.map(i => out[i]!.id), got = await (await get(`${BITVIEW}/series/bulk?series=${names.join(',')}&index=day1&start=-${days}`)).json() as unknown;
       const list = Array.isArray(got) ? got : [got];
       places.forEach((i, k) => { const fresh = readBitview(list[k], names[k]!); if (fresh) out[i] = joined(out[i]!, fresh); });
     } catch { /* the file's own days stand */ }
-  }));
+  };
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let g = groups.shift(); g; g = groups.shift()) await ask(g); }));
   return out;
 }
 

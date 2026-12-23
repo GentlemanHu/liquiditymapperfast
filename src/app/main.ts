@@ -1,7 +1,7 @@
 import { Hub, TIMEFRAMES } from './hub.ts';
 import { ServerSource } from './server-source.ts';
 import { BrowserSource } from './browser-source.ts';
-import { chooseCoin, currentCoin, forCoin, keepCoinRecordings, requestedCoin, scaledUsd, type CoinChoice } from './coin.ts';
+import { chooseCoin, currentCoin, forCoin, keepCoinRecordings, requestedCoin, scaledUsd, switchCoin, type CoinChoice } from './coin.ts';
 import { BTC, instrumentIdFor } from '../shared/coins.ts';
 import { MAX_ANCHORS, changeAnchor, putBackAnchor, withAnchor } from './vwap/settings.ts';
 import { ruleName } from './anchors/anchors.ts';
@@ -139,6 +139,8 @@ import './positions/positions.css';
 import './liq-band/liq-band.css';
 import './chrome/analytics.css';
 import './chrome/overlays.css';
+import './macro/switch.css';
+import { ViewSwitch, asksForMacro } from './macro/switch.ts';
 import './chrome/panels.css';
 import './chrome/dialogs.css';
 import './chrome/panes.css';
@@ -265,6 +267,15 @@ async function main(): Promise<void> {
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);
   app.append(toolbar.root, main, dock.root, statusbar.root);
+  // The page's second view, Macro (macro/switch.ts): the whole price history over the live view, which stays awake behind it but draws nothing.
+  const views = new ViewSwitch({
+    store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
+    covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); },
+    window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
+  });
+  const inMacro = (): boolean => views.now === 'macro';
+  toolbar.hostView(views.deck(), views.key());
+  if (asksForMacro(location.search)) document.documentElement.dataset.view = 'macro';
   // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from. Connect AI
   // beside it: let an AI app on the computer read that recorder (on the website its panel leads to Run locally). Both words fit, or the marks.
   const served = new ServedBy();
@@ -853,13 +864,13 @@ async function main(): Promise<void> {
   // The Candle view's trail reads the same orders, so they are asked for while it is shown whatever the bubbles' switches say.
   // A phone's Tape tab shows the list of every order unless the chart was chosen (Karl, 2026-11-14: the new tape is the default).
   const tapeList = (): boolean => dock.tab === 'candle' && store.state.phoneTape === 'list';
-  const candleShown = (): boolean => dock.tab === 'candle' && isPhone() && store.state.phoneTape === 'chart';
-  const liqShown = (): boolean => dock.tab === 'liq' && isPhone();
+  const candleShown = (): boolean => !inMacro() && dock.tab === 'candle' && isPhone() && store.state.phoneTape === 'chart';
+  const liqShown = (): boolean => !inMacro() && dock.tab === 'liq' && isPhone();
   // The Liq tab shown keeps every group's levels loaded, so its buttons draw at once (liq-chips.ts `WARM_VIEWS`), and what it draws counts as drawn
   // (`phoneDrawnViews`: the candles start at its columns' snapshots too); the map beside it asks the same.
   const showLiq = (): void => { const on = liqShown(); setWarmViews(on ? WARM_VIEWS : []); setPhoneDrawn(on ? s => phoneDrawnViews(s, plusOn()) : null); liq.setShown(on); if (!on) rim.drop(); };
   // The Flow tab fills the area as the Tape does, and the Book held upright: the map is covered under them (what the Flow draws ends now, whatever the map's window is).
-  const mapCovered = (): boolean => isPhone() && (liqFull.on || fillsArea(dock.tab, axisOf(layoutMode())));
+  const mapCovered = (): boolean => inMacro() || (isPhone() && (liqFull.on || fillsArea(dock.tab, axisOf(layoutMode()))));
   // The Liq tab's ladder over a phone's whole page (phone-full.ts): the stylesheet puts the page's bars away, and the map beside it held sideways is covered too.
   const liqFull = new PhoneFull({
     allowed: () => liqShown() && !liq.root.classList.contains('other-coin'), history,
@@ -877,8 +888,9 @@ async function main(): Promise<void> {
   glass.setHand(store.state.hand);
   // Blurred backdrop for frosted pop-up panels: the live heatmap canvas and its window box (null while hidden or covered on a phone).
   glass.backdrop = () => {
-    if (heat.root.hidden || mapCovered()) return null;
-    const canvas = heat.gl.canvas;
+    if (!inMacro() && (heat.root.hidden || mapCovered())) return null;
+    const canvas = inMacro() ? views.page?.chart.base : heat.gl.canvas;
+    if (!canvas) return null;
     if (canvas.width < 1 || canvas.height < 1) return null;
     const r = canvas.getBoundingClientRect();
     return r.width >= 1 && r.height >= 1 ? { canvas, box: { x: r.left, y: r.top, w: r.width, h: r.height } } : null;
@@ -915,10 +927,10 @@ async function main(): Promise<void> {
   const tradesShown = (): boolean => !cvd.root.hidden && !cvd.covered() && cvd.activeView === 'trades';
   const tapeWanted = (): boolean => (store.state.show.bubbles && store.state.tradeBubbles.live) || candleShown() || store.state.material === 'glass' || isPhone() || (store.state.show.book && store.state.ladderCues.look !== 'off') || tradesShown();
   // The map is covered while a view that fills the area shows, and the book while any tab but its own does (the Tape draws its own): they draw nothing then, and catch up when they show again.
-  const coverPanes = (): void => { const covered = mapCovered(); heat.setSuspended(covered); hub.mapCovered = covered; ladder.setSuspended(isPhone() && dock.tab !== 'book'); };
+  const coverPanes = (): void => { const covered = mapCovered(); heat.setSuspended(covered); hub.mapCovered = covered; ladder.setSuspended(inMacro() || (isPhone() && dock.tab !== 'book')); };
   // A phone shows one tab at a time: the flow column shows only on the Flow tab (its lines) and the Tape tab (its list), and draws nothing and
   // asks nothing behind another. Its view is the tab's, never the saved one.
-  cvd.covered = () => isPhone() && !(dock.tab === 'flow' || tapeList());
+  cvd.covered = () => inMacro() || (isPhone() && !(dock.tab === 'flow' || tapeList()));
   // A phone's Tape tab is the Tape; its Flow tab is By venue or By size, as its two keys choose (`phoneFlow`; Karl, 2026-11-29).
   cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : store.state.phoneFlow) : null;
   // The stylesheet shows the Tape tab's list or chart by `main[data-tape]`; the top bar's switch shows on that tab alone.
@@ -929,6 +941,7 @@ async function main(): Promise<void> {
   dock.onChange = () => { liqFull.sync(); candle.setShown(candleShown()); showLiq(); coverPanes(); cvd.viewChanged(); hub.setTape(tapeWanted()); syncTapeTab(); glass.moved(); };
   syncTapeTab();
   hub.setTape(tapeWanted());
+  if (asksForMacro(location.search)) void views.go('macro', undefined, true);
   hub.onTape = () => { heat.tapeArrived(); candle.tapeArrived(); glass.tapeArrived(); ladder.tapeArrived(); cvd.trades.tapeArrived(); feedTape(hub.tape, (price, t) => heat.liveSpot(price, t), scaledUsd(50_000)); };
   // The column shown or hidden, folded or its view changed: the tape is wanted again or not, and a list that now shows reads the ring.
   cvd.onVisibility = () => { hub.setTape(tapeWanted()); };
@@ -1081,6 +1094,7 @@ async function main(): Promise<void> {
   // the pointer, or the newest), Enter puts it there. Not while a field, a window or a menu has the keys, nor with a modifier held. It runs
   // before the panels' own keys, so Esc stops the placing and leaves the panel open (a second Esc closes it; Sol, review 2026-11-11).
   window.addEventListener('keydown', e => {
+    if (inMacro()) return;
     const placing = store.state.vwapAnchoring || store.state.profileAnchoring, field = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
     if (!placing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || field || document.querySelector('dialog[open], .menu, .look-studio-host') !== null) return;
     // The arrows and Enter only where the keyboard is on the page itself, the chart, or a "Click a candle" button: any other control keeps
@@ -1099,6 +1113,8 @@ async function main(): Promise<void> {
     if (e.key === 'Enter' && store.state.anchorPreview !== null) { e.preventDefault(); e.stopImmediatePropagation(); placeAnchor(store.state.anchorPreview); }
   }, true);
   window.addEventListener('keydown', e => {
+    // The Macro view has keys of its own (macro/page.ts).
+    if (inMacro()) return;
     // The drawing tools' keys first (Esc, Delete, Undo and Redo), when no field or window has them.
     const studioOpen = document.querySelector('.look-studio-host') !== null;
     const inPanel = studioOpen || (document.activeElement instanceof HTMLElement && document.activeElement.closest('.panel') !== null);
@@ -1128,6 +1144,7 @@ async function main(): Promise<void> {
       toolbar.refreshOpenPanel();
     }
     else if (a.kind === 'step') store.set(timeframePatch(store.state, a.dir));
+    else if (a.kind === 'view') void views.go('macro');
     else if (a.kind === 'scope') { store.set(scopePatch(store.state)); toolbar.noteControlUse('scope'); }
     else if (a.kind === 'sounds') { toolbar.toggleSounds(); toolbar.noteControlUse('sound'); toolbar.refreshOpenPanel(); }
     else if (a.kind === 'waves') { toolbar.toggleWaves(); toolbar.noteControlUse('waves'); toolbar.refreshOpenPanel(); }

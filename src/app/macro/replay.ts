@@ -40,6 +40,7 @@ export class Replay {
     this.page.setAsOf(d >= n - 1 ? null : d); this.#words.textContent = dayWords(this.page.allDays.from + d * DAY);
   }
   #step(by: number): void { this.#pause(); this.#to(this.#at + by); }
+  move(by: number): void { this.#step(by); }
   #pause(): void { if (this.#frame) cancelAnimationFrame(this.#frame); this.#frame = 0; this.#play.classList.add('paused'); this.#play.setAttribute('aria-label', t('Play')); }
   #run(): void {
     if (this.#at >= this.page.allDays.n - 1) this.#to(60);
