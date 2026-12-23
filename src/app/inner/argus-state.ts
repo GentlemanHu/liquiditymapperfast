@@ -25,13 +25,16 @@ export class ServiceClock {
  * The list as it stood at a moment: no warning given after it, and of one whose hour was not over by then neither how big that hour was nor whether the warning
  * came true. A replay sees no more than that. The same list holds from `from` until `until`.
  */
-export interface Known { readonly file: ArgusFile; readonly from: number; readonly until: number; readonly list: readonly ArgusWarning[] }
+export interface Known { readonly all: readonly ArgusWarning[]; readonly from: number; readonly until: number; readonly list: readonly ArgusWarning[] }
 export function knownAt(file: ArgusFile, at: number): Known {
   const all = file.warnings; let n = all.length; while (n > 0 && all[n - 1]!.t > at) n--;
   const list = all.slice(0, n); let until = all[n]?.t ?? Infinity, i = n - 1;
   for (; i >= 0 && list[i]!.t + ARGUS_HOLDS > at; i--) { until = Math.min(until, list[i]!.t + ARGUS_HOLDS); list[i] = { ...list[i]!, after: null, came: null }; }
-  return { file, from: Math.max(n ? list[n - 1]!.t : -Infinity, i >= 0 ? list[i]!.t + ARGUS_HOLDS : -Infinity), until, list };
+  return { all, from: Math.max(n ? list[n - 1]!.t : -Infinity, i >= 0 ? list[i]!.t + ARGUS_HOLDS : -Infinity), until, list };
 }
+
+/** Whether two lists say the same: a file read again that brings nothing new changes nothing on the page. */
+export const sameList = (a: readonly ArgusWarning[], b: readonly ArgusWarning[]): boolean => a.length === b.length && a.every((w, i) => { const o = b[i]!; return w.t === o.t && w.kind === o.kind && w.came === o.came && w.after === o.after && w.before === o.before; });
 
 /** What it says at a moment: the warnings whose hour is not over, the one that ends last first; the minutes that one has left (60 … 1; 0 with none) and when it ends. */
 export interface ArgusNow { readonly running: readonly ArgusWarning[]; readonly left: number; readonly until: number; readonly checked: number; readonly overdue: boolean }
@@ -65,13 +68,21 @@ export const counts = (list: readonly ArgusWarning[]): Count[] => [count(list, n
  * of them said, `hollow` where it was for none, `half` for anything between and where it is not known.
  */
 export interface Mark { readonly t: number; readonly from: number; readonly to: number; readonly form: 'full' | 'hollow' | 'half' }
-/** One mark for those that would stand closer than `apart` (ms). Always worked out from the oldest one on, so that none falls apart or joins another while the chart is only moved. */
-export function joinMarks(list: readonly ArgusWarning[], apart: number): Mark[] {
-  const marks: Mark[] = []; let from = 0, sum = 0;
-  const end = (to: number): void => { const set = list.slice(from, to + 1); marks.push({ t: sum / set.length, from, to, form: set.every(w => w.came === true) ? 'full' : set.every(w => w.came === false) ? 'hollow' : 'half' }); };
-  list.forEach((w, i) => { if (i > from && w.t - sum / (i - from) >= apart) { end(i - 1); from = i; sum = 0; } sum += w.t; });
-  if (list.length) end(list.length - 1);
-  return marks;
+/** A mark's height, its width, and the width of one that stands for several (px); two never come closer than a pixel. */
+export const MARK_H = 7, MARK_W = 7, JOINED_W = 11;
+/**
+ * One mark for those that would touch, where a pixel is `scale` ms wide. Always worked out from the oldest one on, so that none falls apart or joins another
+ * while the chart is only moved.
+ */
+export function joinMarks(list: readonly ArgusWarning[], scale: number): Mark[] {
+  const sets: { sum: number; from: number; to: number }[] = [], mid = (s: { sum: number; from: number; to: number }): number => s.sum / (s.to - s.from + 1), wide = (s: { from: number; to: number }): number => s.to > s.from ? JOINED_W : MARK_W;
+  list.forEach((w, i) => {
+    let set = { sum: w.t, from: i, to: i };
+    // Joined to the one before it, two may reach one still further back.
+    for (let last = sets[sets.length - 1]; last && mid(set) - mid(last) < ((wide(set) + wide(last)) / 2 + 1) * scale; last = sets[sets.length - 1]) { sets.pop(); set = { sum: last.sum + set.sum, from: last.from, to: set.to }; }
+    sets.push(set);
+  });
+  return sets.map(s => { const set = list.slice(s.from, s.to + 1); return { t: mid(s), from: s.from, to: s.to, form: set.every(w => w.came === true) ? 'full' : set.every(w => w.came === false) ? 'hollow' : 'half' }; });
 }
 /** The mark nearest to `x` within `reach` (px), or null. `xOf`: where a moment stands. */
 export function markNear(marks: readonly Mark[], xOf: (t: number) => number, x: number, reach: number): Mark | null {

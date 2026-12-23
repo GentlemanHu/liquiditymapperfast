@@ -1,7 +1,7 @@
 // Argus on the page (src/app/inner/argus-state.ts): what its list means at a moment. Every figure is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { argusNow, countFor, counts, endOf, joinMarks, knownAt, markNear, nextMinute, OVERDUE_MS, ServiceClock } from '../src/app/inner/argus-state.ts';
+import { argusNow, countFor, counts, endOf, JOINED_W, joinMarks, knownAt, MARK_W, markNear, nextMinute, OVERDUE_MS, sameList, ServiceClock } from '../src/app/inner/argus-state.ts';
 import type { ArgusFile, ArgusKind, ArgusWarning } from '../src/app/inner/files.ts';
 
 const MIN = 60_000, HOUR = 60 * MIN, T = Date.UTC(2026, 11, 22, 14);
@@ -68,11 +68,21 @@ test('the count: of the last thirty, of one kind from ten on, nothing under five
   const mixed = [...run(12, 'bigger', () => true), ...run(3, 'storm', () => false)]; assert.deepEqual(counts(mixed), [{ n: 15, came: 12, kind: null }, { n: 12, came: 12, kind: 'bigger' }]);
 });
 
-test('marks that would stand closer than eight pixels are one, and moving the chart changes none of them', () => {
-  const list = [0, 3, 5, 30, 31, 90].map((m, i) => warning(T + m * MIN, 'bigger', i !== 1)), at = (apart: number): [number, number][] => joinMarks(list, apart * MIN).map(m => [m.from, m.to]);
-  assert.deepEqual(at(0.5), [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]); assert.deepEqual(at(8), [[0, 2], [3, 4], [5, 5]]); assert.deepEqual(at(24 * 60), [[0, 5]]); assert.deepEqual(joinMarks([], 1), []);
-  const eight = joinMarks(list, 8 * MIN); assert.ok(Math.abs(eight[0]!.t - (T + 8 / 3 * MIN)) < 1); assert.deepEqual(eight.map(m => m.form), ['half', 'full', 'full']);
-  for (const apart of [1, 4, 8, 20, 60]) { const marks = joinMarks(list, apart * MIN); for (let i = 1; i < marks.length; i++) assert.ok(marks[i]!.t - marks[i - 1]!.t >= apart * MIN, 'no two marks overlap'); assert.equal(marks.reduce((n, m) => n + m.to - m.from + 1, 0), list.length); }
+test('marks that would stand closer than eight pixels are one, and no two ever touch', () => {
+  const list = [0, 3, 5, 30, 31, 90].map((m, i) => warning(T + m * MIN, 'bigger', i !== 1)), at = (minutes: number): [number, number][] => joinMarks(list, minutes * MIN).map(m => [m.from, m.to]);
+  assert.deepEqual(at(0.1), [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]); assert.deepEqual(at(1), [[0, 2], [3, 4], [5, 5]]); assert.deepEqual(at(24 * 60), [[0, 5]]); assert.deepEqual(joinMarks([], 1), []);
+  const one = joinMarks(list, MIN); assert.ok(Math.abs(one[0]!.t - (T + 8 / 3 * MIN)) < 1); assert.deepEqual(one.map(m => m.form), ['half', 'full', 'full']);
+  // Seven pixels apart they are one, eight apart two.
+  const two = (minutes: number): number => joinMarks([warning(T), warning(T + minutes * MIN)], MIN).length; assert.equal(two(7), 1); assert.equal(two(8), 2);
+  const many = Array.from({ length: 300 }, (_, i) => warning(T + i * i * 7 * MIN % (90 * 24 * HOUR))).sort((a, b) => a.t - b.t), wide = (m: { from: number; to: number }): number => m.to > m.from ? JOINED_W : MARK_W;
+  for (const minutes of [0.2, 1, 5, 20, 90, 400]) {
+    const marks = joinMarks(many, minutes * MIN); for (let i = 1; i < marks.length; i++) assert.ok((marks[i]!.t - marks[i - 1]!.t) / (minutes * MIN) - (wide(marks[i]!) + wide(marks[i - 1]!)) / 2 >= 1 - 1e-6);
+    assert.equal(marks.reduce((n, m) => n + m.to - m.from + 1, 0), many.length); assert.deepEqual(marks.slice(1).map(m => m.from), marks.slice(0, -1).map(m => m.to + 1), 'every one is in a mark, once');
+  }
+});
+test('a file read again that says the same leaves the list as it was, and one that fills in a figure does not', () => {
+  const now = [warning(T - 5 * HOUR), warning(T, 'wakes', null, { before: null, open: null, high: null, low: null })]; assert.equal(sameList(now, now.map(w => ({ ...w }))), true);
+  assert.equal(sameList(now, [now[0]!, { ...now[1]!, before: 0.2 }]), false); assert.equal(sameList(now, [now[0]!, { ...now[1]!, came: true, after: 0.9 }]), false); assert.equal(sameList(now, now.slice(1)), false);
 });
 test('a mark is filled where the warning came true, hollow where it did not, half where that is not known', () => {
   assert.deepEqual([true, false, null].map(came => joinMarks([warning(T, 'wakes', came)], MIN)[0]!.form), ['full', 'hollow', 'half']);

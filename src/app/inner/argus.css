@@ -1,0 +1,15 @@
+/* Argus (inner/argus.ts), for the members of its plan alone: this file comes with its code. All of it is in the ink of what it stands in. */
+.ar-split > .ar-key { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); }
+.ar-ring { flex: none; width: 18px; height: 18px; margin: -2px 0; }
+.ar-ring circle { fill: none; stroke: currentColor; }
+.ar-ring .ar-track { stroke-width: 1.2; opacity: .5; }
+.ar-ring[data-state="runs"] .ar-track { opacity: .25; }
+.ar-ring[data-state="late"] .ar-track { stroke-dasharray: 3.4 2.6; }
+/* From twelve on, as a kitchen clock runs down: what is left of the hour stands before the twelve. */
+.ar-ring .ar-arc { stroke-width: 2.4; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.ar-ring:not([data-state="runs"]) .ar-arc { display: none; }
+.ar-ring text { fill: currentColor; font: 700 8.6px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; text-anchor: middle; letter-spacing: -.2px; }
+
+/* Its line under the Macro view's figures, on the ground they stand on (macro.css .mc-note). */
+.ar-line { width: fit-content; max-width: 100%; padding: 0 4px 1px 2px; background: color-mix(in srgb, var(--bg) 72%, transparent); color: var(--text); }
+.ar-line[hidden] { display: none; }
