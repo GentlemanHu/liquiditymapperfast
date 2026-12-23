@@ -442,6 +442,82 @@ The **coin** button lists the coins on at least nine of the eleven browser marke
 - **Recordings** are kept per coin, BTC's in the IndexedDB database it always had and each other coin's in its own, recorded by one tab per coin; a coin not opened for a day has its database removed.
 - **A market that does not list the coin** shows as such in the Venues picker and cannot be ticked; the venue choice stays one for every coin.
 
+## The Macro view
+
+The page has two views. **Live** is what the rest of this document is about. **Macro** is a coin's whole price history by the day and, for Bitcoin, the on-chain figures that go with it, read for any day of the past as they could be known on that day. The knob in the toolbar's first box (**View**, `W`) turns the page from one to the other, and `?view=macro` opens it there. The Live view goes on recording behind it; the coin, the theme and the drawings are the same in both. How to use it is in the Guide ("The Macro view"). This section says where its figures come from, how they are kept fresh, and what is asked of whom.
+
+- **The price**: ten coins, a row a day, drawn as candles of a day, a week or a month by the zoom (the longer ones are added up from the days in the page), on a logarithmic or a plain scale. **Marks** names the great highs and lows and Bitcoin's halvings, **Fold** lays the stretches between halvings, or between great tops or lows, over one another, and **Replay** cuts everything on the page at a day of the past.
+- **What the coins cost their holders** (Bitcoin): how many coins last moved at each price, behind the candles and in the column at the right, and how many of a day's coins have not moved since. A coin that moved was not always sold, so the page says *last moved*, never *bought*.
+- **Indicators**: 57 in five groups, by the question they answer: 12 about the price against its own past, 19 about what the coins cost, 15 about who moves them, 6 about the miners, 5 long-run curves. Twelve of them need the price alone, and every coin has those; the others are Bitcoin's. Each is a line over the price or a strip under it, with a gauge that says where the reading of a day stands among all the days before it. A value is made from its own day and the days before it alone (a test holds every one of them to that), and what lies before the day its rule was published is drawn as hindsight.
+- **All signals together**: 33 of them have a vote, averaged within four groups that count the same, with a row for each under the price.
+- **Drawings** are Live's own (`src/app/draw/`), with a larger set of tools: one made in either view lies on the other's chart too. The view's tour and its course of seven chapters are files of their own, fetched apart from it.
+- **The Compass** (Plus, Bitcoin): the Compass's readings come from the members' server. The page reads them as one file a day through the tab's data link, asks nothing without a pass that opens it, and lets go of what it read when the pass ends.
+
+<!-- members: Horizon, Skiron, Argus -->
+
+**Where the figures come from.** Prices are joined end to end from exchanges, the oldest first, each until the next begins; the line under the coin's name says so, and so does the file.
+
+| Coin | From | Sources |
+| --- | --- | --- |
+| BTC | 16 Aug 2010 | Bitview's estimate from the chain; Bitstamp from 18 Aug 2011; Binance from 17 Aug 2017 |
+| ETH | 9 Mar 2016 | Bitfinex; Binance from 17 Aug 2017 |
+| ZEC | 12 Nov 2016 | Bitfinex; Binance from 21 Mar 2019 |
+| XRP | 19 May 2017 | Bitfinex; Binance from 4 May 2018 |
+| BNB | 17 Aug 2017 | Binance's market against BTC, in dollars by Bitcoin's own price; its dollar market from 6 Nov 2017 |
+| LINK | 28 Sep 2017 | the same; its dollar market from 16 Jan 2019 |
+| TRX | 31 Oct 2017 | the same; its dollar market from 11 Jun 2018 |
+| ADA | 30 Nov 2017 | the same; its dollar market from 17 Apr 2018 |
+| DOGE | 5 Jul 2019 | Binance |
+| SOL | 11 Aug 2020 | Binance |
+
+A dollar market is Binance's against USDT. A thin print many times away from everything around it (LINK at $0.0001 on 12 March 2020) is cut back to the days beside it, and the file names the day and the print. Everything on-chain is from **Bitview** (bitview.space), a free and open service that works the figures out from Bitcoin's own chain. The indicators, the turns, the gauges and all that is said about a price are worked out in the page.
+
+**The files** (`src/app/public/macro/`, 109 of them, 5.6 MB, 2.2 MB on the way to a browser). `src/app/macro/data.ts` is the one description of their form: the page reads by it, and the program that makes them writes by it. A file that is not of its form is not drawn at all. Opening Bitcoin's history fetches 61 of them, 1.2 MB; another coin's, one. A finished day adds about a kilobyte in all, spread over the 107 daily ones.
+
+| File | What it holds | Grows |
+| --- | --- | --- |
+| `prices/<COIN>.json` | a coin's daily candles, as whole numbers in its smallest step, and its sources | by the day |
+| `chain/<series>.json` | one on-chain series, a number a day at five digits (97 of them in December 2026, one more every new year; the view reads 59) | by the day |
+| `cost.bin` | how many coins last moved at each of 670 steps of price, all of them and those still for five months, at the end of every Sunday since 22 August 2010 | by the week |
+| `left.bin` | how many of the coins that last moved on each day were still there, at each month's end since July 2010 | by the month |
+
+**Their daily run** (`scripts/macro-files.mts`, its pure part in `macro-pack.mts`; a step of `.github/workflows/pages.yml` after the coin list). It runs once a day (03:17 UTC) and at every publication, so a push never brings back older files. A visitor's page then finds all finished days on the site and asks the sources for the day under way alone.
+
+- **The copy it goes on from** is, file by file, the site's own where that is of the right form, reaches further than the repository's and tells the same history; else the repository's. The copy stands in `dist/macro` before its source is asked.
+- **A day is over** when its source has a later one, not when the clock says so: a source that is behind gives no half day.
+- **It asks from ten days before a file's end.** The three newest days may be corrected by their source (a late block, a late trade); any older one has to be what it was. Where it is not, the file stays as it is and the log says which day: that is for a person to look at. Between two readings of all the histories a day apart no finished day had changed.
+- **A new file is written, read back as the page will read it and held against the old one** (the same series and beginning, no day missing, no value that is no number) before it takes its place. `cost.bin` gains a column when a Sunday is over, `left.bin` a date when a month is over (one made anew has the newest day besides, until then).
+- **Whatever fails leaves that file as it was**, with a line in the log (a warning on the run's page), and the others go on. A source that does not answer three times in a row is left in peace, the run ends after three minutes at the latest, and it never stops the publication.
+- **What it asks**: on a usual day 4 questions of Bitview (97 series) and 10 of Binance; 3 more of Bitview on a Monday, 2 more on the first of a month; nothing where no day is lacking. The site is asked once for each file.
+
+By hand, `npm run macro:files -- --out src/app/public/macro` brings the repository's copies up to date: they are what a self-hosted page starts from and what the run falls back on, so it is worth doing now and then. `--only prices,chain,cost,left` takes some of them. `--full` makes them from the sources alone, as they were first made: about 1,900 questions of Bitview, a gigabyte among them, so never in the daily run. A new coin or series is added in `MACRO_COINS` (`state.ts`) or in the list in `macro-pack.mts`; the run fetches its whole history by itself.
+
+**What the page asks, and when.** Nothing before the view is wanted: its code comes when the pointer first comes to the knob or the view is opened (a page served from one's own computer fetches it soon after its start).
+
+- **Its own files**: the coin's prices; for Bitcoin the cost map and the series of the indicators drawn and pinned, the others a moment later; `left.bin` when something needs it (what is left of each day's coins, a price's card, the course). Each once while the page is open.
+- **Binance** (`data-api.binance.vision`): the coin's days since its file, one question on opening and one a minute while the view shows and the tab is not hidden.
+- **Bitview**: the day under way, in four questions: two for all the series the view may draw, two for today's column of what the coins cost. An answer is kept for 20 minutes, not past midnight UTC, in which opening the view again, loading the page again or drawing another indicator asks nothing (`Bitview` in `load.ts`). The questions are the same for every visitor, whatever is on, since the copies Bitview's servers keep go by the question; for the day under way those last a second, so they help only where many open the view at once. Where the files lag behind, the questions begin at the first day they lack, up to 400 days back. A press on a day old coins moved asks where those had lain: one question a day, and one for the days of all blocks the first time.
+- **The members' server**: the Compass, as said above.
+
+None of them is waited for: the files are drawn as soon as they are there and grow by their newest days when those come. Where a source cannot be reached, the view shows what the files hold.
+
+**What is kept in the browser**: the view's settings (`hlm-macro-v1`, `state.ts`), apart from Live's and in no saved layout; the drawings with Live's (`hlm-drawings-v1`); where the course was left and what was answered in it (`hlm-macro-course-v1`); that the tour was offered (`hlm-macro-tour-v1`). A backup holds these. Bitview's answers of the last 20 minutes lie in the session's storage (`hlm-macro-bitview-v1`) and go with the tab.
+
+| Piece | Where |
+| --- | --- |
+| The knob, and the way from one view to the other | `switch.ts` (all that a page loads by itself), `knob.ts` |
+| The view, its bar, its cards | `page.ts`, `bar.ts`, `meter.ts`, `legend.ts`, `cards.ts` |
+| The chart | `chart.ts`, `scale.ts`, `fold.ts`, `fold-chart.ts`, `replay.ts` |
+| The files' form, and the loading | `data.ts`, `load.ts` |
+| The indicators and their arithmetic | `catalog.ts`, `math.ts`, `candles.ts`, `turns.ts` |
+| All signals together | `together*.ts`; the days to come, `ahead*.ts` |
+| What a price means, and what is left of a day's coins | `here.ts`, `here-card.ts`, `survived.ts` |
+| Drawing | `draw*.ts`, `magnet.ts` |
+| The Compass's file and its strip | `compass*.ts` |
+| The tour, the course | `tour/`, `course/` |
+
+All of these are in `src/app/macro/`. Tests: `tests/macro-*.test.mts`; the files' run in `tests/macro-files.test.mts`, what the page asks in `tests/macro-load.test.mts`, and the files as they are in `tests/macro-data.test.mts`.
+
 ## Dollars or coins
 
 Every size can be written in dollars or in the coin on screen (issue 9, 2026-11-26). One setting for the page, `state.units` (`'usd' | 'coin'`, `src/app/units.ts`), kept in this browser like the clock and never in a layout: the button beside the clock names the units in use and switches them, and a phone's Settings has both side by side under Appearance (Units). A page opens in the coin (2026-12-05, defaults revision 10 in `store.ts`): every save wrote its units down whether chosen or not, so dollars in a save from before it read as coins once, and a save without units (from before the page had them, when the Depth pane had a Units choice of its own, now gone) reads as coins.
