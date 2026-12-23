@@ -49,8 +49,8 @@ test('it is there only while something drawn can speak of a day to come', () => 
   page.maps = page.mapped = true; page.asOf = end; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.fan, null); page.asOf = null; chart.flat = 1; assert.equal(ahead.click(800, 100, false), false);
 });
 test('a mouse shows it after a moment’s rest, a finger never by pointing', async () => {
-  const { ahead, drawn } = stand(), q = { x: 800, y: 100, region: 'plot' as const, touch: false, alt: false }; ahead.see(q); assert.equal(ahead.to, null); await new Promise(done => setTimeout(done, 190)); assert.equal(drawn(), 1, 'drawn again once it has rested'); ahead.see(q); assert.equal(ahead.to!.at, end + 300 * DAY);
-  ahead.see({ ...q, touch: true }); assert.equal(ahead.to, null); ahead.see(null); ahead.quiet();
+  const { ahead, drawn } = stand(), q = { x: 800, y: 100, region: 'plot' as const, touch: false, alt: false }; ahead.heed(q); assert.equal(ahead.to, null); await new Promise(done => setTimeout(done, 190)); assert.equal(drawn(), 1, 'drawn again once it has rested'); ahead.heed(q); assert.equal(ahead.to!.at, end + 300 * DAY);
+  ahead.heed({ ...q, touch: true }); assert.equal(ahead.to, null); ahead.heed(null); ahead.quiet();
 });
 test('the fan is made anew only when the price has moved on', () => {
   const { ahead, page } = stand(), f = ahead.fan!; assert.ok(f instanceof Fan); assert.equal(ahead.fan, f); const c = Float64Array.from(days.c); c[days.n - 1] = last * 1.004; page.days = { ...days, c }; page.grounds = () => ({ ...grounds, days: page.days, of: 'one' }); assert.equal(ahead.fan, f); c[days.n - 1] = last * 1.03; assert.notEqual(ahead.fan, f);

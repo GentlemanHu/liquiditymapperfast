@@ -82,7 +82,7 @@ export class AheadView implements ChartGuest {
   /** Escape: the price supposed goes. */
   letGo(): boolean { if (!this.#kept) return false; this.#kept = null; this.#say(); this.page.chart.invalidateOver(); return true; }
 
-  see(q: Pointer | null): void {
+  heed(q: Pointer | null): void {
     if (q) this.#fill(); const to = q && !q.touch && !this.#kept && !this.#grip ? this.#meant(q) : null; if (!to) { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#say(); return; }
     if (!this.#rested) { this.#rested = performance.now(); this.#wait = window.setTimeout(() => this.page.chart.invalidateOver(), DWELL_MS + 12); }
     this.#aim = performance.now() - this.#rested >= DWELL_MS ? to : null; this.#say();
