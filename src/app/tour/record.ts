@@ -4,6 +4,8 @@
  * (a private window, blocked storage) the page still offers the tour only once per load.
  */
 export const TOUR_KEY = 'hlm-tour-v1', TOUR_VERSION = 1;
+/** The Macro view's tour, remembered by itself (macro/tour/door.ts). */
+export const MACRO_TOUR_KEY = 'hlm-macro-tour-v1';
 /** `seen`: the invitation was shown; `dismissed`: it was declined, or the tour left before its end; `done`: the tour was taken to its end (each a time, ms). */
 export interface TourRecord { v: number; seen?: number; dismissed?: number; done?: number }
 export type TourEvent = 'seen' | 'dismissed' | 'done';

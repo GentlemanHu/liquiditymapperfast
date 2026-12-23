@@ -1,5 +1,5 @@
 import { lazy } from '../../lazy.ts';
-import { loadRecord, record, shouldInvite } from '../../tour/record.ts';
+import { MACRO_TOUR_KEY, loadRecord, record, shouldInvite } from '../../tour/record.ts';
 import type { MacroPage } from '../page.ts';
 import { asks, factsOf } from './facts.ts';
 import type { SceneId } from './scenes.ts';
@@ -9,23 +9,33 @@ import type { MacroTour, Place } from './tour.ts';
  * The way into the Macro view's tour: the one time it starts by itself, the Tour key, and the guide's "Show me". The tour is fetched when it is first
  * wanted; only this much of it comes with the page. What the browser remembers of it is that it was shown and how it ended (tour/record.ts).
  */
-export const MACRO_TOUR_KEY = 'hlm-macro-tour-v1';
-/** A moment to see where the switch has led, and the longest wait for the dials to have something to say (ms). */
-const LOOK_AROUND = 700, DIALS_WAIT = 5000;
+/** A moment to see where the switch has led, and the longest the view waits for the tour's file before it opens without its strip (ms). */
+const LOOK_AROUND = 700, MOUNT_WAIT = 1500;
 
 export class TourDoor {
   #tour: MacroTour | null = null; #asked = 0;
+  /** The one that is to begin by itself, while its file is on its way; `#late`: the visitor went to work before it came, so it does not begin any more. */
+  #coming: Promise<MacroTour | null> | null = null; #late = false;
   constructor(private page: MacroPage, private host: { /** Whether it may start by itself on this page at all. */ readonly offered: boolean; guide(section: string): void; /** The Tour key shows itself once: that is where it can be had again. */ hint(): void }) {}
   get running(): boolean { return this.#tour !== null; }
 
   /** The view is about to be opened. The first time, the tour's strip takes its place before that, so the chart has its height when it comes into sight. */
-  async mount(): Promise<void> { if (this.host.offered && !this.#tour && shouldInvite(loadRecord(MACRO_TOUR_KEY)) && !document.querySelector('dialog[open]')) await Promise.race([this.#make(true), new Promise(done => window.setTimeout(done, 1500))]); }
-  /** The view has landed: the tour begins once nothing lies over it and the dials know their past. */
+  async mount(): Promise<void> {
+    if (!this.host.offered || this.#tour || !shouldInvite(loadRecord(MACRO_TOUR_KEY)) || document.querySelector('dialog[open]')) return;
+    this.#late = false; const coming = this.#coming ??= this.#make(true).finally(() => { this.#coming = null; }); await Promise.race([coming, new Promise(done => window.setTimeout(done, MOUNT_WAIT))]);
+    if (!this.#coming) return; const hands = new AbortController(); void coming.then(() => { hands.abort(); });
+    for (const type of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(type, e => { if (e.isTrusted) this.#late = true; }, { capture: true, passive: true, signal: hands.signal });
+  }
+  /**
+   * The view has landed: the tour begins once nothing lies over it. On a slow line its file may still be on its way. Then it begins when it comes,
+   * but never under the hands of someone who has gone to work meanwhile: for them the Tour key shows itself, and the tour waits for their next visit.
+   */
   async landed(): Promise<void> {
-    const { page } = this, tour = this.#tour, since = performance.now(); if (!tour || tour.running) return;
+    const { page } = this, since = performance.now(); if (this.#coming) { await this.#coming; if (this.#late) { if (page.shown && !this.#tour) this.host.hint(); return; } }
+    const tour = this.#tour, from = performance.now(); if (!tour || tour.running) return;
     while (this.#tour === tour) {
-      const free = page.shown && page.allDays.n > 0 && !page.chart.moving && !document.querySelector('dialog[open], .panel, .menu'), waited = performance.now() - since;
-      if (free && waited > LOOK_AROUND && ((page.pinsKnown && page.fresh) || waited > DIALS_WAIT)) { record('seen', Date.now(), MACRO_TOUR_KEY); tour.begin(); return; } if (waited > 20_000) { tour.end('left'); return; }
+      const free = page.shown && page.allDays.n > 0 && !page.chart.moving && !document.querySelector('dialog[open], .panel, .menu'), now = performance.now();
+      if (free && now - since > LOOK_AROUND) { record('seen', Date.now(), MACRO_TOUR_KEY); tour.begin(); return; } if (now - from > 20_000) { tour.end('left'); return; }
       await new Promise(done => window.setTimeout(done, 120));
     }
   }
@@ -41,7 +51,7 @@ export class TourDoor {
     if (asked !== this.#asked || !page.allDays.n || !page.shown) return; const tour = await this.#make(false, only && !this.can(only) ? 'then' : only, back); if (!tour) return;
     if (asked !== this.#asked) { tour.end('left'); return; } if (!only) record('seen', Date.now(), MACRO_TOUR_KEY); tour.begin();
   }
-  stop(): void { this.#asked++; this.#tour?.end('left'); }
+  stop(): void { this.#asked++; this.#late = true; this.#tour?.end('left'); }
 
   /** The screen was turned: the same scene once more, on the page as it is now. */
   async #turned(auto: boolean, only: SceneId | undefined, back: (() => void) | undefined, from: Place): Promise<void> {
@@ -50,7 +60,7 @@ export class TourDoor {
   }
 
   async #make(auto: boolean, only?: SceneId, back?: () => void, from?: Place): Promise<MacroTour | null> {
-    const m = await lazy(() => import('./tour.ts')); if (!m || this.#tour) return null;
+    const m = await lazy(() => import('./tour.ts')); if (!m || this.#tour || (auto && !from && this.#late)) return null;
     return this.#tour = new m.MacroTour(this.page, { auto, only, from, guide: back ?? (() => this.host.guide('macro-try')), ended: (how, took, began, turned) => { this.#tour = null; if (turned) { void this.#turned(auto && !took, only, back, turned); return; } if (!only && began) record(how === 'done' ? 'done' : 'dismissed', Date.now(), MACRO_TOUR_KEY); if (auto && began && !took) this.host.hint(); } });
   }
 }

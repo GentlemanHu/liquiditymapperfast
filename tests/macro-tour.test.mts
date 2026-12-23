@@ -89,6 +89,14 @@ test('each view remembers its own tour, and neither is taken for the other', () 
   record('seen', 5, 'hlm-macro-tour-v1'); assert.equal(loadRecord('hlm-macro-tour-v1')?.seen, 5); assert.equal(loadRecord(TOUR_KEY), null); record('done', 9); assert.equal(loadRecord('hlm-macro-tour-v1')?.done, undefined);
 });
 
+test('the tour that starts by itself comes beside the view; where its file is late it begins when it comes, but not under the hands of someone at work', () => {
+  const door = source('macro/tour/door.ts'), way = source('macro/switch.ts');
+  assert.match(way, /if \(this\.host\.tours && shouldInvite\(loadRecord\(MACRO_TOUR_KEY\)\)\) void import\('\.\/tour\/tour\.ts'\)/); assert.match(way, /if \(!this\.#loading\) this\.#tourToo\(\);/); assert.match(way, /warm\(\): void \{ this\.#tourToo\(\);/);
+  assert.match(door, /if \(this\.#coming\) \{ await this\.#coming; if \(this\.#late\)/, 'a file that is late is waited for once the view has landed'); assert.match(door, /\(auto && !from && this\.#late\)\) return null;/, 'and no strip is put up once the visitor went to work'); assert.match(door, /stop\(\): void \{ this\.#asked\+\+; this\.#late = true;/, 'or has left the view');
+  // Its strip is never there without words: the first scene waits for the dials with them in place.
+  assert.match(source('macro/tour/tour.ts'), /if \(known\(\)\) return; this\.strip\.say\('life'\);/);
+});
+
 test('the live view’s tour can neither start nor be offered while the Macro view shows', () => {
   const main = source('main.ts'); assert.match(main, /setTourStarter\(\(\) => \{ if \(inMacro\(\)\) void views\.go\('live'\)\.then\(\(\) => \{ if \(!inMacro\(\)\) toolbar\.startTour\(\); \}\); else toolbar\.startTour\(\); \}\)/, 'its key in the guide goes over to the live view first'); assert.match(main, /const offer = \(\): void => \{ if \(inMacro\(\) \|\|/);
   // The way to the Compass from the Plus sheet shows the Compass, not a tour.

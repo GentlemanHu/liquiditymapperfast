@@ -3,6 +3,7 @@ import { el } from '../dom.ts';
 import { lazy } from '../lazy.ts';
 import { closeMenus } from '../menu.ts';
 import { toast } from '../toast.ts';
+import { MACRO_TOUR_KEY, loadRecord, shouldInvite } from '../tour/record.ts';
 import { closePanel } from '../ui.ts';
 import { viewLever, type Lever } from './lever.ts';
 import type { MacroDeps, MacroPage } from './page.ts';
@@ -47,9 +48,12 @@ export class ViewSwitch {
     l.root.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); l.set(this.#at, this.#coming); this.#levers.add(l); if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); return l.root;
   }
   /** Fetch what the Macro view needs ahead of time (macro.ts). */
-  warm(): void { void import('./macro.ts').then(m => m.warm(this.host.coin())).catch(() => { /* said when it is asked for */ }); }
+  warm(): void { this.#tourToo(); void import('./macro.ts').then(m => m.warm(this.host.coin())).catch(() => { /* said when it is asked for */ }); }
 
+  /** The view's tour is a file of its own. The first time it comes beside the view, so its strip is there as the view opens (tour/door.ts asks for it again, and says so where it cannot be had). */
+  #tourToo(): void { if (this.host.tours && shouldInvite(loadRecord(MACRO_TOUR_KEY))) void import('./tour/tour.ts').catch(() => {}); }
   #load(): Promise<MacroPage | null> {
+    if (!this.#loading) this.#tourToo();
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
       if (!m) { this.#loading = null; return null; }
       const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), members: this.host.members, tours: this.host.tours, lever: () => this.lever() });

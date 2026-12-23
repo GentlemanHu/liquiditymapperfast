@@ -30,6 +30,8 @@ const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(pr
 const PLAIN: Partial<MacroSettings> = { fold: '', measure: '', scale: 'log', grain: 'auto', holders: 'all', ladder: true };
 /** A mouse that moved this far (px) wants to point; then how long it may rest before the hand comes back, and how long the end waits for a press (ms). */
 const MOVED = 14, RESTED = 5000, WAITS = 45_000, LEAD_WAITS = 11_000, LEAD_RESTS = 9000;
+/** The longest its first scene waits for the dials to know their past, and for the price of today (ms). */
+const DIALS_WAIT = 8000;
 
 export class MacroTour {
   readonly strip: Strip; readonly stage: Stage;
@@ -38,7 +40,7 @@ export class MacroTour {
   #frame = 0; #last = 0; #over = false; #held = false; #borrowed = false; #asks = false; /** The part the guide asked for has been shown: it stands at its end. */ #shown = false; #took = false; #idle = 0; #far = 0; #mouse: { x: number; y: number } | null = null;
   #lead: { tell: (day: number) => void; done: (day: number | null) => void; day: number | null; from: { x: number; y: number } | null } | null = null; #turn: (() => void) | null = null; #said = { at: 0, ms: 0 };
   /** The part of the time that was in view before, and whether the visitor has moved the chart in this scene. */
-  #alone = false; readonly #follows: Mark; #lamps = ''; #window: { t0: number; t1: number } | null = null; #moved = false; #stopMode: () => void = () => {}; readonly #still = still();
+  #alone = false; #learned = false; readonly #follows: Mark; #lamps = ''; #window: { t0: number; t1: number } | null = null; #moved = false; #stopMode: () => void = () => {}; readonly #still = still();
 
   constructor(private page: MacroPage, private how: TourHow) {
     this.#story = how.from?.story ?? { day: 0, pick: null, shown: [], said: null };
@@ -83,13 +85,14 @@ export class MacroTour {
   #toggle(): void { if (this.#shown) { this.#held = false; this.#go(0); return; } if (this.#asks) { this.#next(true); return; } this.#took = true; this.#held = !this.#held; if (!this.#held) { this.#borrowed = false; this.#idle = 0; } this.#keys(); }
 
   async #play(scene: Scene): Promise<void> {
-    this.#film.leave(); this.#lead = null; this.#turn = null; this.#asks = this.#shown = false; this.stage.clear(); this.strip.figure(null); this.strip.word(null); this.#borrowed = this.#moved = false; const film = this.#film = new Film(this.#still), { page } = this, f = this.#facts();
+    this.#film.leave(); this.#lead = null; this.#turn = null; this.#asks = this.#shown = false; this.stage.clear(); this.strip.figure(null); this.strip.word(null); this.#borrowed = this.#moved = false; const film = this.#film = new Film(this.#still), { page } = this;
     page.drawing.show(null); page.foldAt(null); page.bar.slideTo(null); if (!scene.cut && page.replaying) page.toggleReplay();
     page.settings.lend(null); page.settings.lend({ ...PLAIN, ...scene.set }); if (page.chart.flat !== 0) page.chart.turnTo(null, 0);
     // A scene that was left at once may have sent the view off to its own window: on its way there it still stands near the whole.
     if (!scene.cut) { const w = page.chart.whole, v = page.chart.view; if (page.chart.moving || Math.abs(v.t0 - w.t0) + Math.abs(v.t1 - w.t1) > (w.t1 - w.t0) * 0.004) page.chart.fit(700); }
     this.#keys();
-    const take: Take = {
+    if (scene.id === 'life' && !this.#learned) { try { await this.#learn(film); } catch { return; /* gone on without them */ } finally { this.#learned = true; } }
+    const f = this.#facts(), take: Take = {
       page, film, stage: this.stage, strip: this.strip, f, story: this.#story,
       say: (id, title, body) => { const same = this.strip.saying === id; this.strip.say(id, title, body, same); if (!same || !this.#lead) this.#said = { at: film.at, ms: readMs(`${title ?? ''}${body ?? ''}` || this.strip.words) }; },
       read: () => this.#still ? new Promise<void>((done, left) => { this.#turn = done; film.ask(0, new Promise<null>(() => { /* until the scene is left */ })).catch(left); this.#asks = true; this.#keys(); }) : film.over(Math.max(0, this.#said.ms - (film.at - this.#said.at))),
@@ -102,6 +105,11 @@ export class MacroTour {
       if (scene.id === 'more') { this.#keys(); return; }
       this.#next();
     } catch (e) { if (e instanceof SceneLeft) return; console.error('A scene of the tour could not be shown:', e); this.end('left'); }
+  }
+  /** The first words are there at once. The dials may still be fetching their past, and the price of today may be on its way: the hand stands at today until they have come. */
+  async #learn(film: Film): Promise<void> {
+    const { page } = this, known = (): boolean => page.pinsKnown && page.fresh, until = performance.now() + DIALS_WAIT; if (known()) return; this.strip.say('life'); if (!this.#still) this.stage.hand = this.#facts().last;
+    await film.ask(DIALS_WAIT * 2, (async () => { while (!known() && performance.now() < until && !this.#over) await new Promise(done => window.setTimeout(done, 100)); return null; })());
   }
   #keys(): void {
     const part = this.how.only !== undefined, last = this.#i === this.#scenes.length - 1; this.strip.root.classList.toggle('last', this.#scene.id === 'more');
@@ -126,7 +134,7 @@ export class MacroTour {
     this.stage.instead = this.#scene.id === 'life' && (this.#borrowed || this.#held) && !this.stage.mine && page.chart.pointer?.region === 'plot' ? this.#follows : null;
     const hand = this.stage.hand; if (this.#borrowed || this.#held) { this.stage.hand = null; this.stage.release(); } this.stage.frame(now); this.stage.hand = hand;
     const key = `${page.day}|${page.days.n}|${page.known}|${page.palette.label}|${this.strip.room}`; if (key !== this.#lamps) { this.#lamps = key; const s = page.bar.lampsSize; if (s.w) page.bar.lampsInto(this.strip.lamps, isCoarse() ? Math.min(1, 150 / s.w) : Math.max(0.8, Math.min(2, this.strip.room / s.h, 250 / s.w))); }
-    this.strip.progress(this.#look ? this.#scenes.length : this.#i, this.#scene.ms && !this.#shown ? Math.min(1, this.#film.at / this.#scene.ms) : 1);
+    this.strip.progress(this.#look ? this.#scenes.length : this.#i, this.#scene.id === 'life' && !this.#learned ? 0 : this.#scene.ms && !this.#shown ? Math.min(1, this.#film.at / this.#scene.ms) : 1);
   }
 
   // ---- the visitor's hands -----------------------------------------------------------------------------------------------------------
