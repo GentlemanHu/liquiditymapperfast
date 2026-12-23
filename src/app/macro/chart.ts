@@ -62,7 +62,7 @@ export interface ChartGuest {
   /** The days of room it wants after today, and the pixels it stands on beside the price axis. */
   readonly ahead: number; readonly edge: number;
   /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
-  see?(q: Pointer | null): void;
+  heed?(q: Pointer | null): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   /** The pointer goes down, along and up again: whether the first was on something of its own. */
@@ -790,7 +790,7 @@ export class MacroChart {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
     if (!this.days.n) return;
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
-    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.see?.(free);
+    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free);
     this.strips.forEach((s, i) => {
       if (s.art) { ctx.save(); s.art.follow(ctx, this.#stripRoom(i, p), free); ctx.restore(); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
