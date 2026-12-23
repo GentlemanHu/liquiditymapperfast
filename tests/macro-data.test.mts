@@ -38,22 +38,23 @@ test('a newer answer is laid over a series\' end, and a series lies on the coin\
 test('the cost map holds what Bitview says, and its totals are the coins there are', async () => {
   const m = (await readCost(bytes('cost.bin')))!; assert.ok(m);
   assert.ok(m.cols > 850 && m.rows === 670); assert.equal(new Date(m.time(0)).toISOString().slice(0, 10), '2010-08-23', 'the end of 22 August');
-  const last = m.column(m.cols - 1), sum = last.reduce((a, b) => a + b, 0), old = m.column(m.cols - 1, 'old').reduce((a, b) => a + b, 0);
+  // Told on 20 December 2026: a column the file keeps, however many Sundays it has gained since.
+  const at = m.columnAt(Date.UTC(2026, 11, 21)), last = m.column(at), sum = last.reduce((a, b) => a + b, 0), old = m.column(at, 'old').reduce((a, b) => a + b, 0);
   assert.ok(sum > 18.2e6 && sum < 18.7e6, `${sum} coins with a price`); assert.ok(old > 12e6 && old < sum);
-  // 20 December 2026: 1,021 thousand coins on the step from $83,176.38 to $85,113.80, which Bitview names by its lower edge (its profile of that day).
-  const r = m.rowFrom(83176.38); assert.ok(Math.abs(m.coins(m.cols - 1, r) / 1_021_000 - 1) < 0.01); assert.deepEqual([m.row(83_200), m.row(85_100), m.row(85_200), m.row(83_100)], [r, r, r + 1, r - 1]);
+  // 1,021 thousand coins on the step from $83,176.38 to $85,113.80, which Bitview names by its lower edge (its profile of that day).
+  const r = m.rowFrom(83176.38); assert.ok(Math.abs(m.coins(at, r) / 1_021_000 - 1) < 0.01); assert.deepEqual([m.row(83_200), m.row(85_100), m.row(85_200), m.row(83_100)], [r, r, r + 1, r - 1]);
   assert.ok(Math.abs(m.price(r - 0.5) - 83176.38) < 0.01 && Math.abs(m.price(r + 0.5) - 85113.80) < 0.01 && Math.abs(m.price(r) - Math.sqrt(83176.38 * 85113.80)) < 0.01, 'a row goes by its middle');
   assert.deepEqual([m.under(r, 83_000), m.under(r, 86_000)], [0, 1]); assert.ok(Math.abs(m.under(r, Math.sqrt(83176.38 * 85113.80)) - 0.5) < 1e-6);
   // With the 1.64 million coins that never had a price it is all the coins there were.
-  assert.ok(Math.abs(m.freeAt(m.cols - 1) - 1_635_689) < 2); assert.ok(Math.abs((sum + m.freeAt(m.cols - 1)) / 20_127_879 - 1) < 0.001); assert.ok(m.freeAt(m.cols - 1, 'old') > 1.6e6);
+  assert.ok(Math.abs(m.freeAt(at) - 1_635_689) < 2); assert.ok(Math.abs((sum + m.freeAt(at)) / 20_127_879 - 1) < 0.001); assert.ok(m.freeAt(at, 'old') > 1.6e6);
   assert.equal(m.columnAt(m.time(5)), 5); assert.equal(m.columnAt(m.time(5) - 1), 4); assert.equal(m.columnAt(Date.UTC(2009, 0, 1)), -1);
   const more = m.with(last, null, 48_000); assert.equal(more.cols, m.cols + 1); assert.ok(Math.abs(more.column(m.cols).reduce((a, b) => a + b, 0) / sum - 1) < 0.002); assert.equal(more.coins(m.cols, 300, 'old'), m.coins(m.cols - 1, 300, 'old')); assert.equal(more.freeAt(m.cols), m.freeAt(m.cols - 1), 'coins that never had a price stay as they were'); assert.equal(m.with(last, null, 48_000, undefined, { all: 7, old: 5 }).freeAt(m.cols, 'old'), 5);
   assert.equal(await readCost(new ArrayBuffer(3)), null); assert.equal(await unpack(new ArrayBuffer(64)), null);
 });
 
 test('what is left adds up to all the coins at every date, and only ever shrinks', async () => {
-  const t = (await readLeft(bytes('left.bin')))!; assert.ok(t); assert.equal(t.dates, 198);
-  for (const m of [0, 60, 120, 197]) { let s = 0; for (let d = 0; d < t.days; d++) s += t.left(d, m); assert.ok(Math.abs(s / t.supply[m]! - 1) < 0.002, `${s} of ${t.supply[m]} at ${m}`); }
+  const t = (await readLeft(bytes('left.bin')))!; assert.ok(t); assert.ok(t.dates >= 198);
+  for (const m of [0, 60, 120, t.dates - 1]) { let s = 0; for (let d = 0; d < t.days; d++) s += t.left(d, m); assert.ok(Math.abs(s / t.supply[m]! - 1) < 0.002, `${s} of ${t.supply[m]} at ${m}`); }
   for (let d = 400; d < t.days; d += 97) for (let m = t.since(d) + 1; m < t.dates; m++) assert.ok(t.left(d, m) <= t.left(d, m - 1) * 1.0001, `day ${d} grew at ${m}`);
   // 9 February to 6 March 2021 between $46,000 and $50,000: 895 thousand coins at the month's end, 35 thousand today.
   assert.equal(t.dateAt(Date.UTC(2021, 2, 1)), t.dateAt(Date.UTC(2021, 2, 30))); assert.equal(t.left(100, 0) > 0, true); assert.equal(t.left(t.days - 1, 10), 0);

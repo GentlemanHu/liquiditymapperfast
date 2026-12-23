@@ -194,7 +194,8 @@ test('a month\'s end: a newest date that was none gives way to it, and the month
   let sum = 0; for (let d = 0; d < t.days; d++) sum += t.left(d, t.dates - 1); assert.ok(Math.abs(sum / t.supply[t.dates - 1]! - 1) < 0.002);
   const two = (await readLeft(bytes('left.bin', (await run(next + DAY + 3 * H, ['left'])).dir).slice().buffer))!; assert.deepEqual([two.time(two.dates - 2), two.time(two.dates - 1)], [end + DAY, next + DAY]);
   type L = { date: string; supply: number; origins: { supply: number[] } };
-  for (const change of [(l: L) => { l.origins.supply.pop(); }, (l: L) => { l.supply += 5; }, (l: L) => { l.date = '2020-01-31'; }, (l: L) => { l.origins.supply[3000]! += 9000; l.supply += 9000; }]) { const r = await run(end + DAY + 3 * H, ['left'], { twist: (url, a) => { if (url.pathname.includes('/utxo-set/')) change(a as L); return a; } }); assert.ok(asItWas(r, 'left.bin')); assert.equal(r.behind.size, 1); }
+  // The first adds up and has a block too few: such an answer is not of the day's end.
+  for (const change of [(l: L) => { const { supply } = l.origins, last = supply.pop()!; supply[supply.length - 1]! += last; }, (l: L) => { l.supply += 5; }, (l: L) => { l.date = '2020-01-31'; }, (l: L) => { l.origins.supply[3000]! += 9000; l.supply += 9000; }]) { const r = await run(end + DAY + 3 * H, ['left'], { twist: (url, a) => { if (url.pathname.includes('/utxo-set/')) change(a as L); return a; } }); assert.ok(asItWas(r, 'left.bin')); assert.equal(r.behind.size, 1); }
 });
 
 test('the year\'s end: the coins mined in the new year have a file of their own once its first day is over', async () => {
