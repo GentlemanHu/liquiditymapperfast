@@ -198,6 +198,10 @@ const LOADED_COLUMN_MS = 250;
 const STEP_BACK = 0.12;
 /** The order drawn as the largest bubble where the map draws none to measure by (Trades off): BTC's, scaled with the coin. */
 const FULL_BUBBLE_USD = 25_000_000;
+/** The narrowest candle body, in px, with anything to see inside it: narrower, an outline alone is lost over the heat, so the candle is filled, on its halo. */
+const HOLLOW_LEAST = 5;
+/** How large the trades' circles and the liquidations' diamonds are on a map this wide, against a computer's: as wide as they are there on a phone's 300 px, they hid the price under them. */
+const markScale = (pw: number): number => Math.max(0.5, Math.min(1, pw / 620));
 /** Over more than this share of its stretch no order of the row's size is kept one by one: its sums are drawn. */
 const ROW_BARE = 0.5;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
@@ -421,7 +425,7 @@ export function stripeLanesOf(state: AppState, view: LiqView, width: number, com
   return { plan: stripePlan(pair, width, { least, alone: alone && viewKey(alone) !== viewKey(view) ? alone : null, takesGroup: view.group }), pair };
 }
 /** The width the book profile takes: its column, the strip in a compact map beside the liquidation column (`PROFILE_STRIP_W`), or 0. */
-export function profileColumnW(state: AppState): number { return !state.show.profile ? 0 : COMPACT && liqColumnShown(state) ? PROFILE_STRIP_W : PROFILE_W; }
+export function profileColumnW(state: AppState): number { return !state.show.profile ? 0 : COMPACT && (isPhone() || liqColumnShown(state)) ? PROFILE_STRIP_W : PROFILE_W; }
 /**
  * Where the profile column's Mirror box stands, for a map `pw` × `ph` (Karl, 2026-11-20: "it should pop up right besides the column that I'm
  * actually hovering over"): pointing at the profile column's left edge (`x`) and kept left of it, so over the liquidation column where that
@@ -1583,6 +1587,9 @@ export class HeatPane {
     }
   }
 
+  /** How many candles a map is framed on: 110, or on a narrow one as many as have room for a body beside its wick. */
+  #fitCandles(): number { return this.plotW > 0 ? Math.max(48, Math.min(110, Math.round(this.plotW / 5.5))) : 110; }
+
   /** Frame the most recent candles with the current price in the middle of the price axis (`fitPrices`). */
   fit(): void {
     this.#demo = null; this.#stopFling();
@@ -1594,14 +1601,15 @@ export class HeatPane {
     const tf = TIMEFRAMES[timeframe] ?? 3_600_000;
     // Only the latest contiguous run: stored candle history can have multi-day holes.
     let from = candles.length;
-    while (from > 0 && candles.length - from < 110 && (from === candles.length || candles[from]![0] - candles[from - 1]![0] <= tf * 3)) from--;
+    const most = this.#fitCandles();
+    while (from > 0 && candles.length - from < most && (from === candles.length || candles[from]![0] - candles[from - 1]![0] <= tf * 3)) from--;
     const recent = candles.slice(Math.max(0, from));
     const prices = fitPrices(recent, mark.price);
     // Neither candles nor a price yet (a start that did not wait for one): nothing to frame, so the view stays unset and the first frame
     // that has either frames it (`#render`), rather than a price axis around 1 that the price recentres but never widens.
     if (!prices) return;
     const now = pageNow();
-    let span = tf * Math.max(40, Math.min(110, recent.length || 80));
+    let span = tf * Math.max(40, Math.min(most, recent.length || 80));
     // With little depth to draw, frame what there is so the heatmap is visible rather than a sliver. The website's long history counts: a first
     // visit was framed on the minutes since it opened, one candle of an hourly chart (Karl, 2026-12-07).
     const since = this.hub.framedSince();
@@ -2956,7 +2964,7 @@ export class HeatPane {
       up = c[4] >= c[1];
       const at = state.candles.indexOf(c), found = this.#volumeAnalysis(state).found, z = found.sigma[at], unusual = state.highlight.on && found.flag[at] === 1;
       // The candle's volume is in coins (`CandleRow`): written as it always was in dollars mode, in the coin's own form in coins (app/units.ts).
-      if (phone) { detail = `O ${px(c[1])}  H ${px(c[2])}  L ${px(c[3])}  C ${px(c[4])}`; tail = `${t('Vol')} ${figure(c[5])}`; }
+      if (phone) { detail = isPhone() && !hovered ? '' : `O ${px(c[1])}  H ${px(c[2])}  L ${px(c[3])}  C ${px(c[4])}`; tail = `${t('Vol')} ${figure(c[5])}`; }
       else {
         detail = `O ${fmtPrice(c[1])}  H ${fmtPrice(c[2])}  L ${fmtPrice(c[3])}  C ${fmtPrice(c[4])}  ${t('Vol')} ${figure(c[5])}${unusual && Number.isFinite(z) ? `  ${t('({z}σ above its baseline)', { z: z!.toFixed(1) })}` : ''}`;
         // With the footprint on, the candle under the pointer says what its check found, or why it has none: no event and no data are different things.
@@ -3623,7 +3631,8 @@ export class HeatPane {
     }
     // Before the orders held, the chart market's prices a second, dashed (they are averages over a second, not each order).
     const held = tape.written > 0 ? (tape.segments[0]?.from ?? v.t1) : v.t1, series = this.hub.flow.get(state.marketId);
-    if (series && held > v.t0 && (Math.min(v.t1, held) - v.t0) / 1000 <= 200_000) {
+    const slot = pw * (TIMEFRAMES[state.timeframe] ?? 3_600_000) / (v.t1 - v.t0); // through candles this narrow the seconds' line only hides them
+    if (series && slot >= 10 && held > v.t0 && (Math.min(v.t1, held) - v.t0) / 1000 <= 200_000) {
       // Worked out again only when the market, the zoom, the seconds in view or the flow held change: never for a pointer move.
       const s0 = Math.floor(v.t0 / 1000), s1 = Math.floor(Math.min(v.t1, held) / 1000), key = `${state.marketId}|${ms}|${s0}|${s1}|${this.hub.flow.loads}`;
       if (this.#secondsRuns?.key !== key) this.#secondsRuns = { key, runs: secondsPath(sec => series.ownPrice(sec), s0, s1, ms, 10) };
@@ -4628,7 +4637,7 @@ export class HeatPane {
     if (!state.show.bubbles) return;
     const v = this.view, p = this.#palette, fade = 1 - 0.85 * this.#lodFrame.barAlpha;
     if (fade <= 0.02) return;
-    const limit = Math.max(40, Math.min(400, Math.round(pw / 9)));
+    const narrow = markScale(pw), limit = Math.max(narrow < 1 ? 16 : 40, Math.min(400, Math.round(pw / (narrow < 1 ? 16 : 9))));
     const s = state.tradeBubbles, shown = instrumentShown(state);
     const hidden = (print: Print): boolean => bubbleHidden(print, s) || !shown(print.id);
     const visible = this.#printsInView(this.#bubblesHeld, this.hub.prints, `${scaledUsd(s.minUsd)}|${s.side}|${shownKey(state)}`, pw, limit, hidden);
@@ -4637,7 +4646,7 @@ export class HeatPane {
     ctx.save();
     const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = this.#bubbleMax = ordered[ordered.length - 1]!.usd;
     for (const print of ordered) {
-      const x = v.xOf(print.t, pw), y = v.yOf(print.price, ph), r = bubbleRadius(print.usd, largest) * s.scale;
+      const x = v.xOf(print.t, pw), y = v.yOf(print.price, ph), r = Math.max(3, bubbleRadius(print.usd, largest) * s.scale * narrow);
       if (x < -r || x > pw + r) continue;
       this.#bubbles.push({ x, y, r, print });
     }
@@ -4705,8 +4714,7 @@ export class HeatPane {
     // While the trade dust or the PnL positions show, a candle is its outline and a thin wick: a filled body (and its halo) would hide the
     // orders or the positions' dots inside it (Karl, 2026-12-10, for the positions). Outline candles are outlines always; OHLC bars and the line
     // are drawn their own way (chart-type.ts).
-    const type = this.#drawnType(state), hollow = (this.#dustOn(state) && !this.#dustFailed) || this.positionsDrawn?.() === true;
-    const kind: CandleKind = type === 'bars' ? 'bars' : type === 'outline' ? 'outline' : hollow ? 'bare' : 'filled';
+    const type = this.#drawnType(state), over = (this.#dustOn(state) && !this.#dustFailed) || this.positionsDrawn?.() === true;
     // Where a slot has no room for a candle (`candleMinPx`) the candles drawn are longer ones made of them (`drawnTf`, `zoomedRows`; a user,
     // 2026-11-11: "need to be able to see candles on higher zoom outs"): hundreds of marks a pixel or two wide showed neither shape nor
     // direction (and a 45-day view of hourly ones was drawn at 14 frames a second, 2026-10-30). Only where even those would be too narrow
@@ -4715,6 +4723,7 @@ export class HeatPane {
     if (zoomed) narrowing = 0;
     const volume = zoomed ? null : this.#volumeAnalysis(state), hot = (i: number): boolean => volume !== null && state.highlight.on && volume.found.flag[i] === 1;
     const thin = !zoomed && bar < stickMinPx(screenRatio());
+    const hollow = over && candleBody(bar) >= HOLLOW_LEAST, kind: CandleKind = type === 'bars' ? 'bars' : type === 'outline' ? 'outline' : hollow ? 'bare' : 'filled';
     if (type === 'line' || thin) { this.#paintCloseLine(ctx, state, pw, ph, tf, footprintLayout(bar), narrowing, hot, thin); return; }
     // Every candle, the one still forming too, has the same body and stands in the middle of its slot, so the spacing is the same all along. With
     // the footprint on, it slides to the left of its slot and keeps a solid body, the row column takes the rest.
