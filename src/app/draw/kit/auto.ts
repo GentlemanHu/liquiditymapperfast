@@ -24,10 +24,17 @@ export function lastTurns(env: KitEnv, t0: number, t1: number, n: number, side?:
 export function twoAndTwo(env: KitEnv, t0: number, t1: number): Anchor[] | null {
   const v = inView(env, t0, t1), d = env.days; if (!v || !d) return null; for (const size of STEPS) { const z = zigzag(env.turns, size, v.a, v.b), h = z.filter(q => q.side === 'high').slice(-2), l = z.filter(q => q.side === 'low').slice(-2); if (h.length === 2 && l.length === 2) return [...h, ...l].map(q => anchorOf(d, q)); } return null;
 }
-/** The latest of the great moves in view between two neighbouring turns: the last one at least a third as large as the largest. */
+/**
+ * The latest of the great moves in view between two neighbouring turns: the last one at least a third as large as the largest. Turns that went back
+ * a third as far count as its ends, or a rise that has only begun to give back would be passed over for the one before it.
+ */
 export function largestSwing(env: KitEnv, t0: number, t1: number): [Turn, Turn] | null {
-  const v = inView(env, t0, t1); if (!v) return null;
-  for (const size of STEPS) { const z = zigzag(env.turns, size, v.a, v.b); if (z.length < 2) continue; const g = z.slice(1).map((q, i) => Math.abs(Math.log(q.p / z[i]!.p))), most = Math.max(...g); for (let i = g.length - 1; i >= 0; i--) if (g[i]! >= most / 3) return [z[i]!, z[i + 1]!]; } return null;
+  const v = inView(env, t0, t1), far = (z: readonly Turn[], i: number): number => Math.abs(Math.log(z[i + 1]!.p / z[i]!.p)); if (!v) return null;
+  for (const size of STEPS) {
+    const z = zigzag(env.turns, size, v.a, v.b); if (z.length < 2) continue; const most = Math.max(...z.slice(1).map((_, i) => far(z, i))), all = zigzag(env.turns, Math.min(size, most / 3), v.a, v.b);
+    for (let i = all.length - 2; i >= 0; i--) if (far(all, i) >= most / 3) return [all[i]!, all[i + 1]!];
+  }
+  return null;
 }
 /** The latest of the great turns in view: the last one at least a third as large as the largest, and older than three days. */
 export function greatTurn(env: KitEnv, t0: number, t1: number): Turn | null {

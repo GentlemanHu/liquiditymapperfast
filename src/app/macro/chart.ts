@@ -13,6 +13,7 @@ import { MacroView, priceTicks, withRoom, type Scale } from './scale.ts';
 import type { CostMap, Holders } from './data.ts';
 import { HALVINGS } from './fold.ts';
 import type { Turn } from './turns.ts';
+import type { OnDay } from './here.ts';
 import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
 
 /**
@@ -83,7 +84,7 @@ export class MacroChart {
   strips: readonly ChartStrip[] = [];
   cost: CostMap | null = null;
   /** How strongly the coins' cost is drawn (0 to 1), and how much of that is left while something is being drawn over it. */
-  tint = 1; #hush = 1; #hushTo = 1; #hushAt = 0;
+  tint = 1; #hush = 1; #hushTo = 1; #hushAt = 0; readonly #hushed = new Set<string>();
   holders: 'off' | Holders = 'off';
   ladder = false;
   halvings = true;
@@ -112,6 +113,12 @@ export class MacroChart {
   /** A line pulled to another multiple by its tag. */
   onPull: (id: string, by: number, done: boolean) => void = () => {};
   onMenu: (e: MouseEvent, region: Region) => void = () => {};
+  /** A price rested on, on the axis or the column beside it; null when the pointer leaves them or takes hold of something. */
+  onPrice: (price: number | null, y: number) => void = () => {};
+  /** Days lit up while a price is rested on: what is left there of each day's coins, all of it at a loss or in profit now. */
+  glow: { readonly on: readonly OnDay[]; readonly loss: boolean } | null = null;
+  /** What is left of every day's coins, as discs along the price; empty when the layer is off. */
+  stay: readonly OnDay[] = [];
 
   #w = 0; #h = 0;
   #frame = 0; #overFrame = 0;
@@ -158,8 +165,8 @@ export class MacroChart {
     for (const c of [this.base, this.over]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   }
 
-  /** The coins' cost steps back while a tool is in hand or a drawing selected, so that lines over it read. */
-  hush(on: boolean): void { const to = on ? 0.55 : 1; if (to === this.#hushTo) return; this.#hushTo = to; this.#hushAt = performance.now(); if (reducedMotion() || document.hidden) this.#hush = to; this.invalidate(); }
+  /** The coins' cost steps back while a tool is in hand, a drawing selected or a price rested on, so that what lies over it reads. */
+  hush(why: 'draw' | 'price', on: boolean): void { if (on) this.#hushed.add(why); else this.#hushed.delete(why); const to = this.#hushed.size ? 0.5 : 1; if (to === this.#hushTo) return; this.#hushTo = to; this.#hushAt = performance.now(); if (reducedMotion() || document.hidden) this.#hush = to; this.invalidate(); }
   #settle(now: number): void { if (this.#hush === this.#hushTo) return; const left = this.#hushTo - this.#hush, k = Math.min(1, Math.max(0.02, (now - this.#hushAt) / 260)); this.#hush = Math.abs(left) < 0.02 || k >= 1 ? this.#hushTo : this.#hush + left * k; this.invalidate(); }
   invalidate(): void { this.#baseDirty = true; if (!this.#frame && this.#w > 0) this.#frame = requestAnimationFrame(now => this.#tick(now)); }
   invalidateOver(): void { if (!this.#frame && !this.#overFrame) this.#overFrame = requestAnimationFrame(() => { this.#overFrame = 0; this.#paintOver(); }); }
@@ -284,7 +291,7 @@ export class MacroChart {
     ctx.globalAlpha = 1;
     paintWatermark(ctx, p, pw, ph, this.host.title());
     if (this.halvings) this.#paintHalvings(ctx, p, pw, ph);
-    this.#paintArcs(ctx, p, pw, ph);
+    this.#paintArcs(ctx, p, pw, ph); if (this.stay.length) { const last = this.days.c[this.days.n - 1]!; for (const loss of [true, false]) this.#paintDiscs(ctx, this.stay.filter(q => this.days.c[q.day]! > last === loss), loss, p, pw, ph, 1); }
     this.#paintCandles(ctx, bars, p, pw, ph);
     for (const l of this.lines) this.#paintLine(ctx, l, pw, ph, v, 0, p);
     this.#paintBubbles(ctx, p, pw, ph);
@@ -387,6 +394,14 @@ export class MacroChart {
     ctx.restore(); this.#named = taken;
   }
 
+  /** Coins by the day they last moved, on the price of that day: the area is the coins, on one scale for every price and every day. Days lit up (`lit`) grow where even the largest would be too small to see. */
+  #paintDiscs(ctx: CanvasRenderingContext2D, on: readonly OnDay[], loss: boolean, p: Palette, pw: number, ph: number, least: number, lit = false): void {
+    const v = this.view, { from, c } = this.days, young = this.days.n - 30, seen: { x: number; y: number; r: number; young: boolean }[] = [], top = lit ? Math.max(...on.map(q => q.coins), 1) : 0, by = lit ? Math.max(1, 9 / (14 * Math.sqrt(top / 1e5))) : 1; ctx.save(); ctx.fillStyle = loss ? LOSS : PROFIT; ctx.strokeStyle = loss ? (p.dark ? '#c084fc' : '#7e22ce') : (p.dark ? '#2dd4bf' : '#0f766e');
+    for (const q of on) { const r = 14 * by * Math.sqrt(q.coins / 1e5); if (r < least || q.day >= this.days.n) continue; const x = v.xOf(from + (q.day + 0.5) * DAY, pw); if (x > -40 && x < pw + 40) seen.push({ x, y: v.yOf(c[q.day]! * this.factor(q.day), ph), r: Math.min(34, r), young: q.day >= young }); }
+    seen.sort((a, b) => b.r - a.r);
+    // Coins of the last month move on every day: rings only, so that they are not read as held.
+    for (const q of seen.slice(0, 900)) { ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 2 * Math.PI); if (lit) { ctx.save(); ctx.globalAlpha = 0.85; ctx.strokeStyle = p.bg; ctx.lineWidth = 3.6; ctx.stroke(); ctx.restore(); } ctx.globalAlpha = q.young ? 0.05 : lit ? 0.4 : 0.26; ctx.fill(); ctx.globalAlpha = 0.9; ctx.lineWidth = q.r > 4 ? 1.4 : 0.8; ctx.stroke(); } ctx.restore();
+  }
   #paintBubbles(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
     for (const b of this.bubblesIn()) {
       ctx.globalAlpha = 0.28; ctx.fillStyle = p.poc; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 2 * Math.PI); ctx.fill();
@@ -591,6 +606,7 @@ export class MacroChart {
       ctx.fillStyle = s.color; ctx.fillRect(6, top + 9, 7, 7); ctx.fillStyle = p.text; ctx.fillText(name, 17, top + 7); ctx.fillText(said, 25 + wide, top + 7); ctx.font = FONT; ctx.fillStyle = p.muted; ctx.fillText(stands, 33 + wide + ctx.measureText(said).width, top + 7);
       if (y && Number.isFinite(value) && x >= 0 && x <= pw) { ctx.fillStyle = p.bg; ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y(value), 3, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
     });
+    if (this.glow && this.flat === 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.clip(); this.#paintDiscs(ctx, this.glow.on, this.glow.loss, p, pw, this.plotH, 1.2, true); ctx.restore(); }
     if (this.flat === 0) this.host.paintEditing(ctx, this.projection);
     if (!q || q.region === 'axis') { if (q) this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'ladder') { ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); line(ctx, 0, Math.round(q.y) + 0.5, this.#w - AXIS_W, Math.round(q.y) + 0.5); ctx.setLineDash([]); this.#paintPriceTag(ctx, q.y, p); return; }
@@ -611,6 +627,8 @@ export class MacroChart {
   // ---- hands -----------------------------------------------------------------------------------------------------------------------
 
   #at(e: { clientX: number; clientY: number }): { x: number; y: number } { const b = this.over.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
+  #priced = false;
+  #tellPrice(on: boolean): void { const q = this.pointer, at = on && q && this.flat === 0 && this.days.n > 0 && (q.region === 'ladder' || q.region === 'axis') && q.y > 0 && q.y < this.plotH ? q.y : null; if (at === null && !this.#priced) return; this.#priced = at !== null; this.onPrice(at === null ? null : this.view.pOf(at, this.plotH), at ?? 0); }
   #point(e: PointerEvent): void { const { x, y } = this.#at(e); this.pointer = { x, y, region: this.regionAt(x, y), touch: e.pointerType === 'touch', alt: e.altKey }; }
 
   #listen(): void {
@@ -640,7 +658,7 @@ export class MacroChart {
       }
       if (hand && was) {
         if (!hand.moved && Math.hypot(q.x - hand.x, q.y - hand.y) < (q.touch ? 8 : 3)) return;
-        hand.moved = true; const dx = q.x - was.x, dy = q.y - was.y;
+        hand.moved = true; this.#tellPrice(false); const dx = q.x - was.x, dy = q.y - was.y;
         if (hand.mode === 'tool') { this.tools!.move(q.x, q.y, q.alt, q.touch); this.invalidate(); return; }
         if (hand.mode === 'pan') {
           v.pan(dx, 0, pw, ph); if (!this.auto) v.pan(0, dy, pw, ph);
@@ -654,7 +672,7 @@ export class MacroChart {
         this.#hold(); this.#changedView(); return;
       }
       if (this.flat === 0 && q.region === 'plot') this.tools?.move(q.x, q.y, q.alt, q.touch); else this.tools?.leave();
-      this.#showCursor(); this.invalidateOver();
+      this.#showCursor(); this.#tellPrice(true); this.invalidateOver();
     });
     const end = (e: PointerEvent, taken: boolean): void => {
       const h = hand; held.delete(e.pointerId); if (held.size < 2) pinch = null; if (held.size) return;
@@ -670,7 +688,7 @@ export class MacroChart {
     };
     over.addEventListener('pointerup', e => end(e, false));
     over.addEventListener('pointercancel', e => end(e, true));
-    over.addEventListener('pointerleave', () => { if (held.size) return; this.pointer = null; this.tools?.leave(); this.invalidateOver(); });
+    over.addEventListener('pointerleave', () => { if (held.size) return; this.pointer = null; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });
     over.addEventListener('wheel', e => {
       e.preventDefault(); this.#stop(); const { x, y } = this.#at(e), region = this.regionAt(x, y), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1, dy = clamp(e.deltaY * unit, -240, 240), dx = clamp(e.deltaX * unit, -240, 240);
       if (Math.abs(dx) > Math.abs(dy) && !e.shiftKey) v.pan(-dx, 0, this.plotW, this.plotH);

@@ -1,5 +1,5 @@
 import { t, tn } from '../i18n.ts';
-import { el } from '../dom.ts';
+import { el, setHidden } from '../dom.ts';
 import { HoverCard } from '../hovercard.ts';
 import { closePanel, heading, note, openPanel } from '../ui.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -9,6 +9,7 @@ import { gauge, turnGauge } from './bar.ts';
 import { casesOf, type Case } from './record.ts';
 import { changeText, dayWords, macroPrice, shareText } from './dates.ts';
 import type { MacroPage, Ready } from './page.ts';
+import { GREAT, paintTags, tagsOf, tagsSaid } from './tags.ts';
 
 /**
  * What an indicator is, said in three depths: a card under the pointer on its instrument, a pop-up with its whole past and record, and the
@@ -41,15 +42,16 @@ export class Cards {
   open(id: string, at: HTMLElement): void {
     const i = indicator(id); if (!i) return; this.#hover?.hide(); this.page.want(id); this.#open = id;
     openPanel(at, { title: i.name(), width: 470, align: 'left', stays: true, onClose: () => { if (this.#open === id) this.#open = null; } }, (_tools, body) => {
-      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = gauge();
+      const spark = el('canvas', { class: 'mc-spark big' }), said = el('p', { class: 'mc-said' }), record = el('div', { class: 'mc-record' }), dial = gauge(), tags = el('canvas', { class: 'mc-spark mc-tags', role: 'img' }), tagged = el('p', { class: 'panel-note' }), great = el('div', {}, heading(t('On the great highs and lows')), tags, tagged);
       const fill = (): boolean => {
         const r = this.page.make(id); if (!r) return false;
         const day = this.page.day, v = r.made.read[day]!, place = r.place[day]!; paintSpark(spark, r, this.page.days, day, this.page, true); turnGauge(dial, this.page.reading(id));
         said.replaceChildren(dial as unknown as Node, el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}`);
+        const own = tagsOf(this.page.turnsFrom(GREAT), r.made.read, this.page.days.n); setHidden(great, own.length < 2); if (own.length >= 2) { const words = tagsSaid(own, v, i.say); tags.setAttribute('aria-label', words); tagged.textContent = `${words} ${t('Which days they were is known only now.')}`; paintTags(tags, own, this.page.days, v, r.since, !!i.log || i.over, this.page.palette, i.say); }
         record.replaceChildren(...this.#record(r)); return true;
       };
       const s = this.page.settings.state, draw = toggle(t('Draw it'), s.on.includes(id), on => this.page.setOn(id, on)), pin = toggle(t('Keep in the bar'), s.pins.includes(id), on => this.page.setPin(id, on));
-      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), spark, said, el('div', { class: 'mc-choices' }, draw, pin), heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record);
+      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), spark, said, el('div', { class: 'mc-choices' }, draw, pin), great, heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record);
       if (!fill()) { said.textContent = t('Loading its past…'); const wait = window.setInterval(() => { if (!spark.isConnected || fill()) window.clearInterval(wait); }, 120); }
       requestAnimationFrame(() => { fill(); });
     });

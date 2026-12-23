@@ -41,6 +41,8 @@ export interface MacroSettings {
   fold: '' | FoldBy;
   /** Marks on the chart: the great highs and lows named, the halvings, days old coins moved. */
   turns: boolean; halvings: boolean; woke: boolean;
+  /** A disc on every day for the coins that moved then and not since. */
+  stay: boolean;
   draw: DrawSettings;
   /** What the magnet catches beside the candles' prices: the highs and lows that mattered, what the coins cost, the lines drawn. */
   catches: Catches;
@@ -54,7 +56,7 @@ export interface MacroSettings {
 export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
   grain: 'auto', scale: 'log', on: ['sma200w', 'realized'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
-  by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false,
+  by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
   draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tray: true,
 };
 
@@ -77,7 +79,7 @@ export function readMacroSettings(saved: unknown): MacroSettings {
     holders: oneOf(s.holders, ['off', 'all', 'old'] as const, d.holders), tint: typeof s.tint === 'number' && s.tint >= 0.15 && s.tint <= 1 ? s.tint : d.tint, ladder: flag(s.ladder, d.ladder),
     measure: typeof s.measure === 'string' && (s.measure === '' || ID.test(s.measure)) ? s.measure : d.measure,
     fold: oneOf(s.fold, ['', ...FOLDS] as const, d.fold),
-    turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke),
+    turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke), stay: flag(s.stay, d.stay),
     draw: readDrawSettings(s.draw), catches: Object.fromEntries((Object.keys(CATCHES) as (keyof Catches)[]).map(k => [k, flag(c[k], CATCHES[k])])) as unknown as Catches,
     ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tray: flag(s.tray, d.tray),
   };

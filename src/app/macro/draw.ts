@@ -192,7 +192,7 @@ export class MacroDraw {
     const words = draw.message?.text ?? draw.hint(touch), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
     if (hand && this.#sayGlyph.dataset.tool !== hand.id) { this.#sayGlyph.dataset.tool = hand.id; this.#sayGlyph.replaceChildren(pictureOf(hand.glyph)); } setHidden(this.#sayGlyph, !hand);
     setHidden(this.#done, !(draw.tool && draw.most > draw.least && placed >= draw.least && !draw.pen)); setHidden(this.#back, !placed || draw.pen); setHidden(this.#cancel, !draw.tool);
-    page.chart.hush(draw.tool !== null || draw.selected !== null); this.#fly.sync(); this.#judge(); this.#card.sync(); this.#listOpen?.render((tools, body) => this.#listInto(tools, body)); this.place();
+    page.chart.hush('draw', draw.tool !== null || draw.selected !== null); this.#fly.sync(); this.#judge(); this.#card.sync(); this.#listOpen?.render((tools, body) => this.#listInto(tools, body)); this.place();
   }
   /** The days, the coin or what is on the chart changed. */
   refresh(): void { this.evidence = null; this.sync(); }

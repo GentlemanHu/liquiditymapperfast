@@ -23,6 +23,7 @@ import { Cards } from './cards.ts';
 import { Replay } from './replay.ts';
 import { FoldChart } from './fold-chart.ts';
 import { Survived } from './survived.ts';
+import { HereCard } from './here-card.ts';
 import { MacroDraw } from './draw.ts';
 import { pressed } from './keys.ts';
 
@@ -44,7 +45,7 @@ export class MacroPage {
   readonly root = el('section', { class: 'macro', hidden: true, ariaLabel: t('Macro view') });
   readonly settings = new MacroStore();
   readonly chart: MacroChart; readonly bar: MacroBar;
-  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly drawing: MacroDraw;
+  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw;
   readonly #stage = el('div', { class: 'mc-stage' });
   #coin: MacroCoin = 'BTC'; #file: PriceFile | null = null; #days: Days = emptyDays(); #cut: Days = emptyDays();
   #chain = new Map<string, ChainSeries>(); #aligned = new Map<string, Float64Array>(); #asked = new Set<string>();
@@ -60,7 +61,7 @@ export class MacroPage {
     this.chart = new MacroChart({ palette: () => this.#palette, candles: () => this.#candles(), title: () => `${this.#coin}/USD`, paintDrawings: (ctx, pr) => this.drawing.paint(ctx, pr), paintEditing: (ctx, pr) => this.drawing.paintOver(ctx, pr) });
     const chart = this.chart;
     this.#cards = new Cards(this);
-    this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.drawing = new MacroDraw(this);
+    this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
     this.#legend = new Legend(chart, {
       coin: () => this.#coin, title: () => this.#coin, about: (at, id) => this.#cards.open(id, at), remove: id => this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }),
       measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, sources: short => this.#sources(short),
@@ -79,6 +80,7 @@ export class MacroPage {
     chart.onView = () => { this.bar.spans(); this.#place(); this.#say(); };
     chart.onPull = (key, by, done) => this.#pull(key, by, done);
     chart.onBand = (lo, hi, done) => this.#survived.band(lo, hi, done);
+    chart.onPrice = (p, y) => this.#here.point(p, y);
     chart.onClick = (x, y, region) => { void this.#click(x, y, region); };
     window.addEventListener('keydown', e => { if (this.#shown && pressed(this, e)) e.preventDefault(); });
     this.settings.subscribe((_, changed) => this.#changed(changed));
@@ -252,7 +254,8 @@ export class MacroPage {
     chart.cost = btc ? this.#cost : null; chart.holders = btc ? s.holders : 'off'; chart.tint = s.tint; chart.ladder = btc && s.ladder && s.holders !== 'off'; chart.halvings = s.halvings && btc;
     chart.turns = s.turns ? [...this.#range(), ...this.#turns.filter(q => q.size >= 0.35)] : []; chart.bubbles = this.#asOf === null ? this.#bubbles : this.#bubbles.filter(b => b.day < n);
     const m = s.measure ? this.#ready.get(s.measure) : null; if (m && chart.measure) chart.measure = { name: m.i.name(), ref: times(m.made.lines[0]!.data, this.by(s.measure)).subarray(0, n) };
-    this.#fold.refresh(); this.#survived.refresh(); this.drawing.refresh();
+    chart.stay = btc && s.stay ? this.#here.everyDay() : [];
+    this.#fold.refresh(); this.#survived.refresh(); this.#here.refresh(); this.drawing.refresh();
     this.#place(); this.#say(); this.bar.sync(); chart.invalidate();
   }
   /** The highest price so far and the lowest since: where the price is now lies between them, so they are named before all other turns. */
@@ -345,8 +348,8 @@ export class MacroPage {
   }
   #marksMenu(at: HTMLElement): void {
     const s = this.settings.state, btc = this.#coin === 'BTC';
-    openMenu(at, [{ id: 'turns', label: t('Great highs and lows'), checked: s.turns }, ...(btc ? [{ id: 'halvings', label: t('Halvings'), checked: s.halvings }, { id: 'woke', label: t('Days old coins moved'), checked: s.woke, tip: t('A circle for each day on which many coins moved that had lain for five years or more. Press one to see where they had come from') }] : [])], '', {
-      onPreview: () => {}, onSelect: id => { const k = id as 'turns' | 'halvings' | 'woke'; this.settings.set({ [k]: !s[k] }); },
+    openMenu(at, [{ id: 'turns', label: t('Great highs and lows'), checked: s.turns }, ...(btc ? [{ id: 'halvings', label: t('Halvings'), checked: s.halvings }, { id: 'stay', label: t('What is left of each day’s coins'), checked: s.stay, tip: t('A disc on every day, as large as the coins that moved then and have not moved since: purple where they are at a loss now, teal in profit') }, { id: 'woke', label: t('Days old coins moved'), checked: s.woke, tip: t('A circle for each day on which many coins moved that had lain for five years or more. Press one to see where they had come from') }] : [])], '', {
+      onPreview: () => {}, onSelect: id => { const k = id as 'turns' | 'halvings' | 'woke' | 'stay'; this.settings.set({ [k]: !s[k] }); },
     }, 'left', { title: t('Marks') });
   }
   setOn(id: string, on: boolean): void { const s = this.settings.state; this.settings.set({ on: on ? [...s.on.filter(x => x !== id), id].slice(-MOST_ON) : s.on.filter(x => x !== id) }); }

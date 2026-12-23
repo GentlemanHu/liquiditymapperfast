@@ -59,7 +59,7 @@ const OLD: Published = { at: 0, by: '', sure: 'old' };
 /** The Cointime paper's lines all have its date. */
 const COINTIME = on(day(2023, 8, 24), 'David Puell, James Check');
 
-const x2 = (v: number): string => multipleText(v), num = (d: number) => (v: number): string => v.toFixed(Math.abs(v) >= 100 ? 0 : d), pct = (v: number): string => shareText(v);
+const x2 = (v: number): string => multipleText(v), num = (d: number) => (v: number): string => v.toFixed(Math.abs(v) >= 100 ? 0 : d).replace('-', '−'), pct = (v: number): string => shareText(v);
 const monthly = (a: Float64Array): Float64Array => times(sma(a.map(v => Number.isFinite(v) ? v : 0), 30), 30);
 const zip = (a: Float64Array, b: Float64Array, f: (a: number, b: number) => number): Float64Array => Float64Array.from({ length: a.length }, (_, i) => { const v = f(a[i]!, b[i]!); return Number.isFinite(v) ? v : NaN; });
 const sum = (all: readonly Float64Array[]): Float64Array => Float64Array.from({ length: all[0]!.length }, (_, i) => all.reduce((s, a) => s + (Number.isFinite(a[i]!) ? a[i]! : 0), 0));
