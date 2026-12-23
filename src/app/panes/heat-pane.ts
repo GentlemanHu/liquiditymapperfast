@@ -513,7 +513,7 @@ export interface EdgeMarks {
   hit(x: number, y: number, finger: boolean): boolean;
   /** The pointer is on one at `x`; null: it has left it. */
   point(x: number | null): void;
-  /** `began`: when the press did (performance.now()); `origin`: the plot's corner in the window. */
+  /** `began`: when the press did, or for a finger the earliest it can have (performance.now()); `origin`: the plot's corner in the window. */
   press(x: number, finger: boolean, began: number, origin: { readonly left: number; readonly top: number }): void;
 }
 
@@ -7747,7 +7747,8 @@ export class HeatPane {
         if (this.#tableHover !== null) { this.#hoverTable(null); return; }
         // Placing an anchor: a tap shows where it would go, and Place here puts it there (a finger covers the candle it lands on).
         if ((this.store.state.vwapAnchoring || this.store.state.profileAnchoring) && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH) { this.onAnchorPreview?.(this.view.tOf(p.x, this.plotW)); return; }
-        if (this.#edgeMarkAt(p.x, p.y, true)) { this.#unpin(); this.#pressEdge(p.x, true, performance.now()); swallowClick(); return; }
+        // (A finger that stayed longer than this would have been a hold: touch.ts.)
+        if (this.#edgeMarkAt(p.x, p.y, true)) { this.#unpin(); this.#pressEdge(p.x, true, performance.now() - 420); swallowClick(); return; }
         if (this.#bands.onHeader(p.x, p.y) || this.#onHiddenTag(p.x, p.y)) { this.onTopProfile(); return; }
         // The pinned card takes a finger's taps too: near its close key (a finger's reach around it) one lets it go, anywhere on it one does nothing.
         const pinned = this.#pinRect;

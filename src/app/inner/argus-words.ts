@@ -1,4 +1,4 @@
-import { anchorDay, clock, fixedFormat, startOfDay } from '../format.ts';
+import { anchorDay, clock, clockYear, fixedFormat, startOfDay } from '../format.ts';
 import { t, tn } from '../i18n.ts';
 import type { ArgusEnd, ArgusNow, Count } from './argus-state.ts';
 import type { ArgusKind, ArgusWarning } from './files.ts';
@@ -31,22 +31,31 @@ export function legendWords(says: Says): string {
   if (says.running.length) return [ARGUS, ...phrases(says, kindPhrase), minutesLeft(says.left)].join(' · ');
   return says.overdue ? lookedWords(says.checked) : '';
 }
+/** How long an hour still has, and when it ends. */
+export const untilWords = (left: number, until: number): string => t('{n} min left, until {time}', { n: left, time: clock(until) });
 const lookedWords = (checked: number): string => t('Argus last looked at {time}', { time: lookedAt(checked) });
 /** What its clock says when it is pointed at, and to a screen reader. */
 export function clockWords(says: Says): string {
   if (says === 'loading') return t('Loading…'); if (says === 'missing') return t('Argus cannot be reached right now.'); if (says === 'replay') return t('Argus rests during a replay.');
-  if (says.running.length) return `${phrases(says, kindName).join('. ')}. ${t('{n} min left, until {time}', { n: says.left, time: clock(says.until) })}`;
+  if (says.running.length) return `${phrases(says, kindName).join('. ')}. ${untilWords(says.left, says.until)}`;
   return says.overdue ? lookedWords(says.checked) : t('No warning. Checked {time}', { time: lookedAt(says.checked) });
 }
 
 /** A mark's one line: what was said and when; or how many stand there together, from the first to the last. */
 export function markWords(set: readonly ArgusWarning[]): string {
-  const first = set[0]!, last = set[set.length - 1]!; if (set.length === 1) return `${kindName(first.kind)} · ${clock(first.t, true)}`;
-  return `${tn(set.length, '{n} warning', '{n} warnings')} · ${clock(first.t, true)} – ${clock(last.t, startOfDay(first.t) !== startOfDay(last.t))}`;
+  const first = set[0]!, last = set[set.length - 1]!; if (set.length === 1) return `${kindName(first.kind)} · ${clockYear(first.t)}`;
+  return `${manyWords(set.length)} · ${clockYear(first.t)} – ${startOfDay(first.t) === startOfDay(last.t) ? clock(last.t) : clockYear(last.t)}`;
 }
-/** How a warning ended. `left`: the minutes its hour still has. */
-export function endWords(end: ArgusEnd, left: number): string {
-  return end === 'came' ? t('It came true.') : end === 'not' ? t('It did not come true.') : end === 'open' ? t('How it ended is not known.') : t('The hour is not over: {n} min left.', { n: left });
+export const manyWords = (n: number): string => tn(n, '{n} warning', '{n} warnings');
+/** How a warning ended. `left`: the minutes its hour still has, null in a replay, where they are not counted. */
+export function endWords(end: ArgusEnd, left: number | null): string {
+  switch (end) {
+    case 'came': return t('It came true.');
+    case 'not': return t('It did not come true.');
+    case 'soon': return t('Its hour is over. How it ended comes in a few minutes.');
+    case 'open': return t('How it ended is not known.');
+    case 'runs': return left === null ? t('Its hour is not over yet.') : t('Its hour is not over: {n} min left.', { n: left });
+  }
 }
 /** How many of the last ones came true: a count of what was, not of what comes. */
 export const countWords = (c: Count): string => c.kind === null ? t('Of the last {n} warnings, {m} came true.', { n: c.n, m: c.came }) : t('Of the last {n} warnings of this kind, {m} came true.', { n: c.n, m: c.came });

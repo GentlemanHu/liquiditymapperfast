@@ -34,8 +34,8 @@ export function paintMark(ctx: CanvasRenderingContext2D, x: number, y: number, f
 export interface MarksHost {
   /** The warnings as known at the moment shown, oldest first, always the same list while nothing in it changed; null: nothing to show. */
   list(): readonly ArgusWarning[] | null;
-  /** The one a card or a row of the panel speaks of, and whether its card is open. */
-  lit(): { readonly t: number; readonly card: boolean } | null;
+  /** Those a card or a row of the panel speaks of, from the first to the last, and whether it is a card. */
+  lit(): { readonly from: number; readonly to: number; readonly card: boolean } | null;
   /** `box`: the hours after them, in window pixels. */
   press(set: readonly ArgusWarning[], box: { left: number; right: number; top: number; bottom: number }, began: number): void;
 }
@@ -57,15 +57,15 @@ export class ArgusMarks implements EdgeMarks {
   }
 
   light(ctx: CanvasRenderingContext2D, row: EdgeRow): void {
-    const lit = this.host.lit(), under = this.#x === null ? null : this.#near(this.#x, REACH.mouse.x), named = lit && this.#marks.find(m => this.#list[m.from]!.t <= lit.t && lit.t <= this.#list[m.to]!.t), p = row.palette;
-    if (!under && !named) return; ctx.save();
-    for (const m of new Set([under, named])) if (m) {
+    const lit = this.host.lit(), under = this.#x === null ? null : this.#near(this.#x, REACH.mouse.x), named = lit ? this.#marks.filter(m => this.#list[m.from]!.t <= lit.to && lit.from <= this.#list[m.to]!.t) : [], p = row.palette;
+    if (!under && !named.length) return; ctx.save();
+    for (const m of new Set(under ? [...named, under] : named)) {
       // The hours it speaks of, along the axis; then the mark itself, larger.
-      ctx.fillStyle = p.text; for (let i = m.from; i <= m.to; i++) { const w = this.#list[i]!; if (m === under || w.t === lit?.t) { const from = Math.max(row.from, this.#xOf(w.t)), to = Math.min(row.w, this.#xOf(w.t + ARGUS_HOLDS)); if (to > from) ctx.fillRect(from, this.#y(row) - 1, to - from, 2); } }
+      ctx.fillStyle = p.text; for (let i = m.from; i <= m.to; i++) { const w = this.#list[i]!; if (m === under || lit && lit.from <= w.t && w.t <= lit.to) { const from = Math.max(row.from, this.#xOf(w.t)), to = Math.min(row.w, this.#xOf(w.t + ARGUS_HOLDS)); if (to > from) ctx.fillRect(from, this.#y(row) - 1, to - from, 2); } }
       const x = this.#xOf(m.t); if (!this.#shown(x)) continue; ctx.save(); ctx.translate(Math.floor(x) + 0.5, this.#y(row)); ctx.scale(1.45, 1.45); paintMark(ctx, 0, 0, m.form, m.to > m.from, p.text, p.panel); ctx.restore();
     }
     ctx.restore();
-    if (under && !(lit?.card && under === named)) paintInfoBox(ctx, [{ text: markWords(this.#list.slice(under.from, under.to + 1)) }], this.#xOf(under.t), row.y - 8, { x0: 0, y0: 0, x1: row.w, y1: row.y }, p, { placement: 'up' });
+    if (under && !(lit?.card && named.includes(under))) paintInfoBox(ctx, [{ text: markWords(this.#list.slice(under.from, under.to + 1)) }], this.#xOf(under.t), row.y - 8, { x0: 0, y0: 0, x1: row.w, y1: row.y }, p, { placement: 'up' });
   }
 
   hit(x: number, y: number, finger: boolean): boolean { const row = this.#row, r = finger ? REACH.finger : REACH.mouse; return row !== null && y >= this.#y(row) - r.up && y <= this.#y(row) + r.down && this.#near(x, r.x) !== null; }

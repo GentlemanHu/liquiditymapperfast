@@ -1,5 +1,6 @@
 import { el } from '../dom.ts';
 import { setTip } from '../tip.ts';
+import type { Mark } from './argus-state.ts';
 import { ARGUS, clockWords, type Says } from './argus-words.ts';
 
 /**
@@ -14,11 +15,17 @@ export class ArgusRing {
   /** Sixty steps to the round, one a minute. */
   readonly #rest = shape('circle', { class: 'ar-arc', cx: '10', cy: '10', r: '8', pathLength: '60' }); readonly #minutes = shape('text', { x: '10', y: '13.1' });
   #key = '';
-  constructor() { this.root.append(shape('circle', { class: 'ar-track', cx: '10', cy: '10', r: '8', pathLength: '60' }), this.#rest, this.#minutes); }
+  constructor() { this.root.append(shape('circle', { class: 'ar-track-ring', cx: '10', cy: '10', r: '8', pathLength: '60' }), this.#rest, this.#minutes); }
   turn(says: Says): void {
     const now = typeof says === 'object' ? says : null, look = now?.running.length ? 'runs' : says === 'missing' || now?.overdue ? 'late' : 'rest', left = now?.left ?? 0, key = `${look}${left}`; if (key === this.#key) return; this.#key = key;
     this.root.setAttribute('data-state', look); this.#rest.setAttribute('stroke-dasharray', `0 ${60 - left} ${left}`); this.#minutes.textContent = left ? String(left) : '';
   }
+}
+
+/** A mark of a warning as the time axis has it (argus-paint.ts), for a row or a line of words. */
+export function markIcon(form: Mark['form']): SVGElement {
+  const root = shape('svg', { class: 'ar-mark', viewBox: '0 0 9 9', 'aria-hidden': 'true' }); root.append(shape('circle', { cx: '4.5', cy: '4.5', r: '3.5', fill: form === 'full' ? 'currentColor' : 'none', stroke: 'currentColor' }));
+  if (form === 'half') root.append(shape('path', { d: 'M4.5 1a3.5 3.5 0 0 0 0 7z', fill: 'currentColor' })); return root;
 }
 
 /** Its place in the bar: one button, as wide whatever it says, which opens all of it. */

@@ -40,22 +40,25 @@ export const sameList = (a: readonly ArgusWarning[], b: readonly ArgusWarning[])
 export interface ArgusNow { readonly running: readonly ArgusWarning[]; readonly left: number; readonly until: number; readonly checked: number; readonly overdue: boolean }
 export function argusNow(file: ArgusFile, at: number): ArgusNow {
   const running = file.warnings.filter(w => w.t <= at && at < w.t + ARGUS_HOLDS).reverse(), until = running.length ? running[0]!.t + ARGUS_HOLDS : 0;
-  return { running, left: running.length ? Math.min(60, Math.max(1, Math.ceil((until - at) / MINUTE))) : 0, until, checked: file.checked, overdue: at - file.checked > OVERDUE_MS };
+  return { running, left: running.length ? leftOf(running[0]!, at) : 0, until, checked: file.checked, overdue: at - file.checked > OVERDUE_MS };
 }
 /** How long until the minutes left change (ms), with a warning running. */
 export const nextMinute = (now: ArgusNow, at: number): number => Math.max(1, now.until - at - (now.left - 1) * MINUTE);
 
-/** How a warning ended: its hour still runs, it came true, it did not, or its hour is over and how it ended is not known. */
-export type ArgusEnd = 'runs' | 'came' | 'not' | 'open';
-export const endOf = (w: ArgusWarning, at: number): ArgusEnd => at < w.t + ARGUS_HOLDS ? 'runs' : w.came === null ? 'open' : w.came ? 'came' : 'not';
+/** How a warning ended: its hour still runs, it came true, it did not; `soon`: its hour is just over, and what that brought has not come yet; `open`: it is not known. */
+export type ArgusEnd = 'runs' | 'soon' | 'came' | 'not' | 'open';
+const SOON_MS = 30 * MINUTE;
+export const endOf = (w: ArgusWarning, at: number): ArgusEnd => at < w.t + ARGUS_HOLDS ? 'runs' : w.came !== null ? w.came ? 'came' : 'not' : w.after === null && at < w.t + ARGUS_HOLDS + SOON_MS ? 'soon' : 'open';
+/** The minutes a warning's hour still has: 60 … 1, 0 once it is over. */
+export const leftOf = (w: ArgusWarning, at: number): number => Math.min(60, Math.max(0, Math.ceil((w.t + ARGUS_HOLDS - at) / MINUTE)));
 
-/** Of the last `n` warnings whose end is known, how many came true; `kind`: of that kind alone. */
+/** Of the last `n` warnings whose end is known, how many came true; `kind`: of those of that kind among them. */
 export interface Count { readonly n: number; readonly came: number; readonly kind: ArgusKind | null }
-/** The last ones looked back at; and the fewest anything is said of: of all kinds together, and of one. */
+/** The last ones looked back at, whatever is counted, so that the kinds add up to no more than all; and the fewest anything is said of: of all kinds together, and of one. */
 const LAST = 30, LEAST = 5, LEAST_OF_KIND = 10;
 export const ARGUS_KINDS: readonly ArgusKind[] = ['bigger', 'wakes', 'storm'];
 function count(list: readonly ArgusWarning[], kind: ArgusKind | null): Count | null {
-  const known = (kind ? list.filter(w => w.kind === kind) : list).slice(-LAST).filter(w => w.came !== null);
+  const known = list.slice(-LAST).filter(w => w.came !== null && (kind === null || w.kind === kind));
   return known.length >= (kind ? LEAST_OF_KIND : LEAST) ? { n: known.length, came: known.filter(w => w.came).length, kind } : null;
 }
 /** Beside one warning: of its own kind where there are enough of them, else of all; null where there are too few to say anything. */
@@ -68,6 +71,7 @@ export const counts = (list: readonly ArgusWarning[]): Count[] => [count(list, n
  * of them said, `hollow` where it was for none, `half` for anything between and where it is not known.
  */
 export interface Mark { readonly t: number; readonly from: number; readonly to: number; readonly form: 'full' | 'hollow' | 'half' }
+export const formOf = (set: readonly ArgusWarning[]): Mark['form'] => set.every(w => w.came === true) ? 'full' : set.every(w => w.came === false) ? 'hollow' : 'half';
 /** A mark's height, its width, and the width of one that stands for several (px); two never come closer than a pixel. */
 export const MARK_H = 7, MARK_W = 7, JOINED_W = 11;
 /**
@@ -82,7 +86,7 @@ export function joinMarks(list: readonly ArgusWarning[], scale: number): Mark[] 
     for (let last = sets[sets.length - 1]; last && mid(set) - mid(last) < ((wide(set) + wide(last)) / 2 + 1) * scale; last = sets[sets.length - 1]) { sets.pop(); set = { sum: last.sum + set.sum, from: last.from, to: set.to }; }
     sets.push(set);
   });
-  return sets.map(s => { const set = list.slice(s.from, s.to + 1); return { t: mid(s), from: s.from, to: s.to, form: set.every(w => w.came === true) ? 'full' : set.every(w => w.came === false) ? 'hollow' : 'half' }; });
+  return sets.map(s => ({ t: mid(s), from: s.from, to: s.to, form: formOf(list.slice(s.from, s.to + 1)) }));
 }
 /** The mark nearest to `x` within `reach` (px), or null. `xOf`: where a moment stands. */
 export function markNear(marks: readonly Mark[], xOf: (t: number) => number, x: number, reach: number): Mark | null {

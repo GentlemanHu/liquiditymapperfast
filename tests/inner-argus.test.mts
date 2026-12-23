@@ -1,7 +1,7 @@
 // Argus on the page (src/app/inner/argus-state.ts): what its list means at a moment. Every figure is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { argusNow, countFor, counts, endOf, JOINED_W, joinMarks, knownAt, MARK_W, markNear, nextMinute, OVERDUE_MS, sameList, ServiceClock } from '../src/app/inner/argus-state.ts';
+import { argusNow, countFor, counts, endOf, formOf, JOINED_W, joinMarks, knownAt, leftOf, MARK_W, markNear, nextMinute, OVERDUE_MS, sameList, ServiceClock } from '../src/app/inner/argus-state.ts';
 import type { ArgusFile, ArgusKind, ArgusWarning } from '../src/app/inner/files.ts';
 
 const MIN = 60_000, HOUR = 60 * MIN, T = Date.UTC(2026, 11, 22, 14);
@@ -55,7 +55,15 @@ test('the same list holds between the moments that change it', () => {
 });
 
 test('how a warning ended is said only when its hour is over', () => {
-  assert.equal(endOf(warning(T), T + 59 * MIN), 'runs'); assert.equal(endOf(warning(T), T + HOUR), 'came'); assert.equal(endOf(warning(T, 'storm', false), T + HOUR), 'not'); assert.equal(endOf(warning(T, 'storm', null), T + HOUR), 'open');
+  assert.equal(endOf(warning(T), T + 59 * MIN), 'runs'); assert.equal(endOf(warning(T), T + HOUR), 'came'); assert.equal(endOf(warning(T, 'storm', false), T + HOUR), 'not');
+  // Just over, and what it brought has not come yet; half an hour later, or with a size and no verdict, it is not known.
+  assert.equal(endOf(warning(T, 'storm', null), T + HOUR), 'soon'); assert.equal(endOf(warning(T, 'storm', null), T + 90 * MIN), 'open'); assert.equal(endOf(warning(T, 'storm', null, { after: 0.8 }), T + HOUR), 'open');
+  assert.deepEqual([T, T + 18 * MIN, T + HOUR - 1, T + HOUR, T + 9 * HOUR].map(at => leftOf(warning(T), at)), [60, 42, 1, 0, 0]);
+  assert.deepEqual([[true], [false], [null], [true, true], [false, false], [true, false], [true, null]].map(set => formOf(set.map(came => warning(T, 'bigger', came)))), ['full', 'hollow', 'half', 'full', 'hollow', 'half', 'half']);
+});
+test('a warning whose first figures are still missing runs like any other', () => {
+  const bare = warning(T, 'wakes', null, { before: null, open: null, high: null, low: null }), f = file([warning(T - 5 * HOUR), bare]);
+  assert.equal(argusNow(f, T + MIN).left, 59); assert.equal(endOf(bare, T + MIN), 'runs'); assert.equal(knownAt(f, T + MIN).list.length, 2); assert.equal(joinMarks(f.warnings, MIN).length, 2);
 });
 test('the count: of the last thirty, of one kind from ten on, nothing under five', () => {
   const run = (n: number, kind: ArgusKind, came: (i: number) => boolean | null): ArgusWarning[] => Array.from({ length: n }, (_, i) => warning(T + i * 2 * HOUR, kind, came(i)));
@@ -66,6 +74,8 @@ test('the count: of the last thirty, of one kind from ten on, nothing under five
   assert.deepEqual(countFor(run(10, 'storm', i => i < 4), 'storm'), { n: 10, came: 4, kind: 'storm' }); assert.deepEqual(countFor(run(10, 'storm', i => i < 4), 'bigger'), { n: 10, came: 4, kind: null });
   const many = [...run(20, 'bigger', () => false), ...run(25, 'bigger', () => true)]; assert.deepEqual(countFor(many, 'bigger'), { n: 30, came: 25, kind: 'bigger' }, 'the oldest fifteen are not looked at');
   const mixed = [...run(12, 'bigger', () => true), ...run(3, 'storm', () => false)]; assert.deepEqual(counts(mixed), [{ n: 15, came: 12, kind: null }, { n: 12, came: 12, kind: 'bigger' }]);
+  // The kinds are counted among the same thirty, so that together they are no more than all.
+  const long = Array.from({ length: 60 }, (_, i) => warning(T + i * 2 * HOUR, i % 2 ? 'bigger' : 'wakes', i % 3 === 0)), [all, ...kinds] = counts(long); assert.deepEqual([all!.n, ...kinds.map(c => c.n)], [30, 15, 15]); assert.equal(kinds.reduce((n, c) => n + c.came, 0), all!.came);
 });
 
 test('marks that would stand closer than eight pixels are one, and no two ever touch', () => {

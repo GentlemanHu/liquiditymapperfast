@@ -3,7 +3,9 @@ import { el, setHidden } from '../dom.ts';
 import { parsePass, plus } from '../plus/pass.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import { ArgusKey } from './argus-clock.ts';
+import { ArgusNotice } from './argus-notice.ts';
 import { ArgusLine, ArgusMarks, type MarksHost } from './argus-paint.ts';
+import { ArgusPanels, type PanelHost } from './argus-panel.ts';
 import { argusNow, knownAt, nextMinute, sameList, ServiceClock, type Known } from './argus-state.ts';
 import { legendWords, type Says } from './argus-words.ts';
 import type { ArgusFile, ArgusWarning } from './files.ts';
@@ -16,12 +18,14 @@ export function startArgus(env: InnerEnv): void { new Argus(env); }
  * Its clock in the bar, its line in the legends of the Live and the Macro view, the marks of its earlier warnings, and what they open. All of it is of one
  * moment (`at`): now, by the clock the warnings are written with, or a replay's, which knows of no later warning and of none how it ended before its hour was over.
  */
-class Argus implements MarksHost {
-  readonly #time = new ServiceClock(); readonly #line = new ArgusLine(); readonly #key = new ArgusKey(() => { /* argus-panel.ts */ }); readonly #guest = el('div', { class: 'ar-line', hidden: true });
-  #raw: ArgusFile | null = null; #file: ArgusFile | null = null; #known: Known | null = null; #words = ''; #timer: ReturnType<typeof setTimeout> | undefined;
+class Argus implements MarksHost, PanelHost {
+  readonly notice: ArgusNotice;
+  readonly #time = new ServiceClock(); readonly #line = new ArgusLine(); readonly #panels = new ArgusPanels(this); readonly #key = new ArgusKey(at => { this.#panels.toggle(at); }); readonly #guest = el('div', { class: 'ar-line', hidden: true });
+  #raw: ArgusFile | null = null; #file: ArgusFile | null = null; #known: Known | null = null; #drawn: Known['list'] | null = null; #words = ''; #timer: ReturnType<typeof setTimeout> | undefined; #away: ReturnType<typeof setInterval> | undefined;
 
   constructor(private env: InnerEnv) {
     const { feeds, heat, store } = env, marks = new ArgusMarks(this), again = (): void => { this.refresh(); };
+    this.notice = new ArgusNotice(env.alerts, () => feeds.open); this.notice.onChange = again;
     heat.edgeMarks = marks; heat.legendRows.push((ctx, room) => this.#line.block(ctx, room, marks.palette(store.state.theme), this.#words)); env.macro(page => { page.guestLine.append(this.#guest); });
     feeds.argus.listen(again); env.passed(again); store.subscribe((_, changed) => { if (changed.has('replay') || changed.has('timeZone')) this.refresh(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
     this.refresh(); env.place('argus', this.#key.root); feeds.demand('argus', () => true);
@@ -48,13 +52,23 @@ class Argus implements MarksHost {
   refresh(): void {
     const says = this.says(), words = says ? legendWords(says) : ''; if (says) this.#key.say(says);
     if (words !== this.#words) { this.#words = words; this.#guest.textContent = words; setHidden(this.#guest, !words); this.env.heat.invalidateHover(); }
+    this.#panels.sync(); if (this.#file) this.notice.look(this.#file.warnings, this.#time.now());
     clearTimeout(this.#timer); if (says && typeof says === 'object' && says.running.length && !document.hidden) this.#timer = setTimeout(() => { this.refresh(); }, nextMinute(says, this.at()) + 20);
+    // A tab out of sight asks for nothing (feeds.ts), but for one whose notice is on.
+    const away = this.notice.on && says !== null; if (away === (this.#away !== undefined)) return; clearInterval(this.#away); this.#away = away ? setInterval(() => { if (document.hidden && this.env.feeds.open) this.env.feeds.argus.want(); }, 5_000) : undefined;
   }
 
-  // ---- the marks ----
-  list(): readonly ArgusWarning[] | null { return this.known()?.list ?? null; }
-  lit(): { readonly t: number; readonly card: boolean } | null { return null; }
-  press(): void { /* argus-panel.ts */ }
+  // ---- the marks (MarksHost) ----
+  /** Asked for with every frame: in a replay that plays, a warning comes, or its hour ends, with no other word of it. */
+  list(): readonly ArgusWarning[] | null { const list = this.known()?.list ?? null; if (list !== this.#drawn) { this.#drawn = list; queueMicrotask(() => { this.#panels.sync(); }); } return list; }
+  lit(): { readonly from: number; readonly to: number; readonly card: boolean } | null { return this.#panels.lit(); }
+  press(set: readonly ArgusWarning[], box: { left: number; right: number; top: number; bottom: number }, began: number): void { this.#panels.card(set, box, began); }
+
+  // ---- the panel and the cards (PanelHost) ----
+  since(): number { return this.#file?.since ?? 0; }
+  sounds(): boolean { return this.env.store.state.sounds.on; }
+  go(at: number): void { this.env.heat.goTo(at); }
+  relight(): void { this.env.heat.invalidateHover(); }
 }
 
 /** What the pass knows of this device's clock: the service's time less its own, 0 where they agree but for a moment. */
