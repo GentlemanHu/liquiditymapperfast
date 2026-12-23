@@ -42,6 +42,7 @@ import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoi
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, COMPACT_LANE_W, liqColumnWidth, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripAlpha, stripePlan, stripsWidth, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
+import { circleLimit, circleScale, fitCandles, hollowFits, traceFits } from '../phone-map.ts';
 import { FlowLink, isPrint, paintLinked, type LinkedMark } from './flow-link.ts';
 import { plotKey, rowGrow, RowPicture, RowPlaces, rowRadius } from './row-marks.ts';
 import { ROW_MAX, RowReads, type RowOrders } from '../cvd/row-reads.ts';
@@ -198,10 +199,6 @@ const LOADED_COLUMN_MS = 250;
 const STEP_BACK = 0.12;
 /** The order drawn as the largest bubble where the map draws none to measure by (Trades off): BTC's, scaled with the coin. */
 const FULL_BUBBLE_USD = 25_000_000;
-/** The narrowest candle body, in px, with anything to see inside it: narrower, an outline alone is lost over the heat, so the candle is filled, on its halo. */
-const HOLLOW_LEAST = 5;
-/** How large the trades' circles and the liquidations' diamonds are on a map this wide, against a computer's: as wide as they are there on a phone's 300 px, they hid the price under them. */
-const markScale = (pw: number): number => Math.max(0.5, Math.min(1, pw / 620));
 /** Over more than this share of its stretch no order of the row's size is kept one by one: its sums are drawn. */
 const ROW_BARE = 0.5;
 /** How far behind a window that has ended the candles known may be for the column's estimate still to stand (the history asks for its newest bars every minute). */
@@ -424,7 +421,10 @@ export function stripeLanesOf(state: AppState, view: LiqView, width: number, com
   const pair = liveLaneSplit(s), alone = pair ? null : liveLaneView(s);
   return { plan: stripePlan(pair, width, { least, alone: alone && viewKey(alone) !== viewKey(view) ? alone : null, takesGroup: view.group }), pair };
 }
-/** The width the book profile takes: its column, the strip in a compact map beside the liquidation column (`PROFILE_STRIP_W`), or 0. */
+/**
+ * The width the book profile takes: its column, or `PROFILE_STRIP_W` in a compact map that has the liquidation column beside it or is a phone's
+ * (Karl, 2026-12-23: another coin's column took 78 px of a phone's 327, and its book is a tab away), or 0.
+ */
 export function profileColumnW(state: AppState): number { return !state.show.profile ? 0 : COMPACT && (isPhone() || liqColumnShown(state)) ? PROFILE_STRIP_W : PROFILE_W; }
 /**
  * Where the profile column's Mirror box stands, for a map `pw` × `ph` (Karl, 2026-11-20: "it should pop up right besides the column that I'm
@@ -480,7 +480,7 @@ export function gutterAt(paneW: number, state: AppState): number {
   const compact = paneW < COMPACT_PANE, axis = Math.max(compact ? 58 : 64, axisNeed()), profile = compact ? 84 : 128, traded = compact ? 0 : 96;
   const fit = traded > 0 ? Math.max(1, Math.floor((paneW / 2 - axis - profile) / traded)) : 0;
   const liq = liqColumnShown(state);
-  const book = !state.show.profile ? 0 : compact && liq ? PROFILE_STRIP_W : profile;
+  const book = !state.show.profile ? 0 : compact && (isPhone() || liq) ? PROFILE_STRIP_W : profile;
   const sides = state.show.traded && fit > 0 ? arrangeSides(state.traded.placements, fit) : NO_SIDES, rest = axis + book + (sides.right.length + sides.left.length) * traded;
   // The liquidation column by the frame's own rule (`liqColumnW`), at this width: a split only where the plot keeps the floor.
   const liqW = liqColumnWidth({ shown: liq, compact, strip: compactStripW(state), column: profile, split: splitAsked(state), plotUnsplit: paneW - rest - profile, floor: MAP_PLOT_FLOOR });
@@ -1587,9 +1587,6 @@ export class HeatPane {
     }
   }
 
-  /** How many candles a map is framed on: 110, or on a narrow one as many as have room for a body beside its wick. */
-  #fitCandles(): number { return this.plotW > 0 ? Math.max(48, Math.min(110, Math.round(this.plotW / 5.5))) : 110; }
-
   /** Frame the most recent candles with the current price in the middle of the price axis (`fitPrices`). */
   fit(): void {
     this.#demo = null; this.#stopFling();
@@ -1601,7 +1598,7 @@ export class HeatPane {
     const tf = TIMEFRAMES[timeframe] ?? 3_600_000;
     // Only the latest contiguous run: stored candle history can have multi-day holes.
     let from = candles.length;
-    const most = this.#fitCandles();
+    const most = fitCandles(this.plotW, isPhone());
     while (from > 0 && candles.length - from < most && (from === candles.length || candles[from]![0] - candles[from - 1]![0] <= tf * 3)) from--;
     const recent = candles.slice(Math.max(0, from));
     const prices = fitPrices(recent, mark.price);
@@ -3631,8 +3628,8 @@ export class HeatPane {
     }
     // Before the orders held, the chart market's prices a second, dashed (they are averages over a second, not each order).
     const held = tape.written > 0 ? (tape.segments[0]?.from ?? v.t1) : v.t1, series = this.hub.flow.get(state.marketId);
-    const slot = pw * (TIMEFRAMES[state.timeframe] ?? 3_600_000) / (v.t1 - v.t0); // through candles this narrow the seconds' line only hides them
-    if (series && slot >= 10 && held > v.t0 && (Math.min(v.t1, held) - v.t0) / 1000 <= 200_000) {
+    const slot = pw * (TIMEFRAMES[state.timeframe] ?? 3_600_000) / (v.t1 - v.t0);
+    if (series && traceFits(slot, isPhone()) && held > v.t0 && (Math.min(v.t1, held) - v.t0) / 1000 <= 200_000) {
       // Worked out again only when the market, the zoom, the seconds in view or the flow held change: never for a pointer move.
       const s0 = Math.floor(v.t0 / 1000), s1 = Math.floor(Math.min(v.t1, held) / 1000), key = `${state.marketId}|${ms}|${s0}|${s1}|${this.hub.flow.loads}`;
       if (this.#secondsRuns?.key !== key) this.#secondsRuns = { key, runs: secondsPath(sec => series.ownPrice(sec), s0, s1, ms, 10) };
@@ -4637,7 +4634,7 @@ export class HeatPane {
     if (!state.show.bubbles) return;
     const v = this.view, p = this.#palette, fade = 1 - 0.85 * this.#lodFrame.barAlpha;
     if (fade <= 0.02) return;
-    const narrow = markScale(pw), limit = Math.max(narrow < 1 ? 16 : 40, Math.min(400, Math.round(pw / (narrow < 1 ? 16 : 9))));
+    const small = circleScale(pw, isPhone()), limit = circleLimit(pw, isPhone());
     const s = state.tradeBubbles, shown = instrumentShown(state);
     const hidden = (print: Print): boolean => bubbleHidden(print, s) || !shown(print.id);
     const visible = this.#printsInView(this.#bubblesHeld, this.hub.prints, `${scaledUsd(s.minUsd)}|${s.side}|${shownKey(state)}`, pw, limit, hidden);
@@ -4646,7 +4643,7 @@ export class HeatPane {
     ctx.save();
     const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = this.#bubbleMax = ordered[ordered.length - 1]!.usd;
     for (const print of ordered) {
-      const x = v.xOf(print.t, pw), y = v.yOf(print.price, ph), r = Math.max(3, bubbleRadius(print.usd, largest) * s.scale * narrow);
+      const x = v.xOf(print.t, pw), y = v.yOf(print.price, ph), r = small < 1 ? Math.max(3, bubbleRadius(print.usd, largest) * s.scale * small) : bubbleRadius(print.usd, largest) * s.scale;
       if (x < -r || x > pw + r) continue;
       this.#bubbles.push({ x, y, r, print });
     }
@@ -4723,7 +4720,7 @@ export class HeatPane {
     if (zoomed) narrowing = 0;
     const volume = zoomed ? null : this.#volumeAnalysis(state), hot = (i: number): boolean => volume !== null && state.highlight.on && volume.found.flag[i] === 1;
     const thin = !zoomed && bar < stickMinPx(screenRatio());
-    const hollow = over && candleBody(bar) >= HOLLOW_LEAST, kind: CandleKind = type === 'bars' ? 'bars' : type === 'outline' ? 'outline' : hollow ? 'bare' : 'filled';
+    const hollow = over && hollowFits(candleBody(bar), isPhone()), kind: CandleKind = type === 'bars' ? 'bars' : type === 'outline' ? 'outline' : hollow ? 'bare' : 'filled';
     if (type === 'line' || thin) { this.#paintCloseLine(ctx, state, pw, ph, tf, footprintLayout(bar), narrowing, hot, thin); return; }
     // Every candle, the one still forming too, has the same body and stands in the middle of its slot, so the spacing is the same all along. With
     // the footprint on, it slides to the left of its slot and keeps a solid body, the row column takes the rest.

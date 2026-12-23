@@ -8,9 +8,9 @@ import { liveSplit, liveView, viewKey } from '../src/app/liq-view.ts';
 import { stripsWidth, subColumnsOf } from '../src/app/liq-split.ts';
 import { WHO_CELLS } from '../src/app/liq-chips.ts';
 import { createLevelsControl, levelsMap, type LevelsModel } from '../src/app/levels-control.ts';
-import { startDevice } from '../src/app/device.ts';
 import { setPlusTiersForTests } from '../src/app/plus/config.ts';
-import { FakeElement, FakePage } from './fake-dom.mts';
+import type { FakeElement } from './fake-dom.mts';
+import { asPhone } from './as-phone.mts';
 
 setPlusTiersForTests(false);
 
@@ -18,15 +18,8 @@ function model(choice: LiqLevelSettings, locked = false): LevelsModel & { now: (
   let c = choice; const listeners = new Set<() => void>();
   return { now: () => c, get: () => c, set: change => { c = readLiqLevels({ ...c, ...change }); for (const l of listeners) l(); }, subscribe: l => { listeners.add(l); return () => { listeners.delete(l); }; }, member: () => true, compareLocked: () => locked };
 }
-/** Run with the page a phone's (390 x 844), then a computer's again. */
-function onPhone(run: () => void): void {
-  const done = new FakePage().install(), g = globalThis as Record<string, unknown>, names = ['innerWidth', 'innerHeight', 'matchMedia', 'screen', 'window'] as const;
-  const was = names.map(n => Object.getOwnPropertyDescriptor(g, n)), put = (n: string, value: unknown): void => { Object.defineProperty(g, n, { value, configurable: true, writable: true }); };
-  const size = (w: number, h: number, touch: boolean): void => { put('innerWidth', w); put('innerHeight', h); put('matchMedia', () => ({ matches: touch, addEventListener: () => {} })); };
-  put('screen', {}); put('window', { addEventListener: () => {}, setTimeout, clearTimeout });
-  try { size(390, 844, true); startDevice(); levelsMap.strip = true; run(); }
-  finally { size(1600, 900, false); startDevice(); levelsMap.strip = false; names.forEach((n, i) => { const d = was[i]; if (d) Object.defineProperty(g, n, d); else delete g[n]; }); done(); }
-}
+/** Run on a phone's page, its Levels control drawing strips as the map's does there. */
+const onPhone = (run: () => void): void => asPhone(() => { levelsMap.strip = true; try { run(); } finally { levelsMap.strip = false; } });
 const shown = (root: FakeElement, selector: string): FakeElement[] => root.querySelectorAll(selector).filter(e => !e.hidden);
 
 test('a phone\'s Levels sheet has a button for every choice of traders the Liq tab has, each alone lit when chosen and each drawn differently', () => onPhone(() => {
