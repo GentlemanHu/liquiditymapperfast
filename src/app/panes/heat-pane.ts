@@ -690,6 +690,13 @@ export class HeatPane {
   positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null) | null = null;
   /** More rows of the same kind under them, in this order (inner/live.ts: Skiron's and Argus's); one that has nothing to say gives null. */
   readonly legendRows: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null)[] = [];
+  /**
+   * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
+   * of their own above the map (left out of a screenshot), and the pointer goes to them first.
+   */
+  draw: DrawController | null = null;
+  /** Where the map's menu opens (`#cellMenu`): one invisible point, moved to the pointer each time. */
+  #menuAnchor: HTMLElement | null = null;
   /** Marks on the upper edge of the time axis (inner/live.ts: Argus's), pressed like buttons. */
   edgeMarks: EdgeMarks | null = null;
   /** A mouse press on one of them (`moved`: it became a drag of the axis), and whether the pointer is on one. */
@@ -702,13 +709,6 @@ export class HeatPane {
     // The double click this may begin does not refit the chart.
     const box = this.overlay.getBoundingClientRect(); this.#drawClickAt = performance.now(); this.edgeMarks?.press(x, finger, began, { left: box.left + this.#left, top: box.top });
   }
-  /**
-   * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
-   * of their own above the map (left out of a screenshot), and the pointer goes to them first.
-   */
-  draw: DrawController | null = null;
-  /** Where the map's menu opens (`#cellMenu`): one invisible point, moved to the pointer each time. */
-  #menuAnchor: HTMLElement | null = null;
 
   /** The map's menu's rows about (px, py) seen through `view`, with what a choice needs; null where it would have none. */
   #menuRows(px: number, py: number, seen: Bounds, touch: boolean): { where: 'plot' | 'column' | 'scale'; items: MenuItem[]; t: number; price: number; bell: number | null; tpo: { select(id: string): void } | null } | null {
