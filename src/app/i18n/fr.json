@@ -9111,5 +9111,13 @@
  "How to read this": "Comment lire ceci",
  "No figures for this candle yet.": "Pas encore de chiffres pour cette bougie.",
  "Mine": "Perso",
- "By PnL": "Par PnL"
+ "By PnL": "Par PnL",
+ "One trader makes this step": "Cette marche vient d’un seul trader",
+ "One trader makes most of this step": "Cette marche vient surtout d’un trader",
+ "This trader": "Ce trader",
+ "Everyone else": "Tous les autres",
+ "Buys at": "Achète à",
+ "Sells at": "Vend à",
+ "If this trader cancels, the step is gone.": "Si ce trader annule, la marche disparaît.",
+ "If this trader cancels, most of the step is gone.": "Si ce trader annule, l’essentiel de la marche disparaît."
 }

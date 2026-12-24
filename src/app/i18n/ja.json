@@ -8487,5 +8487,13 @@
  "How to read this": "読み方",
  "No figures for this candle yet.": "このローソク足の数値はまだありません。",
  "Mine": "自分",
- "By PnL": "PnL別"
+ "By PnL": "PnL別",
+ "One trader makes this step": "1人のトレーダーによる段差",
+ "One trader makes most of this step": "大半が1人のトレーダーによる段差",
+ "This trader": "このトレーダー",
+ "Everyone else": "他のトレーダー",
+ "Buys at": "買い価格",
+ "Sells at": "売り価格",
+ "If this trader cancels, the step is gone.": "このトレーダーが取り消すと、段差は消えます。",
+ "If this trader cancels, most of the step is gone.": "このトレーダーが取り消すと、段差の大半が消えます。"
 }

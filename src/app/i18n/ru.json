@@ -9273,5 +9273,13 @@
  "How to read this": "Как это читать",
  "No figures for this candle yet.": "Для этой свечи пока нет данных.",
  "Mine": "Свои",
- "By PnL": "По PnL"
+ "By PnL": "По PnL",
+ "One trader makes this step": "Эту ступень создаёт один трейдер",
+ "One trader makes most of this step": "Основу ступени создаёт один трейдер",
+ "This trader": "Этот трейдер",
+ "Everyone else": "Все остальные",
+ "Buys at": "Покупает по",
+ "Sells at": "Продаёт по",
+ "If this trader cancels, the step is gone.": "Если трейдер отменит ордер, ступень исчезнет.",
+ "If this trader cancels, most of the step is gone.": "Если трейдер отменит ордер, большая часть ступени исчезнет."
 }

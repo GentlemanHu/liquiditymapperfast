@@ -8792,5 +8792,13 @@
  "How to read this": "Nasıl okunur",
  "No figures for this candle yet.": "Bu mum için henüz rakam yok.",
  "Mine": "Benim",
- "By PnL": "PnL'e göre"
+ "By PnL": "PnL'e göre",
+ "One trader makes this step": "Bu basamak tek bir trader’a ait",
+ "One trader makes most of this step": "Basamağın çoğu tek bir trader’a ait",
+ "This trader": "Bu trader",
+ "Everyone else": "Diğer herkes",
+ "Buys at": "Alış fiyatı",
+ "Sells at": "Satış fiyatı",
+ "If this trader cancels, the step is gone.": "Bu trader iptal ederse basamak kaybolur.",
+ "If this trader cancels, most of the step is gone.": "Bu trader iptal ederse basamağın çoğu kaybolur."
 }

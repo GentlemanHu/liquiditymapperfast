@@ -38,7 +38,8 @@ import { fitText, wrapText } from '../text-fit.ts';
 import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 import { fitScale, steadyScale } from '../liq-math.ts';
 import { paintCurveFills, paintInnerCurves, paintKindBar } from '../liq-paint.ts';
-import { BREADTH_GAP, BREADTH_W, breadthBars, breadthMax, oneTraderSteps, paintBreadth, paintOneTrader, takeCountAt, type TakeBreadth } from '../take-breadth.ts';
+import { BREADTH_GAP, BREADTH_W, breadthBars, breadthMax, oneTraderIn, oneTraderSteps, paintBreadth, paintOneTrader, takeCountAt, type OneTraderStep, type TakeBreadth } from '../take-breadth.ts';
+import { circleColor, oneTraderLines, paintCircleLit } from '../take-circle.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
 import { LIQ_PROFILE_ROWS, binsBetween, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBetween, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, COMPACT_LANE_W, liqColumnWidth, liveShare, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
@@ -424,6 +425,12 @@ const splitLadder = (state: AppState): LiqPair[] => { const pair = liveSplit(sta
 const splitAsked = (state: AppState): number[] => splitLadder(state).map(splitWidth);
 /** The traders waiting at each price beside a column's take profits, with what still stands of those (take-breadth.ts). */
 interface TakeCounts { b: TakeBreadth; s: LiqStanding }
+/** A circle on the take profits' curve as drawn: its middle, its step across, whose counts it is from and what it marks (take-circle.ts). */
+interface TakeCircle { x: number; y: number; from: number; to: number; step: number; counts: TakeCounts; mark: OneTraderStep }
+/** A column's box as the overlay asks for it, drawn on the pointer's layer; a circle's is joined `to` it by a line, both in its colour. */
+interface BesideBox { lines: MirrorLine[]; y: number; placement: 'down' | 'up' | 'center'; to?: { x: number; color: string } }
+/** How near a circle the pointer stands on it, and a finger's pin. */
+const CIRCLE_REACH = 10, CIRCLE_REACH_TOUCH = 18;
 const liqColumnW = (state: AppState): number => liqColumnWidth({ shown: liqColumnShown(state), compact: COMPACT, column: PROFILE_W, split: liqColumnShown(state) ? splitAsked(state) : 0,
   plotUnsplit: PANE_W - (AXIS_W + PROFILE_W + profileColumnW(state) + (sideColumns(state).right.length + sideColumns(state).left.length) * TRADED_W), floor: MAP_PLOT_FLOOR });
 /** The split the liquidation column draws this frame: the widest of the ones the chosen split can draw that the room holds, or null. */
@@ -479,6 +486,13 @@ export function profileBoxFrame(state: AppState, pw: number, ph: number, liqHead
 export function liqSubBoxFrame(at: number, subX0: number, pw: number, ph: number, liqHead: number, boxH: number, tools = 0): { x: number; bounds: { x0: number; y0: number; x1: number; y1: number } } {
   const head = at === 0 ? tools : Math.max(liqHead, tools); // the right one's box is wider than the left sub-column: it reaches over the map as well
   return { x: subX0, bounds: { x0: 0, y0: head + boxH + 4 <= ph ? head : 0, x1: at === 0 ? pw : subX0, y1: ph } };
+}
+/** A liquidation column's box on the pointer's layer; a circle's (`BesideBox.to`) has its colour for an edge and a line from the box to the circle. */
+function paintColumnBox(ctx: CanvasRenderingContext2D, box: BesideBox, frame: { x: number; bounds: { x0: number; y0: number; x1: number; y1: number } }, p: Palette, pick: (color: InfoColor) => string): void {
+  const { to } = box, at = paintInfoBox(ctx, box.lines, frame.x, box.y, frame.bounds, p, { pick, placement: box.placement, wrapAt: wrapWithin(frame.bounds.x0, frame.bounds.x1), ...(to ? { edge: to.color } : {}) });
+  if (!to || !at) return;
+  const x = at.x + at.w, y = Math.max(at.y + 8, Math.min(box.y, at.y + at.h - 8));
+  ctx.save(); ctx.strokeStyle = to.color; ctx.lineWidth = 1; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(to.x - 7, box.y); ctx.stroke(); ctx.restore();
 }
 /** The room a column's card takes over the plot at its right end (its usual widest, 250 px of words, with its padding and its gap). */
 const CARD_ROOM = 300;
@@ -633,7 +647,9 @@ export class HeatPane {
   #liqSubs: { x0: number; W: number; width: number; maxCum: number; set: LiqSet; takes?: LiqStanding | null; inset?: number }[] | null = null;
   /** The pointer over a volume profile column (its y, and which column: its side and its place there, nearest the map first), or null. */
   #tradedHover: { y: number; side: Side; i: number } | null = null;
-  #profileBox: { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null = null;
+  #profileBox: BesideBox | null = null;
+  /** The circles on the take profits' curves as this overlay frame drew them, for the pointer (`#takeCircleAt`). */
+  #takeCircles: TakeCircle[] = [];
   /**
    * This overlay frame's column boxes (the profile column's, the liquidation column's or a split's, the seam's, a volume profile column's),
    * drawn last on the pointer's layer (`#paintHoverLayer`) so that nothing drawn after them crosses them: a column's edge, the badge of what
@@ -1549,7 +1565,9 @@ export class HeatPane {
     // changes what the overlay draws (Sol, review 2026-11-19).
     const drawnCols = profile?.column === 'liq' && profile.x !== undefined ? drawnSplit(state)?.cols.length ?? 0 : 0;
     const side = drawnCols > 0 ? `,${subIndexAt(profile!.x!, pw, liqColumnW(state), drawnCols)}` : '';
-    return `${strip}|${focus}|${pin}|${bands}|${profile ? `${profile.column},${profile.y}${side}` : ''}|${traded ? `${traded.side},${traded.i},${traded.y}` : ''}`;
+    // A circle of the take profits' curve has a card of its own: a move onto one or off it at one height changes it too.
+    const circle = this.#takeCircleAt(), on = circle ? `,${circle.mark.side}${circle.mark.band}` : '';
+    return `${strip}|${focus}|${pin}|${bands}|${profile ? `${profile.column},${profile.y}${side}${on}` : ''}|${traded ? `${traded.side},${traded.i},${traded.y}` : ''}`;
   }
   /**
    * Covered by a view of its own (the phone's Candle tab): nothing is drawn, the dust included, until it shows again, when it draws at once.
@@ -2636,7 +2654,7 @@ export class HeatPane {
     ctx.stroke(); ctx.globalAlpha = 1;
     const market = state.markets.find(m => (m.instrumentId ?? m.id) === state.marketId);
     paintWatermark(ctx, p, pw, ph, [market?.base && market.quote ? `${market.base}/${market.quote}` : '', state.timeframe].filter(Boolean).join(' · '));
-    this.mirror = null; this.#columnBoxes = [];
+    this.mirror = null; this.#columnBoxes = []; this.#takeCircles = [];
     this.#paintHistoryStart(ctx, pw, ph, p, state);
     this.#paintTapeStart(ctx, state, pw, ph, p);
     this.#paintProfileAnchor(ctx, pw, ph, this.#tradedPalette(state));
@@ -2855,7 +2873,7 @@ export class HeatPane {
    */
   #paintLiqReadout(ctx: CanvasRenderingContext2D, state: AppState, ph: number): void {
     const hv = state.hover, col = this.#profileHover;
-    if (!liqColumnW(state) || replaying()) return;
+    if (!liqColumnW(state) || replaying() || this.#takeCircleAt()) return;   // on a circle its own card says it
     const y = hv?.source === 'heat' && hv.price !== null ? this.view.yOf(hv.price, ph) : col?.column === 'liq' && !state.show.mirror ? col.y : NaN;
     if (!(y >= 0 && y <= ph)) return;
     const price = this.#liqPrice(state), at = this.view.pOf(y, ph);
@@ -6376,7 +6394,7 @@ export class HeatPane {
       this.#sayBarMax(ctx, x0, W, levelSaid, pw);
     }
     ctx.restore(); ctx.textBaseline = 'middle';
-    const box = this.#profileBox as { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null; // set by #paintProfileMirror above
+    const box = this.#profileBox as BesideBox | null; // set by #paintProfileMirror above
     if (box) {
       // The comparison pops up beside the profile column, pointing at it, and only while the pointer is on the column (`profileBoxFrame`).
       this.#profileBox = null;
@@ -6648,7 +6666,7 @@ export class HeatPane {
     this.#liqScale = { x0, width, maxCum, W, takes: tprof ? ts : null, inset };
     // The pointer's row and band go under the heading, which stays whole; a total whose edge it covers is said in the card.
     this.#profileBox = null;
-    this.#paintLiqColumnMirror(ctx, state, s, price, x0, ph, W, set, ts, counts);
+    if (!this.#paintTakeCircle(ctx, set, price, x0, ph, W)) this.#paintLiqColumnMirror(ctx, state, s, price, x0, ph, W, set, ts, counts);
     ctx.font = bodyFont(size); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     // What the longest bar holds, under the column (app/units.ts): in coins read from the same row in coins; the bars stay laid out by the dollars.
     this.#sayBarMax(ctx, x0, W, inCoins() ? profileMaxima(prof, liqProfile(standingSaid(s, true), step, v.p0, v.p1, price)).level : prof.maxLevel, pw);
@@ -6665,11 +6683,11 @@ export class HeatPane {
     left.forEach((note, n) => { ctx.font = roleFont(note.role, size); ctx.fillStyle = roleInk(note.role, inks); ctx.fillText(note.text, x0 + HEAD_INSET, heading.first + HEAD_PITCH * (figureRows + n)); });
     ctx.font = bodyFont(size);
     ctx.restore(); ctx.textBaseline = 'middle';
-    const box = this.#profileBox as { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null; // set by #paintLiqColumnMirror above
+    const box = this.#profileBox as BesideBox | null; // set by #paintLiqColumnMirror or #paintTakeCircle above
     if (box) {
       this.#profileBox = null;
       const frame = mirrorFrame(ctx, box.lines, h => liqSubBoxFrame(0, x0, pw, ph, this.#liqHeadH, h, this.#toolsFoot())); // as a split's left one
-      this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, frame.x, box.y, frame.bounds, p, k => k === 'above' ? (alone ? p.candleDown : p.candleUp) : k === 'below' ? (alone ? p.candleUp : p.candleDown) : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text, box.placement); });
+      this.#columnBoxes.push(c => { paintColumnBox(c, box, frame, p, k => k === 'above' ? (alone ? p.candleDown : p.candleUp) : k === 'below' ? (alone ? p.candleUp : p.candleDown) : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text); });
     }
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, ph); ctx.stroke();
   }
@@ -6781,7 +6799,7 @@ export class HeatPane {
     // Mirror on the sub-column under the pointer, its band and box on that column's set: under the heading, which stays whole.
     this.#profileBox = null;
     const hv = this.#profileHover, at = hv?.x !== undefined ? subIndexAt(hv.x, x0, W, n) : 0, ms = stands[at] ?? null, mset = sets[at] ?? null, atSub = subs[at]!;
-    if (ms && mset) this.#paintLiqColumnMirror(ctx, state, ms, price, atSub.x0, ph, atSub.w, mset, tss[at] ?? null, counts[at] ?? null);
+    if (ms && mset && !this.#paintTakeCircle(ctx, mset, price, atSub.x0, ph, atSub.w)) this.#paintLiqColumnMirror(ctx, state, ms, price, atSub.x0, ph, atSub.w, mset, tss[at] ?? null, counts[at] ?? null);
     ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.panel; ctx.fillRect(x0 + 1, 0, W - 1, this.#liqHeadH); ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     const top = heading.first;
     subs.forEach((sub, i) => {
@@ -6808,11 +6826,11 @@ export class HeatPane {
     ctx.restore(); ctx.textBaseline = 'middle';
     ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(x0 + 0.5, 0); ctx.lineTo(x0 + 0.5, ph); ctx.stroke();
     // The right sub-column's box stands over the left one and the map's edge: drawn last, on the pointer's layer (`#columnBoxes`).
-    const box = this.#profileBox as { lines: MirrorLine[]; y: number; placement: 'down' | 'up' } | null; // set by #paintLiqColumnMirror above
+    const box = this.#profileBox as BesideBox | null; // set by #paintLiqColumnMirror or #paintTakeCircle above
     if (box) {
       this.#profileBox = null;
       const frame = mirrorFrame(ctx, box.lines, h => liqSubBoxFrame(at, atSub.x0, pw, ph, this.#liqHeadH, h, this.#toolsFoot()));
-      this.#columnBoxes.push(c => { paintMirrorBox(c, box.lines, frame.x, box.y, frame.bounds, p, k => k === 'above' ? p.candleUp : k === 'below' ? p.candleDown : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text, box.placement); });
+      this.#columnBoxes.push(c => { paintColumnBox(c, box, frame, p, k => k === 'above' ? p.candleUp : k === 'below' ? p.candleDown : k === 'buy' ? p.candleUp : k === 'sell' ? p.candleDown : k === 'muted' ? p.muted : p.text); });
     }
   }
 
@@ -6894,7 +6912,35 @@ export class HeatPane {
   #paintTakeCounts(ctx: CanvasRenderingContext2D, c: TakeCounts, most: number, x0: number, ph: number, prof: ReturnType<typeof liqProfile> | null, xOf: (usd: number) => number): void {
     const p = this.#palette, v = this.view, color = { long: p.candleUp, short: p.candleDown }, yOf = (q: number): number => v.yOf(q, ph);
     paintBreadth(ctx, breadthBars(c.b, c.s, v.p0, v.p1), c.b.step, most, x0, yOf, color, p.line, ph);
-    if (prof) paintOneTrader(ctx, oneTraderSteps(c.b, c.s, prof), xOf, yOf, color, p.panel);
+    if (!prof) return;
+    const steps = oneTraderSteps(c.b, c.s, prof);
+    paintOneTrader(ctx, steps, xOf, yOf, color, p.panel);
+    for (const mark of steps) this.#takeCircles.push({ x: xOf(mark.usd), y: yOf(mark.p), from: xOf(mark.usd - mark.tall / 2), to: xOf(mark.usd + mark.tall / 2), step: prof.step, counts: c, mark });
+  }
+
+  /** The circle under the pointer on the liquidation column, the nearest one in reach (none under the heading, which covers them), or null. */
+  #takeCircleAt(): TakeCircle | null {
+    const hv = this.#profileHover;
+    if (hv?.column !== 'liq' || hv.x === undefined) return null;
+    let on: TakeCircle | null = null, least = this.#pin ? CIRCLE_REACH_TOUCH : CIRCLE_REACH;
+    for (const c of this.#takeCircles) { const d = Math.hypot(c.x - hv.x, c.y - hv.y); if (d <= least && c.y > this.#liqHeadH) { least = d; on = c; } }
+    return on;
+  }
+
+  /**
+   * The circle pointed at, with Mirror or without (take-circle.ts): its band of prices lit, its step whole, and a card of its own, joined to it, in place
+   * of the one any other price there has. False where the pointer is on none, and the column answers as ever.
+   */
+  #paintTakeCircle(ctx: CanvasRenderingContext2D, set: LiqSet, price: number, x0: number, ph: number, W: number): boolean {
+    const c = this.#takeCircleAt(), f = c ? oneTraderIn(c.counts.b, c.counts.s, c.mark.side, c.mark.band) : null;
+    if (!c || !f) return false;
+    const p = this.#palette, v = this.view, color = circleColor(c.mark.side, p), y = (q: number): number => v.yOf(q, ph), out = c.mark.side === 'long' ? -1 : 1, half = c.step / 2;
+    dimOutside(ctx, x0, W, 0, ph, y(f.hi), y(f.lo), p.panel, 0.55);
+    paintCircleLit(ctx, c.x, c.y, [c.from, y(c.mark.p - out * half), c.to, y(c.mark.p + out * half)], color, p.panel);
+    // In coins at the price of their largest order, so that the parts add up.
+    const said = (usd: number): number => inCoins() ? usd / f.at : usd, bin = (set.levels?.step ?? 0) / 2;
+    this.#profileBox = { lines: oneTraderLines({ side: c.mark.side, lo: f.lo, hi: f.hi, all: said(f.all), top: said(f.top), from: f.at - bin, to: f.at + bin, price }), y: c.y, placement: 'center', to: { x: c.x, color } };
+    return true;
   }
 
   /** Whether the column drawn last says what stands above and below the view (`#paintBeyond`): the Mirror band's pills keep clear of those lines. */

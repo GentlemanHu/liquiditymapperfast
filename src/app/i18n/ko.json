@@ -8487,5 +8487,13 @@
  "How to read this": "읽는 방법",
  "No figures for this candle yet.": "이 캔들의 수치가 아직 없습니다.",
  "Mine": "내 것",
- "By PnL": "PnL별"
+ "By PnL": "PnL별",
+ "One trader makes this step": "트레이더 한 명이 만든 계단",
+ "One trader makes most of this step": "트레이더 한 명이 대부분을 만든 계단",
+ "This trader": "이 트레이더",
+ "Everyone else": "나머지 모두",
+ "Buys at": "매수 가격",
+ "Sells at": "매도 가격",
+ "If this trader cancels, the step is gone.": "이 트레이더가 취소하면 계단이 사라집니다.",
+ "If this trader cancels, most of the step is gone.": "이 트레이더가 취소하면 계단의 대부분이 사라집니다."
 }

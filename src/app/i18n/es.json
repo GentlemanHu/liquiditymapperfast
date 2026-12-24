@@ -9143,5 +9143,13 @@
  "How to read this": "Cómo leer esto",
  "No figures for this candle yet.": "Aún no hay cifras para esta vela.",
  "Mine": "Mías",
- "By PnL": "Por PnL"
+ "By PnL": "Por PnL",
+ "One trader makes this step": "Este escalón es de un solo trader",
+ "One trader makes most of this step": "Gran parte del escalón es de un trader",
+ "This trader": "Este trader",
+ "Everyone else": "Todos los demás",
+ "Buys at": "Compra en",
+ "Sells at": "Vende en",
+ "If this trader cancels, the step is gone.": "Si este trader cancela, el escalón desaparece.",
+ "If this trader cancels, most of the step is gone.": "Si este trader cancela, desaparece gran parte del escalón."
 }

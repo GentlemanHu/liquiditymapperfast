@@ -8487,5 +8487,13 @@
  "How to read this": "怎么看",
  "No figures for this candle yet.": "这根 K 线还没有数据。",
  "Mine": "我的",
- "By PnL": "按 PnL"
+ "By PnL": "按 PnL",
+ "One trader makes this step": "该台阶来自单个交易者",
+ "One trader makes most of this step": "该台阶大部分来自单个交易者",
+ "This trader": "这位交易者",
+ "Everyone else": "其他所有人",
+ "Buys at": "买入价位",
+ "Sells at": "卖出价位",
+ "If this trader cancels, the step is gone.": "这位交易者撤单后，该台阶就会消失。",
+ "If this trader cancels, most of the step is gone.": "这位交易者撤单后，该台阶大部分会消失。"
 }

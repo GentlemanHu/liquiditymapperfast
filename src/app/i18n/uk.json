@@ -9253,5 +9253,13 @@
  "How to read this": "Як це читати",
  "No figures for this candle yet.": "Для цієї свічки ще немає даних.",
  "Mine": "Свої",
- "By PnL": "За PnL"
+ "By PnL": "За PnL",
+ "One trader makes this step": "Цю сходинку створює один трейдер",
+ "One trader makes most of this step": "Основу сходинки створює один трейдер",
+ "This trader": "Цей трейдер",
+ "Everyone else": "Усі інші",
+ "Buys at": "Купує за",
+ "Sells at": "Продає за",
+ "If this trader cancels, the step is gone.": "Якщо трейдер скасує ордер, сходинка зникне.",
+ "If this trader cancels, most of the step is gone.": "Якщо трейдер скасує ордер, більша частина сходинки зникне."
 }

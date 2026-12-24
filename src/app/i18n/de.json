@@ -8957,5 +8957,13 @@
  "How to read this": "So liest du das",
  "No figures for this candle yet.": "Für diese Kerze gibt es noch keine Zahlen.",
  "Mine": "Meine",
- "By PnL": "Nach PnL"
+ "By PnL": "Nach PnL",
+ "One trader makes this step": "Diese Stufe stammt von einem Trader",
+ "One trader makes most of this step": "Großteil der Stufe von einem Trader",
+ "This trader": "Dieser Trader",
+ "Everyone else": "Alle anderen",
+ "Buys at": "Kauft bei",
+ "Sells at": "Verkauft bei",
+ "If this trader cancels, the step is gone.": "Storniert dieser Trader, ist die Stufe weg.",
+ "If this trader cancels, most of the step is gone.": "Storniert dieser Trader, ist der Großteil der Stufe weg."
 }
