@@ -778,7 +778,7 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
   };
   for (const name of ['togglePlus', 'pressPlus', 'seePlus', 'startPatreon']) reached(name, 0);
   // The callers known today, so that the test cannot pass by finding none.
-  for (const want of ['pressPlus ← toolbar.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'pressLogin ← plus/patreon.ts', 'see ← plus/panel.ts',
+  for (const want of ['pressPlus ← plus/button.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'pressLogin ← plus/patreon.ts', 'see ← plus/panel.ts',
     'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts', 'seePlus ← macro/compass-key.ts', 'seePlus ← macro/horizon-key.ts']) {
     assert.ok(traced.includes(want), `${want} not traced: ${traced.join(', ')}`);
   }
@@ -788,12 +788,12 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
 });
 
 test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers), and lights it by the pass\'s level under the tiers', () => {
-  const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
+  const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8'), button = fs.readFileSync('src/app/plus/button.ts', 'utf8');
   assert.match(toolbar, /const tools = !plusPlaced\(\)\n\s+\? deck\('tools', 'LMF', \[this\.#guide, this\.#author\]/);
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);
   assert.match(toolbar, /this\.#more, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\] : \[\]\), this\.#collapse/, 'the compact bar ends in it');
-  assert.match(toolbar, /const on = plusLit\(\), m = plus\(\);\n\s+this\.#plus\.classList\.toggle\('on', on && !compactBar\(\)\);/);
-  assert.match(toolbar, /onclick: \(\) => \{ pressPlus\(this\.#plus\); \}/, 'it opens its panel on a click only');
+  assert.match(button, /const on = plusLit\(\), m = plus\(\);\n\s+for \(const key of keys\) \{\n\s+key\.classList\.toggle\('on', on && !compactBar\(\)\);/);
+  assert.match(button, /onclick: \(\) => \{ pressPlus\(key\); \}/, 'it opens its panel on a click only');
   reset(); assert.equal(plusPlaced(), true, 'the tiers are on since the launch');
   setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without them: no button');
   reset();

@@ -105,7 +105,7 @@ const horizonSection = (vis: HTMLElement): HTMLElement => sectionOf(HORIZON_SECT
   el('p', { textContent: t('In the Macro view: the range Bitcoin\'s price could move in over the next year. It is updated after every daily close from what followed days like today in Bitcoin\'s past.') }),
   el('p', { textContent: t('Point at a day to read its range. The fan shows its record: how many of 100 prices ended inside, beside the number it aims for. It is a range, never a target.') })], vis);
 
-/** Pro's sections and the hosts of their pictures: the Guide's own moving ones, but for the list of the data sets (demo/pro.ts). */
+/** Pro's sections and the hosts of their pictures: the Guide's own moving ones, but for the list of the data sets (pro-pictures.ts). */
 export interface ProFeatures { root: HTMLElement[]; hosts: { skiron: HTMLElement; argus: HTMLElement; stripe: HTMLElement; horizon: HTMLElement | null; data: HTMLElement } }
 /** What Pro adds to Plus. From the Live view the next hour comes first, from Macro the next year. `samples`: opens the Data window, where a sample of each set is anyone's (null: not here). */
 export function proFeatures(samples: (() => void) | null): ProFeatures {

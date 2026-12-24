@@ -136,7 +136,7 @@ test('every launch surface names the PnL positions as the Chart deck\'s button d
   // The old words sold the layer as a count of how many positions are open now. It draws each day's count of the positions open at its end, and
   // since 2026-12-15 follows each one to its close: a box's lines say which of them are still open (the guide's "Every line at once"), never the
   // market's open positions as a whole.
-  for (const file of ['src/app/plus/present.ts', 'src/app/toolbar.ts', 'src/app/plus/index.html', 'src/app/public/terms/index.html', 'README.md', 'src/app/guide/content.ts']) {
+  for (const file of ['src/app/plus/present.ts', 'src/app/plus/button.ts', 'src/app/plus/index.html', 'src/app/public/terms/index.html', 'README.md', 'src/app/guide/content.ts']) {
     const text = read(file).replace(/\s+/g, ' ');
     assert.ok(text.includes(POSITIONS), `${file} names ${POSITIONS}`);
     assert.ok(!/how many are still open|traders opened their BTC positions, and/.test(text), `${file} keeps the old words`);
@@ -181,8 +181,8 @@ test('the PnL positions\' help and guide say what a dot is, how its position goe
   assert.match(help, /first seen open/);
 });
 
-test('the toolbar\'s Plus tip and the help say the split: trader groups side by side, older Depth history and the positions are Plus, the rest free', () => {
-  assert.match(read('src/app/toolbar.ts'), new RegExp(`BTC liquidation-level history from before today and the previous \\{n\\} UTC days, and ${POSITIONS.replace(/[+]/g, '\\+')}\\. Everything else stays free\\.`));
+test('the Plus button\'s tip and the help say the split: trader groups side by side, older Depth history and the positions are Plus, the rest free', () => {
+  assert.match(read('src/app/plus/button.ts'), new RegExp(`BTC liquidation-level history from before today and the previous \\{n\\} UTC days, and ${POSITIONS.replace(/[+]/g, '\\+')}\\. Everything else stays free\\.`));
   const words = [...HELP.liqLevels.body, ...HELP.depthPane.body].join('\n');
   assert.ok(!/With Plus(?!, Traders is a grid)|\(Plus\)/.test(words), 'no "With Plus" over what is free');
   assert.match(words, /Liquidations and stops, side by side, draws the liquidations beside the stops on one scale\. With Plus, Traders is a grid: tick each group, everyone, the \+PnL or the −PnL traders, for a lane of levels on the map, a profile in the column, or both/);

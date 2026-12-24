@@ -26,6 +26,11 @@
 .toolbar.mc-bar .mc-inst { padding-right: 1px; }
 .mc-bar .mc-inst[hidden], .mc-bar > .deck[hidden] { display: none; }
 .mc-insts { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 3px; }
+/* The page's own deck: words as wide as they are, the Guide taking what is left of its row, and the camera a small square. */
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type { display: flex; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > :not(.plus-btn, .icon-btn) { flex: 1 1 auto; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > .icon-btn { flex: none; width: 24px; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:last-of-type { grid-template-columns: auto minmax(0, 1fr); }
 /* The panel of lamps: a recessed plate with a cell for every indicator. */
 .toolbar.mc-bar .mc-lamps { height: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 0; padding: 0 5px; background: var(--bg); border: 1px solid var(--line); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .22); }
 .mc-bar .mc-lamps:hover { border-color: var(--accent); }
@@ -112,25 +117,30 @@ html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon) > .mc-dial { 
 /* A touch screen's bar: one row to choose with, one of instruments that slides sideways under it. The switch between the views stands where the
    live view's bar has it: on an upright phone in the second row before the last key, which is there the same 44 px wide (mobile.css .tb-time);
    where the live bar is one row, in the first, moved along to the very place (switch.ts #lineUp). */
-html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin spans views . pen more" 46px "swipe swipe swipe swipe swipe swipe" 44px / auto minmax(0, 320px) auto minmax(0, 1fr) 44px 44px; gap: 0 8px; align-items: center; padding: 0 10px; }
+html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin spans views . pen ends" 46px "swipe swipe swipe swipe swipe swipe" 44px / auto minmax(0, 320px) auto minmax(0, 1fr) 44px auto; gap: 0 8px; align-items: center; padding: 0 10px; }
 /* The coin: the phone's own list, unseen, over a key like the live view's. As wide for every coin, so that no other key moves when one is chosen. */
 html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; position: relative; display: grid; min-width: 76px; }
 html[data-bar="compact"] .mc-coin > select { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; font-size: 16px; opacity: 0; }
 html[data-bar="compact"] .mc-coin > select:focus-visible + .coin-btn { outline: 2px solid var(--ui); outline-offset: 2px; }
-html[data-bar="compact"] .mc-rows > .seg { grid-area: spans; display: flex; min-width: 0; }
-html[data-bar="compact"] .mc-rows > .seg > button { flex: 1 1 0; min-width: 0; padding: 0; }
+/* The spans, and at the row's end the rest and Plus: places of the grid on a wide bar, one box on an upright phone, whose second row has columns of its own. */
+html[data-bar="compact"] .mc-head { display: contents; }
+html[data-bar="compact"] .mc-head > .seg { grid-area: spans; display: flex; min-width: 0; }
+html[data-bar="compact"] .mc-head > .seg > button { flex: 1 1 0; min-width: 0; padding: 0; }
+html[data-bar="compact"] .mc-ends { grid-area: ends; display: flex; align-items: center; gap: 8px; }
 html[data-bar="compact"] .mc-rows > .mc-views { grid-area: views; margin-left: var(--mc-views-on, 0px); }
 html[data-bar="compact"] .mc-rows > .mc-pen { grid-area: pen; width: 44px; padding: 0 0 0 14px; display: inline-flex; align-items: center; justify-content: center; }
 html[data-bar="compact"] .mc-rows > .mc-pen::before { left: 7px; }
-html[data-bar="compact"] .mc-rows > .mc-more { grid-area: more; width: 44px; padding: 0; font-size: 18px; font-weight: 700; }
+html[data-bar="compact"] .mc-ends > .mc-more { flex: none; width: 44px; padding: 0; font-size: 18px; font-weight: 700; }
 html[data-bar="compact"] .mc-swipe { grid-area: swipe; align-self: start; display: flex; align-items: center; gap: 6px; margin: 0 -10px; padding: 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 @media (max-width: 680px) {
-  html[data-layout="phone"][data-bar="compact"] .mc-bar .mc-rows { grid-template: "coin spans spans more" 46px "swipe swipe views pen" 44px / auto minmax(0, 1fr) auto 44px; }
+  html[data-layout="phone"][data-bar="compact"] .mc-bar .mc-rows { grid-template: "coin head head head" 46px "swipe swipe views pen" 44px / auto minmax(0, 1fr) auto 44px; }
+  html[data-layout="phone"][data-bar="compact"] .mc-head { grid-area: head; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  html[data-layout="phone"][data-bar="compact"] .mc-head > .seg { flex: 1 1 0; }
   html[data-layout="phone"][data-bar="compact"] .mc-rows > :is(.mc-views, .mc-pen) { align-self: start; margin-left: 0; }
   html[data-layout="phone"][data-bar="compact"] .mc-swipe { margin-right: 0; padding-right: 0; }
 }
 /* A phone held sideways has little height: all of it in one row, the panel of lamps before the switch and the instruments after it. */
-html[data-bar="compact"] .mc-bar .mc-rows.mc-one { grid-template: "coin spans lamps views swipe pen more" 46px / auto 176px auto auto minmax(0, 1fr) 44px 44px; }
+html[data-bar="compact"] .mc-bar .mc-rows.mc-one { grid-template: "coin spans lamps views swipe pen ends" 46px / auto 176px auto auto minmax(0, 1fr) 44px auto; }
 html[data-bar="compact"] .mc-bar .mc-one > .mc-lamps { grid-area: lamps; height: 38px; padding: 0; }
 html[data-bar="compact"] .mc-one > .mc-swipe { align-self: center; margin: 0; padding: 0 14px 0 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent); }
 html[data-bar="compact"] .mc-swipe::-webkit-scrollbar { display: none; }

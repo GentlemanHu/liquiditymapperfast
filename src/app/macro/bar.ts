@@ -12,6 +12,7 @@ import { HIGH, LOW, gauge, lampInks, sameGaugeLook, turnGauge, type GaugeLook, t
 import { viewDeck } from './switch.ts';
 import { MACRO_COINS, PHONE_FIRST, phoneOrder, type MacroCoin, type MacroSettings } from './state.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
+import { shotKey } from '../screenshot/button.ts';
 
 /**
  * The Macro view's top bar: the same framed decks, lamps and keys as the live view's, but its indicators are instruments. Each is a button whose
@@ -48,7 +49,9 @@ export interface BarHost {
   valueFold(): boolean;
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
-  myData(at: HTMLElement): void; guide(): void; course(): void; picture(): void;
+  myData(at: HTMLElement): void; guide(): void; course(): void;
+  /** Open the page's screenshot tool, and the page's Plus key as this bar has it: the same one each time, null where Plus is not offered. */
+  shoot(): void; plus(): HTMLElement | null;
   /** The page's Design Studio, which has a part of this view's; on a computer its key is in the bar along the foot. */
   appearance(): void;
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
@@ -202,9 +205,12 @@ export class MacroBar {
     const all = h.all(); decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root, ...(all ? [all] : [])])); const compass = h.compass();
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     const horizon = h.horizon?.(); horizon?.turn(); this.#far = horizon ? deck('horizon', t('Horizon'), [el('span', { class: 'split' }, horizon.button, horizon.more)]) : null; if (this.#far) decks.push(this.#far);
-    decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
-      el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#guide = this.#key(t('Guide'), t('What the Macro view shows, how to use it, and the tour'), () => h.guide())),
-      el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#key(t('Course'), t('Test what many people believe about Bitcoin, right on this chart'), () => h.course(), 'tour-btn'))));
+    // The page's own deck: Plus and the Guide where the live view's bar has them, the camera beside them, and under them what is made here and the course.
+    // The narrow keys share a row, so the deck is no wider for having them and takes no room from the instruments.
+    const plus = h.plus() ?? null;
+    decks.push(el('fieldset', { class: 'deck deck-tools mc-own' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
+      el('div', { class: 'deck-row' }, ...(plus ? [plus] : []), this.#guide = this.#key(t('Guide'), t('What the Macro view shows, how to use it, and the tour'), () => h.guide()), shotKey(() => h.shoot())),
+      el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#key(t('Course'), t('Test what many people believe about Bitcoin, right on this chart'), () => h.course(), 'tour-btn'))));
     this.root.replaceChildren(...decks);
   }
 
@@ -223,8 +229,9 @@ export class MacroBar {
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
     const phone = isHandset(), pinned = this.#pinned(coin), insts = (phone ? phoneOrder(pinned) : pinned).map(id => this.#instrument(id)), members = [h.compass(), h.horizon?.()?.button].filter(b => !!b) as HTMLButtonElement[]; insts.splice(phone && !h.compassOwn() ? PHONE_FIRST.length : 0, 0, ...members);
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
-    const lamps = this.#lamps.root, panel = this.#one ? [] : [lamps], swipe = el('div', { class: 'mc-swipe' }, ...(phone ? [] : panel), ...(h.all() ? [h.all()!] : []), ...insts, ...(phone ? panel : []));
-    this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, el('span', { class: 'mc-coin' }, pick, face), this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
+    // Plus ends the first row, as it does the live view's.
+    const plus = h.plus() ?? null, lamps = this.#lamps.root, panel = this.#one ? [] : [lamps], swipe = el('div', { class: 'mc-swipe' }, ...(phone ? [] : panel), ...(h.all() ? [h.all()!] : []), ...insts, ...(phone ? panel : []));
+    this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, el('span', { class: 'mc-coin' }, pick, face), el('div', { class: 'mc-head' }, this.#spanKeys(), el('span', { class: 'mc-ends' }, more, ...(plus ? [plus] : []))), ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
   }
   #sheet(at: HTMLElement): void {
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
@@ -233,7 +240,7 @@ export class MacroBar {
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Highs')], ['low', t('Lows')], ...(h.valueFold() ? [['value', tc('Value', 'a zone of the Compass')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(tc('Yours', 'what you make here')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
+        heading(tc('Yours', 'what you make here')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Screenshot'), '', () => { closePanel(); requestAnimationFrame(() => requestAnimationFrame(() => h.shoot())); }), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
     });
   }
 
@@ -248,6 +255,8 @@ export class MacroBar {
     for (const [id, { button }] of this.#inst) { const on = s.on.includes(id); lamp(button, on); button.setAttribute('aria-pressed', String(on)); }
     this.spans(); this.needles();
   }
+  /** Draw the panel of lamps now, at the pixels it is to have. */
+  lampsAgain(): void { this.#lamps.paint(); }
   /** The panel of lamps drawn larger elsewhere (the tour's strip); its size here, in px. */
   lampsInto(c: HTMLCanvasElement, k: number): void { this.#lamps.into(c, k, true); }
   get lampsSize(): { w: number; h: number } { return this.#lamps.size; }

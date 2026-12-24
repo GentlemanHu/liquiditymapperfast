@@ -61,8 +61,9 @@ export function gradientFor(ctx: Ctx2D, image: string, box: { x: number; y: numb
   const cx = box.x + box.w / 2, cy = box.y + box.h / 2, dx = Math.sin(rad) * half, dy = -Math.cos(rad) * half;
   const gradient = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
   const stops = args.flatMap((stop, i) => {
-    const m = /^(.*?)(?:\s+(-?[\d.]+)%)?$/.exec(stop); if (!m) return [];
-    return [{ at: m[2] !== undefined ? Math.max(0, Math.min(1, num(m[2]) / 100)) : (args.length > 1 ? i / (args.length - 1) : 0), color: m[1]!.trim() }];
+    // Where it stands along the gradient's line: a share, a length, or a sum of both (`calc(100% - 12px)`).
+    const words = topWords(stop), last = words.length > 1 && half > 0 ? cssLength(words[words.length - 1]!, 2 * half) / (2 * half) : NaN;
+    return Number.isFinite(last) ? [{ at: Math.max(0, Math.min(1, last)), color: words.slice(0, -1).join(' ') }] : [{ at: args.length > 1 ? i / (args.length - 1) : 0, color: stop.trim() }];
   });
   for (const stop of fadeStops(stops)) { try { gradient.addColorStop(stop.at, stop.color); } catch { /* an unparsable colour is skipped */ } }
   return gradient;

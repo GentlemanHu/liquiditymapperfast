@@ -3,12 +3,12 @@
  * made-up hours; Horizon's example (horizon.ts); and the list of the recorded sets with how often each is written. The figures come with the Guide's code,
  * so they are asked for when Pro's side is first shown, and one that cannot be fetched leaves its words alone.
  */
-import { el } from '../../dom.ts';
-import { t } from '../../i18n.ts';
-import { lazy } from '../../lazy.ts';
-import type { FigureId } from '../../guide/content.ts';
-import type { ProFeatures } from '../present.ts';
-import { mountVisuals } from './visuals.ts';
+import { el } from '../dom.ts';
+import { t } from '../i18n.ts';
+import { lazy } from '../lazy.ts';
+import type { FigureId } from '../guide/content.ts';
+import type { ProFeatures } from './present.ts';
+import { mountVisuals } from './demo/visuals.ts';
 
 const SETS = (): readonly (readonly [name: string, often: string])[] => [
   [t('Order book'), t('Every minute')], [t('Taker flow'), t('Every second')], [t('Footprint'), t('Every minute')], [t('Large trades'), t('Every order')],
@@ -16,12 +16,12 @@ const SETS = (): readonly (readonly [name: string, often: string])[] => [
 ];
 
 /** Fetch the figures' code before it is asked for, so that Pro's side comes with its pictures. */
-export const warmPro = (): void => { void import('../../guide/guide.ts').then(m => m.guideFigure('skiron')).then(f => { f.dispose(); }).catch(() => { /* asked for again when it is shown */ }); };
+export const warmPro = (): void => { void import('../guide/guide.ts').then(m => m.guideFigure('skiron')).then(f => { f.dispose(); }).catch(() => { /* asked for again when it is shown */ }); };
 
 export function mountPro(hosts: ProFeatures['hosts']): { destroy(): void } {
   const made: { dispose(): void }[] = []; let gone = false;
   const figure = (host: HTMLElement, id: FigureId): void => {
-    void lazy(() => import('../../guide/guide.ts')).then(async m => {
+    void lazy(() => import('../guide/guide.ts')).then(async m => {
       const f = await m?.guideFigure(id); if (!f) { host.remove(); return; }
       if (gone) { f.dispose(); return; } made.push(f); host.append(f.root);
     });

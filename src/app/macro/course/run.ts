@@ -1,5 +1,7 @@
 import './course.css';
 import { t } from '../../i18n.ts';
+import { shortcuts } from '../../keys.ts';
+import { matchShortcut } from '../../shortcuts.ts';
 import type { MacroPage } from '../page.ts';
 import type { MacroSettings } from '../state.ts';
 import type { ChainSeries } from '../data.ts';
@@ -92,14 +94,16 @@ export class MacroCourse {
 
   // ---- the keyboard ----------------------------------------------------------------------------------------------------------------
 
-  /** The view's own keys rest while the course has the chart; Escape leaves it, Enter takes what is chosen. */
+  /** The view's own keys rest while the course has the chart, but the screenshot's; Escape leaves it, Enter takes what is chosen. */
   #listen(): void {
     const { signal } = this.#off, busy = (): boolean => document.querySelector('dialog[open], .menu, .panel') !== null;
     window.addEventListener('keydown', e => {
       if (busy()) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.end(); return; }
       if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; } if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && this.panel.enter()) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, { capture: true, signal });
-    document.addEventListener('keydown', e => { if (!busy() && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation(); }, { signal });
+    // One of the page's own still works: the course has no bar, so the key is the only way to take a picture of it.
+    const picture = (e: KeyboardEvent): boolean => matchShortcut(e, false, shortcuts())?.action.kind === 'screenshot';
+    document.addEventListener('keydown', e => { if (!busy() && !e.ctrlKey && !e.metaKey && !e.altKey && !picture(e)) e.stopPropagation(); }, { signal });
   }
 
   /** Everything goes back to its place. The answers are kept. */

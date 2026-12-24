@@ -79,11 +79,11 @@ test('small in the bar it fills its window, with a hair at the price it starts f
 });
 
 test('without a pass nothing is drawn, said or asked for, whatever is set', () => withPage(() => assert.fail('nothing is asked for'), async () => {
-  const { view, store, row } = stand(null); store.set({ horizon: { on: true } }); view.refresh(); await settled(); assert.equal(view.offered, true, 'its window stands in the bar'); assert.equal(view.state, 'locked'); assert.equal(view.on, false); assert.equal(view.drawn, null); assert.equal(view.said, null); assert.equal(view.least, 0); assert.equal(row.hidden, true); assert.equal(view.caption, '');
+  const { view, store, row } = stand(null); store.set({ horizon: { on: true } }); view.refresh(); await settled(); assert.equal(view.offered, true, 'its window stands in the bar'); assert.equal(view.state, 'locked'); assert.equal(view.on, false); assert.equal(view.drawn, null); assert.equal(view.said, null); assert.equal(view.least, 0); assert.equal(row.hidden, true);
 }));
 test('switched on it keeps a year of room from the first, and is drawn once it is here; gone with the pass', () => withPage(good, async () => {
   const s = stand(), { view, store, row } = s; view.refresh(); await settled(); assert.equal(view.state, 'ready'); assert.equal(view.drawn, null, 'off until it is switched on'); assert.equal(view.least, 0); assert.equal(row.hidden, true);
-  view.set(true); assert.equal(store.state.horizon.on, true); assert.ok(view.drawn); assert.equal(view.least, YEAR); assert.equal(row.hidden, false); assert.match(row.textContent, new RegExp(`^Horizonfrom the close of ${when}`)); assert.equal(view.caption, `Horizon · from the close of ${when}`); const r = view.reach(END, END + 400 * DAY)!; assert.ok(Math.abs(r.hi / (1000 * Math.exp(0.004 * 365)) - 1) < 1e-6); assert.equal(view.reach(END - 90 * DAY, END - 9 * DAY), null);
+  view.set(true); assert.equal(store.state.horizon.on, true); assert.ok(view.drawn); assert.equal(view.least, YEAR); assert.equal(row.hidden, false); assert.match(row.textContent, new RegExp(`^Horizonfrom the close of ${when}`)); const r = view.reach(END, END + 400 * DAY)!; assert.ok(Math.abs(r.hi / (1000 * Math.exp(0.004 * 365)) - 1) < 1e-6); assert.equal(view.reach(END - 90 * DAY, END - 9 * DAY), null);
   const early = stand(); early.store.set({ horizon: { on: true } }); assert.equal(early.view.state, 'loading'); assert.equal(early.view.least, YEAR, 'nothing moves when it comes'); assert.match(early.row.textContent, /Loading/); await settled(); assert.ok(early.view.drawn);
   s.member(null); assert.equal(view.drawn, null); assert.equal(view.least, 0); assert.equal(row.hidden, true);
 }));

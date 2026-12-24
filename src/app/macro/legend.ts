@@ -40,6 +40,8 @@ export class Legend {
   /** The row of an indicator, for what opens beside it. */
   at(id: string): HTMLElement | null { return this.#values.get(id)?.row ?? null; }
   constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.root.append(this.#candle, this.#rows, this.horizon, this.guest, this.#note, this.#reset); }
+  /** The line that says where the figures are from. */
+  get note(): HTMLElement { return this.#note; }
   /** As wide as the chart has room for it (px), or 0: as wide as its style lets it be. */
   fit(room: number): void { const to = room ? `${room}px` : ''; if (this.root.style.maxWidth !== to) this.root.style.maxWidth = to; }
   /** How far down the chart leaves room for it. The key at its foot comes and goes, and the candles do not make way for it. */

@@ -9,7 +9,7 @@ import './sheet.css';
 import { mountDemo, mountSide, mountVisuals } from './demo/index.ts';
 import { plusTiers } from './config.ts';
 import { demoControl } from './demo-levels.ts';
-import { mountPro, warmPro } from './demo/pro.ts';
+import { mountPro, warmPro } from './pro-pictures.ts';
 import { demoWith, openSheet } from './sheet.ts';
 
 demoWith((stage, visuals) => {

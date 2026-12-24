@@ -35,7 +35,7 @@ export function pressed(page: MacroPage, e: KeyboardEvent): boolean {
     if (a.kind === 'recenter' || a.kind === 'now') { page.span('all'); return true; }
     if (a.kind === 'zoom') { page.chart.zoom(a.dir > 0 ? 1 / 1.35 : 1.35); return true; }
     if (a.kind === 'draw') { page.toggleDraw(); return true; }
-    if (a.kind === 'screenshot') { page.picture(); return true; }
+    if (a.kind === 'screenshot') { page.shoot(); return true; }
     if (a.kind === 'view') { page.toLive(); return true; }
   }
   if (busy || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false;

@@ -33,9 +33,11 @@ import { setTip } from './tip.ts';
 import { InstallButton } from './install.ts';
 import { BarQuote, type QuoteForm } from './bar-quote.ts';
 import { toggleAuthor } from './author.ts';
-import { PLUS_NAME, pressPlus, togglePlus } from './plus/panel.ts';
+import { PLUS_NAME, togglePlus } from './plus/panel.ts';
+import { plusKey } from './plus/button.ts';
+import { shotKey, takePicture } from './screenshot/button.ts';
 import { plus } from './plus/pass.ts';
-import { FREE_DAYS, plusPlaced, plusTiers } from './plus/config.ts';
+import { plusPlaced } from './plus/config.ts';
 import { plusLit } from './plus/tiers.ts';
 import { mayDownload } from './data/access.ts';
 import type { SetId } from './data/csv.ts';
@@ -601,12 +603,13 @@ export class Toolbar {
   /**
    * Plus, the paid tier (`plus/`): in the bar where the Tour stood (Karl, 2026-11-17: the bar has no room for one more button without
    * breaking into two rows on a 1,366 px screen; the Tour is the Guide's first button and the first visit's invitation). Lit while this
-   * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only.
+   * browser has Plus (under the tiers, a pass of Plus's level: `plusLit`); it opens what Plus is, and the way to it, on a click only
+   * (plus/button.ts: the Macro view's bar has the same key).
    */
-  #plus = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(this.#plus); } });
+  readonly #plus = plusKey();
   /** Says when the site serves a newer build than this tab runs (update-notice.ts): in the status bar on a computer, under the bar otherwise. */
   readonly #update = new UpdateNotice(() => this.openNews());
-  #shot = el('button', { type: 'button', class: 'icon-btn', ariaLabel: t('Screenshot'), tip: t('Take a picture of the chart: select an area or click a pane, draw on it, hide anything private with pixelate or blur, then copy or save it.'), onclick: () => { void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); } });
+  readonly #shot = shotKey(() => takePicture());
   #author = el('button', { type: 'button', class: 'author-btn', textContent: t('Author'), tip: t('Who made this, and where to find the code. Free to use, no account, open source.') });
   #scope = el('div', { class: 'seg scope', tip: t('Which markets the liquidity views draw. A filter on the enabled venues: it never switches a venue on or off.') });
   #soundButton = el('button', { class: 'led-btn sound-btn', textContent: t('Sounds'), tip: t('Sound notifications') });
@@ -1032,7 +1035,6 @@ export class Toolbar {
     // Plus coming or going while the Liquidation levels panel is open redraws it: its Plus tags lock or unlock, and its note says what is drawn.
     let wasOn = plusLit();
     const lit = (): void => {
-      this.#lightPlus();
       const off = !mayDownload(); if (this.#data.hidden !== off) this.#data.hidden = off;
       const on = plusLit();
       if (on !== wasOn) { wasOn = on; if (this.#liqLevelPanel && this.#open?.panel === this.#liqLevelPanel) this.refreshOpenPanel(); }
@@ -1142,7 +1144,7 @@ export class Toolbar {
     for (const [button, id] of [[this.#trades, 'trades'], [this.#footprint, 'footprint'], [this.#vwap, 'vwap'], [this.#keyLevels, 'keyLevels'], [this.#liquidations, 'liquidations'],
       [this.#liqLevels, 'liqLevels'], [this.#traded, 'traded'], [this.#absorption, 'absorption'], [this.#tpo, 'tpo'], [this.#highlights, 'highlights'], [this.#scripts, 'show-script'],
       [this.#soundButton, 'sounds'], [this.#glass, 'waves'], [this.#coin, 'coin'], [this.#range, 'range'], [this.#rangeCorner, 'range'], [this.#goto, 'goto'], [this.#recenter, 'recenter'],
-      [this.#shot, 'screenshot'], [this.#keys, 'list'], [this.#flip, 'shade']] as const) button.dataset.shortcut = id;
+      [this.#keys, 'list'], [this.#flip, 'shade']] as const) button.dataset.shortcut = id;
     const k = this.#settingsKeys;
     this.#splits = {
       trades: splitButton(this.#trades, k.trades), footprint: splitButton(this.#footprint, k.footprint), vwap: splitButton(this.#vwap, k.vwap),
@@ -1243,7 +1245,6 @@ export class Toolbar {
     this.#range.onclick = () => { this.#sheet?.close(); this.onRange(); };
     this.#rangeCorner.onclick = () => this.onRange();
     this.#author.onclick = () => { toggleAuthor(this.#author); };
-    this.#shot.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z"/><circle cx="12" cy="13.4" r="3.3"/></svg>';
     this.venueControl.watch?.(entries => { this.#entries = entries; this.#notice.update(entries); this.#showIdle(this.#drawn); });
     this.#openFeeds = () => void openVenueDialog(this.venueControl, () => this.#selectionProduct(), () => this.onVenuesApplied());
     // On the full bar the venues are no longer chips beside it: the button opens their switches (and, from there, the feeds); on a phone,
@@ -1606,28 +1607,7 @@ export class Toolbar {
   /** Rebuild the desktop bar whenever a membership activates or expires so the dedicated Plus deck, and what it holds, appears or hides cleanly. */
   syncPositionsAccess(): void { if (this.#plusDeckKey() !== this.#plusDeckShown) this.#arrange(); }
 
-  /** The Plus button where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */
-  #lightPlus(): void {
-    const on = plusLit(), m = plus();
-    this.#plus.classList.toggle('on', on && !compactBar());
-    this.#plus.dataset.light = on ? 'on' : m.state === 'checking' && !m.unverified ? 'checking' : 'off';
-  }
-  /**
-   * A light round the phone bar's Plus key (Karl, 2026-12-07: "a circling light ... around the border of the plus button"): two laps a visit, a
-   * little after the page has opened, for a visitor alone, and never again in this tab; then the key rests in its accent edge (mobile.css). A
-   * light that went on circling would read as something loading. None with reduced motion, or in a tab out of sight.
-   */
-  greetPlus(): void {
-    const key = 'lmf.plus.lap';
-    if (!plusPlaced() || !plusTiers() || !compactBar() || plusLit() || this.#plus.dataset.light !== 'off' || document.querySelector('dialog[open]') !== null || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* no storage: a lap this time */ }
-    const ns = 'http://www.w3.org/2000/svg', lap = document.createElementNS(ns, 'svg'), edge = document.createElementNS(ns, 'rect');
-    lap.classList.add('plus-lap'); lap.setAttribute('aria-hidden', 'true'); edge.setAttribute('pathLength', '100');
-    lap.append(edge); this.#plus.append(lap);
-    edge.addEventListener('animationend', () => lap.remove());
-  }
   #arrange(): void {
-    this.#lightPlus();
     this.#closeDeckPopover();
     this.#recenter.classList.toggle('map-recenter', !compactBar() && this.#mapHost !== null);
     if (!compactBar()) {

@@ -27,7 +27,7 @@ import { plusDbIfAny, readSeed } from './plus-db.ts';
 import { TabWaits } from './schedule.ts';
 import { ARRIVAL_SECONDS, Arrival, countsDown, placeOf, stopOnActivity, type ArrivalVia } from './arrival.ts';
 import { mountDemo, mountVisuals } from './demo/index.ts';
-import { mountPro } from './demo/pro.ts';
+import { mountPro } from './pro-pictures.ts';
 import { demoControl } from './demo-levels.ts';
 import { keyEntry, type KeyEntry } from './key.ts';
 import { PaidStore, type Paid } from './paid.ts';

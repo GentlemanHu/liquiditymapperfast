@@ -111,7 +111,7 @@ html[data-bar="compact"] .toolbar .plus-btn:is([data-light="checking"], [data-op
 }
 html[data-bar="compact"] .toolbar .plus-btn:active:not([data-opening])::before { animation: none; }
 /* Without Plus the key's edge and word are the accent's (Karl, 2026-12-07: the key was "not that obvious for many"), the size they were; a light
-   runs twice round that edge on opening (toolbar.ts `greetPlus`). The Liq tab's key carries it as a filled mark. */
+   runs twice round that edge on opening (plus/button.ts `greetPlus`). The Liq tab's key carries it as a filled mark. */
 html[data-bar="compact"] { --plus-ink: color-mix(in srgb, var(--ui) 82%, var(--text)); }
 html[data-bar="compact"] .toolbar .plus-btn[data-light="off"] { color: var(--plus-ink); }
 html[data-bar="compact"]:not([data-frame="bevel"]) .toolbar .plus-btn[data-light="off"] { border-color: var(--plus-ink); }

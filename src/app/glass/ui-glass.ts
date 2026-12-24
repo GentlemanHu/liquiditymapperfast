@@ -8,7 +8,7 @@ import { PRESS, PUSH_WIDTH, WAKE_BREAK_MS, WAKE_WIDTH, pushAmp, wakeAmp } from '
 import { GLASS_DEFAULTS, GLASS_OWN, READ_DOWN_MS, READ_UP_MS, lightOf, orderStrength, panelOrderStrength, placePanelSpark, readGlass, sparkPointOn, strengthShare, textLimit, type GlassSettings, type PanelSparkSpec, type RectBox, type SurfaceLight } from './surface.ts';
 import { HAND_GLSL, HAND_MAX, HandRings, type HandRing, type HandSettings } from './hand.ts';
 import { built, startProgram, uniforms, type Building } from '../gl-build.ts';
-import { liveCanvas } from '../live-canvas.ts';
+import { liveCanvas, takingPicture } from '../live-canvas.ts';
 import { sheetTakes } from './sheet-feed.ts';
 import { pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { compactBar, isCoarse, isPhone, onLayoutMode } from '../device.ts';
@@ -1387,11 +1387,12 @@ export class UiGlass {
   #measure(): Surface[] {
     const bars: Surface[] = [], panels: Surface[] = [];
     // The bars are laid out under a ladder that fills the screen, out of sight.
-    const full = ladderFull(), compact = compactBar();
+    const full = ladderFull(), compact = compactBar(), picture = takingPicture();
     for (const [selector, kind, medium] of SURFACES) if (!full || kind === 'panel') for (const node of document.querySelectorAll<HTMLElement>(selector)) {
       if (node.closest('.look-studio')) continue;
       // A bar of the view that is away keeps its place, out of sight (macro/switch.ts).
       if (node.closest('#app > [inert]')) continue;
+      if (picture && node.closest('[data-no-capture]')) continue;
       let sheet = false;
       if (kind === 'panel') {
         if (trappedBelowCanvas(node)) continue;

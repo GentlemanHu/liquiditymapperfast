@@ -210,7 +210,7 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
 - **Plus | Pro** (Karl, 2026-12-24: one button with a sub menu inside, "so that people don't have to endlessly scroll in plus and then are
   confused where plus ends and Pro starts"). Under the tiers the sheet's head is a switch (`present.ts` `sideSwitch`), one side in sight at
   a time, each with its own hero, sections, price and place in its scroll; the Plus page has the same (`#pro` in the address opens it on
-  Pro). Pro's side (`proFeatures`, its pictures `demo/pro.ts`) says first that all of Plus is included. The order is the view's it is opened
+  Pro). Pro's side (`proFeatures`, its pictures `pro-pictures.ts`) says first that all of Plus is included. The order is the view's it is opened
   from: in the Macro view the Compass comes first on Plus's side and Horizon first on Pro's, in the Live view the next hour does. A section
   asked for that is one of Pro's (`PRO_SECTIONS`, Horizon while it is not in Plus) opens the sheet on that side; a member of Plus is not
   asked to log in there again, and their status pop-up has "See what Pro adds" beside "See what Plus adds".
