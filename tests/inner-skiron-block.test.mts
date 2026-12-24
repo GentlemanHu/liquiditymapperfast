@@ -31,16 +31,16 @@ interface Said { text: string; x0: number; x1: number; y: number; ink: string; a
 interface Box { x: number; y: number; w: number; h: number; ink: string; alpha: number }
 /** A drawing surface that notes the words and the boxes put on it, and the pictures; `letter`: a letter's width, 4.6 px at 10 px as the page's own type is, or wider as another language's words are longer. */
 function surface(letter = 0.46) {
-  const said: Said[] = [], boxes: Box[] = [], pictures: { x: number; y: number; w: number; h: number; of: object }[] = [], clips: [number, number, number, number][] = [], state = { font: '10px x', fillStyle: '', strokeStyle: '', globalAlpha: 1, textAlign: 'left', textBaseline: 'top', lineWidth: 1, imageSmoothingEnabled: true }, kept: (typeof state)[] = [];
-  const size = (): number => Number(/(\d+(?:\.\d+)?)px/.exec(state.font)?.[1] ?? 10), wide = (text: string): number => text.length * size() * letter; let path: [number, number, number, number] | null = null, lines = 0;
+  const said: Said[] = [], boxes: Box[] = [], pictures: { x: number; y: number; w: number; h: number; of: object }[] = [], clips: [number, number, number, number][] = [], patterns: number[] = [], starts: number[] = [], ramps: [number, string][][] = [], state = { font: '10px x', fillStyle: '', strokeStyle: '', globalAlpha: 1, textAlign: 'left', textBaseline: 'top', lineWidth: 1, imageSmoothingEnabled: true }, kept: (typeof state)[] = [];
+  const size = (): number => Number(/(\d+(?:\.\d+)?)px/.exec(state.font)?.[1] ?? 10), wide = (text: string): number => text.length * size() * letter; let path: [number, number, number, number] | null = null;
   const ctx = Object.assign(state, {
     canvas: {}, measureText: (text: string) => ({ width: wide(text) }), save: () => { kept.push({ ...state }); }, restore: () => { Object.assign(state, kept.pop()); },
     beginPath: () => { path = null; }, rect: (x: number, y: number, w: number, h: number) => { path = [x, y, w, h]; }, clip: () => { if (path) clips.push(path); },
     fillRect: (x: number, y: number, w: number, h: number) => { boxes.push({ x, y, w, h, ink: state.fillStyle, alpha: state.globalAlpha }); }, strokeRect: () => { /* a frame */ },
     fillText: (text: string, x: number, y: number) => { const w = wide(text), x0 = state.textAlign === 'right' ? x - w : state.textAlign === 'center' ? x - w / 2 : x; said.push({ text, x0, x1: x0 + w, y: state.textBaseline === 'top' ? y + 5 : y, ink: state.fillStyle, alpha: state.globalAlpha }); },
-    moveTo: () => { lines++; }, lineTo: () => { /* its other end */ }, stroke: () => { /* drawn */ }, drawImage: (of: object, x: number, y: number, w: number, h: number) => { pictures.push({ of, x, y, w, h }); },
+    moveTo: () => { /* a line */ }, lineTo: () => { /* its other end */ }, stroke: () => { /* drawn */ }, createPattern: () => { patterns.push(0); return { setTransform: (m: { e?: number }) => { starts.push(m.e ?? 0); } }; }, translate: () => { /* moved */ }, createLinearGradient: () => { const stops: [number, string][] = []; ramps.push(stops); return { addColorStop: (at: number, ink: string) => { stops.push([at, ink]); } }; }, drawImage: (of: object, x: number, y: number, w: number, h: number) => { pictures.push({ of, x, y, w, h }); },
   });
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, said, boxes, pictures, clips, get lines() { return lines; } };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, said, boxes, pictures, clips, patterns, starts, ramps };
 }
 const measure = (text: string): number => text.length * 4.6;
 const clash = (a: { x0: number; x1: number; y: number }, b: { x0: number; x1: number; y: number }): boolean => a.x0 < b.x1 - 0.5 && b.x0 < a.x1 - 0.5 && Math.abs(a.y - b.y) < 10;
@@ -170,7 +170,7 @@ test('the pointer reads the bar under it, the gap below a bar included, and what
 /** A canvas of the page's for the pictures of days, whose pixels can be read back. */
 function withPictures<R>(run: (made: { data: Uint8ClampedArray | null; puts: number }[]) => R): R {
   const made: { data: Uint8ClampedArray | null; puts: number }[] = [], had = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  const createElement = (): object => { const c = { width: 0, height: 0, data: null as Uint8ClampedArray | null, puts: 0, getContext: () => ({ createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData: (image: { data: Uint8ClampedArray }) => { c.data = image.data.slice(); c.puts++; } }) }; made.push(c); return c; };
+  const createElement = (): object => { const c = { width: 0, height: 0, data: null as Uint8ClampedArray | null, puts: 0, getContext: () => ({ createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData: (image: { data: Uint8ClampedArray }) => { c.data = image.data.slice(); c.puts++; if (c.puts === 1) made.push(c); }, beginPath: () => { /* a line of the hatch */ }, moveTo: () => { /* from */ }, lineTo: () => { /* to */ }, stroke: () => { /* drawn */ } }) }; return c; };
   Object.defineProperty(globalThis, 'document', { value: { createElement }, configurable: true, writable: true });
   try { return run(made); } finally { if (had) Object.defineProperty(globalThis, 'document', had); else delete (globalThis as { document?: unknown }).document; }
 }
@@ -197,7 +197,10 @@ test('the past hours: a column an hour, tinted in the colour of the side with mo
 
 test('an hour without a map is hatched; days on their way, or not to be had, say so and tint nothing', () => {
   withPictures(() => {
-    const x = past(), s = surface(); x.past.paint(s.ctx, frame(D0 - 40 * HOUR, 48)); assert.ok(s.lines > 5, 'the lines of one gap'); const whole = surface(); x.past.paint(whole.ctx, frame(D0, 12)); assert.equal(whole.lines, 0);
+    const x = past(), s = surface(), hatched = (of: ReturnType<typeof surface>): number[][] => of.boxes.filter(b => typeof b.ink === 'object').map(b => [b.x, b.w, b.h]), px = 1_000 / 48; x.past.paint(s.ctx, frame(D0 - 40 * HOUR, 48));
+    assert.deepEqual(hatched(s), [[Math.round(21 * px), Math.round(22 * px) - Math.round(21 * px), 700]], 'the one hour, from top to foot'); const whole = surface(); x.past.paint(whole.ctx, frame(D0, 12)); assert.deepEqual(hatched(whole), []);
+    // It moves with the chart, and is drawn once.
+    const moved = surface(); x.past.paint(moved.ctx, frame(D0 - 41 * HOUR, 48)); assert.equal(moved.patterns.length, 0); const by = hatched(moved)[0]![0]! - hatched(s)[0]![0]!, at = (s.starts[1]! - s.starts[0]! - by) % 8; assert.equal(s.starts.length, 2); assert.ok(Math.min(Math.abs(at), 8 - Math.abs(at)) <= 1, `${at}`);
     for (const [state, says] of [['loading', 'loading'], ['failed', 'failed']] as const) { const y = past(state), t = surface(); y.past.paint(t.ctx, frame(D0 - 40 * HOUR, 48)); assert.equal(y.past.said.state, says); assert.equal(t.pictures.length, 0); }
     const early = past(), e = surface(); early.past.paint(e.ctx, frame(SKIRON_FIRST - 9 * DAY, 48)); assert.deepEqual(early.asked[0], []); assert.equal(early.past.said.state, 'empty'); assert.equal(e.pictures.length, 0);
   });
@@ -223,7 +226,9 @@ test('the legend: the fullest line that fits, the share in its side\'s colour, t
   const wide = ask(900), line = wide.said.map(t => t.text).join(''); assert.equal(line.replace(words.share, '') .length + words.share.length, words.texts[0]!.length); assert.equal(wide.said.find(t => t.text === words.share)!.ink, words.side === 'buy' ? p.bid : p.ask);
   const end = Math.max(...wide.said.map(t => t.x1)); assert.ok(whys.at(-1)![0]! > end && whys.at(-1)![0]! < end + WHY_W);
   for (const room of [900, 420, 330, 260, 200, 150]) { const r = ask(room); assert.ok(r.block.width <= Math.max(120, room - 14) + 0.5, `${room}: ${r.block.width}`); assert.ok(r.said.every(t => t.x1 <= 10 + r.block.width + 0.5)); }
-  const maps = ask(900, { past: { top: 0.12, state: 'drawn' } }); assert.ok(maps.block.height > wide.block.height); assert.ok(maps.said.some(t => t.text === '≥ 12 % forced buying') && maps.said.some(t => t.text === 'forced selling ≥ 12 %')); assert.ok(maps.boxes.filter(b => b.ink === p.bid).length > 20 && maps.boxes.filter(b => b.ink === p.ask).length > 20);
+  const maps = ask(900, { past: { top: 0.12, state: 'drawn' } }); assert.ok(maps.block.height > wide.block.height); assert.ok(maps.said.some(t => t.text === '≥ 12 % forced buying') && maps.said.some(t => t.text === 'forced selling ≥ 12 %')); const stops = maps.ramps[0]!, half = stops.length / 2, rgbOf = (hex: string): string => `rgba(${[1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16)).join()},`, dark = (ink: string): number => Number(ink.split(',')[3]!.slice(0, -1));
+  assert.equal(maps.ramps.length, 1); assert.ok(stops.slice(0, half).every(([at, ink]) => at <= 0.5 && ink.startsWith(rgbOf(p.ask))) && stops.slice(half).every(([at, ink]) => at >= 0.5 && ink.startsWith(rgbOf(p.bid))), JSON.stringify(stops));
+  assert.deepEqual(stops.map(([, ink]) => dark(ink)), stops.map(([, ink]) => dark(ink)).reverse(), 'both sides by one measure'); assert.ok(dark(stops[0]![1]) > 0.5 && dark(stops[half]![1]) === 0);
   assert.ok(ask(900, { past: { top: 0, state: 'loading' } }).said.some(t => t.text === 'Loading the hourly maps…')); assert.ok(ask(900, { past: { top: 0, state: 'failed' } }).said.some(t => t.text === 'The hourly maps cannot be reached right now'));
   const same = { room: 640, palette: p, words, past: null, why: null }, s = surface(); assert.equal(skironLegend(s.ctx, same), skironLegend(s.ctx, { ...same }), 'laid out once: the pointer\'s layer asks at every move');
 });

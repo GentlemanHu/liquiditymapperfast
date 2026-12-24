@@ -1694,16 +1694,16 @@ export class HeatPane {
     return liveShare(lanes, this.plotW, COMPACT);
   }
   /** What it leaves there in a view `span` wide: that share of it, or the room the block of the next hour asks where that is more. */
-  #liveRoom(span: number): number { return span * Math.max(this.#liveShare(), this.plotW > 0 ? this.#blockRoom(this.store.state, span) / this.plotW : 0); }
+  #liveRoom(span: number): number { const pw = this.plotW; return span * Math.max(this.#liveShare(), pw > 0 ? this.#blockRoom(this.store.state, span, pw) / pw : 0); }
 
   /** The block of the next hour as this map has it: the narrow one on a phone and on a map as narrow; none on a map with no room to read it, or not laid out yet. */
-  #blockSize(state: AppState): { w: number; gap: number } | null { const pw = this.plotW; return pw < 140 ? null : this.skiron?.block(state.layer, COMPACT || pw < NARROW_PLOT) ?? null; }
+  #blockSize(state: AppState, pw: number): { w: number; gap: number } | null { return pw < 140 ? null : this.skiron?.block(state.layer, COMPACT || pw < NARROW_PLOT) ?? null; }
   /** The room it asks right of "now", px: its own and its gap, and before it the candle under way or the lanes of levels. 0 while it does not show. */
-  #blockRoom(state: AppState, span = this.view.t1 - this.view.t0): number {
-    const size = this.#blockSize(state); if (!size) return 0;
+  #blockRoom(state: AppState, span: number, pw: number): number {
+    const size = this.#blockSize(state, pw); if (!size) return 0;
     // Of a wide candle what is still to come of it; a narrow one's whole width, so that the map does not move with every new candle.
-    const px = span > 0 ? this.plotW / span : 0, slot = this.drawnTf(state) * px, ahead = Math.min(slot, Math.max(24, (this.#candleEnd(state) - pageNow()) * px)), lanes = state.liqLevels.on && !replaying() ? this.#lanesAsked(state) * (COMPACT ? 18 : 44) : 0;
-    return Math.min(this.plotW * 0.4, Math.max(ahead, lanes) + size.gap + size.w);
+    const px = span > 0 ? pw / span : 0, slot = this.drawnTf(state) * px, ahead = Math.min(slot, Math.max(24, (this.#candleEnd(state) - pageNow()) * px)), lanes = state.liqLevels.on && !replaying() ? this.#lanesAsked(state) * (COMPACT ? 18 : 44) : 0;
+    return Math.min(pw * 0.4, Math.max(ahead, lanes) + size.gap + size.w);
   }
   /** When the candle under way ends. */
   #candleEnd(state: AppState): number {
@@ -1718,7 +1718,7 @@ export class HeatPane {
    * that takes the map ends the move where it is.
    */
   #keepRoom(state: AppState, held: boolean): void {
-    const pw = this.plotW, span = this.view.t1 - this.view.t0, need = this.#blockRoom(state), was = this.#roomAsked, now = performance.now(), have = this.#liveMargin / span * pw;
+    const pw = this.plotW, span = this.view.t1 - this.view.t0, need = this.#blockRoom(state, span, pw), was = this.#roomAsked, now = performance.now(), have = this.#liveMargin / span * pw;
     this.#roomAsked = need;
     if (held || !state.followLive || this.#demo || !(pw > 0) || !(span > 0)) { this.#roomMove = null; return; }
     if (need !== was || !this.#roomMove) {
@@ -1734,8 +1734,8 @@ export class HeatPane {
     if (done < 1) this.invalidate(); else this.#roomMove = null;
   }
   /** Where the block stands: at the plot's right end, or right of the newest candle where that is further on, and so out of view with it. */
-  #blockPlace(state: AppState): { x0: number; x1: number; gap: number } | null {
-    const size = this.#blockSize(state), v = this.view, pw = this.plotW; this.#blockTakes = size ? size.gap + size.w : 0; if (!size || !(v.t1 > v.t0)) return null;
+  #blockPlace(state: AppState, pw: number): { x0: number; x1: number; gap: number } | null {
+    const size = this.#blockSize(state, pw), v = this.view; this.#blockTakes = size ? size.gap + size.w : 0; if (!size || !(v.t1 > v.t0)) return null;
     const x0 = Math.max(Math.round(pw - size.w), Math.ceil(v.xOf(this.#candleEnd(state), pw)) + size.gap);
     return x0 < pw ? { x0, x1: x0 + size.w, gap: size.gap } : null;
   }
@@ -2599,7 +2599,7 @@ export class HeatPane {
     // Background layer: paint the Liquidations raster before PnL position circles, grid, watermark, and candles so it never covers overlays.
     this.#liqLockAt = null; this.#liqWhoOn = false;
     if (state.layer === 'liquidation') this.#paintLiqHeat(ctx, state, pw, ph); else this.#clearLiqHeat();
-    this.#blockAt = this.#blockPlace(state);
+    this.#blockAt = this.#blockPlace(state, pw);
     if (state.layer === 'skiron') this.skiron?.paintPast(ctx, { view: v, pw, ph, dpr: this.#dpr });
     this.#placeLiqLock(pw, ph);
     this.#placeLiqWho(ph);

@@ -17,11 +17,13 @@ export const WHY_W = 20;
 /** One side's ramp on the scale's line, px. */
 const RAMP_W = 44, RAMP_H = 8;
 
-/** The two sides' shades against each other as a background of the page, forced selling at the left as on the legend's scale. */
-export function sidesRamp(p: Palette): string {
-  const steps = 6, stops = Array.from({ length: 2 * steps + 1 }, (_, i) => { const far = (i - steps) / steps; return rgbaHex(far < 0 ? p.ask : p.bid, tintOf(Math.abs(far), 1)); });
-  return `linear-gradient(to right, ${stops.join(', ')}), ${p.bg}`;
+/** The two sides' shades against each other, from forced selling's darkest at the left (0) to forced buying's (1); where they meet each fades out in its own colour. */
+function shades(p: Palette): { at: number; ink: string }[] {
+  const steps = 6, one = (side: string, way: 1 | -1): { at: number; ink: string }[] => Array.from({ length: steps + 1 }, (_, i) => ({ at: (1 + way * i / steps) / 2, ink: rgbaHex(side, tintOf(i / steps, 1)) }));
+  return [...one(p.ask, -1).reverse(), ...one(p.bid, 1)];
 }
+/** They as a background of the page: the Heatmap deck's key. */
+export const sidesRamp = (p: Palette): string => `linear-gradient(to right, ${shades(p).map(s => `${s.ink} ${+(100 * s.at).toFixed(1)}%`).join(', ')}), ${p.bg}`;
 
 export interface SkironLegend {
   readonly room: number; readonly palette: Palette; readonly words: LegendWords;
@@ -45,12 +47,13 @@ export function skironLegend(ctx: CanvasRenderingContext2D, o: SkironLegend): Le
   if (said?.state === 'drawn') {
     const most = `≥ ${shareText(said.top)}`, sell = t('forced selling'), buy = t('forced buying'), full = `${sell} ${most}`, tail = `${most} ${buy}`, note = t('of an hour\'s map');
     // With the sides' names and what the shares are of where there is room, else the two ends' shares alone.
-    const [left, right] = wide(full) + wide(tail) + 2 * RAMP_W + 14 <= max ? [full, tail] : [most, most], ends = wide(left) + wide(right) + 2 * RAMP_W + 14, noted = ends + 8 + wide(note) <= max;
+    const [left, right] = wide(full) + wide(tail) + 2 * RAMP_W + 14 <= max ? [full, tail] : [most, most], ends = wide(left) + wide(right) + 2 * RAMP_W + 14, noted = ends + 8 + wide(note) <= max, leftW = wide(left);
+    // One box in one gradient, made once: this is drawn at every move of the pointer.
+    const ramp = ctx.createLinearGradient(0, 0, 2 * RAMP_W + 2, 0); for (const s of shades(p)) ramp.addColorStop(s.at, s.ink);
     scale = { w: ends + (noted ? 8 + wide(note) : 0), draw: (c, x, mid) => {
-      c.fillStyle = p.text; c.fillText(left, x, mid + 4); const at = x + wide(left) + 6;
-      c.fillStyle = p.bg; c.fillRect(at, mid - RAMP_H / 2, 2 * RAMP_W + 2, RAMP_H);
-      for (let i = 0; i < RAMP_W; i++) for (const [ink, px] of [[p.ask, at + RAMP_W - 1 - i], [p.bid, at + RAMP_W + 2 + i]] as const) { c.globalAlpha = tintOf(i + 1, RAMP_W); c.fillStyle = ink; c.fillRect(px, mid - RAMP_H / 2, 1, RAMP_H); }
-      c.globalAlpha = 1; c.fillStyle = p.text; c.fillText(right, at + 2 * RAMP_W + 8, mid + 4);
+      c.fillStyle = p.text; c.fillText(left, x, mid + 4); const at = x + leftW + 6;
+      c.save(); c.translate(at, mid - RAMP_H / 2); for (const fill of [p.bg, ramp]) { c.fillStyle = fill; c.fillRect(0, 0, 2 * RAMP_W + 2, RAMP_H); } c.restore();
+      c.fillText(right, at + 2 * RAMP_W + 8, mid + 4);
       if (noted) { c.fillStyle = p.muted; c.fillText(note, x + ends + 8, mid + 4); }
     } };
   } else if (said?.state === 'loading' || said?.state === 'failed') {
