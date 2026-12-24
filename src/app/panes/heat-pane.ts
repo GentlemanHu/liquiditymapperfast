@@ -15,6 +15,7 @@ import { ensureDeltaFlow } from '../delta/flows.ts';
 import { StripHighlightMemo, coarseCandles, drawnTimeframe, joinRows, paintVolumeStrip, stripBars, stripHistoryFrom, stripLines, stripNamesTop, withEarlier, type StripBar } from '../measures/volume-strip.ts';
 import { StripOrderCache, WHOLE_RANGE_STEP, stripOrdersOf } from '../measures/strip-orders.ts';
 import { gridStepFor } from '../../shared/grid.ts';
+import { MAX_COVERAGE_SPAN_MS } from '../../shared/coverage.ts';
 import { MAX_PROFILE_INSTRUMENTS, type ProfileAnswer } from '../../shared/footprint.ts';
 import type { ValueLevels } from '../../shared/profile.ts';
 import { DRAWN_SHARE, answerLevels, candleAnswer, candleBarMs, candleLevels, gatedCarries, LinesCalendar, loadedColumnWanted, mergeCandleProfiles, periodWindows, recordedWindowLevels, recordedWindows, recordingStart, requestStep, touchedAt, windowKind, windowLabel, windowZone } from '../traded/levels.ts';
@@ -65,8 +66,8 @@ import { venueLabel } from '../venues.ts';
 import { CellSlot, cellKey, describeSources, type CellAnswer } from '../cell-sources.ts';
 import { anomalies, type Anomalies } from '../anomaly.ts';
 import { paintWatermark } from '../watermark.ts';
-import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
-import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
+import { FOOTPRINT_BUDGET, FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, footprintLayout, footprintWant, paintFootprint, readBar, SUMS_ROW_STEP, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
+import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, wrapWithin, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
 import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
@@ -160,6 +161,8 @@ import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
 import { paneFrames, type PaneJob } from './pane-frames.ts';
 import type { LegendBlock } from '../positions/legend.ts';
+import { SKIRON, type SkironOnChart } from '../inner/skiron-chart.ts';
+import { SKIRON_SINCE } from '../inner/files.ts';
 import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, footScale, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight, type HeadLine } from '../map-top.ts';
 
 /** The colour of a flag on a candle's wick: amber reads on every theme and is neither side's colour. */
@@ -497,7 +500,8 @@ type CellQuestion = NonNullable<ReturnType<typeof cellKey>> & { ids: string[] };
 /** The cell a click pinned the card of, in the map's own coordinates, and when (for its outline). */
 /** A pinned card: the cell's moment and price, when it opened (its outline runs from then) and the coin it is of. */
 /** A pinned card: its cell, when it was pinned, the coin and the layer it was read on (a flip of either lets it go). */
-export interface CardPin { t: number; price: number; since: number; coin: string; layer: AppState['layer'] }
+/** `ahead`: a bar of the block of the next hour, which has a price and no moment (`#blockAt`), whatever the layer. */
+export interface CardPin { t: number; price: number; since: number; coin: string; layer: AppState['layer']; ahead?: true }
 
 /** The upper edge of the time axis as it is drawn: the stretch of time over its width (`w`, from the plot's left edge), its height in the pane (`y`), and up to where a phone's key stands on it. */
 export interface EdgeRow { readonly palette: Palette; readonly t0: number; readonly t1: number; readonly w: number; readonly y: number; readonly from: number }
@@ -690,6 +694,12 @@ export class HeatPane {
   positionsLegend: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null) | null = null;
   /** More rows of the same kind under them, in this order (inner/live.ts: Skiron's and Argus's); one that has nothing to say gives null. */
   readonly legendRows: ((ctx: CanvasRenderingContext2D, room: number) => LegendBlock | null)[] = [];
+  /** The block of the next hour and the hourly maps of the past (inner/skiron.ts), set while a membership opens them; null on everyone else's page. */
+  skiron: SkironOnChart | null = null;
+  /** Where the block stands in this frame, px (its right end can lie past the plot's), and the gap before it; null while it does not. */
+  #blockAt: { x0: number; x1: number; gap: number } | null = null;
+  /** What it takes of the plot's right end, px, in view or gone out of it with "now": the words over the map end before it either way. 0 without it. */
+  #blockTakes = 0;
   /**
    * The drawing tools (draw/controller.ts, set by the page): their drawings are painted over the scripts, what belongs to editing on a canvas
    * of their own above the map (left out of a screenshot), and the pointer goes to them first.
@@ -724,7 +734,7 @@ export class HeatPane {
     const live = this.view.clone(); this.view.set(seen);
     const hit = where === 'plot' && state.tpo.on ? this.#tpo.hit(px, py, view, ph) : null, tpo = hit ? this.#tpoRows(hit) : null;
     const bell = draw && price > 0 && Number.isFinite(price) ? Number(price.toFixed(priceDecimals(price))) : null;
-    const items = cellMenuItems({ where, mode: cellMode(state.cellDetails, touch), replay: replaying(), card: where === 'plot' && this.#cardAt(t, price), liq: state.layer === 'liquidation', alert: bell !== null ? fmtPrice(bell) : null, tpo: tpo?.items ?? null });
+    const items = cellMenuItems({ where, mode: cellMode(state.cellDetails, touch), replay: replaying(), card: where === 'plot' && this.#cardAt(t, price), liq: state.layer === 'liquidation', ...(state.layer === 'skiron' || this.#inBlock(px) ? { skiron: true } : {}), alert: bell !== null ? fmtPrice(bell) : null, tpo: tpo?.items ?? null });
     this.view.set(live);
     return items.length ? { where, items, t, price, bell, tpo } : null;
   }
@@ -1366,6 +1376,14 @@ export class HeatPane {
 
   /** The heat map key as the page stands: the half of the layer drawn is lit, whoever chose it. */
   #syncLayerKey(state: AppState): void {
+    // Skiron's half comes and goes with the membership that opens it. Beside it the other two go by their tabs' short names, so that the time row keeps its labels.
+    const third = this.#layerKey.children[LAYER_NAMES.length];
+    if (!third !== !this.skiron) {
+      LAYER_NAMES.forEach(([, name], i) => { const half = this.#layerKey.children[i]!; half.textContent = third ? name : i ? t('Liq') : t('Book'); half.setAttribute('aria-label', name); });
+      if (third) third.remove();
+      else { const half = el('button', { type: 'button', class: 'map-heat-phone', textContent: SKIRON, onclick: () => this.store.set({ layer: 'skiron' }) }); half.dataset.layer = 'skiron'; this.#layerKey.append(half); }
+      delete this.#layerKey.dataset.layer;
+    }
     if (this.#layerKey.dataset.layer === state.layer) return;
     this.#layerKey.dataset.layer = state.layer;
     for (const half of this.#layerKey.children as Iterable<Element> as Iterable<HTMLElement>) {
@@ -1651,7 +1669,7 @@ export class HeatPane {
     // visit was framed on the minutes since it opened, one candle of an hourly chart (Karl, 2026-12-07).
     const since = this.hub.framedSince();
     if (since > 0 && now - since < span * 0.7) span = Math.max(75 * 60_000, (now - since) * 1.35);
-    this.#liveMargin = span * this.#liveShare();
+    this.#liveMargin = span * this.#liveShare(span);
     this.view.set({ t0: now + this.#liveMargin - span, t1: now + this.#liveMargin, p0: prices.p0, p1: prices.p1 });
     this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.store.set({ followLive: true });
     this.#rasteredKey = ''; this.onView(); this.invalidate();
@@ -1666,10 +1684,56 @@ export class HeatPane {
   }
   #lanesSeen = 0;
   /** The share of the map a recentre leaves right of the live edge: 8 %, or the room several lanes of levels need to be read (44 px each), a quarter at most. */
-  #liveShare(): number {
-    const lanes = replaying() ? 1 : this.#lanesAsked(this.store.state);
-    return lanes > 1 && this.plotW > 0 ? Math.max(0.08, Math.min(0.25, lanes * 44 / this.plotW)) : 0.08;
+  #liveShare(span = this.view.t1 - this.view.t0): number {
+    const lanes = replaying() ? 1 : this.#lanesAsked(this.store.state), share = lanes > 1 && this.plotW > 0 ? Math.max(0.08, Math.min(0.25, lanes * 44 / this.plotW)) : 0.08;
+    return this.skiron && this.plotW > 0 ? Math.max(share, this.#blockRoom(this.store.state, span) / this.plotW) : share;
   }
+
+  /** The block of the next hour as this map has it: the narrow one on a phone and on a map as narrow; none on a map with no room to read it, or not laid out yet. */
+  #blockSize(state: AppState): { w: number; gap: number } | null { const pw = this.plotW; return pw < 140 ? null : this.skiron?.block(state.layer, COMPACT || pw < NARROW_PLOT) ?? null; }
+  /** The room it asks right of "now", px: its own and its gap, and before it the candle under way or the lanes of levels. 0 while it does not show. */
+  #blockRoom(state: AppState, span = this.view.t1 - this.view.t0): number {
+    const size = this.#blockSize(state); if (!size) return 0;
+    // Of a wide candle what is still to come of it; a narrow one's whole width, so that the map does not move with every new candle.
+    const px = span > 0 ? this.plotW / span : 0, slot = this.drawnTf(state) * px, ahead = Math.min(slot, Math.max(24, (this.#candleEnd(state) - pageNow()) * px)), lanes = state.liqLevels.on && !replaying() ? this.#lanesAsked(state) * (COMPACT ? 18 : 44) : 0;
+    return Math.min(this.plotW * 0.4, Math.max(ahead, lanes) + size.gap + size.w);
+  }
+  /** When the candle under way ends. */
+  #candleEnd(state: AppState): number {
+    const now = pageNow(), tf = this.drawnTf(state), last = state.candles[state.candles.length - 1]?.[0] ?? NaN;
+    return (last <= now && now < last + tf ? last : Math.floor(now / tf) * tf) + tf;
+  }
+  /** The room the block asked for in the last frame, the move of the live edge under way for it, when a hand last left the view, and the look after that. */
+  #roomAsked = 0; #roomMove: { from: number; to: number; at: number } | null = null; #settledAt = 0; #roomTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * While the block shows and the map follows the market, the room right of "now" is at least what it asks. Short of it (the block came, a zoom or a
+   * hand left less) the view moves once, within a quarter of a second, when no hand is on it; as the block goes, it gives back what it took. A hand
+   * that takes the map ends the move where it is.
+   */
+  #keepRoom(state: AppState, held: boolean): void {
+    const pw = this.plotW, span = this.view.t1 - this.view.t0, need = this.#blockRoom(state), was = this.#roomAsked, now = performance.now(), have = this.#liveMargin / span * pw;
+    this.#roomAsked = need;
+    if (held || !state.followLive || this.#demo || !(pw > 0) || !(span > 0)) { this.#roomMove = null; return; }
+    if (need !== was || !this.#roomMove) {
+      const to = need > 0 ? (have < need - 1 ? need : null) : was > 0 && (this.#roomMove || Math.abs(have - was) < 2) ? this.#liveShare() * pw : null;
+      // The block comes and goes at a press, so at once; after a turn of the wheel, whose next may follow, once the view has rested.
+      const rest = need > 0 && was > 0 ? this.#settledAt + 200 - now : 0;
+      this.#roomMove = to !== null && rest <= 0 ? { from: have, to, at: now } : null;
+      if (to !== null && rest > 0) this.#roomTimer ??= setTimeout(() => { this.#roomTimer = null; this.invalidate(); }, rest);
+    }
+    const move = this.#roomMove; if (!move) return;
+    const done = this.#stillMotion?.matches ? 1 : Math.min(1, (now - move.at) / 250);
+    this.#liveMargin = (move.from + (move.to - move.from) * (1 - (1 - done) ** 3)) / pw * span;
+    if (done < 1) this.invalidate(); else this.#roomMove = null;
+  }
+  /** Where the block stands: at the plot's right end, or right of the newest candle where that is further on, and so out of view with it. */
+  #blockPlace(state: AppState): { x0: number; x1: number; gap: number } | null {
+    const size = this.#blockSize(state), v = this.view, pw = this.plotW; this.#blockTakes = size ? size.gap + size.w : 0; if (!size || !(v.t1 > v.t0)) return null;
+    const x0 = Math.max(Math.round(pw - size.w), Math.ceil(v.xOf(this.#candleEnd(state), pw)) + size.gap);
+    return x0 < pw ? { x0, x1: x0 + size.w, gap: size.gap } : null;
+  }
+  /** Where what is drawn and named at the plot's right end stops: at its edge, or before the block. */
+  #plotEnd(pw: number): number { return this.#blockAt ? Math.max(0, this.#blockAt.x0 - this.#blockAt.gap) : pw; }
 
   /**
    * Back to the live candle at the zoom the map has (TradingView's "scroll to the most recent bar"): the time span kept, the live edge where a
@@ -1696,7 +1760,7 @@ export class HeatPane {
     const v = this.view, now = pageNow(), follow = liveEdgeShown(v, now);
     this.#priceHeld = priceHeldAfter({ dx: this.#panDx, dy: this.#panDy, follow, edge: priceAtEdge(v, this.#displayState().mark.price), held: this.#priceHeld });
     this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#handled = true;
-    this.#liveMargin = v.t1 - now;
+    this.#liveMargin = v.t1 - now; this.#roomMove = null; this.#settledAt = performance.now();
     if (follow !== this.store.state.followLive) this.store.set({ followLive: follow });
   }
   /**
@@ -2173,7 +2237,7 @@ export class HeatPane {
   /** Replay: its moment becomes the map's live edge (at the span the map has), followed as it moves on. */
   placeAt(t: number): void {
     this.#demo = null; this.#stopFling();
-    const v = this.view, span = v.t1 - v.t0, margin = span * 0.08;
+    const v = this.view, span = v.t1 - v.t0, margin = span * (this.skiron ? this.#liveShare(span) : 0.08);
     let lo = Infinity, hi = -Infinity;
     const tf = TIMEFRAMES[this.store.state.timeframe] ?? 3_600_000;
     for (const c of this.store.state.candles) if (c[0] + 1 > t - span && c[0] + tf <= t) { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); }
@@ -2241,6 +2305,7 @@ export class HeatPane {
     const lanes = this.#lanesAsked(state);
     if (lanes > this.#lanesSeen && this.#lanesSeen > 0 && state.followLive && !held && !replaying()) this.#liveMargin = Math.max(this.#liveMargin, (this.view.t1 - this.view.t0) * this.#liveShare());
     this.#lanesSeen = lanes;
+    if (this.skiron || this.#roomAsked > 0) this.#keepRoom(state, held);
     if (state.followLive && this.view.t1 > this.view.t0) {
       if (held) this.#liveMargin = this.view.t1 - pageNow();
       else {
@@ -2264,7 +2329,7 @@ export class HeatPane {
     this.#fitCorner(this.plotW);
     this.#manageRaster();
     if (state.show.bubbles) this.hub.ensurePrints(this.view, scaledUsd(state.tradeBubbles.minUsd));
-    if (state.liquidations.on) this.hub.ensureLiquidations(this.view, scaledUsd(state.liquidations.minUsd));
+    if (state.liquidations.on || state.layer === 'skiron') this.hub.ensureLiquidations(this.view, scaledUsd(state.liquidations.minUsd));
     if (state.keyLevels.on && anyLine(state.keyLevels)) this.#ensureKeyLevels(state);
     if (state.vwap.on) this.#ensureVwap(state);
     if (state.tpo.on) this.#tpo.ensure(this.#tpoFrame(state));
@@ -2396,7 +2461,20 @@ export class HeatPane {
   /** The Flow history's warm-up (size-history/warm.ts `warmNext`). */
   #warm: WarmState = WARM_IDLE;
   /** The liquidation days the warm-up holds (main.ts sets it to the panes' shared loader, liq-days.ts): its `warm`, and its `tally`. */
-  liquidationDays: Pick<LiquidationDays, 'warm' | 'tally'> | null = null;
+  liquidationDays: Pick<LiquidationDays, 'warm' | 'tally' | 'ensure' | 'days' | 'listen'> | null = null;
+  /** Where the page's record of liquidations begins. */
+  liquidationsSince(): number { return liquidationCover(this.hub.source.kind, this.hub.recordedSince, Date.now(), this.hub.older?.first); }
+  /**
+   * The minutes of each hour of [from, to) in which the market `id` was recorded as it traded: not those whose trades were fetched later, which hold
+   * no liquidations. What was liquidated in an hour can be told whole with them (inner/skiron-landed.ts).
+   */
+  async recordedMinutes(id: string, from: number, to: number): Promise<{ from: number; minutes: Map<number, number> }> {
+    const source = this.hub.source, day = Math.max(from, Date.now() - MAX_COVERAGE_SPAN_MS);
+    const [bars, cover] = await Promise.all([this.hub.footprint(id, '1h', from, to, SUMS_ROW_STEP, [], FOOTPRINT_BUDGET, false, true, 'low'), source.kind === 'browser' && day < to ? source.coverage?.([id], 'trades', day, to) : undefined]);
+    const minutes = new Map(bars.bars.map(b => [b.t, b.minutes ?? 0])), HOUR = 3_600_000;
+    for (const [a, b] of cover?.instruments[0]?.recovered ?? []) for (let t = Math.floor(a / 60_000) * 60_000; t < b; t += 60_000) { const hour = Math.floor(t / HOUR) * HOUR; minutes.set(hour, (minutes.get(hour) ?? 0) - 1); }
+    return { from: bars.from ?? from, minutes };
+  }
 
   /**
    * One look of the Flow history's warm-up, while it does not show (size-history/warm.ts): once the page's own requests have drained and the
@@ -2512,6 +2590,8 @@ export class HeatPane {
     // Background layer: paint the Liquidations raster before PnL position circles, grid, watermark, and candles so it never covers overlays.
     this.#liqLockAt = null; this.#liqWhoOn = false;
     if (state.layer === 'liquidation') this.#paintLiqHeat(ctx, state, pw, ph); else this.#clearLiqHeat();
+    this.#blockAt = this.#blockPlace(state);
+    if (state.layer === 'skiron') this.skiron?.paintPast(ctx, { view: v, pw, ph, dpr: this.#dpr });
     this.#placeLiqLock(pw, ph);
     this.#placeLiqWho(ph);
     // The PnL positions (under the tiers, while on): over the heatmap, under everything else drawn on it, the candles crisp in front.
@@ -2533,6 +2613,7 @@ export class HeatPane {
     this.#paintLayers(ctx, state, pw, ph);
     this.#laneEdge = null;
     if (state.liqLevels.on) this.#paintLiquidationLevels(ctx, state, pw, ph); else this.#placeLiqPhone(null);
+    if (this.#blockAt) this.#laneEdge = Math.min(this.#laneEdge ?? Infinity, this.#blockAt.x0);
     // The corner tools' row follows the lanes (`#fitCorner`, at the next frame's start): where this frame's lanes want it elsewhere, one more frame.
     if (this.#toolsLive) { const at = this.#cornerAt(pw); if (at.right !== this.#toolsAt.right || at.anchored !== this.#toolsAt.anchored) this.invalidate(); }
     this.#paintVolume(ctx, state, pw, ph, this.#lodFrame.narrowing);
@@ -2553,6 +2634,7 @@ export class HeatPane {
     }
     this.#startPulse();
     this.#labels.clear(); // the frame's labels begin here: the profiles' captions first, then the lines'
+    if (!replaying()) this.#paintBlock(ctx, pw, ph); // before all that can reach past "now" (the price line, scripts, drawings), which stays over it
     // The TPO's profiles first: a past window's volume profile drawn over one as its outline (layout A) reads where the TPO's blocks stand.
     if (state.tpo.on) {
       // The Volume profile's lines stand for a calendar window the TPO draws as it is, when they are drawn for it; for the others (split,
@@ -2572,8 +2654,8 @@ export class HeatPane {
     this.#paintAbsorption(ctx, state, pw, ph);
     // The Volume profile's, the key levels' and the VWAP's names at the lines' right ends share one board, so none is printed over another.
     this.#valueTags = this.#paintValueLines(ctx, state, pw, ph);
-    this.#keyTags = state.keyLevels.on ? paintKeyLevels(ctx, this.#keyLevelLines(state), v, pw, ph, p, state.keyLevels, pageNow(), this.#keyLevelContext(state).zone, this.#labels) : [];
-    this.#vwapTags = state.vwap.on ? paintVwap(ctx, this.#vwapLines(state), v, pw, ph, p, state.vwap, this.#labels, state.vwap.anchors[currentCoin().coin] ?? []) : [];
+    this.#keyTags = state.keyLevels.on ? paintKeyLevels(ctx, this.#keyLevelLines(state), v, pw, ph, p, state.keyLevels, pageNow(), this.#keyLevelContext(state).zone, this.#labels, this.#plotEnd(pw)) : [];
+    this.#vwapTags = state.vwap.on ? paintVwap(ctx, this.#vwapLines(state), v, pw, ph, p, state.vwap, this.#labels, state.vwap.anchors[currentCoin().coin] ?? [], this.#plotEnd(pw)) : [];
     this.scriptLayer?.(ctx, pw, ph);
     this.#drawTags = this.draw ? paintDrawings(ctx, this.draw, this.drawProjection(), p) : [];
     this.positionsOver?.(ctx, pw, ph);
@@ -2582,6 +2664,7 @@ export class HeatPane {
       const x = Math.max(0, Math.min(pw, v.xOf(pageNow(), pw)));
       if (x < pw) { ctx.fillStyle = p.bg; ctx.fillRect(x, 0, pw - x, ph); }
       ctx.strokeStyle = p.text; ctx.globalAlpha = 0.6; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, ph); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      this.#paintBlock(ctx, pw, ph); // the map written down for that hour, not covered with what came after it
     }
     // The price line, in the colour of the candle under way (rising or falling), as is its tag on the axis.
     const mark = state.mark.price, side = lineSide(state.candles, state.seriesInstrument, state.marketId);
@@ -2640,6 +2723,13 @@ export class HeatPane {
     this.#paintHoverLayer(state);
     // After the legend: the drawing tools' controls are placed under its foot (`onDrawFrame`).
     this.#paintDrawEdit();
+  }
+
+  /** The block of the next hour, its head under whatever stands over it: a phone's Draw key, or the corner tools where a narrow map keeps them in its corner. */
+  #paintBlock(ctx: CanvasRenderingContext2D, pw: number, ph: number): void {
+    const at = this.#blockAt; if (!at) return;
+    const tools = this.#cornerTools(pw), under = tools && tools.x1 > at.x0 && tools.x0 < at.x1 ? tools.y1 + 5 : null;
+    this.skiron?.paintBlock(ctx, { x0: at.x0, x1: at.x1, pw, ph, under, view: this.view, board: this.#labels });
   }
 
   /**
@@ -3015,7 +3105,7 @@ export class HeatPane {
     // The map's corner tools (Go to, Select, Recenter) lie over the top right of the plot: the text ends before them (with an ellipsis) instead of running under them.
     const corner = this.root.querySelector<HTMLElement>('.map-tools'), beside = corner ? this.#toolsRight(this.plotW) - corner.offsetWidth - 20 : this.plotW - 20;
     // Where even their drawings alone leave the legend too little room beside them (a narrow map), it stands under them instead, as wide as the plot.
-    const stacked = corner !== null && corner.offsetWidth > 0 && beside < LEGEND_MIN_BESIDE_PX, room = stacked ? this.plotW - 20 : Math.max(160, beside);
+    const stacked = corner !== null && corner.offsetWidth > 0 && beside < LEGEND_MIN_BESIDE_PX, free = stacked ? this.plotW - 20 : Math.max(160, beside), room = this.#blockTakes ? Math.min(free, this.plotW - this.#blockTakes - 12) : free;
     const dy = stacked && corner ? Math.max(0, corner.offsetTop + corner.offsetHeight + 4 - (ctx.canvas as HTMLCanvasElement).offsetTop - 6) : 0;
     ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
     const wide = (text: string): number => ctx.measureText(text).width, tailW = tail ? wide(tail) + 10 : 0;
@@ -3055,7 +3145,7 @@ export class HeatPane {
     // above it moves when it comes or goes, with a sample of the dashed line that marks the moment on the map where the scripts have their
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
     const namesH = scriptRows ? scriptRows * lineH + 2 : 0;
-    const depthTop = 6 + textH + positionsH + namesH, since = this.#mapRecordedFrom(state), levels = state.layer === 'liquidation';
+    const depthTop = 6 + textH + positionsH + namesH, since = this.#mapRecordedFrom(state), levels = state.layer === 'skiron' ? 'skiron' : state.layer === 'liquidation';
     const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy, levels) : null;
     const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
     // The scripts' tables, at the legend's foot: of the newest candle, whatever the pointer is on, so they are laid out once an answer. None
@@ -3365,7 +3455,7 @@ export class HeatPane {
    * the row shows, and worked out again only when the start, whether it falls on today, the room, the language or the zone change: the
    * pointer's layer draws the legend on every move.
    */
-  #depthRow(wide: (words: string) => number, since: number, room: number, dy: number, levels = false): { lines: readonly string[]; width: number } {
+  #depthRow(wide: (words: string) => number, since: number, room: number, dy: number, levels: boolean | 'skiron' = false): { lines: readonly string[]; width: number } {
     const cornerBox = this.#cornerTools(this.plotW), depthRoom = Math.round(Math.max(40, (cornerBox && !dy ? Math.min(room, cornerBox.x0 - 20) : room) - 12));
     const now = pageNow(), key = `${since}|${dayNumber(since) === dayNumber(now)}|${depthRoom}|${language()}|${timeZone()}|${levels}`;
     if (this.#depthHeld?.key !== key) {
@@ -3710,7 +3800,11 @@ export class HeatPane {
       if (!(m.t > v.t0 && m.t < v.t1)) continue;
       const x = Math.round(v.xOf(m.t, pw)) + 0.5;
       ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.5; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ph); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = p.muted; ctx.globalAlpha = 0.85; ctx.fillText(m.label, x + 5, ph - 6 - (x < this.#layerKeyEnd ? this.#footLift : 0));
+      // Beside the block of the next hour the words have no room right of a line near "now": they stand left of it, over the volume bars.
+      const w = this.#blockAt ? ctx.measureText(m.label).width : 0, left = this.#blockAt !== null && x + 5 + w > this.#plotEnd(pw), foot = left && this.volumeTop !== null ? this.volumeTop - 3 : ph - 6 - (x < this.#layerKeyEnd ? this.#footLift : 0);
+      ctx.textAlign = left ? 'right' : 'left';
+      if (left) { ctx.fillStyle = p.bg; ctx.globalAlpha = 0.8; ctx.fillRect(x - 8 - w, foot - 12, w + 6, 14); }
+      ctx.fillStyle = p.muted; ctx.globalAlpha = 0.85; ctx.fillText(m.label, left ? x - 5 : x + 5, foot);
     }
     ctx.restore();
   }
@@ -3748,7 +3842,7 @@ export class HeatPane {
     // Under a split of liquidations beside stops the stripe draws both (a lane each), so the note says both, and when their orders stood.
     // A split of traders draws a lane a group where the stripe has room for them (`laneViews`), from the groups chosen for
     // the lanes, the profiles' own or others (`stripeLanesOf`).
-    const x0 = this.#liqStripeLeft(pw), { plan, pair } = stripeLanesOf(state, view, pw - x0, COMPACT);
+    const x0 = this.#liqStripeLeft(pw), end = this.#plotEnd(pw), { plan, pair } = stripeLanesOf(state, view, end - x0, COMPACT);
     // A phone's button says what they are and whose (`#placeLiqPhone`), so the note under it is the venue, the time and whose data.
     const phone = isPhone() && liqColumnW(state) < PROFILE_W, button = phone ? this.#placeLiqPhone(view, pair) : this.#placeLiqPhone(null);
     let note = stripeNote(src, view, pair, plan, phone);
@@ -3762,12 +3856,12 @@ export class HeatPane {
     // room below it (`noteMostLines`), and never down to the volume strip's names (`layNote`).
     const under = this.#legendBox.bottom + 6 + button, measure = (words: string): number => ctx.measureText(words).width;
     const foot = state.show.volume && this.candlesDrawn(state).length ? stripNamesTop(ph, volumeBand(ph)) : ph;
-    const { lines, top } = layNote(measure, note, Math.max(40, pw - 24), { ph, under, foot });
+    const { lines, top } = layNote(measure, note, Math.max(40, pw - this.#blockTakes - 24), { ph, under, foot });
     ctx.restore();
     this.#liqNoteBox = { x0: 8, x1: 8 + Math.max(0, ...lines.map(measure)), top, bottom: top + 13 * lines.length };
     if (stands) {
       // What was painted is all that answers the pointer and all that is captioned (liq-stripe.ts `paintStripe`).
-      const painted = paintStripe(ctx, { src, plan, x0, pw, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state), shared: state.liqLevels.laneStrength === 'shared', shading: state.liqLevels.laneShading ?? 'balanced' });
+      const painted = paintStripe(ctx, { src, plan, x0, pw: end, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state), shared: state.liqLevels.laneStrength === 'shared', shading: state.liqLevels.laneShading ?? 'balanced' });
       if (painted) {
         this.#liqLanes = painted;
         if (painted.captions) this.#placeLiqCaptions(ctx, painted.captions, pw);
@@ -3840,7 +3934,7 @@ export class HeatPane {
       // A title's plate is as wide as its title; the out-of-date line under the titles is a plate of its own (`#paintLiqPlates`).
       const need = item.words ? SAMPLE + wide(title, item.words) + 12 : wide(bodyFont(10), t('Out of date')) + 12;
       const w = Math.min(Math.max(40, pw - 16), Math.ceil(need));
-      return { ...item, ...(this.#liqPinned ? { x: Math.max(2, pw - 2 - w), w } : captionPlace(item.lane, w)), rank: item.dashed ? 1 : 0 };
+      return { ...item, ...(this.#liqPinned ? { x: Math.max(2, this.#plotEnd(pw) - 2 - w), w } : captionPlace(item.lane, w)), rank: item.dashed ? 1 : 0 };
     });
     ctx.restore();
   }
@@ -3854,7 +3948,7 @@ export class HeatPane {
    * levels are out of date says so under it in the theme's caution words (Karl, 2026-11-24).
    */
   #paintLiqPlates(ctx: CanvasRenderingContext2D): void {
-    const plates = this.#liqPlates, p = this.#palette, pw = this.plotW;
+    const plates = this.#liqPlates, p = this.#palette, pw = this.plotW, end = this.#plotEnd(pw);
     this.#liqPlates = null;
     if (this.#laneNames) { this.#paintLaneNames(ctx, this.#laneNames); this.#laneNames = null; return; }
     if (!plates?.length) return;
@@ -3866,13 +3960,13 @@ export class HeatPane {
     // each. The plates are placed with the titles (`placeCaptions`, after them, last where room is short), so none lands on a title, a note or past
     // the plot's foot (review r1, P2).
     ctx.font = bodyFont(10);
-    const need = Math.ceil(ctx.measureText(warn).width) + 12, titled = plates.filter(pl => pl.words), fitX = (x: number, w: number): number => Math.max(2, Math.min(x, pw - 2 - w));
+    const need = Math.ceil(ctx.measureText(warn).width) + 12, titled = plates.filter(pl => pl.words), fitX = (x: number, w: number): number => Math.max(2, Math.min(x, end - 2 - w));
     const warns = titled.length && titled.every(pl => pl.old) ? [{ x: fitX(Math.min(...titled.map(pl => pl.x)), need), w: need, rank: 2 }]
       : titled.filter(pl => pl.old).map(pl => ({ x: fitX(pl.x, Math.max(pl.w, need)), w: Math.max(pl.w, need), rank: 2 }));
     // Pinned (a phone, a narrow plot): right-aligned rows in the lanes' order, the out-of-date line a row of its own under them.
     let ys: (number | null)[];
     if (this.#liqPinned) {
-      const spots = pinnedCaptions([...plates.map(pl => ({ w: pl.w })), ...warns.map((wn, i) => ({ w: wn.w, row: i === 0 }))], keep, plateTop(look), PLATE_H, pw - 2, this.plotH);
+      const spots = pinnedCaptions([...plates.map(pl => ({ w: pl.w })), ...warns.map((wn, i) => ({ w: wn.w, row: i === 0 }))], keep, plateTop(look), PLATE_H, end - 2, this.plotH);
       spots.forEach((spot, i) => { if (spot) (i < plates.length ? plates[i]! : warns[i - plates.length]!).x = spot.x; });
       ys = spots.map(spot => spot?.y ?? null);
     } else ys = placeCaptions([...plates, ...warns], keep, plateTop(look), PLATE_H, this.plotH);
@@ -3908,7 +4002,7 @@ export class HeatPane {
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = bodyFont(10);
     const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, packed: pw < NARROW_PLOT || isPhone(), keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
-      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
+      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: this.#plotEnd(pw), bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
     if (named) named.y = y;
     if (held) {
       ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.rect(0, 0, this.#legendBox.right, this.#legendBox.bottom); if (note) ctx.rect(note.x0, note.top, note.x1 - note.x0, note.bottom - note.top);
@@ -3982,7 +4076,7 @@ export class HeatPane {
   }
 
   #paintLayers(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
-    if (state.layer === 'liquidation' || state.layer === 'liquidity') return;
+    if (state.layer === 'liquidation' || state.layer === 'liquidity' || state.layer === 'skiron') return;
     const levels = state.layers[state.layer] ?? [];
     if (!levels.length) return;
     const max = Math.max(...levels.map(l => l.notionalUsd), 1);
@@ -4335,6 +4429,7 @@ export class HeatPane {
    * Liquidations layer the levels history's first snapshot (BTC only; 0 while its index is not read).
    */
   #mapRecordedFrom(state: AppState): number {
+    if (state.layer === 'skiron') return Date.parse(`${SKIRON_SINCE}T00:00:00Z`);
     if (state.layer !== 'liquidation') return this.hub.depthSince();
     return currentCoin().coin === 'BTC' && liqLevelsUrl() && !liqMapOff(state.liqMap.contrast) ? sharedLiqHistory().index?.first ?? 0 : 0;
   }
@@ -4819,7 +4914,7 @@ export class HeatPane {
     ctx.save();
     ctx.font = '10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.lineWidth = 1;
     for (const e of tags) {
-      const text = fmtPrice(e.price), w = Math.ceil(ctx.measureText(text).width) + 8, at = extremeTagPlace(xOf(e.t), v.yOf(e.price, ph), w, pw, ph, gap);
+      const text = fmtPrice(e.price), w = Math.ceil(ctx.measureText(text).width) + 8, at = extremeTagPlace(xOf(e.t), v.yOf(e.price, ph), w, this.#plotEnd(pw), ph, gap);
       if (!at) continue;
       const ly = Math.round(at.y) + 0.5;
       ctx.strokeStyle = p.muted; ctx.beginPath(); ctx.moveTo(at.from, ly); ctx.lineTo(at.to, ly); ctx.stroke();
@@ -5944,7 +6039,7 @@ export class HeatPane {
     ctx.globalAlpha = 1;
     ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     for (const l of labels.sort((a, b) => a.rank - b.rank)) {
-      const w = ctx.measureText(l.text).width + 8, right = Math.min(pw - 2, l.x - 2), box = { x0: right - w, x1: right, y0: l.y - 7, y1: l.y + 7 };
+      const w = ctx.measureText(l.text).width + 8, right = Math.min(this.#plotEnd(pw) - 2, l.x - 2), box = { x0: right - w, x1: right, y0: l.y - 7, y1: l.y + 7 };
       if (!this.#labels.claim(box)) continue;
       ctx.globalAlpha = l.alpha * 0.85; ctx.fillStyle = p.panel; ctx.fillRect(box.x0, box.y0, w, 14);
       ctx.globalAlpha = l.alpha; ctx.fillStyle = p.poc; ctx.fillText(l.text, right - 4, l.y);
@@ -7090,8 +7185,10 @@ export class HeatPane {
     // Replay: right of its moment everything is covered, so nothing there answers the pointer; nor does anything under the pinned card, or at
     // the pinned cell, whose card is already there.
     const here = inX && !(replaying() && hv.t > pageNow()) && !(ownY && this.#onPin(x, y));
+    // The block of the next hour has prices and no moment: no upright line there, and no time on the axis.
+    const block = ownY && inX && this.#inBlock(x);
     ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.8; ctx.beginPath();
-    if (inX) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, ph); }
+    if (inX && !block) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, ph); }
     if (ownY && y >= 0 && y <= ph) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(pw, Math.round(y) + 0.5); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     const axisX = this.#w - AXIS_W;
@@ -7147,6 +7244,9 @@ export class HeatPane {
       const rect = paintInfoBox(ctx, dotted.lines, x, dotted.y, bounds, p, { edge: dotted.edge, at: besideRing({ x: dotted.x, y: dotted.y, r: dotted.r, over: touch || dotted.over }, measureInfoBox(ctx, dotted.lines), bounds, dotted.line, this.#legendBox) });
       this.#dotShown = { x, y, touch, rect };
       if (dotted.moving) requestAnimationFrame(() => this.invalidateHover());
+    } else if (block) { // a bar of the next hour's map: what it says there, pinned as a cell's reading is
+      const read = this.#onPin(x, y) || y < 0 || y > ph ? null : this.skiron?.ahead(hv.price!, y) ?? null;
+      if (read) { read.light(ctx); this.#paintSkironBox(ctx, state, read.lines, hv.t, hv.price!, x, y, pw, ph, touch); }
     } else if (ownY && here && state.tpo.on && (tpoHit = this.#tpo.hit(x, y, v, ph))) { // a block of the TPO: its half hour, its row and what they say
       this.#tpo.paintHit(ctx, tpoHit, v, pw, ph, p);
       // A finger has no right click: its box ends by saying a tap on it opens the map's menu (`#openTouchBox`).
@@ -7169,7 +7269,10 @@ export class HeatPane {
       const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, touch) : [];
       // The Liquidations layer: what stood there, its price read from that snapshot's mark.
       const heat = state.layer === 'liquidation' ? this.#liqHeatLines(hv.t, hv.price!) : null;
-      if (state.layer === 'liquidity' || heat || liquidation.length || scripted.length) {
+      // Skiron's: the map of that hour and what landed, with the levels' and the scripts' lines after it.
+      const map = state.layer === 'skiron' ? this.skiron?.past(hv.t, hv.price!, { view: v, pw, ph }) ?? null : null;
+      if (map) { map.light(ctx); this.#paintSkironBox(ctx, state, [...map.lines, ...liquidation, ...scripted], hv.t, hv.price!, x, y, pw, ph, touch); }
+      else if (state.layer === 'liquidity' || heat || liquidation.length || scripted.length) {
         const from = heat ? heat.mark : liquidation.length ? this.#liqPrice(state) : 0, lines: InfoLine[] = [{ label: t('Price'), text: from > 0 ? `${fmtPrice(hv.price!)} · ${distancePct(hv.price!, from)}` : fmtPrice(hv.price!) }];
         const cell = state.layer === 'liquidity' ? this.valueAt(hv.t, hv.price!) : null;
         if (cell) {
@@ -7199,7 +7302,18 @@ export class HeatPane {
     if (!rested) this.#rest = null;
     // The moment under the crosshair, kept inside the plot: past its right end it covered the column's "Max bar" (`#sayBarMax`), and beside a
     // phone's heat map key, which stands on the row's left end.
-    if (inX) { const at = momentCentre(x, pw, this.#layerKeyEnd); ctx.fillStyle = p.text; ctx.fillRect(at - 40, ph + 2, 80, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.fillText(clock(hv.t, true), at, ph + 11); }
+    if (inX && !block) { const at = momentCentre(x, pw, this.#layerKeyEnd); ctx.fillStyle = p.text; ctx.fillRect(at - 40, ph + 2, 80, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.fillText(clock(hv.t, true), at, ph + 11); }
+  }
+
+  /** Whether a point of the plot is in the block of the next hour, as last drawn. */
+  #inBlock(x: number): boolean { return this.#blockAt !== null && x >= this.#blockAt.x0; }
+  /** Skiron's reading at the pointer, as the Liquidations layer's: a click pins it where the setting is On hover, and a finger's box opens the map's menu. */
+  #paintSkironBox(ctx: CanvasRenderingContext2D, state: AppState, lines: InfoLine[], at: number, price: number, x: number, y: number, pw: number, ph: number, touch: boolean): void {
+    const mode = cellMode(state.cellDetails, touch); if (!touch && mode === 'hover') this.#heatBoxAt = { x, y };
+    const footer = touch ? this.#footerAt(x, y) : menuHint.shows(mode, false) && this.#cardAt(at, price) ? t('Right-click for cell details') : null;
+    const bounds = { x0: 0, y0: this.#toolsClear(), x1: this.#inBlock(x) ? Math.max(0, this.#blockAt!.x0 - 2) : pw, y1: ph };
+    const rect = paintInfoBox(ctx, footer ? [...lines, { text: footer, color: 'muted' }] : lines, x, touch ? y - 24 : y, bounds, this.#palette, { placement: touch ? 'up' : 'center', wrapAt: wrapWithin(bounds.x0, bounds.x1) });
+    if (touch && footer && rect) this.#touchBox = { rect, t: at, price };
   }
 
   /** The rows of flagged candles that the footprint should mark: the wick's imbalanced cells on the flagged side. */
@@ -7350,7 +7464,7 @@ export class HeatPane {
         ctx.lineWidth = 3; ctx.strokeStyle = p.dark ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.8)'; ctx.fillStyle = p.text;
         for (const icon of [...this.#absorptionIcons].reverse()) {
           const label = amount(inCoins() ? marksCoins(icon.marks) : icon.usd), w = ctx.measureText(label).width;
-          let x0 = icon.x + icon.s / 2 + 3; if (x0 + w > pw - 2) x0 = icon.x - icon.s / 2 - 3 - w;
+          let x0 = icon.x + icon.s / 2 + 3; if (x0 + w > this.#plotEnd(pw) - 2) x0 = icon.x - icon.s / 2 - 3 - w;
           const box = { x0, y0: icon.y - 6, x1: x0 + w, y1: icon.y + 6 };
           if (taken.some(r => r.x0 < box.x1 && box.x0 < r.x1 && r.y0 < box.y1 && box.y0 < r.y1)) continue;
           taken.push(box); ctx.strokeText(label, x0, icon.y); ctx.fillText(label, x0, icon.y);
@@ -7389,7 +7503,8 @@ export class HeatPane {
    */
   #paintLiquidations(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#diamonds = []; this.#diamondMax = 0;
-    const s = state.liquidations; if (!s.on) return;
+    // Over Skiron's hourly maps whatever their own switch says: whether they landed where a map was dark is what that layer shows.
+    const s = state.liquidations; if (!s.on && state.layer !== 'skiron') return;
     const v = this.view, p = this.#palette, shown = instrumentShown(state);
     const hidden = (l: Liquidation): boolean => liquidationHidden(l, s) || !shown(l.id);
     const visible = this.#printsInView(this.#liquidationsHeld, this.hub.liquidations, `${scaledUsd(s.minUsd)}|${s.side}|${shownKey(state)}`, pw, Math.max(30, Math.min(300, Math.round(pw / 10))), hidden);
@@ -7413,7 +7528,7 @@ export class HeatPane {
       for (let i = this.#diamonds.length - 1; i >= 0; i--) {
         const d = this.#diamonds[i]!; if (d.r < 7) continue;
         const label = amount(inCoins() ? liquidationCoins(d.liq) : d.liq.usd), w = ctx.measureText(label).width;
-        let x0 = d.x + d.r + 3; if (x0 + w > pw - 2) x0 = d.x - d.r - 3 - w;
+        let x0 = d.x + d.r + 3; if (x0 + w > this.#plotEnd(pw) - 2) x0 = d.x - d.r - 3 - w;
         const box = { x0, y0: d.y - 6, x1: x0 + w, y1: d.y + 6 };
         if (taken.some(r => r.x0 < box.x1 && box.x0 < r.x1 && r.y0 < box.y1 && box.y0 < r.y1)) continue;
         taken.push(box); ctx.strokeText(label, x0, d.y); ctx.fillText(label, x0, d.y);
@@ -7584,10 +7699,18 @@ export class HeatPane {
   #paintPinned(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#pinRect = null;
     const pin = this.#cardPin; if (!pin) return;
-    if (state.cellDetails === 'off' || state.layer !== pin.layer || pin.coin !== currentCoin().coin) { this.#unpinCard(); return; }
+    // A bar of the next hour's block goes with the block, not with the layer; a past hour's step with the membership too.
+    const gone = pin.ahead ? !this.skiron?.block(state.layer, COMPACT) : state.layer !== pin.layer || (pin.layer === 'skiron' && !this.skiron);
+    if (state.cellDetails === 'off' || gone || pin.coin !== currentCoin().coin) { this.#unpinCard(); return; }
     if (!this.#pinShown(pw, ph)) return;
-    const x = this.view.xOf(pin.t, pw), y = this.view.yOf(pin.price, ph);
-    if (pin.layer === 'liquidation') { this.#paintLiqPin(ctx, pin, x, y, pw, ph); return; }
+    const { x, y } = this.#pinPoint(pin, pw, ph);
+    if (pin.layer === 'liquidation' && !pin.ahead) { this.#paintLiqPin(ctx, pin, x, y, pw, ph); return; }
+    if (pin.ahead || pin.layer === 'skiron') {
+      const read = pin.ahead ? this.skiron?.ahead(pin.price, y) : this.skiron?.past(pin.t, pin.price, { view: this.view, pw, ph });
+      // Its day read again, or a new map on its way: the pin waits.
+      if (read) { read.light(ctx); this.#paintPinBox(ctx, read.lines, x, y, pin.ahead ? this.#blockAt!.x0 : pw, ph, 3); }
+      return;
+    }
     const card = this.#cardFor('pin', state, pin.t, pin.price);
     if (!card) return;
     const liquidation = state.liqLevels.on ? this.#liquidationLines(state, x, y, ph, false) : [], scripted = this.scriptHover(pin.t, y, false);
@@ -7608,10 +7731,16 @@ export class HeatPane {
     if (!read) { this.#cardPin = null; this.#pinRect = null; return; }
     const lines: InfoLine[] = [{ label: t('Price'), text: read.mark > 0 ? `${fmtPrice(pin.price)} · ${distancePct(pin.price, read.mark)}` : fmtPrice(pin.price) }, { label: t('Time'), text: clock(pin.t, true) }, ...read.lines];
     if (this.#liqDrawn && curveOf(this.#liqDrawn.view) === 'both') lines.push({ text: t('One position can add both a liquidation and a stop.'), color: 'muted' });
+    this.#paintPinBox(ctx, lines, x, y, pw, ph, 3);
+  }
+
+  /** A pinned reading's box with a ring at its point and its close key, kept left of `pw` (the plot's right end, or the block of the next hour). */
+  #paintPinBox(ctx: CanvasRenderingContext2D, lines: readonly InfoLine[], x: number, y: number, pw: number, ph: number, first: number): void {
+    const p = this.#palette;
     ctx.save(); ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     // Placed as the book's card is: beside the point, on its left where the right has no room, its first rows (price, time, what it
     // reads) level with the point and the rest below, under the close key's row.
-    const size = measureInfoBox(ctx, lines), head = measureInfoBox(ctx, lines.slice(0, 3)), top = CLOSE_TAB + 2;
+    const size = measureInfoBox(ctx, lines), head = measureInfoBox(ctx, lines.slice(0, first)), top = CLOSE_TAB + 2;
     let bx = x + 14; if (bx + size.w > pw) bx = x - 14 - size.w;
     bx = Math.max(2, Math.min(bx, pw - size.w - 2));
     const by = Math.max(top, Math.min(y - head.h / 2, ph - 2 - size.h));
@@ -7627,7 +7756,13 @@ export class HeatPane {
     const r = this.#pinRect, pin = this.#cardPin;
     if (!r || !pin) return false;
     const within = (b: InfoRect): boolean => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
-    return within(r.card) || within(r.close) || Math.hypot(x - this.view.xOf(pin.t, this.plotW), y - this.view.yOf(pin.price, this.plotH)) <= REST_PX;
+    const at = this.#pinPoint(pin, this.plotW, this.plotH);
+    return within(r.card) || within(r.close) || Math.hypot(x - at.x, y - at.y) <= REST_PX;
+  }
+  /** Where a pin stands on the plot: at its moment and price, or in the middle of the block at its price (NaN while the block is not drawn). */
+  #pinPoint(pin: CardPin, pw: number, ph: number): { x: number; y: number } {
+    const block = this.#blockAt;
+    return { x: !pin.ahead ? this.view.xOf(pin.t, pw) : block ? Math.min(pw - 6, (block.x0 + block.x1) / 2) : NaN, y: this.view.yOf(pin.price, ph) };
   }
 
   /** The pinned cell, if any. */
@@ -7648,8 +7783,8 @@ export class HeatPane {
   /** Whether the pinned card is on the screen: its cell in view and, in a replay, not after the moment shown (else it waits, `#paintPinned`). */
   #pinShown(pw: number, ph: number): boolean {
     const pin = this.#cardPin; if (!pin) return false;
-    const x = this.view.xOf(pin.t, pw), y = this.view.yOf(pin.price, ph);
-    return !(replaying() && pin.t > pageNow()) && x >= 0 && x <= pw && y >= 0 && y <= ph;
+    const { x, y } = this.#pinPoint(pin, pw, ph);
+    return !(!pin.ahead && replaying() && pin.t > pageNow()) && x >= 0 && x <= pw && y >= 0 && y <= ph;
   }
 
   /**
@@ -7657,8 +7792,11 @@ export class HeatPane {
    * after the one shown. Over the liquidation levels' stripe as anywhere: the cell beneath it.
    */
   #cardAt(t: number, price: number): boolean {
-    const state = this.store.state;
-    if (state.cellDetails === 'off' || (replaying() && t > pageNow())) return false;
+    const state = this.store.state, x = this.view.xOf(t, this.plotW);
+    if (state.cellDetails === 'off') return false;
+    if (this.#inBlock(x)) return !!this.skiron?.ahead(price, this.view.yOf(price, this.plotH));
+    if (replaying() && t > pageNow()) return false;
+    if (state.layer === 'skiron') return !!this.skiron?.past(t, price, { view: this.view, pw: this.plotW, ph: this.plotH });
     // The Liquidations layer: its reading of that moment and price (liq-map.ts `liqMapReading`, or a gap's words), pinned where it is.
     if (state.layer === 'liquidation') return this.#liqHeatLines(t, price) !== null;
     return this.valueAt(t, price) !== null && this.#cellOf(t, price) !== null;
@@ -7670,7 +7808,7 @@ export class HeatPane {
    */
   openCellCard(cell: { t: number; price: number }): boolean {
     if (!this.#cardAt(cell.t, cell.price)) return false;
-    this.#cardPin = { t: cell.t, price: cell.price, since: performance.now(), coin: currentCoin().coin, layer: this.store.state.layer };
+    this.#cardPin = { t: cell.t, price: cell.price, since: performance.now(), coin: currentCoin().coin, layer: this.store.state.layer, ...(this.#inBlock(this.view.xOf(cell.t, this.plotW)) ? { ahead: true as const } : {}) };
     this.#cardMemo.delete('pin'); this.#rest = null; this.invalidateHover();
     return true;
   }

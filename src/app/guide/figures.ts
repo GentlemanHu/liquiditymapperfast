@@ -14,6 +14,7 @@ import { zoneName } from '../macro/compass-words.ts';
 import { AIMS, EXAMPLE, dayAt, paintDots, partIn } from '../macro/horizon-dots.ts';
 import { HIGH, LIT, LOW, lampInks, meter, spotOf, turnOf, type Meter } from '../macro/meter.ts';
 import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, coinInk, left, macroParts, partText, partTitle, type Part } from './macro-map.ts';
+import { skironScene } from '../inner/skiron-figure.ts';
 import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, knownAt, lineAt, needleAt, signals, zoneAt } from '../plus/demo/compass-line.ts';
 
 /**
@@ -1683,8 +1684,16 @@ const macroAnatomy: Scene = {
   describe(w, h, x, y) { const hit = Object.values(macroParts(w, h)).find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h); return hit ? partText(hit.id) : null; },
 };
 
+/** Skiron's made-up hours (inner/skiron-figure.ts); their words stand here, where the packs' list is read from. */
+const skiron: Scene = skironScene({ smooth, note, strip, fitSize }, () => ({
+  map: tg('A map for the next hour: where forced trades would land, if any come.'),
+  falls: tg('The price falls. Long positions are closed by force, where the bars were long.'),
+  quiet: tg('A new map. In this hour none come, and the map simply expires.'),
+  kept: tg('Past hours keep their map behind the candles, with what landed on top.'),
+}));
+
 export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales, 'macro-horizon': macroHorizon };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales, 'macro-horizon': macroHorizon, skiron };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

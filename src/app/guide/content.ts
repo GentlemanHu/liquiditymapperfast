@@ -13,7 +13,7 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
-export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'argus';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'skiron' | 'argus';
 
 export type Block =
   | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
@@ -1010,6 +1010,25 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: '**On the chart.** Point at a group (its lane, its name or its line in the table), and its position circles light up on the chart while everything else fades. They are the positions it opened, at their entry price, faint where closed since; the bars are what it bought and sold, closing included. Click **one bar**, and only the group\'s positions first seen around that bar stay bright. New positions are looked for about twice an hour, so they can stand a little to the right of the bar. Which group a position is in, by **all-time profit** or by **account size**, is as it was when the position was first seen. **Unlabelled** traders were in no group, so they have no circles.' },
       { t: 'p', text: 'With **Table** on, the table says the bar and no card opens over the pane.' },
       { t: 'note', text: 'A trader\'s group comes from HyperTracker\'s snapshot, whose time the card gives, so a trader who changes group counts in the new one from the next snapshot. Opened and closed are estimates; what could not be told apart is said. It shows what was traded, not where price will go.' },
+    ],
+  },
+  {
+    // Skiron (inner/skiron.ts): its button, the block of the next hour and the hourly maps, for the members whose page has them.
+    id: 'skiron', title: 'Where liquidations would land', members: true,
+    blocks: [
+      { t: 'p', text: '**Skiron** is a map of the next 60 minutes: at which prices forced trades would land, **if any come**. When a leveraged position runs out of margin, the exchange closes it at market: a long position closed like this is **forced selling**, a short one **forced buying**. A new map comes every minute, for Bitcoin.' },
+      { t: 'p', text: '**The next hour** stands in a narrow block right of the newest candle, over any heat map. Each bar is a step of a quarter of a percent in price (zoomed out, steps are joined), and its length is the share of the forced trades that would land there. Forced buying stands next to the price axis, forced selling left of it, in the theme\'s buy and sell colours. The figure at the top is forced buying\'s share of the whole, the one at the foot forced selling\'s: together they make 100 %.' },
+      { t: 'fig', id: 'skiron', caption: 'Made-up hours. In the first the price falls, and positions are closed where the bars were long. In the second none are, and the map simply expires.' },
+      { t: 'p', text: '**Reading it.** Look for the price where a bar stands out, and at which side it is on. A move to that price would close positions by force, and forced orders push the same way as the move that set them off. Whether the price goes there is another question, and the map leaves it open.' },
+      { t: 'p', text: 'Point at a bar for its prices, each side\'s share there and how long the map holds. The **Skiron** button in the Plus deck shows or hides the block; the line in the map\'s legend says which side has the larger share. In **Replay** the block shows the map that was written down for the hour you are in.' },
+      { t: 'p', text: '**The past hours.** Choose **Skiron** in the Heatmap deck, or at the map\'s foot on a phone. The other heat map makes way for the maps written down in the past, one at the start of each hour: the darker a step, the larger its share of that hour\'s map. The liquidations that came are drawn on top, so you see for yourself whether they landed where the map was dark.' },
+      { t: 'p', text: 'Point at a step of a past hour to compare the two, each side on its own: the share the map gave these prices, and the share of the hour\'s liquidations that landed there, small ones included. Where the recording of liquidations has holes, the box says so and compares nothing.' },
+      { t: 'keys', rows: [
+        ['Pale bars', 'the newest map is more than 3 minutes old; it goes when its hour is over'],
+        ['Hatched', 'no map was written down for this hour'],
+        ['≥ 10 %', 'on the key: the darkest shade stands for this share and more'],
+      ] },
+      { t: 'note', text: 'The map never says whether liquidations come, how large they would be or where the price goes. In many hours few or none come. It shows where forced orders could land, and it is not advice.' },
     ],
   },
   {

@@ -67,6 +67,8 @@ import { liqLevelsUrl } from './liq-url.ts';
 import { compareLocked, curveOf, groupName, kindName, plusOn, viewKey, type LiqCurve } from './liq-view.ts';
 import { LEVEL_STYLES, LIQ_CONTRAST, contrastLut, liqMapOff, drawnFrom, hotColour, rampBackground, sideColours, stepAmounts, whoColours, type LevelStyle } from './liq-heat.ts';
 import { drawLookPicture, STYLE_CUT } from './liq-look-pic.ts';
+import { SKIRON_SINCE } from './inner/files.ts';
+import { SKIRON, type SkironKey } from './inner/skiron-chart.ts';
 import { layerTip, LAYER_NAMES, liqMapHere, LIQ_ACROSS, LIQ_LOOK_NAME_MAX, LIQ_LOOKS, LIQ_MAP_DEFAULTS, LIQ_OPACITY, LIQ_SAVED_MAX, drawsAs, lookOf, lookScaleOf, savedLookOf, withLook, type LiqLookId, type LiqLookScale, type LiqSavedLook, LIQ_SIDE_SCALES, LIQ_SIDES, MAP_KINDS, type LiqAcross, type LiqSideScale, liqMapCaption, liqMapShown, MAP_TRADERS, pressMapShow, tradersName, tradersOf, type MapTraders, type LiqMapSettings, type LiqScaleDrawn, type LiqSides } from './liq-map.ts';
 import { LANE_SHADINGS, type LaneShading } from './liq-math.ts';
 import { lookWords } from './levels-look.ts';
@@ -789,6 +791,16 @@ export class Toolbar {
   #liqOpacity = el('input', { type: 'range', min: String(LIQ_OPACITY.min), max: String(LIQ_OPACITY.max), step: '5', ariaLabel: t('Opacity') });
   #liqOpacityOut = el('output');
   #sheetShowRows: HTMLElement[] = [];
+  /** Skiron's hourly maps beside the two heat maps of everyone, for as long as a membership opens them (`Store.offerSkiron`): whether that changed. */
+  #offerSkiron(): boolean {
+    const held = this.#layer.querySelector('[data-layer="skiron"]'); if (!held === !this.store.skironOffered) return false;
+    if (held) held.remove();
+    else {
+      const b = el('button', { type: 'button', textContent: SKIRON, tip: t('The maps Skiron wrote down, one an hour, behind the candles: where forced trades would have landed, and where they did.'), onclick: () => this.store.set({ layer: 'skiron' }) });
+      b.dataset.layer = 'skiron'; this.#layer.append(b);
+    }
+    return true;
+  }
   /** Adds rows to the ones of the Liquidations layer alone. */
   #sheetShow(...rows: HTMLElement[]): HTMLElement[] { this.#sheetShowRows.push(...rows); return rows; }
   #sheetFootRows: HTMLElement[] = [];
@@ -802,8 +814,12 @@ export class Toolbar {
    * they stay as they were when it was pressed. The three advisers' "lock on the key", 2026-12-18.
    */
   #liqLock = el('button', { class: 'liq-lock', type: 'button', hidden: true });
-  #layerRows(liq: boolean): void {
-    for (const row of this.#sheetBookRows) if (row.hidden !== liq) row.hidden = liq;
+  /** Contrast with its key, and Colour range: neither of them anything Skiron's hourly maps have. */
+  #sheetScaleRows: HTMLElement[] = [];
+  #layerRows(layer: Layer): void {
+    const liq = layer === 'liquidation', hourly = layer === 'skiron', rest = liq || hourly;
+    for (const row of this.#sheetBookRows) if (row.hidden !== rest) row.hidden = rest;
+    for (const row of [this.#sheetSourceRow, this.#sheetColourRow, ...this.#sheetScaleRows]) if (row && row.hidden !== hourly) row.hidden = hourly;
     for (const row of [...this.#sheetShowRows, ...this.#sheetFootRows]) if (row.hidden !== !liq) row.hidden = !liq;
     const label = this.#sheetColourRow?.querySelector('.sheet-label'), text = liq ? t('Shading') : t('Colours');
     if (label && label.textContent !== text) label.textContent = text;
@@ -812,6 +828,8 @@ export class Toolbar {
   }
   /** The scale the Liquidations layer was last drawn on (set by the page: the heat pane's `liqMapScale`), for the key's amounts. */
   liqScaleOf: () => LiqScaleDrawn | null = () => null;
+  /** The key of Skiron's hourly maps (set by the page: the heat pane's hook), null without them. */
+  skironKeyOf: (theme: string) => SkironKey | null = () => null;
   /** The Walls lit row in the phone Settings sheet, hidden unless the scale is Walls. */
   #heatLitRow: HTMLElement | null = null;
   #source = el('select', { class: 'heat-source', ariaLabel: t('Source'), tip: t('Heatmap source') });
@@ -1057,6 +1075,7 @@ export class Toolbar {
       }
     }
     this.#layer.hidden = this.#layer.children.length <= 1;
+    this.#offerSkiron();
     for (const [key, label] of PANE_TOGGLES) {
       const button = el('button', { textContent: label, tip: HELP[key as HelpId].tip, onclick: () => {
         const on = !this.store.state.show[key];
@@ -1344,7 +1363,7 @@ export class Toolbar {
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
         // A membership's older history (Plus) and the levels history (under the Liquidations layer) can be gone to.
         const { depth, candles, plus, levels = null } = host.earliest();
-        const liqBound = this.store.state.layer === 'liquidation' ? levels : null;
+        const liqBound = this.#layerFrom(levels);
         const earliest = [depth, candles, plus, liqBound].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { host.live(); message = t('That is still to come: back at the live edge.'); }
@@ -1358,7 +1377,7 @@ export class Toolbar {
         const asked = parseDateTime(input.value, zone);
         if (asked === null) { message = t('Choose a date and a time.'); panel?.render(build); return; }
         const { depth, candles, levels = null } = host.earliest();
-        const liqBound = this.store.state.layer === 'liquidation' ? levels : null;
+        const liqBound = this.#layerFrom(levels);
         const earliest = [depth, candles, liqBound].filter((v): v is number => v !== null).reduce<number | null>((a, b) => a === null ? b : Math.min(a, b), null);
         const where = clampGoTo(asked, earliest, Date.now());
         if (where.clamped === 'live') { message = t('That is still to come: there is nothing to replay yet.'); panel?.render(build); return; }
@@ -1368,11 +1387,14 @@ export class Toolbar {
       if (message) body.append(el('p', { class: 'panel-note goto-message', textContent: message }));
       // Under the Liquidations layer the map draws the levels' history: where it begins, not the book's.
       const { depth, candles, levels = null } = host.earliest(), liqLayer = this.store.state.layer === 'liquidation';
-      body.append(note([liqLayer && levels !== null ? t('Liquidation levels are recorded from {time}.', { time: clock(levels, true) }) : depth !== null ? t('Depth is recorded from {time}.', { time: clock(depth, true) }) : '', candles !== null ? t('Candles at this timeframe reach back to {time}.', { time: clock(candles, true) }) : ''].filter(Boolean).join(' ')));
+      body.append(note([liqLayer && levels !== null ? t('Liquidation levels are recorded from {time}.', { time: clock(levels, true) }) : this.store.state.layer === 'skiron' ? t('Skiron\'s hourly maps begin at {time}.', { time: clock(Date.parse(SKIRON_SINCE), true) }) : depth !== null ? t('Depth is recorded from {time}.', { time: clock(depth, true) }) : '', candles !== null ? t('Candles at this timeframe reach back to {time}.', { time: clock(candles, true) }) : ''].filter(Boolean).join(' ')));
       requestAnimationFrame(() => input.focus());
     };
     const panel = togglePanel(anchor, { title: t('Go to'), width: 340, align: 'right', stays: true }, build);
   }
+
+  /** From when on the heat map chosen shows something, where that is not the book's own recording: the levels' history, or Skiron's hourly maps. */
+  #layerFrom(levels: number | null): number | null { const { layer } = this.store.state; return layer === 'liquidation' ? levels : layer === 'skiron' ? Date.parse(SKIRON_SINCE) : null; }
 
   #openLayouts(anchor: HTMLElement): void {
     const actions = this.layouts; if (!actions) return;
@@ -2201,7 +2223,7 @@ export class Toolbar {
       own.push(section('own', tabName, [tiles(openOwn(this.#dockTab === 'flow' ? t('How the column ranks and draws the exchanges.') : ''))]));
     }
     const litRow = field(t('Walls lit'), el('span', { class: 'wave-strength', tip: WALLS_LIT_TIP }, this.#heat.lit, this.#heat.litOut));
-    litRow.hidden = this.store.state.layer === 'liquidation' || this.store.state.heat.scale !== 'walls';
+    litRow.hidden = this.store.state.layer !== 'liquidity' || this.store.state.heat.scale !== 'walls';
     this.#heatLitRow = plan.map ? litRow : null;
     const popupGlass = buildPopupGlass(this.store, { layout: 'sheet' });
     this.#wavesSheetFollow = popupGlass.follow;
@@ -2224,13 +2246,13 @@ export class Toolbar {
         ...(LAYER_CHOICE && !this.#layer.hidden ? [field(t('Layer'), this.#layer)] : []), this.#sheetSourceRow = field(t('Source'), this.#sourceSlot),
         // The rows in the desktop panel's order (`#buildLiqHeat`): the look, how strong, what is shown, then the finer settings.
         ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Level style'), this.#liqStyleSel)]),
-        field(t('Contrast'), this.#heatScale, true),
+        ...(this.#sheetScaleRows = [field(t('Contrast'), this.#heatScale, true)]),
         ...this.#sheetShow(field(t('Opacity'), el('span', { class: 'wave-strength', tip: t('How strongly the map shows under the candles; its key is not changed.') }, this.#liqOpacity, this.#liqOpacityOut)),
           field(t('Same as the levels column'), (() => { this.#liqSameBox.setAttribute('aria-label', t('Same as the levels column')); return el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel)),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         ...this.#sheetShow(field(t('Compare over time'), this.#liqAcrossSel), field(t('Longs and shorts'), this.#liqSideScaleSel)),
-        field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Level style'), this.#heat.smooth),
+        this.#sheetScaleRows[1] = field(t('Colour range'), this.#heat.auto), ...(this.#sheetBookRows = [field(t('Level style'), this.#heat.smooth),
         field(t('Colour scale'), this.#heat.scale)]), litRow,
         // A phone or a touch screen chooses Off or On (the box's tap opens the menu); a mouse the three.
         field(t('Cell details'), isPhone() || isCoarse() ? this.#heat.detailsTouch : this.#heat.details),
@@ -2249,7 +2271,7 @@ export class Toolbar {
         // A phone in the hand reads only the last hours of the recorded history on opening, and a choice made here holds wherever this
         // sheet can be opened (the compact bar; app/history-window.ts).
         field(t('History'), this.#historySeg)]));
-    this.#layerRows(this.store.state.layer === 'liquidation');
+    this.#layerRows(this.store.state.layer);
     const again = keptKey ? body.querySelector<HTMLElement>(`:scope > [data-sec="${keptKey}"]`) : null;
     if (again) body.scrollTop += again.getBoundingClientRect().top - top - keptAt;
   }
@@ -2308,6 +2330,7 @@ export class Toolbar {
       setTip(this.#chartType, priceShown ? `${chartTypeTip(state.chartType)} ${t('Click for the other ways to draw the price, or Hidden to take it off the map.')}`
         : t('The price is hidden, so the heatmap and the trade bubbles show with nothing on top. Click to draw it again as candles, outline candles, OHLC bars or a line.'));
     }
+    const offered = this.#offerSkiron();
     for (const b of this.#layer.children) { const on = (b as HTMLElement).dataset.layer === state.layer; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     this.#toggleButtons.forEach((b, i) => b.classList.toggle('on', state.show[PANE_TOGGLES[i]![0]]));
     lamp(this.#trades, state.show.bubbles); lamp(this.#liquidations, state.liquidations.on); lamp(this.#liqLevels, state.liqLevels.on); lamp(this.#absorption, state.absorption.on); lamp(this.#highlights, state.highlight.on); lamp(this.#traded, state.show.traded); lamp(this.#keyLevels, state.keyLevels.on); lamp(this.#vwap, state.vwap.on); lamp(this.#tpo, state.tpo.on); lamp(this.#scripts, state.show.script); lamp(this.#footprint, state.show.footprint); lamp(this.#range, state.rangeTool || state.range !== null); lamp(this.#rangeCorner, state.rangeTool || state.range !== null);
@@ -2333,8 +2356,8 @@ export class Toolbar {
     setValue(this.#heat.lit, String(state.heat.lit));
     const litText = fmtLit(state.heat.lit);
     if (this.#heat.litOut.textContent !== litText) this.#heat.litOut.textContent = litText;
-    if (this.#heatLitRow) this.#heatLitRow.hidden = state.layer === 'liquidation' || state.heat.scale !== 'walls';
-    const liq = state.layer === 'liquidation';
+    if (this.#heatLitRow) this.#heatLitRow.hidden = state.layer !== 'liquidity' || state.heat.scale !== 'walls';
+    const liq = state.layer === 'liquidation', hourly = state.layer === 'skiron';
     setValue(this.#heat.style, state.heat.style); setValue(this.#heat.contrast, String(liq ? state.liqMap.contrast : state.heat.contrast));
     setValue(this.#liqShading, state.liqMap.shading);
     this.#drawnHeatScale = drawnScale;
@@ -2342,8 +2365,10 @@ export class Toolbar {
     // Under the Liquidations layer the deck's slots take the layer's own controls (its shading; the book's Source rests out of sight), the
     // key shows its two ramps and amounts, and Contrast is the layer's. The order book's controls with no counterpart rest, dimmed.
     const source = liq ? this.#liqTraders : this.#source, colour = liq ? this.#liqShading : this.#heat.style;
-    let heatDeckChanged = false;
+    let heatDeckChanged = offered;
     if (this.#sourceSlot.firstChild !== source) { this.#sourceSlot.replaceChildren(source); heatDeckChanged = true; }
+    // Skiron's hourly maps have one source and one look: both slots rest.
+    if (this.#sourceSlot.hidden !== hourly) { this.#sourceSlot.hidden = this.#colourSlot.hidden = hourly; heatDeckChanged = true; }
     if (liq) {
       this.#showLiqTraders(state);
       const shown = this.#liqShown(state);
@@ -2365,15 +2390,16 @@ export class Toolbar {
       this.#liqPanelFollow?.();
     }
     if (this.#colourSlot.firstChild !== colour) { this.#colourSlot.replaceChildren(colour); heatDeckChanged = true; }
-    this.#layerRows(liq);
+    this.#layerRows(state.layer);
     if (this.#heatPanel && this.#heatPanelBuild && this.#heatPanelFor !== this.#heatPanelKey()) this.#heatPanel.render(this.#heatPanelBuild);
     setTip(this.#heat.contrast, liq ? t('Contrast: right brings the smaller levels up, left leaves only the largest, and the far left switches the map off; the middle draws the map as it is. Double-click to reset.') : t('Contrast: right reveals thinner liquidity, left keeps only the biggest walls, and the far left tones even those down. Double-click to reset.'));
     this.#showHeatKey(state.theme, liq, shifted);
-    for (const c of [this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== liq) c.disabled = liq;
+    for (const c of [this.#heat.smooth, this.#heat.scale, this.#heat.lit]) if (c.disabled !== (liq || hourly)) c.disabled = liq || hourly;
+    if (this.#heat.contrast.disabled !== hourly) this.#heat.contrast.disabled = hourly;
     // Colour range: the order book's Auto, or under the layer its own (lit while the amounts follow the view); Local has no range to hold.
     // Each moment has none either: each snapshot is drawn against its own largest.
     const local = liq && (this.liqScaleOf()?.shading ?? state.liqMap.shading) === 'local', moment = liq && !local && state.liqMap.across === 'moment', held = liq && state.liqMap.hold && !moment;
-    const noRange = local || moment;
+    const noRange = local || moment || hourly;
     if (this.#heat.auto.disabled !== noRange) this.#heat.auto.disabled = noRange;
     lamp(this.#heat.auto, liq ? !held : state.heat.auto);
     setTip(this.#heat.auto, liq ? (local ? LIQ_RANGE_LOCAL_TIP : moment ? LIQ_RANGE_MOMENT_TIP : LIQ_RANGE_TIP) : COLOUR_RANGE_TIP);
@@ -2384,7 +2410,7 @@ export class Toolbar {
     this.#liqLock.setAttribute('aria-pressed', String(held));
     this.#liqLock.setAttribute('aria-label', t('Hold the colour range'));
     setTip(this.#liqLock, local ? LIQ_RANGE_LOCAL_TIP : moment ? LIQ_RANGE_MOMENT_TIP : held ? t('Held: each shade keeps its amount as you move the chart. Click to let the colours follow the view again.') : LIQ_RANGE_TIP);
-    if (!liq) {
+    if (!liq && !hourly) {
       // The Liquidations key may have hidden an end it had no amount for.
       this.#heat.lo.hidden = false; this.#heat.hi.hidden = false;
       const lo = window.coins ? coinText(window.lo) : usd(window.lo), hi = window.coins ? coinText(window.hi) : usd(window.hi);
@@ -2541,12 +2567,21 @@ export class Toolbar {
   /** The Heatmap deck's colour key: the order book's ramp, or under the Liquidations layer the longs' and shorts' colours. */
   #showHeatKey(theme: string, liq: boolean, shifted: boolean): void {
     if (liq) { this.#showLiqKey(theme); return; }
+    if (this.store.state.layer === 'skiron') { this.#showSkironKey(theme); return; }
     const style = this.store.state.heat.style;
     const key = `${style}|${shifted ? 1 : 0}|${themeKey(theme)}`;
     if (this.#heat.legend.dataset.key === key) return;
     this.#heat.legend.dataset.key = key;
     this.#heat.legend.style.background = legendBackground(style, paletteOf(theme), shifted);
     setTip(this.#heat.legend, '');
+  }
+  /** The key under Skiron's hourly maps: both sides' shades against each other, and at each end the share its darkest stands for. */
+  #showSkironKey(theme: string): void {
+    const { legend, lo, hi } = this.#heat, k = this.skironKeyOf(theme), key = `skiron|${themeKey(theme)}|${k?.most ?? ''}`;
+    if (legend.dataset.key === key) return;
+    legend.dataset.key = key; legend.style.background = k?.ramp ?? '';
+    for (const end of [lo, hi]) { end.textContent = k?.most ?? ''; end.hidden = !k?.most; }
+    setTip(legend, k?.tip ?? '');
   }
   #toggleLiqHold(): void { const m = this.store.state.liqMap; this.store.set({ liqMap: { ...m, hold: !m.hold } }); }
   /** What the map draws now for the settings (liq-map.ts `liqMapShown`), for its controls: the deck's Traders and the panel's Show rows. */
@@ -2710,6 +2745,8 @@ export class Toolbar {
   #buildHeat(tools: HTMLElement, body: HTMLElement, rebuild: () => void): void {
     this.#heatPanelFor = this.#heatPanelKey();
     if (this.store.state.layer === 'liquidation') { this.#buildLiqHeat(body, rebuild); return; }
+    // Skiron's hourly maps: nothing to set but what a pointed step tells.
+    if (this.store.state.layer === 'skiron') { body.append(note(t('Each past hour is a column: the map as it was written down when the hour began. A shade is a share of that map, on one scale for all that is in view.')), this.#cellDetailsRow()); return; }
     const set = (change: Partial<AppState['heat']>): void => { this.store.set({ heat: { ...this.store.state.heat, ...change } }); };
     const h = this.store.state.heat, choices: [string, string][] = [['auto', t('Auto')], ['off', t('Off')]];
     tools.append(helpButton('heatmap'));
