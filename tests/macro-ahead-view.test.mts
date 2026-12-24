@@ -37,12 +37,17 @@ test('a press right of today keeps the price of that height on that day; Escape 
 });
 test('in the line of all signals a height is a reading, and the price is the one that gives it', () => {
   const { ahead } = stand(); assert.ok(ahead.click(700, H + 30, false)); const got = ahead.all!.read; assert.ok(Math.abs(got - 0.7) < 0.01, `${got}`); assert.equal(ahead.kept!.by, TOGETHER); ahead.letGo();
-  assert.ok(ahead.click(700, H + 0.5, false)); assert.ok(ahead.kept!.price > last * 10, 'a reading no price gives is the farthest price in sight');
+  assert.ok(ahead.click(700, H + 0.5, false)); assert.ok(ahead.kept!.price > last * 10, 'a reading no price gives is the farthest price it leads to'); assert.ok(ahead.kept!.price <= last * 25);
 });
 test('on a row it is the nearest price at which the signal is among its lowest or its highest; one that ends today asks for nothing', () => {
   const { ahead } = stand('mvrv'), s = new SignalsAhead(grounds), n = 201, low = s.priceAt('mvrv', n, 0.05)!, high = s.priceAt('mvrv', n, 0.95)!, near = Math.abs(Math.log(low / last)) < Math.abs(Math.log(high / last)) ? low : high;
   assert.ok(ahead.click(700, H + 150, false)); assert.ok(Math.abs(ahead.kept!.price / near - 1) < 0.006, `${ahead.kept!.price} and ${near}`); assert.equal(ahead.kept!.by, TOGETHER, 'kept, it is a price like any other');
   const none = stand('sopr'); assert.equal(none.ahead.click(700, H + 150, false), false); assert.equal(none.ahead.kept, null);
+});
+test('a price asked for by a reading may lie beyond the scale, which is told of it; a height in the plot never does, and the scale stands still under a pulled ring', () => {
+  const { ahead, chart } = stand(); chart.view.p0 = last * 0.9; chart.view.p1 = last * 1.1; assert.equal(ahead.holds(), null);
+  assert.ok(ahead.click(700, H + 10, false)); const far = ahead.kept!; assert.ok(far.price > last * 1.1, `${far.price}`); assert.equal(ahead.holds(), far.price); assert.ok(ahead.all!.read > 0.85, 'the reading pointed at, not that of the highest price in sight'); ahead.letGo(); assert.equal(ahead.holds(), null);
+  assert.ok(ahead.click(800, 1, false)); assert.ok(ahead.kept!.price <= last * 1.1 * 1.006); assert.equal(ahead.holds(), null);
 });
 test('it is there only while something drawn can speak of a day to come', () => {
   const { ahead, page, chart } = stand(); ahead.refresh(); assert.ok(ahead.click(800, 100, false)); const room = ahead.ahead; page.mapped = false; ahead.refresh(); assert.equal(ahead.ahead, room, 'its room stands before its readings are here'); assert.equal(ahead.kept, null); page.maps = false; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.kept, null); assert.equal(ahead.click(800, 100, false), false);

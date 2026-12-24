@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MacroView, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress } from '../src/app/macro/scale.ts';
+import { MacroView, Stretch, roomFor, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress } from '../src/app/macro/scale.ts';
 import { FOOT_H, stripHeights } from '../src/app/macro/chart.ts';
 
 const near = (a: number, b: number, e = 1e-9): void => assert.ok(Math.abs(a - b) <= e * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
@@ -44,6 +44,22 @@ test('room above and below is the share asked for on either scale', () => {
   const g = withRoom(10, 1000, 'log', 0.1, 0.2); near(Math.log(1000 / g.p0) / Math.log(g.p1 / g.p0), 0.9); near(Math.log(10 / g.p0) / Math.log(g.p1 / g.p0), 0.2);
   const f = withRoom(100, 200, 'linear', 0.1, 0.1); near((200 - f.p0) / (f.p1 - f.p0), 0.9);
   assert.ok(withRoom(5, 5, 'log').p1 > 5, 'a price that never moved still has a window');
+});
+
+test('a price asked for beyond the scale widens it by just what it needs, the other edge held, and the scale comes back to where it stood', () => {
+  for (const scale of ['log', 'linear'] as const) for (const [price, side] of [[900, 'up'], [scale === 'log' ? 0.05 : -80, 'down']] as const) {
+    const H = 400, rest = { p0: 1, p1: 100 }, s = new Stretch(), v = view(scale), set = (q: { p0: number; p1: number }): void => { v.p0 = q.p0; v.p1 = q.p1; }; let now = 1000, at = s.to(rest, price, scale, H, now), last = 0, frames = 0;
+    while (at.moving && frames++ < 200) { set(at); const y = v.yOf(price, H); assert.ok(side === 'up' ? at.p1 >= last && at.p0 === rest.p0 : at.p1 === rest.p1); last = at.p1; assert.ok(Number.isFinite(y)); at = s.to(rest, price, scale, H, now += 16); }
+    assert.ok(frames > 3 && frames < 40, `there after ${frames} frames`); set(at);
+    if (scale === 'log' || side === 'up') near(side === 'up' ? v.yOf(price, H) : H - v.yOf(price, H), 36, 1e-6); else assert.ok(at.p0 > 0, 'never to nothing on equal steps'); assert.deepEqual(s.rest, rest);
+    // Nobody asks any more: it stays a moment, for a hand that only passes through, then comes back to the very numbers it left.
+    const held = { p0: at.p0, p1: at.p1 }; at = s.to(rest, null, scale, H, now += 16); assert.deepEqual({ p0: at.p0, p1: at.p1 }, held); assert.ok(at.moving); for (frames = 0; at.moving && frames < 400; frames++) at = s.to(rest, null, scale, H, now += 16);
+    assert.ok(frames < 150, `back after ${frames} frames`); assert.deepEqual({ p0: at.p0, p1: at.p1 }, rest); assert.equal(s.rest, null);
+  }
+});
+test('a price in sight and clear of the edges widens nothing; without motion it is there and back at once; a hand ends it where it stands', () => {
+  const rest = { p0: 1, p1: 100 }; assert.deepEqual(roomFor(rest, 10, 'log', 400), { up: 0, down: 0 }); assert.ok(roomFor(rest, 99, 'log', 400).up > 0, 'too near the edge for its ring and its words'); near(1 - 1 / (1 + roomFor(rest, 100, 'log', 400, 90).up), 90 / 400); near(1 - 1 / (1 + roomFor(rest, 100, 'log', 400, 390).up), 0.34); assert.equal(roomFor(rest, 1.4, 'log', 400, 90).down, roomFor(rest, 1.4, 'log', 400).down, 'the legend is above alone'); assert.deepEqual(roomFor(rest, 0, 'log', 400), { up: 0, down: 0 }); assert.deepEqual(roomFor({ p0: 5, p1: 5 }, 9, 'log', 400), { up: 0, down: 0 });
+  const s = new Stretch(); assert.deepEqual(s.to(rest, 10, 'log', 400, 5), { ...rest, moving: false }); const wide = s.to(rest, 1e4, 'log', 400, 6, true); assert.ok(wide.p1 > 1e4 && !wide.moving); assert.equal(s.to(rest, null, 'log', 400, 7, true).p1, 100); s.to(rest, 1e4, 'log', 400, 8, true); s.end(); assert.equal(s.rest, null); assert.deepEqual(s.to(wide, null, 'log', 400, 9), { p0: wide.p0, p1: wide.p1, moving: false });
 });
 
 const zoomed = (scale: 'log' | 'linear', follows: boolean, axes = { time: true, price: true }) => {

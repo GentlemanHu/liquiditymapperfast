@@ -410,7 +410,7 @@ export class MacroPage {
     const { [id]: was, ...rest } = this.settings.state.tall, tall = share !== null ? { ...rest, [id]: share } : was ? rest : { ...rest, [id]: id === TOGETHER ? 0.64 : 0.45 };
     if (done) this.#put({ tall }); else { this.chart.tall = tall; this.#place(); }
   }
-  #place(): void { this.#legend.fit(this.chart.narrow ? this.chart.plotW - (this.chart.striped ? 26 : 12) : 0); this.chart.legendBottom = this.#legend.height + 8 - this.horizon.grown; if (!this.horizon.pointed) this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
+  #place(): void { this.#legend.fit(this.chart.narrow ? this.chart.plotW - (this.chart.striped ? 26 : 12) : 0); this.chart.legendBottom = this.#legend.height + 8 - this.horizon.grown; this.chart.legendFoot = this.#legend.foot + 6; if (!this.horizon.pointed) this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
   #say(): void {
     const day = this.day, rows: LegendLine[] = [];
     for (const id of this.#drawn) { const r = this.ready(id); if (!r?.i.over) continue; const mine = this.chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id); if (mine.length) rows.push({ id, name: r.i.name(), short: r.i.short(), by: this.by(id), moved: this.by(id) !== this.home(id), lines: mine, early: r.since > 0 && day < r.since }); }
@@ -505,8 +505,8 @@ export class MacroPage {
   get moved(): boolean { return !this.chart.auto || this.chart.lines.some(l => !l.ghost && l.by !== l.home) || this.chart.strips.some(s => s.id in this.settings.state.tall); }
   /** The chart as it opens: every line and strip in its own place, the prices following the candles, the stretch of time it opens on. What is drawn and what is on stays. */
   reset(): void {
-    const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide(own); this.begin(520);
-    toast(t('Every line is back in place, and the chart is back to how it opens. Your drawings are unchanged.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
+    const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1 } = this.chart.view, { auto, prices } = this.chart; this.#glide(own); this.begin(520);
+    toast(t('Every line is back in place, and the chart is back to how it opens. Your drawings are unchanged.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); this.chart.go(t0, t1, 0); this.chart.prices = prices; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
   }
   /** Whether Undo would take back a move of a line or a strip, which it does where that came after the last drawing; and doing so. */
   canUnmove(drawn: readonly Drawing[]): boolean { return this.#moves.next(drawn) !== null; }

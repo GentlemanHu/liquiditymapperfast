@@ -34,7 +34,7 @@ export class MacroCourse {
   readonly #before: { t0: number; t1: number; p0: number; p1: number };
 
   constructor(private page: MacroPage, private how: CourseHow, private first?: ChapterId) {
-    const v = page.chart.view; this.#before = { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 };
+    const v = page.chart.view; this.#before = { t0: v.t0, t1: v.t1, ...page.chart.prices };
     this.panel = new Panel({ back: () => this.#back(), list: () => this.#list(), leave: () => this.end(), open: id => this.open(id), last: () => { this.#at = 'last'; this.#show(); }, take: (a, said) => this.take(a, said), on: () => this.on(), forget: () => { this.play = new Play(this.play!.T, NEW); this.#save(); try { window.localStorage.removeItem(OLD_KEY); } catch { /* storage unavailable */ } this.#list(); } });
   }
 

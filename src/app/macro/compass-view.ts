@@ -121,6 +121,8 @@ export class CompassView implements StripArt {
     const { c } = s, zone = zoneName(zoneOf(s.m, c.file.levels)), read = readingText(s.m);
     if (s.supposed) {
       const later = s.days > Math.max(1, c.last - c.asOf), does = later ? null : closeDoes(c, s.price), names = (all: readonly Signal[]): string => all.map(signalName).join(', ');
+      // Where there is little room the price and the day stand beside the place itself.
+      if (later && narrow) return [{ text: `${t('Compass')} ${read}` }, { text: zone }];
       return [{ text: later ? t('If the price moves evenly to {price} by {day}', { price: macroPrice(s.price), day: dayWords(c.file.asOf + s.days * DAY) }) : t('If today closed at {price}', { price: macroPrice(s.price) }), quiet: true }, { text: read }, { text: zone },
         ...(narrow || !does ? [] : does.gives.length ? [{ text: t('a new signal: {names}', { names: names(does.gives) }), quiet: true }] : does.frees.length ? [{ text: t('could appear again after this: {names}', { names: names(does.frees) }), quiet: true }] : [])];
     }

@@ -88,6 +88,38 @@ export function withRoom(lo: number, hi: number, scale: Scale, above = 0.08, bel
   return { p0: lo * Math.exp(-below * span), p1: hi * Math.exp(above * span) };
 }
 
+/** A window's prices, its lowest and its highest. */
+export interface Prices { readonly p0: number; readonly p1: number }
+/** How near an edge of the plot a price asked for may stand (px), and what share of the height that may take at most; how long the window stays wide after the last price that needed it, and how fast it widens and comes back (ms). */
+const CLEAR = 36, MOST = 0.34, STAYS = 320, WIDENS = 45, BACK = 130;
+/** How much taller a window must be for a price to stand clear of its upper or its lower edge, in shares of its height, the other edge held; nothing where it does. `above`: how clear of the upper one, where more than its own ring and words stands there. */
+export function roomFor(w: Prices, price: number, scale: Scale, height: number, above = CLEAR): { readonly up: number; readonly down: number } {
+  const s = scale === 'log' ? Math.log : (p: number): number => p, foot = s(w.p0), tall = s(w.p1) - foot, at = (s(price) - foot) / tall, free = (px: number): number => 1 - Math.min(MOST, px / height);
+  return tall > 0 && Number.isFinite(at) ? { up: Math.max(0, at / free(Math.max(CLEAR, above)) - 1), down: Math.max(0, (1 - at) / free(CLEAR) - 1) } : { up: 0, down: 0 };
+}
+/**
+ * The prices widened for as long as somebody points at one beyond them from elsewhere (a height in the Compass's strip is a reading, and its price may
+ * lie far over the candles): just as far as that price needs, there at once, and back to where they were a moment after it is no longer needed.
+ */
+export class Stretch {
+  /** The window without it: as the candles or a hand have set it. Null while nothing is widened. */
+  rest: Prices | null = null;
+  #up = 0; #down = 0; #upAt = 0; #downAt = 0; #was = 0;
+  /** The window to draw now, given the one without it, and whether it is still on its way. */
+  to(rest: Prices, price: number | null, scale: Scale, height: number, now: number, still = false, above?: number): Prices & { readonly moving: boolean } {
+    const want = price === null ? { up: 0, down: 0 } : roomFor(rest, price, scale, height, above), dt = this.rest ? Math.min(64, Math.max(1, now - this.#was)) : 16, near = 0.3 / height; this.#was = now;
+    if (want.up > this.#up - near) this.#upAt = now; if (want.down > this.#down - near) this.#downAt = now;
+    const go = (v: number, to: number, needed: number): number => still || Math.abs(to - v) < near ? to : to > v ? to - (to - v) * Math.exp(-dt / WIDENS) : now - needed < STAYS ? v : to + (v - to) * Math.exp(-dt / BACK);
+    this.#up = go(this.#up, want.up, this.#upAt); this.#down = go(this.#down, want.down, this.#downAt);
+    if (!this.#up && !this.#down) { this.rest = null; return { ...rest, moving: false }; }
+    this.rest = rest; const moving = this.#up !== want.up || this.#down !== want.down;
+    if (scale === 'linear') { const tall = rest.p1 - rest.p0; return { p0: Math.max(rest.p0 * 0.02, rest.p0 - this.#down * tall), p1: rest.p1 + this.#up * tall, moving }; }
+    const tall = Math.log(rest.p1 / rest.p0); return { p0: rest.p0 * Math.exp(-this.#down * tall), p1: rest.p1 * Math.exp(this.#up * tall), moving };
+  }
+  /** A hand has the prices from now on, as they stand. */
+  end(): void { this.rest = null; this.#up = this.#down = 0; }
+}
+
 /** Prices for the axis' lines: 1, 2 and 5 of each tenfold on a log scale while it spans enough of them, evenly spaced round numbers otherwise. */
 export function priceTicks(p0: number, p1: number, height: number, scale: Scale, minPx = 34): number[] {
   if (!(p1 > p0) || !(height > 0)) return [];

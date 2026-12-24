@@ -46,6 +46,8 @@ export class Legend {
   fit(room: number): void { const to = room ? `${room}px` : ''; if (this.root.style.maxWidth !== to) this.root.style.maxWidth = to; }
   /** How far down the chart leaves room for it. The key at its foot comes and goes, and the candles do not make way for it. */
   get height(): number { return this.#note.offsetTop + this.#note.offsetHeight; }
+  /** Where it ends with the button under it, while that is there: the candles do not make room for it, words over the plot do. */
+  get foot(): number { return this.#reset.hidden ? this.height : this.#reset.offsetTop + this.#reset.offsetHeight; }
 
   /** The figures of the candle and the curves on the day pointed at. */
   say(lines: readonly LegendLine[], day: number, moved: boolean): void {

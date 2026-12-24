@@ -12,7 +12,7 @@ import { distToSegment, type Projection } from '../draw/geometry.ts';
 import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 import { macMenuClick, macPointer, travelled } from '../heatmap/cell-menu.ts';
 import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
-import { LOSS, MacroView, PROFIT, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress, type Scale, type ZoomPress } from './scale.ts';
+import { LOSS, MacroView, PROFIT, Stretch, dragZoom, priceTicks, priceZoom, roomFor, steadyPrice, withRoom, zoomPress, type Prices, type Scale, type ZoomPress } from './scale.ts';
 import { pulledTo } from './pull.ts';
 import type { CostMap, Holders } from './data.ts';
 import { HALVINGS } from './fold.ts';
@@ -67,6 +67,8 @@ export interface ChartGuest {
   readonly ahead: number; readonly edge: number;
   /** Days it needs after today at every zoom, and the pixels that stay free after them; and the lowest and highest price it draws between two moments, for the scale to hold them too. */
   readonly least?: number; readonly spare?: number; reach?(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null;
+  /** A price that is to stay in sight for now, wherever the scale stands: it widens as far as that takes, and comes back after it. `clear`: how far below the plot's top it is to stand (px), where words of it would lie under the legend. */
+  holds?(): number | null; readonly clear?: number;
   /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
   heed?(q: Pointer | null): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
@@ -168,7 +170,7 @@ export class MacroChart {
   plain = false;
   pointer: Pointer | null = null;
   /** The legend's foot and right edge over the plot (px), which labels and controls keep clear of. */
-  legendBottom = 0; legendRight = 0;
+  legendBottom = 0; legendRight = 0; legendFoot = 0;
   /** How much of the plot's foot Replay's bar stands on (px). */
   footRoom = 0;
   /** Called with the day pointed at, when it changes (the last day when the pointer is off the chart). */
@@ -368,7 +370,7 @@ export class MacroChart {
   #stop(): void { this.#move = null; if (this.flat !== 0 && this.flat !== 1) { this.flat = Math.round(this.flat); if (!this.flat) this.measure = null; } }
   /** The highest price there has been. */
   get #top(): number { let top = 0; for (const p of this.days.h) if (p > top) top = p; return top; }
-  #zoomPrices(factor: number, y: number): void { this.auto = false; this.view.zoomPrice(priceZoom(this.view, factor, this.#top), y, this.plotH); }
+  #zoomPrices(factor: number, y: number): void { this.#take(); this.view.zoomPrice(priceZoom(this.view, factor, this.#top), y, this.plotH); }
   /** The price a zoom pressed at a place of the plot holds still: the one there where a line is drawn, else near the candle of its day (scale.ts). */
   #still(x: number, y: number, region: Region): number {
     const b = this.bars(), i = region !== 'plot' || !b.n || this.lineUnder(x, y) ? -1 : Math.max(0, barAt(b, Math.min(this.view.tOf(x, this.plotW), b.end[b.n - 1]! - 1))); return steadyPrice(this.view, y, this.plotH, i < 0 ? null : { h: b.h[i]!, l: b.l[i]! });
@@ -434,7 +436,7 @@ export class MacroChart {
     const ctx = this.base.getContext('2d')!, r = this.base.width / Math.max(1, this.root.getBoundingClientRect().width), p = this.host.palette(), w = this.#w, h = this.#h, pw = this.plotW, ph = this.plotH;
     ctx.setTransform(r, 0, 0, r, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.fillRect(0, 0, w, h);
     if (!this.days.n) { ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = 'center'; ctx.fillText(t('Loading the whole history…'), pw / 2, ph / 2); return; }
-    const bars = this.bars(); if (this.auto && !this.led) this.#fitPrices(bars);
+    const bars = this.bars(); this.#setPrices(bars);
     const v = this.view, ticks = dateTicks(v.t0, v.t1, pw), prices = priceTicks(v.p0, v.p1, ph, v.scale);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     if (this.holders !== 'off' && this.cost) this.#paintHolders(ctx, p, pw, ph);
@@ -468,6 +470,24 @@ export class MacroChart {
       ctx.fillText(k.text, x, h - FOOT_H / 2 + 0.5); right = x + half;
     }
     ctx.textAlign = 'left';
+  }
+
+  /** Where the prices stand by themselves, as the candles or a hand have set them: without what they are widened by for a price pointed at in a strip. */
+  get prices(): Prices { return this.#stretch.rest ?? { p0: this.view.p0, p1: this.view.p1 }; }
+  set prices(to: Prices) { this.#stretch.end(); this.view.p0 = to.p0; this.view.p1 = to.p1; }
+  readonly #stretch = new Stretch(); #asked: number | null = null; #let: number | null = null;
+  /** A hand moves the prices: they are its own from where they stand, and what is kept beyond them does not pull them back. */
+  #take(): void { this.auto = false; this.#stretch.end(); this.#let = this.#guest?.holds?.() ?? null; }
+  /** The window of prices for this frame. */
+  #setPrices(bars: Bars): void {
+    if (this.led) { this.#stretch.end(); return; } const v = this.view; ({ p0: v.p0, p1: v.p1 } = this.prices); if (this.auto) this.#fitPrices(bars);
+    const asked = this.#guest?.holds?.() ?? null; if (this.auto || asked !== this.#let) this.#let = null; if (asked === null && !this.#stretch.rest) return;
+    const to = this.#stretch.to({ p0: v.p0, p1: v.p1 }, this.#let === null ? asked : null, v.scale, this.plotH, performance.now(), reducedMotion() || document.hidden, this.#guest?.clear); v.p0 = to.p0; v.p1 = to.p1; if (to.moving) this.invalidate();
+  }
+  /** Another price is asked for, or none any more: the scale answers where it has to. */
+  #heard(): void {
+    const asked = this.#guest?.holds?.() ?? null; if (asked === this.#asked) return; this.#asked = asked; if (this.#stretch.rest) { this.invalidate(); return; }
+    if (asked !== null) { const { up, down } = roomFor(this.prices, asked, this.view.scale, this.plotH, this.#guest?.clear); if (up || down) this.invalidate(); }
   }
 
   /** The prices that hold the candles in view, with room for the legend above them and for Replay's bar under the lowest one and its label. */
@@ -866,7 +886,7 @@ export class MacroChart {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
     if (!this.days.n) return;
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
-    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free);
+    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free); this.#heard();
     this.strips.forEach((s, i) => {
       if (s.art) { ctx.save(); s.art.follow(ctx, this.#stripRoom(i, p), free); ctx.restore(); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
@@ -967,7 +987,7 @@ export class MacroChart {
       if (right?.id === e.pointerId) {
         // The pointer shown stays on the place pressed, which stands still: the day the page tells of is that one all the way.
         const at = this.#at(e); if (!(right.moved = travelled(right.moved, right, at))) return;
-        dragZoom(v, right.zoom, at, this.plotW, this.plotH, f => this.#allowed(f), this.#top); if (right.zoom.held) this.auto = false; this.#hold(); this.#changedView(); return;
+        dragZoom(v, right.zoom, at, this.plotW, this.plotH, f => this.#allowed(f), this.#top); if (right.zoom.held) this.#take(); this.#hold(); this.#changedView(); return;
       }
       this.#point(e); const q = this.pointer!, was = held.get(e.pointerId), pw = this.plotW, ph = this.plotH;
       if (was) held.set(e.pointerId, { x: q.x, y: q.y });
@@ -986,9 +1006,9 @@ export class MacroChart {
         if (hand.mode === 'tool') { this.tools!.move(q.x, q.y, q.alt, q.touch); this.invalidate(); return; }
         if (hand.mode === 'guest') { this.guest?.pull(q.x, q.y); this.invalidate(); return; }
         if (hand.mode === 'pan') {
-          v.pan(dx, 0, pw, ph); if (!this.auto) v.pan(0, dy, pw, ph);
+          v.pan(dx, 0, pw, ph); if (!this.auto) { this.#take(); v.pan(0, dy, pw, ph); }
           // A hand that means up or down takes the prices off the candles' lead.
-          else if (Math.abs(q.y - hand.y) > 46 && Math.abs(q.y - hand.y) > 2 * Math.abs(q.x - hand.x)) { this.auto = false; }
+          else if (Math.abs(q.y - hand.y) > 46 && Math.abs(q.y - hand.y) > 2 * Math.abs(q.x - hand.x)) this.#take();
           const now = performance.now(); speed = { v: 0.6 * speed.v + 0.4 * dx / Math.max(1, now - speed.at), at: now };
         } else if (hand.mode === 'price') this.#zoomPrices(Math.exp(dy * 0.006), ph / 2);
         else if (hand.mode === 'time') v.zoomTime(this.#allowed(Math.exp(-dx * 0.005)), pw, pw);
