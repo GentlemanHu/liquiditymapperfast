@@ -25,7 +25,7 @@ export const argusHelp = (): Explanation => ({
     { id: 'ends', title: t('What can follow a warning'), figure, text: [] },
     { id: 'marks', title: t('The marks and the bars'), text: [
       t('Each earlier warning is a mark on the time axis: filled where the hour after was what the warning said, hollow where it was not. A half filled one is not decided yet, or how it ended is not known.'),
-      t('The bars show how much the price moved within the hour. Every minute counts, up and down alike, so an hour that swings and ends where it began is a big one too.'),
+      t('The bars show how much the price swung within the hour, up and down alike: an hour that ends where it began can still be a big one.'),
       t('A little more than the hour before does not make a warning come true, and each kind has a measure of its own.'),
     ] },
   ],

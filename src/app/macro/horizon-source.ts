@@ -1,4 +1,6 @@
 import { isRefusal } from '../liq-history.ts';
+import { planLink } from '../inner/feed.ts';
+import { horizonEnt, horizonInPlus } from '../plus/config.ts';
 import { dataLink } from '../plus/link.ts';
 import { linkedPositionsFetch, positionsRead, type PositionsFetch } from '../positions/source.ts';
 import { DAY } from './candles.ts';
@@ -6,8 +8,9 @@ import { compassUrl, nearby, type CompassAccess, type CompassState } from './com
 import { readHorizon, type HorizonFile } from './horizon-file.ts';
 
 /**
- * Where Horizon's file comes from: from beside the Compass's, by the same pass or link and with the same states (compass-source.ts). It is made once
- * a day, just after midnight UTC, so one read lasts until then. A file that is not as it should be is as good as none: `absent`.
+ * Where Horizon's file comes from: from beside the Compass's, with the same states (compass-source.ts), by a pass of its own level and the link of that
+ * plan (`horizonEnt`). It is made once a day, just after midnight UTC, so one read lasts until then. A file that is not as it should be is as good as
+ * none: `absent`.
  */
 export type HorizonState = CompassState;
 
@@ -21,9 +24,9 @@ export class HorizonSource {
   #file: HorizonFile | null = null; #state: HorizonState = 'locked'; #busy = false; #again = 0; #refused: string | null = null;
   readonly #told = new Set<() => void>(); readonly #fetch: PositionsFetch;
   constructor(private access: CompassAccess, fetch?: PositionsFetch, private near: (url: string) => Promise<unknown> = nearby, private now: () => number = Date.now) {
-    this.#fetch = fetch ?? linkedPositionsFetch(dataLink(), positionsRead, () => this.#pass());
+    this.#fetch = fetch ?? linkedPositionsFetch(horizonInPlus() ? dataLink() : planLink(() => access.levelsUrl()), positionsRead, () => this.#pass());
   }
-  #pass(): string | null { const pass = this.access.pass(this.now()); return pass !== null && pass !== this.#refused ? pass : null; }
+  #pass(): string | null { const pass = this.access.pass(this.now(), horizonEnt()); return pass !== null && pass !== this.#refused ? pass : null; }
 
   /** Whether a pass opens it now. */
   get open(): boolean { return this.#pass() !== null; }

@@ -14,8 +14,8 @@ import { readCompass, type CompassFile } from './compass-file.ts';
  */
 export type CompassState = 'locked' | 'loading' | 'ready' | 'waiting' | 'absent' | 'failed';
 export interface CompassAccess {
-  /** The pass, where its level opens the Compass. */
-  pass(now: number): string | null;
+  /** The pass, where its level is at least `ent`, or Plus's where none is named: that opens the Compass. */
+  pass(now: number, ent?: number): string | null;
   /** The gate refused this pass. */
   refused(pass: string): void;
   /** The levels file's address: the Compass lies beside it. */

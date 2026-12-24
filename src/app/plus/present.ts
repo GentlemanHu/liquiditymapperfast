@@ -4,7 +4,7 @@
  */
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
-import { COMPASS_SECTION, FREE_DAYS, HORIZON_SECTION, PADDLE, PATREON, plusFree, plusOnSale, plusTiers } from './config.ts';
+import { COMPASS_SECTION, FREE_DAYS, HORIZON_SECTION, PADDLE, PATREON, horizonInPlus, plusFree, plusOnSale, plusTiers } from './config.ts';
 
 /** The site's own address: buying, the terms and the other pages a seller owes are there, whoever serves the app (a copy served elsewhere too). */
 export const SITE = 'https://liquiditymapper.com/';
@@ -56,7 +56,7 @@ export interface Features {
 }
 export function features(day: (time: number) => string, phone = false): Features {
   const host = (): HTMLElement => el('div', { class: 'px-vis' });
-  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers && !phone ? host() : null, trades: tiers ? host() : null, compass: tiers ? host() : null, horizon: tiers ? host() : null, heal: tiers && !phone ? host() : null };
+  const tiers = plusTiers(), hosts = { history: host(), layers: tiers ? null : host(), groups: host(), positions: tiers && !phone ? host() : null, trades: tiers ? host() : null, compass: tiers ? host() : null, horizon: tiers && horizonInPlus() ? host() : null, heal: tiers && !phone ? host() : null };
   const since = el('p', {});
   // While Plus is free without the tiers there is no "without Plus": the whole history is everyone's.
   const setFirst = (first: number | null): void => {
@@ -80,13 +80,13 @@ export function features(day: (time: number) => string, phone = false): Features
   const compass = (): HTMLElement => section(COMPASS_SECTION, t('Compass'), [
     el('p', { textContent: t('In the Macro view: how far Bitcoin\'s price is from a balance of its own, on every day since 2011, in seven zones from Deep value to Extreme risk.') }),
     el('p', { textContent: t('Point at any price to see what it would read tonight, or on a day of the next two years. The Compass says where a price stands, never where it goes next.') })], hosts.compass);
-  // Its other member's part, Horizon (macro/horizon-view.ts). The picture is an example too (demo/horizon.ts).
-  const horizon = (): HTMLElement => section(HORIZON_SECTION, t('Horizon'), [
+  // Its other member's part, Horizon (macro/horizon-view.ts), where Plus opens it. The picture is an example too (demo/horizon.ts).
+  const horizon = (): HTMLElement[] => !hosts.horizon ? [] : [section(HORIZON_SECTION, t('Horizon'), [
     el('p', { textContent: t('In the Macro view: the range Bitcoin\'s price could move in over the next year, made anew after every daily close from what followed days like today in its own past.') }),
-    el('p', { textContent: t('Point at a day to read its range. On the fan stands its record: how many of 100 prices ended inside, beside the number it aims at. It is a range, never a target.') })], hosts.horizon);
+    el('p', { textContent: t('Point at a day to read its range. On the fan stands its record: how many of 100 prices ended inside, beside the number it aims at. It is a range, never a target.') })], hosts.horizon)];
   if (phone && tiers) return { hosts, setFirst, root: [
     section(PHONE_TITLE, t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') }), el('p', { textContent: t('On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.') })], hosts.groups),
-    section('px-f-history', t('The whole history'), [since], hosts.history), trades(), compass(), horizon(),
+    section('px-f-history', t('The whole history'), [since], hosts.history), trades(), compass(), ...horizon(),
     section('px-f-positions', t('PnL positions'), [el('p', { textContent: t('On a computer: where traders in profit and traders at a loss opened their BTC positions, drawn on the chart.') })], null),
     section('px-f-heal', t('Self-healing local history'), [el('p', { textContent: t('On a computer: your local copy automatically fills missed BTC hours from the last 48 hours straight into its local database.') })], null)] };
   const cohorts = (): HTMLElement => el('p', { textContent: t('+PnL traders: the wallets in HyperTracker\'s four cohorts with a positive all-time perp profit.') });
@@ -98,7 +98,7 @@ export function features(day: (time: number) => string, phone = false): Features
         el('p', { textContent: t('On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.') }),
         cohorts()], hosts.groups),
       section('px-f-positions', t('PnL positions'), [el('p', { textContent: t('On a computer, the chart shows the BTC positions of traders in profit or at a loss, at entry price and opening time: each dot is a position still open when its day ended. Under the chart, their new positions, per 6 hours. All as of the recorded snapshots.') })], hosts.positions ?? host()),
-      trades(), compass(), horizon(),
+      trades(), compass(), ...horizon(),
       section('px-f-heal', t('Self-healing local history'), [
         el('p', { textContent: t('Shut down or sleep your PC while running your own local copy and your local recording leaves a gap. With Plus, the local recorder automatically fills missed BTC hours from the last 48 hours straight into its local database.') }),
         el('p', { textContent: t('Heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations fill in seamlessly — keeping reloads instant and local AI queries continuous.') }),

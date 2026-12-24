@@ -19,7 +19,7 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | The PnL positions, on a computer (the Chart deck's "PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
 | The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
 | The Compass, in the Macro view: how far Bitcoin's price stands from a balance of its own, for every day since 2011, in seven zones (`/v1/plus/btc/compass.json`) | Plus |
-| Horizon, in the Macro view: the range Bitcoin's price could move in over the next year, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | Plus |
+| Horizon, in the Macro view: the range Bitcoin's price could move in over the next year, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | The $100 tier |
 
 Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the PnL positions, which came with
 the tiers.
@@ -143,7 +143,8 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   refusal, no link (a failed request stops the asking for five minutes, a link that ran out on its way for 30 seconds, a refused pass for
   one minute), a file on another origin (a local stand-in) or a link that cannot be reached reads the file the old way, with the pass.
 - **The Macro view's files** (the Compass and Horizon, `src/app/macro/compass-source.ts`, `horizon-source.ts`): the whole answer in one
-  file each, worked out by the levels service just after midnight UTC and read through the data link. They are asked for while a member has
+  file each, worked out by the levels service just after midnight UTC, the Compass read through the data link and Horizon through the
+  $100 tier's (`HORIZON_ENT` in `src/app/plus/config.ts`: with 10 there and `horizon_to_plus` on the service it is Plus's). They are asked for while a member has
   them on, once a day; until the day that has just ended is in the file, again every five minutes, and every half hour where a
   service has none. Every member gets the same file, made beforehand: nothing of a request enters the calculation. What was read is
   dropped the moment the pass ends.

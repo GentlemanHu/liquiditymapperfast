@@ -1,7 +1,7 @@
 import { t, tn } from '../i18n.ts';
 import { compactBar } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
-import { HORIZON_SECTION } from '../plus/config.ts';
+import { HORIZON_SECTION, horizonInPlus } from '../plus/config.ts';
 import type { Box } from './ahead-paint.ts';
 import { DAY } from './candles.ts';
 import type { GuestRoom, Pointer } from './chart.ts';
@@ -63,8 +63,8 @@ export class HorizonView {
 
   // ---- what there is ---------------------------------------------------------------------------------------------------------------
 
-  /** Whether the coin has one and this page offers it: its window stands in the bar, locked or not. */
-  get offered(): boolean { return this.source !== null && this.page.coin === 'BTC'; }
+  /** Whether the coin has one and this page offers it: its window stands in the bar. Where it is part of Plus it stands there locked too; else nobody without its plan sees it. */
+  get offered(): boolean { return this.source !== null && this.page.coin === 'BTC' && (horizonInPlus() || this.source.open); }
   get state(): HorizonState { return this.source?.state ?? 'locked'; }
   get file(): HorizonFile | null { return this.offered ? this.source!.file : null; }
   get late(): boolean { return this.source?.late ?? false; }

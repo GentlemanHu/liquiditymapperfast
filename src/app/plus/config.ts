@@ -60,6 +60,17 @@ export function setPlusTiersForTests(tiers: boolean | null): void { tiersOverrid
 export const plusPlaced = (): boolean => !plusFree() || plusTiers();
 /** The level (`ent`) a pass needs for Plus: 0 none, 10 the $10 tier, 100 the $100 tier and the owner. Every wave-1 route needs this. */
 export const PLUS_ENT = 10;
+/**
+ * The level that opens Horizon (macro/horizon-view.ts). 100: the plan above Plus alone, and nobody else reads a word of it on the page; 10: Plus,
+ * which then says so. The levels service holds the same (`horizon_to_plus`), so the two change together.
+ */
+const HORIZON_ENT: number = 100;
+let horizonOverride: number | null = null;
+export const horizonEnt = (): number => horizonOverride ?? HORIZON_ENT;
+/** Whether Horizon is among what Plus opens, and so named to everybody. */
+export const horizonInPlus = (): boolean => horizonEnt() <= PLUS_ENT;
+/** For tests of both: a level, or null for `HORIZON_ENT` again. */
+export function setHorizonEntForTests(ent: number | null): void { horizonOverride = ent; }
 /** Where the oldest of what Plus opens on the chart begins: BTC's liquidation levels, 25 March 2026. */
 export const PLUS_LEVELS_FROM = Date.UTC(2026, 2, 25);
 /**

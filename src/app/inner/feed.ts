@@ -32,6 +32,10 @@ export function feedLinkRequest(levelsUrl: () => string, ask: LinkRequest = webL
   };
 }
 
+let link: DataLink | undefined;
+/** The plan's link, one for the page: the feeds here and Horizon, where it is this plan's, are read through it. */
+export const planLink = (levelsUrl: () => string): DataLink => link ??= new DataLink(undefined, feedLinkRequest(levelsUrl));
+
 /** What a read came to: the file, or why there is none and how long to leave it (ms). `locked`: the gate refused, or the pass went while it was read. */
 export type FeedAnswer = { readonly state: 'ready'; readonly body: unknown } | { readonly state: 'locked' | 'absent' | 'failed'; readonly wait: number };
 /** Asked again after this: a read that failed, and a file this service does not have. */
@@ -40,7 +44,7 @@ export const FAILED_MS = 30_000, ABSENT_MS = 15 * 60_000;
 export class FeedReader {
   readonly #fetch: PositionsFetch; #refused: string | null = null;
   constructor(readonly access: FeedAccess, fetch?: PositionsFetch, private nearby: (url: string) => Promise<unknown> = beside, readonly now: () => number = Date.now) {
-    this.#fetch = fetch ?? linkedPositionsFetch(new DataLink(undefined, feedLinkRequest(() => access.levelsUrl())), positionsRead, () => this.pass());
+    this.#fetch = fetch ?? linkedPositionsFetch(planLink(() => access.levelsUrl()), positionsRead, () => this.pass());
   }
   /** The pass these files are read with now, or none: one the gate refused is not tried again. */
   pass(): string | null { const pass = this.access.pass(this.now()); return pass !== null && pass !== this.#refused ? pass : null; }

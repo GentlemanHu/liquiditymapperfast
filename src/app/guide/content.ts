@@ -1,4 +1,5 @@
 import { mayDownload } from '../data/access.ts';
+import { horizonInPlus } from '../plus/config.ts';
 import type { SceneId } from '../macro/tour/scenes.ts';
 
 /**
@@ -586,7 +587,7 @@ export const SECTIONS: readonly Section[] = [
         ['Half filled', 'the hour is not over, or how it ended is not known'],
         ['Wider', 'several close together: zoom in to part them'],
       ] },
-      { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it for its card, with two bars on one scale: how much the price moved in the hour before, and in the hour after. Every minute counts there, up and down alike, so an hour that swings and ends where it began is a big one too.' },
+      { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it for its card, with two bars on one scale: how much the price moved in the hour before, and in the hour after. Swings up and down count alike, so an hour that ends where it began can still be a big one.' },
       { t: 'p', text: '**How many came true** is counted on the page over the last thirty warnings, leaving out those whose end is not known. A little more than the hour before does not make a warning come true, and each kind has a measure of its own.' },
       { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in its panel, is off until you choose it. Then each warning comes once, as a sound where **Sounds** is on and as a message where **Notify** sends, while the page is open.' },
       { t: 'note', text: 'A warning is neither advice nor a promise: the hour can stay calm all the same. In a replay you see only the warnings given by its moment, and how they ended only once their hour is over there.' },
@@ -717,9 +718,9 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: 'macro-horizon', title: 'Horizon', book: 'macro',
+    id: 'macro-horizon', title: 'Horizon', book: 'macro', ...(horizonInPlus() ? {} : { members: true as const }),
     blocks: [
-      { t: 'p', text: '**Horizon** is part of **Plus**, and about Bitcoin alone. It shows how far the price could move over the next year: a range that opens to the right of today, made anew after every daily close.' },
+      { t: 'p', text: '**Horizon** shows how far Bitcoin\'s price could move over the next year: a range that opens to the right of today, made anew after every daily close.' },
       { t: 'fig', id: 'macro-horizon', caption: 'An example: a hundred prices wander through a range, and 80 of them are inside, as it aims at.' },
       { t: 'list', items: [
         '**Two ranges**, one within the other. Of a hundred prices the outer one aims to hold 80, and the inner one 50. The dotted line is the middle: as many end above it as below. It is no target, and nothing in it says which way the price goes.',

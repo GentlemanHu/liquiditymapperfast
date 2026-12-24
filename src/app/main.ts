@@ -285,7 +285,7 @@ async function main(): Promise<void> {
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
     covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, barsMoved: () => { glass.moved(); }, guide: section => showGuide(section ?? 'macro-tour'), appearance: () => toolbar.openAppearance(), tours: new URLSearchParams(location.search).get('tour') !== '0',
     // The Compass, for a pass of Plus's level alone, from the service that serves the levels; on this computer a file beside the page stands in where that has none.
-    members: plusTiers() ? { pass: now => plusPass(now), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: name => loopbackPage(location.hostname) ? `macro/${name}.json` : null, listen: told => { plus().subscribe(told); }, seePlus: (at, section = COMPASS_SECTION) => { togglePlus(at, section); } } : null,
+    members: plusTiers() ? { pass: (now, ent) => plusPass(now, ent), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: name => loopbackPage(location.hostname) ? `macro/${name}.json` : null, listen: told => { plus().subscribe(told); }, seePlus: (at, section = COMPASS_SECTION) => { togglePlus(at, section); } } : null,
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
@@ -343,7 +343,7 @@ async function main(): Promise<void> {
   // The level is read once per pass (the switch and the reader ask several times a frame), as tiers.ts reads it for the Depth history.
   let levelHeld = { pass: '', ent: 0 };
   const levelOf = (pass: string | null): number => { const p = pass ?? ''; if (p !== levelHeld.pass) levelHeld = { pass: p, ent: p ? entOf(p) : 0 }; return levelHeld.ent; };
-  const plusPass = (now: number): string | null => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= PLUS_ENT ? pass : null; };
+  const plusPass = (now: number, ent = PLUS_ENT): string | null => { const pass = plus().pass(now); return pass !== null && levelOf(pass) >= ent ? pass : null; };
   const positionFiles = plusTiers() ? new PositionsSource({ pass: plusPass, urls: () => positionsUrls(liqLevelsUrl()), refused: pass => { plus().refused(pass); } }) : null;
   // The positions followed until they close and the orders told apart within seconds (positions/lives.ts, live-orders.ts), from the same service, or on a page of this computer from a server beside it (`?lives=`).
   const followed = positionFiles ? new LivesReads({

@@ -4,7 +4,7 @@ import { lazy } from '../lazy.ts';
 import { t } from '../i18n.ts';
 import type { HealMember } from '../archive/heal-member.ts';
 import { PLUS_NAME } from './name.ts';
-import { PLUS_ENT, plusTiers } from './config.ts';
+import { PLUS_ENT, horizonEnt, plusTiers } from './config.ts';
 import { plus, plusEnt, type Plus, type PlusState } from './pass.ts';
 import { cannotHere, keyEntry, maskKey, offlineText, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow } from './patreon.ts';
@@ -360,14 +360,15 @@ function healMiniVisual(on: boolean, busy: boolean): SVGSVGElement {
 }
 
 /** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
-const havingList = (close: () => void, open: PlusDoors | null): HTMLElement => {
-  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), t('Horizon, in the Macro view'), t('Self-healing local history')].map(name => el('li', { textContent: name })));
+const havingList = (close: () => void, open: PlusDoors | null, ent: number): HTMLElement => {
+  const horizon = ent >= horizonEnt();
+  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), ...(horizon ? [t('Horizon, in the Macro view')] : []), t('Self-healing local history')].map(name => el('li', { textContent: name })));
   const door = (id: string, name: string, go: () => void): HTMLElement => {
     const b = el('button', { type: 'button', class: 'pp-door', onclick: () => { close(); go(); } }, el('span', { textContent: name }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     b.dataset.focus = id;
     return el('li', {}, b);
   };
-  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass), door('door-horizon', t('Horizon, in the Macro view'), open.horizon));
+  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass), ...(horizon ? [door('door-horizon', t('Horizon, in the Macro view'), open.horizon)] : []));
 };
 
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
@@ -499,7 +500,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     if (view.patreon) parts.push(patreonBox(patreonNow({ state: member.state, unverified: member.unverified, why: member.why ?? '', unstored: member.unstored, unverifiedWhy: member.unverifiedWhy, pass: () => member.pass?.() ?? null })));
     if (view.confirm) {
       const id = 'pp-confirm-text';
-      if (has) parts.push(havingList(deps.close, deps.doors?.() ?? null));
+      if (has) parts.push(havingList(deps.close, deps.doors?.() ?? null, deps.ent?.() ?? 0));
       const box = el('div', { class: 'pp-confirm', role: 'group' }, el('p', { id, textContent: view.confirm }), el('div', { class: 'pp-actions' }, ...buttons(view.actions)));
       box.setAttribute('aria-labelledby', id);
       (has ? tail : parts).push(box);
@@ -508,7 +509,7 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     } else {
       if (entry) parts.push(entry.form.root);
       if (has) {
-        parts.push(havingList(deps.close, deps.doors?.() ?? null));
+        parts.push(havingList(deps.close, deps.doors?.() ?? null, deps.ent?.() ?? 0));
         if (healInstance) {
           const tone = healTone(healInstance);
           parts.push(el('div', { class: `pp-heal pp-heal-${tone}` },

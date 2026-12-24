@@ -12,10 +12,12 @@ import { bandOf, fanPaths, placeMarks, pricesSaid, three, type Mark } from '../s
 import type { MacroPage } from '../src/app/macro/page.ts';
 import { MacroView } from '../src/app/macro/scale.ts';
 import { MacroStore, type MacroCoin } from '../src/app/macro/state.ts';
-import { HORIZON_SECTION } from '../src/app/plus/config.ts';
+import { HORIZON_SECTION, setHorizonEntForTests } from '../src/app/plus/config.ts';
 import { PALETTES } from '../src/app/theme.ts';
 
 const { HorizonView, saidOf } = await import('../src/app/macro/horizon-view.ts'), { HorizonKey } = await import('../src/app/macro/horizon-key.ts'), { heldSaid, openHorizon } = await import('../src/app/macro/horizon-card.ts');
+// As it is where Plus opens it: what a visitor sees of it is asked below. The last test is of the other way.
+setHorizonEntForTests(10);
 const { MacroChart } = await import('../src/app/macro/chart.ts'), { AheadView } = await import('../src/app/macro/ahead-view.ts'), { GAUGE_LOOK } = await import('../src/app/macro/meter.ts');
 
 /** Made from yesterday's close at $1,000, each line growing evenly by its own rate. */
@@ -31,7 +33,7 @@ function stand(pass: string | null = 'A'): Stand {
   const store = new MacroStore(), went: [number, number][] = [], plus: (string | undefined)[] = [], heard = new Set<() => void>(), v = new MacroView({ t0: END + DAY - 400 * DAY, t1: END + DAY + 400 * DAY, p0: 100, p1: 10_000 }), row = document.createElement('div') as unknown as FakeElement; row.hidden = true;
   const chart = { flat: 0, view: v, plotW: 1000, plotH: 400, endRoom: 12, striped: false, legendRight: 0, legendBottom: 0, go: (t0: number, t1: number) => { went.push([t0, t1]); v.t0 = t0; v.t1 = t1; } };
   const page = { coin: 'BTC' as MacroCoin, shown: true, asOf: null as number | null, chart, days: { from: END - 3000 * DAY, n: 3001 }, settings: store, palette: PALETTES.daylight, horizonLine: row, about: () => { out.about++; }, refresh: () => { view.refresh(); }, inGuide: () => document.createElement('button') };
-  const members: Members = { pass: () => pass, refused: () => {}, levelsUrl: () => 'https://levels.example/v1/btc/liquidations.json', near: () => null, listen: f => { heard.add(f); }, seePlus: (_, section) => { plus.push(section); } };
+  const members: Members = { pass: (_now, ent = 10) => ent > 10 && pass === 'plus' ? null : pass, refused: () => {}, levelsUrl: () => 'https://levels.example/v1/btc/liquidations.json', near: () => null, listen: f => { heard.add(f); }, seePlus: (_, section) => { plus.push(section); } };
   const view = new HorizonView(page as unknown as MacroPage, members); store.subscribe(() => view.refresh());
   const out: Stand = { view, page, store, row, went, plus, about: 0, member: next => { pass = next; for (const f of heard) f(); } }; return out;
 }
@@ -165,3 +167,11 @@ test('where there is nothing to see its card shows no way there', async () => {
 test('how it held is said from the record alone', () => {
   const said = (...wide: number[]): string => heldSaid({ from: 0, to: 1, wide: 90, narrow: 60, rows: wide.map((w, i) => ({ days: 10 * (i + 1), wide: w, narrow: 50 })) }); assert.match(said(91, 88), /^At every distance/); assert.match(said(91, 60), /^Up to 10 days on/); assert.match(said(70, 60), /^The outer range was too narrow at every distance/); assert.match(said(70, 92), /^At some distances/);
 });
+
+test('where only the plan above Plus opens it, nobody else is offered it: no window in the bar, locked or not, and nothing asked for', () => withPage(good, async () => {
+  setHorizonEntForTests(100);
+  try {
+    for (const pass of [null, 'plus']) { const s = stand(pass); s.store.set({ horizon: { on: true } }); await settled(); assert.equal(s.view.offered, false, String(pass)); assert.equal(s.view.on, false); assert.equal(s.view.said, null); assert.equal(s.view.least, 0); assert.equal(s.view.file, null); }
+    const s = stand('all'); assert.equal(s.view.offered, true); s.store.set({ horizon: { on: true } }); await settled(); assert.ok(s.view.drawn); s.member('plus'); assert.equal(s.view.offered, false, 'gone with the pass'); assert.equal(s.view.file, null);
+  } finally { setHorizonEntForTests(10); }
+}));
