@@ -73,7 +73,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 /* Where aligning would widen a deck: each row's controls share the room to its end (the coin's button keeps its size). */
 .toolbar .deck.deck-flush > .deck-row > :is(button, select, .seg, .split, .scale):not(.coin-btn) { flex: 1 1 auto; }
 .toolbar .deck.deck-flush .split > button:first-child { flex: 1 1 auto; }
-.toolbar .deck.deck-flush .seg:not(.toggles) > button { flex: 1 1 0; }
+.toolbar .deck.deck-flush .seg:not(.toggles) > button { flex: 1 1 0; } .toolbar .deck.deck-flush .seg.scope > button { min-width: max-content; white-space: nowrap; }
 .toolbar.cockpit.fitting { zoom: var(--fit-zoom, 1); flex-wrap: nowrap; }
 .toolbar.cockpit.fitting > .deck { flex: none; }
 /* Priority responsive deck collapse: hide the deck's rows and show its compact trigger button while preserving deck framing and height. */
