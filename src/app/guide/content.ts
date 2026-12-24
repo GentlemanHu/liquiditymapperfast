@@ -1,3 +1,4 @@
+import { mayDownload } from '../data/access.ts';
 import type { SceneId } from '../macro/tour/scenes.ts';
 
 /**
@@ -12,7 +13,7 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
-export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'argus';
 
 export type Block =
   | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
@@ -21,8 +22,11 @@ export type Block =
   | { t: 'fig'; id: FigureId; caption: string }
   | { t: 'keys'; rows: [keys: string, does: string][] };
 
-/** A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. */
-export interface Section { id: string; title: string; part?: string; tiers?: true; book?: Book | 'both'; blocks: Block[] }
+/**
+ * A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. `members`: only while this browser's
+ * membership has what it tells of (`mayDownload`), so nobody else reads of a feature their page does not have.
+ */
+export interface Section { id: string; title: string; part?: string; tiers?: true; members?: true; book?: Book | 'both'; blocks: Block[] }
 export type Book = 'live' | 'macro';
 
 export const SECTIONS: readonly Section[] = [
@@ -562,6 +566,33 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    // Argus (inner/argus.ts), for the members whose page has it: nobody else's guide shows, searches or counts it.
+    id: 'argus', title: 'Argus warnings', members: true,
+    blocks: [
+      { t: 'p', text: '**Argus** watches Bitcoin and warns when the next hour is likely to move more than the last one. It never says which way.' },
+      { t: 'fig', id: 'argus', caption: 'A calm hour, a warning, and three hours that could follow it. The figures are made up.' },
+      { t: 'p', text: 'There are three kinds of warning:' },
+      { t: 'keys', rows: [
+        ['Bigger move', 'the next hour moves clearly more than the last one'],
+        ['Big after a calm hour', 'an unusually big hour after a calm one'],
+        ['One of the biggest', 'one of the biggest hours of the last weeks'],
+      ] },
+      { t: 'p', text: '**The clock.** **Argus** stands in the Plus deck with a small clock: a thin ring while no warning runs. When a warning comes, the ring is full and runs down over the hour, with the minutes left inside it. Press it for what runs, the last warnings and the notice. On a phone it is in Settings.' },
+      { t: 'p', text: '**In the legend**, in the Live view and in Macro, a line says which warning runs and how long it still has. If Argus has not looked for twenty minutes, it says when it last did: until it looks again, no new warning can come.' },
+      { t: 'p', text: '**Earlier warnings** are small marks on the upper edge of the time axis, each at the minute it was given:' },
+      { t: 'keys', rows: [
+        ['Filled', 'the hour after was what the warning said'],
+        ['Hollow', 'it was not'],
+        ['Half filled', 'the hour is not over, or how it ended is not known'],
+        ['Wider', 'several close together: zoom in to part them'],
+      ] },
+      { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it for its card, with two bars on one scale: how much the price moved in the hour before, and in the hour after. Every minute counts there, up and down alike, so an hour that swings and ends where it began is a big one too.' },
+      { t: 'p', text: '**How many came true** is counted on the page, from the last thirty warnings whose end is known. A little more than the hour before is not enough for that, and each kind has a measure of its own.' },
+      { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in its panel, is off until you choose it. Then each warning comes once, as a sound where **Sounds** is on and as a message where **Notify** sends, while the page is open.' },
+      { t: 'note', text: 'A warning is neither advice nor a promise: the hour can stay calm all the same. In a replay you see only the warnings given by its moment, and how they ended only once their hour is over there.' },
+    ],
+  },
+  {
     id: 'macro-tour', title: 'The tour and the course', part: 'The Macro view', book: 'macro',
     blocks: [
       { t: 'p', go: 'tour', text: '**The tour** takes two minutes. Nothing it draws is kept.' },
@@ -990,9 +1021,9 @@ export const figureCaption = (id: FigureId): string => {
   for (const section of SECTIONS) for (const block of section.blocks) if (block.t === 'fig' && block.id === id) return block.caption;
   return '';
 };
-export const sectionsShown = (tiers: boolean): readonly Section[] => tiers ? SECTIONS : SECTIONS.filter(s => !s.tiers);
+export const sectionsShown = (tiers: boolean, members = tiers && mayDownload()): readonly Section[] => SECTIONS.filter(s => (tiers || !s.tiers) && (members || !s.members));
 /** The sections of one view's guide, in their order. */
-export const sectionsOf = (book: Book, tiers: boolean): readonly Section[] => sectionsShown(tiers).filter(s => (s.book ?? 'live') === book || s.book === 'both');
+export const sectionsOf = (book: Book, tiers: boolean, members = tiers && mayDownload()): readonly Section[] => sectionsShown(tiers, members).filter(s => (s.book ?? 'live') === book || s.book === 'both');
 /** The view whose guide a section stands in; one that stands in both is read in the one that is open. */
 export const bookOf = (id: string, open: Book = 'live'): Book => { const b = SECTIONS.find(s => s.id === id)?.book ?? 'live'; return b === 'both' ? open : b; };
 
