@@ -1139,8 +1139,11 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 .pane.heat .liq-kind[hidden] { display: none; }
 .pane.heat .liq-kind::after { content: ""; position: absolute; right: 8px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
 .pane.heat .liq-kind.locked { padding-left: 24px; }
-/* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. */
-.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { background-color: var(--face); left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px; }
+/* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. The map shows through it, as through the map's buttons on a
+   desktop: it has no ground of its own, and a halo in the map's colour keeps its words and marks readable over the brightest of the heat. */
+.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px;
+  text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel), 0 0 5px var(--panel), 0 0 8px var(--panel); }
+.pane.heat .liq-kind.liq-phone::before, .pane.heat .liq-kind.liq-phone::after { filter: drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 2px var(--panel)); }
 .pane.heat .liq-kind.liq-phone.locked { padding-left: 28px; }
 .pane.heat .liq-kind.liq-phone::after { right: 11px; }
 .pane.heat .liq-kind.locked::before, .plus-tag.locked::before, .menu-item .tag.locked::before { content: ""; background: currentColor; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }

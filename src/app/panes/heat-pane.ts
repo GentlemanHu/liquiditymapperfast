@@ -2401,7 +2401,7 @@ export class HeatPane {
     // Under a dominant footprint the heatmap is gone altogether, so there is nothing to draw.
     this.#syncLut();
     if (state.layer === 'liquidity' && this.#lodFrame.heatmapOpacity > 0.003) {
-      this.gl.draw(this.view, this.#style());
+      this.gl.draw(this.view, { ...this.#style(), until: this.#heatUntil() });
       if (this.gl.pending && this.#grid !== null) {
         if (this.#glRetryTimer === null) this.#glRetryTimer = setTimeout(() => { this.#glRetryTimer = null; this.invalidate(); }, 16);
       } else if (this.#glRetryTimer !== null) {
@@ -4113,6 +4113,16 @@ export class HeatPane {
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  /**
+   * Where the order book's heatmap ends: at the live edge, to its whole pixel, as the stripe of levels begins there. A column stands for a minute, or
+   * for up to a quarter of an hour from afar, and the one under way was drawn over all of it: over the first lane, a pixel or two of it at 1h and
+   * most of it at 5m. A clock that runs late takes nothing of what is known off the map: up to the newest price and the newest books.
+   */
+  #heatUntil(): number {
+    const { mark, levels } = this.store.state, pw = this.plotW, at = replaying() ? pageNow() : Math.max(pageNow(), mark.asOf || 0, levels?.asOf ?? 0);
+    return pw > 0 ? this.view.tOf(Math.round(this.view.xOf(at, pw)), pw) : at;
   }
 
   /** Where the liquidation stripe begins: the live edge (the plot's left edge when that is off to the left). */
@@ -7920,11 +7930,12 @@ export class HeatPane {
   }
 
   /**
-   * Bid/ask USD of the rasterised cell under (t, price), and the price its row stands for, or null outside the texture. Dollars in either
-   * units (a raster in coins is put back, times the row's price), so a raster of the units the page has just left never prints as these.
+   * Bid/ask USD of the rasterised cell under (t, price), and the price its row stands for, or null outside the texture and right of where the
+   * heatmap is drawn (`#heatUntil`). Dollars in either units (a raster in coins is put back, times the row's price), so a raster of the units the
+   * page has just left never prints as these.
    */
   valueAt(t: number, price: number): { bid: number; ask: number; price: number } | null {
-    const g = this.#grid; if (!g) return null;
+    const g = this.#grid; if (!g || t > this.#heatUntil()) return null;
     const b = g.bounds, x = Math.floor((t - b.t0) / (b.t1 - b.t0) * g.w), y = Math.floor((price - b.p0) / (b.p1 - b.p0) * g.h);
     if (x < 0 || y < 0 || x >= g.w || y >= g.h) return null;
     const i = (y * g.w + x) * 2, rowPrice = gridRowPrice(y, g.h, b.p0, b.p1), k = g.coins ? rowPrice : 1;
