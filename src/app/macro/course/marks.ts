@@ -76,6 +76,13 @@ function filled({ g, p }: Pick<Room, 'g' | 'p'>, text: string, x: number, y: num
 const wideOf = ({ g }: Pick<Room, 'g'>, text: string): number => { g.save(); g.font = SMALL; const w = g.measureText(text).width; g.restore(); return w; };
 /** A ring on the price line. */
 export function ring(r: Room, x: number, y: number, tone: Tone = 'plain', size = 5.5): void { const { g, p } = r; g.beginPath(); g.arc(x, y, size, 0, 2 * Math.PI); g.fillStyle = p.bg; g.fill(); g.lineWidth = 2.4; g.strokeStyle = ink(p, tone); g.stroke(); }
+/** The shape of a bell in the colour that is set, by the middle of its dome. */
+export function chime(g: CanvasRenderingContext2D, x: number, y: number, k = 1): void { g.beginPath(); g.moveTo(x - 7 * k, y + 6.5 * k); g.quadraticCurveTo(x - 4.6 * k, y + 4 * k, x - 4.6 * k, y); g.arc(x, y, 4.6 * k, Math.PI, 0); g.quadraticCurveTo(x + 4.6 * k, y + 4 * k, x + 7 * k, y + 6.5 * k); g.closePath(); g.fill(); g.beginPath(); g.arc(x, y + 8.1 * k, 1.9 * k, 0, 2 * Math.PI); g.fill(); }
+/** A bell on the day it rings, over a line down to the dates. */
+function bell(r: Room, m: Of<'bell'>): void {
+  const { g, p } = r, x = Math.round(r.x(m.day)) + 0.5, whole = g.globalAlpha; if (x < -8 || x > r.w + 8) return; g.strokeStyle = g.fillStyle = ink(p, m.tone); g.globalAlpha = whole * 0.5; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, 21); g.lineTo(x, r.h); g.stroke(); g.globalAlpha = whole; chime(g, x, 10.5);
+  if (m.words) words(r, m.words, x, 13, { tone: m.tone, sides: ['right', 'left', 'down'], key: `bell ${m.day}` });
+}
 /** A coin: a disc in its colour, with a rim so that two that touch are two. */
 export function disc(g: CanvasRenderingContext2D, p: Palette, x: number, y: number, size: number, loss: boolean): void { g.beginPath(); g.arc(x, y, size, 0, 2 * Math.PI); g.fillStyle = loss ? LOSS : PROFIT; g.fill(); g.lineWidth = 1; g.strokeStyle = p.bg; g.stroke(); }
 
@@ -100,6 +107,7 @@ export function ground(r: Room, m: Mark): readonly Box[] {
     case 'curve': { const out: Box[] = []; let last: Spot | null = null; for (const q of along(r, m, 24)) { if (last) out.push({ x0: last.x, y0: Math.min(last.y, q.y) - 1.5, x1: q.x, y1: Math.max(last.y, q.y) + 1.5, thin: true }); last = q; } return out; }
     case 'flag': return m.day > r.last ? [] : [about(r.x(m.day), r.y(T.close(m.day)), 7)];
     case 'coin': return [about(r.x(m.day), r.y(T.close(m.day)), r.narrow ? 7 : 8.5)];
+    case 'bell': return m.day > r.last ? [] : [about(r.x(m.day), 13, 9)];
     case 'drop': { const x = r.x(m.day), a = r.y(m.from), b = r.y(m.to); return [{ x0: x - 7, y0: Math.min(a, b) - 1, x1: x + 7, y1: Math.max(a, b) + 1 }]; }
     case 'columns': return [{ x0: r.x(m.from), y0: 0, x1: r.w, y1: r.h }];
     default: return [];
@@ -129,6 +137,7 @@ export function over(r: Room, m: Mark, k: number): void {
       const mid = (x0 + x1) / 2, tall = y1 - y0; if (m.words) words(r, m.words, tall > 60 ? [mid, x0 + (x1 - x0) * 0.25, x0 + (x1 - x0) * 0.75] : mid, tall > 60 ? Math.max(0, y0) : (y0 + y1) / 2, { tone: m.tone, off: tall > 60 ? 6 : tall > 30 ? -PLATE / 2 : tall / 2 + 4, sides: tall > 60 ? ['down'] : ['up', 'down'], key: `band ${m.words}` }); break;
     }
     case 'days': if (m.words) words(r, m.words, (Math.max(0, r.x(m.from)) + Math.min(r.w, r.x(m.to))) / 2, 6, { tone: m.tone, off: 2, sides: ['down'], key: `days ${m.from}` }); break;
+    case 'bell': bell(r, m); break;
     case 'paint': painted(r, m); break;
     case 'drop': {
       const x = r.x(m.day), y0 = r.y(m.from), y1 = y0 + (r.y(m.to) - y0) * k, way = Math.sign(y1 - y0) || 1; g.strokeStyle = p.bg; g.lineCap = 'round';

@@ -14,7 +14,9 @@ export type Answer =
   | { readonly kind: 'price'; readonly price: number }
   | { readonly kind: 'key'; readonly key: string }
   | { readonly kind: 'set'; readonly ids: readonly string[] }
-  | { readonly kind: 'edges'; readonly lo: number; readonly hi: number };
+  | { readonly kind: 'edges'; readonly lo: number; readonly hi: number }
+  /** Two lengths in days, and how many such pairs were looked at before. */
+  | { readonly kind: 'pair'; readonly a: number; readonly b: number; readonly looked: number };
 
 /** What is remembered of a person, on their device alone. Somebody who enters a later chapter directly lacks some of it, so every use has a fallback. */
 export interface Memory {
@@ -24,6 +26,8 @@ export interface Memory {
   called?: number; fall?: number;
   /** Where the line they laid under the lows ended: drawn without knowing what came, and once more afterwards (line). */
   line1?: number; line2?: number;
+  /** The two lengths their own signal is made of, how many pairs they looked at to find it, and how sure they were of it, in per cent (pair). */
+  short?: number; long?: number; looked?: number; trust?: number;
   /** The day of their own coin (loss). */
   coin?: number;
   /** Of a hundred coins, how many have to change hands for a price to count for all (worth). */
@@ -64,6 +68,8 @@ export type Mark =
   | { readonly k: 'band'; readonly lo: number; readonly hi: number; readonly words?: string; readonly tone?: Tone; readonly from?: number; readonly to?: number }
   /** A stretch of days. */
   | { readonly k: 'days'; readonly from: number; readonly to: number; readonly words?: string; readonly tone?: Tone }
+  /** A day on which a signal rings: a bell at the top of the chart, and a line down from it. */
+  | { readonly k: 'bell'; readonly day: number; readonly words?: string; readonly tone?: Tone }
   /** The price drawn in a colour where a day answers: over the line in one, under it in another. */
   | { readonly k: 'paint'; readonly tone: (day: number) => Tone | null }
   /** The way from one price to another on a day. */
@@ -109,6 +115,10 @@ export interface Scene {
   readonly made?: { readonly closes: readonly number[]; readonly words: string };
   /** Ten made-up coins instead of the chart, each as high as the price on its sticker, and the price the last one went for; `told`: with what they come to by the one and by the other. */
   readonly ten?: { readonly stickers: readonly number[]; readonly last: number; readonly told?: boolean };
+  /** A price made up for a question that climbs by the same share every day, so many times a year, and the average of its last few days beside twice that of its last many. */
+  readonly climb?: { readonly times: number; readonly short: number; readonly long: number };
+  /** Every pair of two lengths as a point on a field instead of the chart, and which of them are lit: those that rang at the three great highs alone, or of these the ones that rang at the next one too. */
+  readonly field?: { readonly lit: 'none' | 'fits' | 'next'; readonly mine?: readonly [number, number]; readonly known?: boolean };
   /** A day without its date and price: the year or two before it, in multiples of its own price, and a year of empty paper after it. */
   readonly blind?: Blind;
 }
@@ -147,7 +157,10 @@ export type Control =
   | { readonly do: 'cards'; readonly cards: readonly Card[]; readonly choose: number; /** A key for no card at all. */ readonly none?: string; /** Over the answers of two days: which is which. */ readonly heads?: readonly [string, string] }
   /** The lowest and the highest a price may go to within a year, as multiples. */
   | { readonly do: 'edges'; readonly from: number; readonly to: number; readonly only?: 'lo' | 'hi'; /** The price that is one time, where it may be known. */ readonly dollars?: number; /** The answers that are known of the day. */ readonly cards?: readonly Card[] }
+  /** Two lengths at once, as a point on a field: one across it, the other up it. The chart follows the hand. */
+  | { readonly do: 'pad'; readonly a: Reach; readonly b: Reach; readonly start: readonly [number, number]; readonly reads: (a: number, b: number, c: Ctx) => string; readonly live: (a: number, b: number, c: Ctx) => Scene }
   | { readonly do: 'words'; readonly parts: readonly Part[] };
+export interface Reach { readonly min: number; readonly max: number; readonly step: number; readonly words: string }
 export interface Pick { readonly id: string; readonly day: number; readonly words: string; readonly tone?: Tone }
 export interface Card { readonly id: CardId; readonly asks: string; /** What it says of the day, and of the second one. */ readonly says?: string; readonly second?: string }
 /** A piece of the sentence a chapter is about. Those with an id can be tapped. */

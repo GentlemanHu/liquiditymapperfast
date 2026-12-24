@@ -70,17 +70,17 @@ export class MacroCourse {
   open(id: ChapterId): void { this.play!.open(id); this.#at = 'chapter'; this.#you = ''; this.#save(); this.#show(); }
   #list(): void { this.on(false); this.#at = 'cover'; this.#you = ''; this.#show(); }
   #back(): void { const play = this.play!; if (this.#at !== 'chapter' || !play.canBack) { this.#list(); return; } play.back(); this.#you = ''; this.#save(); this.#show(); }
-  on(show = true): void { const play = this.play!; if (play.held) { play.on(); this.#save(); } if (show) this.#show(); }
+  on(show = true): void { const play = this.play!, read = play.held !== null; if (read) { play.on(); this.#save(); } if (show) this.#show(read); }
   /** An answer, and how it stands over the reply. */
   take(a: Answer, said: string): void {
     const play = this.play!, board = this.board!, put = this.#put!, v = play.answer(a); this.#you = said; this.#save(); if (!play.held) { this.#show(); return; }
     this.panel.held(play, { ask: put.ask, you: said }, a, v); if (v.look) board.show(v.look); this.#bars();
   }
-  /** What there is to show now. The control of a question is made once the chart shows its scene. */
-  #show(): void {
+  /** What there is to show now. The control of a question is made once the chart shows its scene. `read`: the last reply has just been gone on from. */
+  #show(read = false): void {
     const play = this.play!, board = this.board!, panel = this.panel; if (this.#at === 'chapter' && play.chapter && !play.T.has(play.chapter.needs)) { void this.#fill(play.chapter); return; } this.#bars(); this.#ahead(); if (this.#at === 'last') { const c = play.ctx, own = watched(c); panel.last(play, own); board.show(own ? hindsight.questions.since!.scene(c) : this.#all()); return; } if (this.#at === 'cover' || !play.chapter) { panel.cover(play); board.show(this.#all()); return; }
     if (play.id === END) { panel.end(play); if (!board.scene || board.scene.blind) board.show(this.#all()); return; }
-    const q = play.question!, c = play.ctx, k = q.control(c), put = this.#put = { you: this.#you, reply: play.reply, lead: q.lead?.(c) ?? '', ask: q.ask(c), dk: k.do === 'words' ? '' : q.dk ? q.dk(c) : t('I don’t know'), opening: play.met === 1 && !play.reply };
+    const q = play.question!, c = play.ctx, k = q.control(c), put = this.#put = { you: this.#you, reply: play.reply, read, lead: q.lead?.(c) ?? '', ask: q.ask(c), dk: k.do === 'words' ? '' : q.dk ? q.dk(c) : t('I don’t know'), opening: play.met === 1 && !play.reply };
     panel.question(play, put, () => { board.show(q.scene(c)); return makeControl(k, { c, board, draft: d => panel.draft(d), take: (a, said) => this.take(a, said), sentence: { tapped: play.words, tap: id => { play.tap(id); this.#save(); return play.word(id); }, passed: () => play.passed() } }); });
   }
   /** The whole history up to today. */

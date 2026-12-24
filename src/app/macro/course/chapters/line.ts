@@ -197,7 +197,7 @@ export const chapter: Chapter = {
   end: c => { const w = { a: about(c.m.line1 ?? GIVEN), b: about(own(c)), price: usd(c.T.now), day: day(c.T, c.T.x) }; return c.m.line1 === undefined ? t('With every low up to 2023 in sight, your line ended at {b}. On {day}, the price closed at {price}.', w) : t('Your first line, drawn at the end of 2015, ended at {a}. With every low up to 2023 in sight, the second ended at {b}. On {day}, the price closed at {price}.', w); },
   own: () => t('This line was laid under lows that were already past. The tighter it lies, the more it says, and the sooner it can break.'),
   names: () => t('People call lines like these power law, floor model or rainbow. The 200-week average, the bull-market support band, CVDD, balanced price and delta price are used as floors in the same way.'),
-  on: () => t('Up to now we’ve looked only at the price on the chart. Yet every coin carries its own price too, from the day it last moved.'),
+  on: () => t('A floor is a single line. Others look at two, and say that wherever these two cross, a great high is near.'),
 };
 /** Where the second line starts from: their last try, or their first line, as far as the chart reaches. */
 function start(c: Ctx): number { return Math.min(1e6, c.m.line2 ?? c.m.line1 ?? GIVEN); }

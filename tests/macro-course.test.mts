@@ -9,12 +9,13 @@ import { FIRST, SECOND } from '../src/app/macro/course/chapters/hindsight.ts';
 import * as line from '../src/app/macro/course/chapters/line.ts';
 import { WALL } from '../src/app/macro/course/chapters/wall.ts';
 import * as old from '../src/app/macro/course/chapters/old.ts';
+import * as pair from '../src/app/macro/course/chapters/pair.ts';
 import * as worth from '../src/app/macro/course/chapters/worth.ts';
 import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from '../src/app/macro/course/lamps.ts';
 import { ORDER, place, type ChapterId } from '../src/app/macro/course/order.ts';
 import { CHAPTERS, NEW, Play, type Kept } from '../src/app/macro/course/play.ts';
 import { about, day, hundred, many, tight, usd } from '../src/app/macro/course/say.ts';
-import { LOWS, LOW_IDS, Truth, UNDER } from '../src/app/macro/course/truth.ts';
+import { LATER, LOWS, LOW_IDS, NEAR, TOPS, Truth, UNDER } from '../src/app/macro/course/truth.ts';
 import { END, type Answer, type Control, type Ctx, type Scene } from '../src/app/macro/course/types.ts';
 import { onDays, readChain, readPrices, type ChainSeries } from '../src/app/macro/data.ts';
 import { rsi, standing } from '../src/app/macro/math.ts';
@@ -44,6 +45,8 @@ const KNOWN = T.of('burger_power_law_floor'), below = (of: ArrayLike<number>, fr
 /** Every sentence written into the course, by chapter. */
 const SENTENCES = ORDER.flatMap(n => { const s = readFileSync(`src/app/macro/course/chapters/${n}.ts`, 'utf8'); return [...s.matchAll(/\bt[nc]?\((?:[^'()]*(?:\([^()]*\))?[^'()]*)?'((?:[^'\\]|\\.)*)'(?:, '((?:[^'\\]|\\.)*)')?/g)].flatMap(m => [m[1]!, m[2]]).filter((q): q is string => !!q).map(text => ({ n, text })); });
 
+/** The closes that were the highest there had been, and after which the price lost more than half before it closed higher. */
+const GREAT = ((): string[] => { const out: string[] = []; let top = 0; for (let i = 0; i <= x; i++) { if (T.close(i) <= top) continue; top = T.close(i); let low = top; for (let k = i + 1; k <= x && T.close(k) <= top; k++) low = Math.min(low, T.close(k)); if (low < top / 2) out.push(iso(i)); } return out.filter(d => d >= '2012' && d < '2025'); })();
 /** What a sentence claims, by some of its words, and the fact behind it. A sentence with a number in it, in digits or in words, has to be here. */
 const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   // heat
@@ -83,6 +86,17 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/In November 2022, the price dropped out of the rainbow/, () => true],
   [/each of these six lows came higher|five times in a row|each of these lows stood higher|Each of these lows stood higher/, () => LOW_IDS.length === 6 && LOW_IDS.every((id, i) => !i || close(LOWS[id]) > close(LOWS[LOW_IDS[i - 1]!]))],
   [/The 200-week average, the bull-market support band/, () => true],
+  // pair
+  [/times what it was within three months\. On each day, one line averages/, () => near(at(TOPS[1]) - at(pair.BEGAN), 91, 1)],
+  [/^twice the average of|^A common signal uses two averages|the short one never reaches twice as high/, () => { const [a, b] = pair.FAMOUS.map(n => T.average(n)) as [Float64Array, Float64Array], d = at('2021-04-12'); return a[d]! > 2 * b[d]! && a[d - 1]! <= 2 * b[d - 1]!; }],
+  [/with the three highs after which it fell by more than half/, () => GREAT.filter(d => d < '2019').join() === TOPS.join()],
+  [/^From 2012 to 2018, that pair gave three rings at three great highs/, () => T.rings(...pair.FAMOUS, at('2012-01-01'), at('2018-12-31')).length === 3],
+  [/The next great high came on \{day\}|^Seven months after that, on|the higher high seven months later/, () => GREAT.filter(d => d > '2019').join() === LATER.join() && near((at(LATER[1]) - at(LATER[0])) / 30.44, 7, 0.2) && close(LATER[1]) > close(LATER[0])],
+  [/^All five highs once more/, () => TOPS.length + LATER.length === 5],
+  [/Out of 1,000 pairs/, () => Math.round(1000 * T.field.length / T.pairs) === 53],
+  [/the price only doubled in the year before the October 2025 high/, () => near(close(pair.LAST) / T.close(at(pair.LAST) - 365), 2, 0.05) && T.most(at('2025-01-01'), x) === at(pair.LAST)],
+  // "The Pi Cycle Top Indicator", April 2019.
+  [/published (a pair that became famous|it in April 2019)|^Many call the pair of 111 and 350 days/, () => { const r = T.rings(...pair.FAMOUS, at(pair.WROTE), at('2023-12-31')); return pair.FAMOUS.join() === '111,350' && r.length === 1 && r[0] === at(LATER[0]) - 1 && near((r[0]! - at(pair.WROTE)) / 365, 2, 0.05) && T.average(111)[at(LATER[1])]! < 1.2 * T.average(350)[at(LATER[1])]!; }],
   // loss
   [/One person can have ten thousand/, () => true],
   [/the lowest close of the fall up to then/, () => { for (let i = at('2025-10-06'); i < x; i++) if (T.close(i) <= T.now) return false; return true; }],
@@ -230,6 +244,12 @@ test('the numbers the story hangs on are the ones the script was written from', 
   // Each of them is the highest of its own rise: from the low before to the low after.
   worth.PEAKS.forEach((d, i) => { const low = [at('2011-01-01'), at('2011-11-19'), at(LOWS[2015]), at(LOWS[2018]), at(LOWS[2022]), x]; assert.equal(iso(T.widest(low[i]!, low[i + 1]!)), d); });
   assert.equal(T.most(at('2025-01-01'), x), at(worth.TOP)); assert.deepEqual([worth.EVE, worth.JUMP].map(d => at(d)), [jump - 1, jump]);
+  // Signals of two averages: how many of all there are fit the three highs, what became of them, when the famous one rang, and how steep the climbs were.
+  assert.deepEqual([T.pairs, T.field.length, ...(['next', 'last'] as const).map(k => T.field.filter(q => q[k]).length)], [19_291, 1024, 139, 0]); assert.deepEqual(T.rings(...pair.FAMOUS, at('2012-01-01'), x).map(iso), ['2013-04-05', '2013-12-05', '2017-12-17', '2021-04-12']);
+  { const mean = (n: number, i: number): number => { let s = 0; for (let k = 0; k < n; k++) s += T.close(i - k); return s / n; }, fits = new Set(T.field.map(q => `${q.a} ${q.b}`)), r = rng(3), tops = TOPS.map(at);
+    for (let n = 0; n < 60; n++) { const q = n % 2 ? T.field[Math.floor(r() * T.field.length)]! : { a: 10 + Math.floor(r() * 191), b: 200 + 5 * Math.floor(r() * 101) }, rings: number[] = []; for (let i = at('2012-01-01'); i <= at('2018-12-31'); i++) if (mean(q.a, i) > 2 * mean(q.b, i) && mean(q.a, i - 1) <= 2 * mean(q.b, i - 1)) rings.push(i); const near3 = tops.every(d => rings.some(i => Math.abs(i - d) <= NEAR)); assert.ok(!near3 || rings.length === 3, 'who rings at all three highs is silent in between'); assert.equal(rings.every(i => tops.some(d => Math.abs(i - d) <= NEAR)) && tops.every(d => rings.some(i => Math.abs(i - d) <= NEAR)), fits.has(`${q.a} ${q.b}`), `${q.a} and ${q.b} days`); } }
+  assert.equal(pair.steady(...pair.FIRST), 8); assert.deepEqual([...TOPS, ...LATER].map(d => Number((close(d) / T.close(at(d) - 365)).toFixed(1))), [48.2, 89.9, 24.4, 9.3, 4.4]); assert.deepEqual([(close(TOPS[1]) / close(pair.BEGAN)).toFixed(1), Math.round(100 * (1 - close(pair.AFTER) / close(LATER[1])))], ['9.2', 77]);
+  const own: readonly (readonly [number, number])[] = [pair.FAMOUS, pair.FIRST, [130, 395]]; for (const q of own) { const goal = T.goal(...q), way = T.climb(goal, ...q), last = x + 365, path = (i: number): number => i <= x ? T.close(i) : T.now * (goal / T.now) ** ((i - x) / 365), mean = (n: number): number => { let s = 0; for (let k = 0; k < n; k++) s += path(last - k); return s / n; }; assert.ok(goal > 7 * T.now, String(goal)); assert.ok(way.rings.length > 0 && T.climb(goal / 1.01, ...q).rings.length === 0); assert.ok(near(way.short[last]! / mean(q[0]), 1, 1e-6) && near(way.long[last]! / (2 * mean(q[1])), 1, 1e-6)); }
   // Old coins: how many have lain still for ten years and what they do to the average, the day on which those of 2011 moved, the loudest days, and the coins that grew old in the fall of 2018.
   const woke = at(old.WOKE); assert.deepEqual([Math.round(100 * T.moved(-9999, T.tenBefore(x))), iso(T.tenBefore(x)), Math.round(T.awake[x]! / 1e3), Math.round(T.sticker(x) / 1e3)], [18, '2016-12-05', 63, 52]); assert.ok(Math.max(...Array.from({ length: T.tenBefore(x) + 1 }, (_, i) => T.close(i))) < 1_140);
   assert.deepEqual([usd(T.close(woke)), usd(T.close(at(old.AFTER))), Math.round(T.ended(woke) / 1e6)], ['$107,984', '$117,925', 420]); for (let i = at('2025-01-01'); i <= at('2025-12-31'); i++) assert.ok(i === woke || T.ended(i) < T.ended(woke));

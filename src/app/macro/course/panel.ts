@@ -11,7 +11,7 @@ import { END, type Answer, type Chapter, type Memory, type Verdict } from './typ
  */
 export interface PanelHost { back(): void; list(): void; leave(): void; open(id: ChapterId): void; last(): void; take(a: Answer, said: string): void; on(): void; forget(): void }
 /** A question as it is put. */
-export interface Put { readonly you: string; readonly reply: string; readonly lead: string; readonly ask: string; readonly dk: string; readonly opening: boolean }
+export interface Put { readonly you: string; readonly reply: string; /** It was read already, with something to look at beside it. */ readonly read: boolean; readonly lead: string; readonly ask: string; readonly dk: string; readonly opening: boolean }
 
 /** A number and its per cent sign stay on one line. */
 const one = (text: string): string => text.replace(/ %/g, '\u00a0%');
@@ -82,13 +82,13 @@ export class Panel {
   question(play: Play, put: Put, make: () => Asked): void {
     const c = play.chapter!, id = 'mc-course-ask', slot = el('div', { class: 'mc-course-slot', role: 'group' }); slot.setAttribute('aria-labelledby', id);
     this.#turn('ask', this.#of(c), play.canBack, [
-      ...(put.opening ? [el('p', { class: 'mc-course-belief', textContent: quoted(c.belief()) })] : [el('p', { class: 'mc-course-thread', textContent: quoted(c.belief()) })]), ...this.#said(put.you, put.reply), ...para('mc-course-lead', put.lead), el('h2', { class: 'mc-course-ask', id, textContent: one(put.ask) }), slot,
-    ], { less: put.dk ? [put.dk, () => this.host.take({ kind: 'dk' }, put.dk)] : null }, [put.reply, put.lead, put.ask].filter(Boolean).join(' '));
+      ...(put.opening ? [el('p', { class: 'mc-course-belief', textContent: quoted(c.belief()) })] : [el('p', { class: 'mc-course-thread', textContent: quoted(c.belief()) })]), ...this.#said(put.you, put.reply, put.read), ...para('mc-course-lead', put.lead), el('h2', { class: 'mc-course-ask', id, textContent: one(put.ask) }), slot,
+    ], { less: put.dk ? [put.dk, () => this.host.take({ kind: 'dk' }, put.dk)] : null }, [put.read ? '' : put.reply, put.lead, put.ask].filter(Boolean).join(' '));
     this.#untouched = true; const asked = this.#asked = make(); this.#untouched = false; slot.append(asked.root); if (asked.none) { const words = asked.none; setHidden(this.#none, false); this.#none.textContent = words; this.#none.onclick = () => this.host.take({ kind: 'none' }, words); }
     asked.first?.focus({ preventScroll: true });
   }
   /** What was answered, and the page's reply. */
-  #said(you: string, reply: string): Node[] { return reply ? [el('div', { class: 'mc-course-talk' }, ...(you ? [el('p', { class: 'mc-course-you' }, el('span', { textContent: t('You') }), ' ', one(you))] : []), ...para('mc-course-said', reply))] : []; }
+  #said(you: string, reply: string, read = false): Node[] { return reply ? [el('div', { class: read ? 'mc-course-talk read' : 'mc-course-talk' }, ...(you ? [el('p', { class: 'mc-course-you' }, el('span', { textContent: t('You') }), ' ', one(you))] : []), ...para('mc-course-said', reply))] : []; }
   /** What would be answered now, on the key that takes it. */
   draft(d: Draft | null): void {
     this.#draft = d; this.#key([d?.words ?? t('Go with this'), () => this.#take()], d !== null);

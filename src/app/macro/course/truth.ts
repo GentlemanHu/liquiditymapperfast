@@ -27,6 +27,14 @@ export const UNDER = ['2011-07-01', '2015-12-31'] as const;
 const BORN = Date.UTC(2009, 0, 3);
 /** The lowest closes of the six great falls, by the names the course gives them. */
 export const LOWS = { 2011: '2011-10-20', 2015: '2015-01-14', 2018: '2018-12-15', 2020: '2020-03-12', 2022: '2022-11-21', 2026: TODAY } as const;
+/** The great highs up to 2018, which a signal of two averages can be fitted to; the two of 2021; and how near to one it has to ring, in days. */
+export const TOPS = ['2013-04-09', '2013-12-04', '2017-12-16'] as const, LATER = ['2021-04-13', '2021-11-08'] as const, NEAR = 14;
+/** A year, which an even climb from the last day on is drawn for. */
+export const AHEAD = 365;
+/** The lengths its two averages can have, in days. */
+export const SHORT = { min: 10, max: 200, step: 1 } as const, LONG = { min: 200, max: 700, step: 5 } as const;
+/** A pair of lengths that rang at each of the three highs and on no other day from 2012 to 2018: whether it rang at the next two as well, and whether it was silent from 2019 to 2023. */
+export interface Fit { readonly a: number; readonly b: number; readonly next: boolean; readonly last: boolean; readonly silent: boolean }
 export type Low = `${keyof typeof LOWS}`;
 export const LOW_IDS = Object.keys(LOWS) as Low[];
 
@@ -104,6 +112,37 @@ export class Truth {
   lower(by: number): number { return this.#keep(`lower ${by}`, () => { const from = this.at('2011-06-08'), to = this.at(COUNTED); let n = 0, least = Infinity; for (let i = to; i >= from; i--) { if (least <= this.close(i) * (1 - by / 100)) n++; least = Math.min(least, this.close(i)); } return Math.round(100 * n / (to - from + 1)); }); }
   /** The first day after one that the gauge was back at a reading. */
   cooled(day: number, to = 50): number { let i = day; while (i <= this.x && !(this.heat[i]! <= to)) i++; return i; }
+
+  // ---- two averages ---------------------------------------------------------------------------------------------------------------
+
+  /** All closes up to a day added up, so that the average of any stretch takes two of them. */
+  get #sums(): Float64Array { return this.#keep('sums', () => { const out = new Float64Array(this.days.n + 1); for (let i = 0; i < this.days.n; i++) out[i + 1] = out[i]! + this.close(i); return out; }); }
+  /** The days from one to another on which the average of the last a closes climbed over twice that of the last b. */
+  rings(a: number, b: number, from: number, to: number): number[] {
+    const s = this.#sums, out: number[] = []; let was = true;
+    for (let i = Math.max(from, b); i <= to; i++) { const over = (s[i + 1]! - s[i + 1 - a]!) / a > 2 * (s[i + 1]! - s[i + 1 - b]!) / b; if (over && !was) out.push(i); was = over; } return out;
+  }
+  /** Those of them that a signal can be fitted to. */
+  known(a: number, b: number): number[] { return this.rings(a, b, this.at('2012-01-01'), this.at('2018-12-31')); }
+  fits(a: number, b: number): boolean { const all = this.known(a, b); return all.length === TOPS.length && TOPS.every(d => all.some(i => Math.abs(i - this.at(d)) <= NEAR)); }
+  /** Every pair of lengths that does. Whether one rings near each high at all is looked at first: few do, and only those are gone through day by day. */
+  get field(): readonly Fit[] {
+    return this.#keep('field', () => {
+      const out: Fit[] = [], from = this.at('2019-01-01'), to = this.at(COUNTED), tops = TOPS.map(d => this.at(d)), later = LATER.map(d => this.at(d));
+      for (let a: number = SHORT.min; a <= SHORT.max; a += SHORT.step) for (let b: number = LONG.min; b <= LONG.max; b += LONG.step) {
+        if (!tops.every(d => this.rings(a, b, d - NEAR - 1, d + NEAR).length) || !this.fits(a, b)) continue; const after = this.rings(a, b, from, to), at = (d: number): boolean => after.some(i => Math.abs(i - d) <= NEAR); out.push({ a, b, next: at(later[0]!), last: at(later[1]!), silent: !after.length });
+      } return out;
+    });
+  }
+  /** Every close up to the last day and on from there an even climb to a price a year ahead; the average of the short length and twice that of the long one through both, and the days on which they ring on the way. */
+  climb(goal: number, a: number, b: number): { readonly path: Float64Array; readonly short: Float64Array; readonly long: Float64Array; readonly rings: readonly number[] } {
+    const path = Float64Array.from({ length: this.x + 1 + AHEAD }, (_, i) => i <= this.x ? this.close(i) : this.now * (goal / this.now) ** ((i - this.x) / AHEAD)), short = sma(path, a), long = sma(path, b).map(v => 2 * v), rings: number[] = [];
+    for (let i = this.x + 1; i < path.length; i++) if (short[i]! > long[i]! && !(short[i - 1]! > long[i - 1]!)) rings.push(i); return { path, short, long, rings };
+  }
+  /** The lowest price such a climb has to come to within the year before the pair rings. */
+  goal(a: number, b: number): number { return this.#keep(`goal ${a} ${b}`, () => { let lo = this.now, hi = 1e9; for (let k = 0; k < 40; k++) { const mid = Math.sqrt(lo * hi); if (this.climb(mid, a, b).rings.length) hi = mid; else lo = mid; } return hi; }); }
+  /** How many pairs of lengths there are. */
+  get pairs(): number { return ((SHORT.max - SHORT.min) / SHORT.step + 1) * ((LONG.max - LONG.min) / LONG.step + 1); }
 
   // ---- lines under the price -------------------------------------------------------------------------------------------------------
 
