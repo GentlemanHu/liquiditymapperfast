@@ -5,10 +5,10 @@ import type { Indicator } from './catalog.ts';
 import { DAY } from './candles.ts';
 import { restAt, type Level, type WayStep } from './ahead-paint.ts';
 import { traceOf, type ChartStrip, type GuestRoom, type Pointer, type StripArt, type StripRoom } from './chart.ts';
-import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
+import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
 import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
 import { CompassSource, type CompassAccess, type CompassState } from './compass-source.ts';
-import { directionName, zoneName } from './compass-words.ts';
+import { directionName, earlierStays, zoneName } from './compass-words.ts';
 import { axisPrice, changeText, dayWords, macroPrice, nearDay } from './dates.ts';
 import { HALVINGS } from './fold.ts';
 import type { MacroPage, Ready } from './page.ts';
@@ -187,10 +187,11 @@ export class CompassView implements StripArt {
       ...(gives !== null ? [{ text: low ? t('It appears if today closes below {price}.', { price: macroPrice(gives) }) : t('It appears if today closes above {price}.', { price: macroPrice(gives) }), rule: true, wrap: true }] : again !== null ? [{ text: low ? t('It can appear again once a day has closed above {price}.', { price: macroPrice(again) }) : t('It can appear again once a day has closed below {price}.', { price: macroPrice(again) }), rule: true, wrap: true }] : by[k] === 'inside' ? [{ text: t('The reading is in its zone, but the signal has not reset yet.'), rule: true, wrap: true }] : []),
       { text: t('It marks the day the reading enters the zone, not the lowest or highest day.'), color: 'muted', wrap: true }];
   }
-  /** What followed a signal, as the case it is. */
+  /** A signal as the case it is: what could be known on its day, with how long the reading had stayed past its level the times before, and, set apart, what followed. */
   #markSays(c: Compass, m: Compass['marks'][number]): InfoLine[] {
-    const { days } = c, low = isLow(m.kind as Signal), f = followedBy(days, m.day, low);
-    return [{ text: `${signalName(m.kind as Signal)} · ${dayWords(days.from + m.day * DAY)}`, bold: true }, { label: t('Close that day'), text: macroPrice(f.price) }, { label: f.over ? t('A year later') : t('Now'), text: changeText(f.change), rule: true },
+    const { days } = c, s = m.kind as Signal, low = isLow(s), f = followedBy(days, m.day, low), stays = staysOf(c, s), k = stays.findIndex(q => q.day === m.day), own = stays[k]!;
+    return [{ text: `${signalName(s)} · ${dayWords(days.from + m.day * DAY)}`, bold: true }, { label: t('Close that day'), text: macroPrice(f.price) }, earlierStays(stays.slice(0, k).map(q => q.days), low),
+      { label: t('This time'), text: own.over ? tn(own.days, '{n} day', '{n} days') : tn(own.days, '{n} day so far', '{n} days so far'), rule: true }, { label: f.over ? t('A year later') : t('Now'), text: changeText(f.change) },
       ...(f.farDays > 0 ? [{ label: low ? t('Lowest close in between') : t('Highest close in between'), text: `${changeText(f.far)}, ${tn(f.farDays, '{n} day later', '{n} days later')}` }] : []), ...(m.known ? [] : [{ text: t('Calculated later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }])];
   }
 

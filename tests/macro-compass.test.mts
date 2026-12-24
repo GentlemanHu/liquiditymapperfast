@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { DAY, emptyDays, type Days } from '../src/app/macro/candles.ts';
 import {
-  CARRY_DAYS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, lastIn, openDay, priceAhead, priceTonight, railsOn, readCompass,
-  readingAhead, readingTonight, standingsOn, stayOn, toldDay, wayTo, zoneOf,
+  CARRY_DAYS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, lastIn, openDay, priceAhead, priceTonight, railsOn, readCompass,
+  readingAhead, readingTonight, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf,
 } from '../src/app/macro/compass-file.ts';
 import { dialShares, pegY, placeOf, rulerEnds, stripM, stripY } from '../src/app/macro/compass-paint.ts';
+import { earlierStays } from '../src/app/macro/compass-words.ts';
 import { CompassSource, compassUrl } from '../src/app/macro/compass-source.ts';
 import { nearDay } from '../src/app/macro/dates.ts';
 import { MACRO_DEFAULTS, readMacroSettings } from '../src/app/macro/state.ts';
@@ -70,6 +71,20 @@ test('how far each stretch still went, the last day in each zone, and the days a
   assert.deepEqual(heldOf(c), [[[25, 31]], [[27, 30]], [], []]);
   const open = raw(); open.standings = [[0, 'rrrr'], [25, 'arrr'], [27, 'aarr']]; assert.deepEqual(heldOf(compassOn(readCompass(open)!, chart(N + 1))), [[[25, N]], [[27, N]], [], []], 'one that holds still goes on to the last day');
   assert.equal(holdingOn(c, 24), null); assert.equal(holdingOn(c, 25), null, 'given before the day its rule was written'); assert.equal(holdingOn(c, 28)?.kind, 'deep'); assert.equal(holdingOn(c, 30), null, 'let go of');
+});
+test('how long each signal stayed past its level: up to the next of its kind, a short way back over it left out, and only what lies before a day is known on it', () => {
+  const c = compassOn(readCompass(raw())!, chart(N + 1)); assert.deepEqual(staysOf(c, 'value'), [{ day: 25, days: 5, over: true }], 'the days under the lower level are under this one too'); assert.deepEqual(staysOf(c, 'deep'), [{ day: 27, days: 2, over: true }]); assert.deepEqual(staysOf(c, 'risk'), []);
+  const of = (at: Readonly<Record<number, number>>, marks: [number, string][]): Record<string, unknown> => ({ ...raw(), reading: reads.map((_, i) => Math.round((at[i] ?? 1.5) * 1e4)), marks });
+  const lows = of({ 0: 0.4, 1: 0.4, 2: 0.4, 3: 0.6, 4: 0.4, 5: 0.2, 20: 0.5, 21: 0.4, 36: 0.3, 37: 0.3, 38: 0.3, 39: 0.3 }, [[0, 'value'], [5, 'deep'], [20, 'value'], [36, 'value']]);
+  assert.deepEqual(staysOf(compassOn(readCompass(lows)!, chart(N)), 'value'), [{ day: 0, days: 5, over: true }, { day: 20, days: 2, over: true }, { day: 36, days: 4, over: false }], 'the last goes on');
+  assert.deepEqual(staysOf(compassOn(readCompass(lows)!, chart(22)), 'value'), [{ day: 0, days: 5, over: true }, { day: 20, days: 2, over: false }], 'on a chart cut there it has only begun');
+  const highs = of({ 10: 5, 11: 9, 12: 5, 13: 4, 30: 9 }, [[10, 'risk'], [11, 'extreme'], [30, 'risk'], [30, 'extreme']]);
+  assert.deepEqual(SIGNALS.map(s => staysOf(compassOn(readCompass(highs)!, chart(N)), s).map(q => q.days)), [[], [], [3, 1], [1, 1]]); assert.deepEqual(SIGNALS.map(isLow), [true, true, false, false]);
+});
+test('the stays before a day in words: each of a few, and of more how many, the usual one and the longest', () => {
+  assert.deepEqual([[], [1], [12], [12, 45, 96]].map(q => earlierStays(q, true).text), ['First time below this level.', '1 day', '12 days', '12, 45, 96 days']); assert.equal(earlierStays([], false).text, 'First time above this level.');
+  assert.equal(earlierStays([12, 45, 96, 38, 38], true).text, '5: typically 38 days, longest 96'); assert.equal(earlierStays([10, 400, 20, 31], false).text, '4: typically 26 days, longest 400', 'one very long stay pulls nothing away');
+  assert.equal(earlierStays([3], true).label, 'Earlier times below this level'); assert.equal(earlierStays([3], false).label, 'Earlier times above this level');
 });
 test('the way to a price of a day to come goes by equal growth, and says what each day of it would read', () => {
   const f = readCompass(raw())!, c = compassOn(f, chart(N + 1)), way = wayTo(c, 200, 5000); assert.equal(way.length, 73); assert.equal(way[0]!.days, 1); near(way[0]!.price, 1100); near(way[72]!.price, 5000); near(way[36]!.price, Math.sqrt(1100 * 5000));

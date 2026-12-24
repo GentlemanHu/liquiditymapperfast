@@ -182,6 +182,16 @@ export function stayOn(c: Compass, day: number): { zone: Zone; days: number } | 
   const { levels } = c.file, zone = zoneOf(c.reading[day]!, levels); let d = day; while (d > 0 && c.reading[d - 1]! > 0 && zoneOf(c.reading[d - 1]!, levels) === zone) d--;
   return { zone, days: day - d + 1 };
 }
+/**
+ * What came of a signal's level: the day it was given on, how many days the reading then spent past that level before the next signal of its kind (a short way
+ * back over it, which gives no new one, ends nothing and is not counted), and whether that is over.
+ */
+export interface Stay { readonly day: number; readonly days: number; readonly over: boolean }
+/** Every stay past a signal's level, the oldest first. Those before one of them were over by its day, so they are what could be known on it. */
+export function staysOf(c: Compass, s: Signal): Stay[] {
+  const { levels } = c.file, past = (d: number): boolean => { const m = c.reading[d]!; if (!(m > 0)) return false; const z = zoneOf(m, levels); return isLow(s) ? z <= ENTERS[s] : z >= ENTERS[s]; }, own = c.marks.filter(m => m.kind === s);
+  return own.map((m, i) => { const next = own[i + 1], end = next ? next.day : c.last + 1; let days = 0; for (let d = m.day; d < end; d++) if (past(d)) days++; return { day: m.day, days, over: !!next || !past(c.last) }; });
+}
 /** The prices at which the zones met on a day: tonight's for the day under way, else the day's balance at each level. */
 export function edgesOn(c: Compass, day: number): readonly number[] | null {
   if (day === c.asOf + 1) return c.file.tonight.edges;
