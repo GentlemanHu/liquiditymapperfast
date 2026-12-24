@@ -1,6 +1,6 @@
 {
- "id": "2026-12-23-phone-liq-sharp",
- "date": "2026-12-23",
+ "id": "2026-12-24-phone-liq-sharp",
+ "date": "2026-12-24",
  "kind": "better",
  "text": {
   "en": "The liquidation heat map is now as sharp on a phone as on a desktop. While the levels' exact prices load, it waits a moment instead of showing a blurred picture first, and after a lost connection it asks for them again within seconds.",

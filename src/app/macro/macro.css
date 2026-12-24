@@ -275,8 +275,8 @@ html[data-bar="compact"] .panel .mc-lit-name { min-height: 36px; padding: 4px 12
 .panel .mc-card .mc-card-name { padding: 0; min-height: 0; background: none; border: 0; box-shadow: none; font-weight: 600; text-align: left; color: var(--text); }
 .mc-card-name:hover { text-decoration: underline; }
 .mc-card > p { margin: 0; flex: 1 1 auto; font-size: 11px; line-height: 1.35; color: var(--muted); }
-.mc-card-foot { display: flex; align-items: center; gap: 5px; }
-.mc-card-foot > button { min-height: 0; height: 22px; padding-top: 0; padding-bottom: 0; }
+.mc-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.mc-card-foot > button { flex: none; min-height: 0; height: 22px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
 .mc-when { margin-left: auto; font-size: 10px; color: var(--muted); }
 .mc-find { width: 100%; }
 html[data-bar="compact"] .mc-find { min-height: 40px; padding: 0 10px; font-size: 16px; }
@@ -287,8 +287,8 @@ html[data-bar="compact"] .mc-find { min-height: 40px; padding: 0 10px; font-size
 .macro .mc-stage > .mc-rail.draw-rail[hidden] { display: none; }
 .macro .mc-rail.draw-rail .draw-icon { position: relative; flex: 1 1 30px; box-sizing: border-box; width: 100%; min-width: 0; height: auto; min-height: 21px; max-height: 32px; padding: 0; }
 .macro .mc-rail.draw-rail .draw-icon.draw-magnet { flex-basis: 38px; min-height: 30px; max-height: 38px; }
-/* The longest words for Weak and Strong (Сильный) are as wide as the column. */
-.macro .mc-rail .draw-magnet-mode { letter-spacing: -.03em; }
+/* The longest words for Weak and Strong (Сильный, Schwach) are as wide as the column. */
+.macro .mc-rail .draw-magnet-mode { font-size: 8.5px; letter-spacing: -.04em; }
 .macro .mc-rail.draw-rail .draw-icon.draw-list-btn { flex-basis: 34px; max-height: 36px; }
 .macro .mc-rail .draw-glyph { width: 18px; height: 18px; stroke-width: 1.6; }
 /* The corner that says there are more tools behind this one. */
@@ -333,7 +333,7 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 /* The card of the drawing selected. */
 .macro .mc-drawing > .mc-dcard.draw-editor { position: absolute; z-index: 55; box-sizing: border-box; width: 268px; max-width: none; padding: 0; gap: 0; overflow: hidden auto; }
 .mc-dcard-head { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 9px; border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; }
-.mc-dcard-head > b { flex: 1 1 auto; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-dcard-head > b { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
 .macro .mc-dcard.draw-editor .mc-dcard-head > .draw-icon { flex: none; width: 20px; height: 20px; min-height: 0; }
 .mc-dcard-head > .help { flex: none; margin: 0; }
 .mc-dcard-head .draw-glyph { width: 13px; height: 13px; display: block; }
