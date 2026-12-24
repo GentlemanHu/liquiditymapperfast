@@ -8,8 +8,8 @@ import type { ProfileMetric } from '../src/app/measures/registry.ts';
 import type { AppState } from '../src/app/store.ts';
 import { gutter, gutterAt, leftGutter, setCompactGutters } from '../src/app/panes/heat-pane.ts';
 
-/** The map as the heat pane has it: under 520 px its columns narrow (58 + two 16 px strips), over it they are whole (64 + 128 + 128 + a traded column). */
-const cliff = (paneW: number): number => paneW - (paneW < 520 ? 90 : 416);
+/** The map as the heat pane has it: under 520 px the axis and the book's 16 px strip (58 + 16), over it whole columns (64 + 128 + 128 + a traded column). */
+const cliff = (paneW: number): number => paneW - (paneW < 520 ? 74 : 416);
 const side = (o: Partial<FoldSide> = {}): FoldSide => ({ state: 'open', want: 260, min: 200, book: false, ...o });
 const input = (windowW: number, left: Partial<FoldSide>, right: Partial<FoldSide>, o: Partial<FoldInput> = {}): FoldInput =>
   ({ windowW, sides: { left: side(left), right: side({ book: true, want: 350, min: 260, ...right }) }, splitW: 6, railW: 22, plotAt: cliff, floor: MAP_PLOT_FLOOR, ...o });
@@ -43,10 +43,10 @@ test('the widths the page was designed at do not fold: 1,600 px, and 1,500 px wh
 });
 
 test('each choice is weighed with the plot its own pane width gives: a narrower pane with compact columns can beat a wider one', () => {
-  // 1,000 px: both open leave a 378 px pane (compact columns: 288 of plot); the Flow folded a 622 px one (whole columns: 206). Neither reaches
+  // 1,000 px: both open leave a 378 px pane (a compact map: 304 of plot); the Flow folded a 622 px one (whole columns: 206). Neither reaches
   // the floor, and folding would leave less: nothing folds.
   const r = chooseFold(input(1000, {}, {}));
-  assert.deepEqual([r.fold, r.plot], [[], 288]);
+  assert.deepEqual([r.fold, r.plot], [[], 304]);
   // 1,470 px with both open: 375, over the floor.
   assert.deepEqual(chooseFold(input(1470, { want: 281 }, { want: 386 })).fold, []);
 });
@@ -94,13 +94,13 @@ test('the layout folds without touching the switches or the plan, and its folded
 });
 
 test('the pane is weighed at the widths the stylesheet gives, to the fraction, and floored as the map floors it (Sol, 2026-11-03)', () => {
-  // 1,400 px, the Flow at the stylesheet's 267.4 px (asked 267) beside a Book dragged to 601: the pane is 519.6, the map's 519, compact (429).
-  // Weighed at 267 it read 520 (full columns, 104) and folded the Flow for 355, 74 px less.
+  // 1,400 px, the Flow at the stylesheet's 267.4 px (asked 267) beside a Book dragged to 601: the pane is 519.6, the map's 519, compact (445).
+  // Weighed at 267 it read 520 (full columns, 104) and folded the Flow for 355, 90 px less.
   const r = chooseFold(input(1400, { want: 267, exact: 267.4 }, { want: 601 }));
-  assert.deepEqual([r.fold, r.plot], [[], 519 - 90]);
+  assert.deepEqual([r.fold, r.plot], [[], 519 - 74]);
   // A column the fitting took down (two columns over the window's share) is laid out in whole pixels, so its asked width's fraction does not apply.
   // 1,000 px, 400 and 400 asked: both are taken down to 310, and the pane is 1000 - 316 - 316 = 368, compact.
-  assert.deepEqual(chooseFold(input(1000, { want: 400, exact: 400.6 }, { want: 400 })).plot, 368 - 90);
+  assert.deepEqual(chooseFold(input(1000, { want: 400, exact: 400.6 }, { want: 400 })).plot, 368 - 74);
   for (const w of [1100, 1180, 1280, 1400, 1500, 1600, 1920]) {
     const css = stylesheetColumns(w), round = defaultColumns(w);
     assert.deepEqual([Math.round(css.flowW), Math.round(css.sideW)], [round.flowW, round.sideW], String(w));

@@ -6,9 +6,9 @@
  *
  * A split (2026-11-19) draws the liquidation column as two sub-columns (`splitPair`): liquidations beside stops, or everyone beside the
  * profitable traders. The stripe gives each column a lane of its own beside a drawn split (liq-split.ts `stripePlan`). Everywhere else that
- * draws one series (the stripe beside a column too narrow to split everyone beside the profitable traders, such a column itself, a phone's
- * strip) draws the left column's set (`effectiveView`): the page's one series. The Depth pane is not split at all: it draws the choice as with
- * no split (`depthView`, owner's rule of 2026-11-20).
+ * draws one series (the stripe beside a column too narrow to split everyone beside the profitable traders, such a column itself) draws the
+ * left column's set (`effectiveView`): the page's one series. The Depth pane is not split at all: it draws the choice as with no split
+ * (`depthView`, owner's rule of 2026-11-20).
  */
 import { t } from './i18n.ts';
 import { plus, plusEnt } from './plus/pass.ts';
