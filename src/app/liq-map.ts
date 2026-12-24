@@ -239,8 +239,11 @@ export interface LiqScaleDrawn extends HeatScaleUsed {
 
 /** What the map draws, named the way the levels control names it ("Liquidations · Everyone"). */
 export const liqMapName = (shown: Pick<LiqMapShown, 'view' | 'compare'>): string => t('{kind} · {who}', { kind: kindName(curveOf(shown.view)), who: tradersName(tradersOf(shown)) });
-/** The map's name and, in brackets, what the column shows that it does not: the pointer's first line, the key's tip, the panel. */
-export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'compare' | 'asides'>): string => shown.asides.length ? `${liqMapName(shown)} (${shown.asides.join('; ')})` : liqMapName(shown);
+/**
+ * The map's name and, in brackets, what the column shows that it does not: the pointer's first line, the key's tip, the panel. The name alone
+ * on a map without a column (`bare`: a compact one's lanes say whose they are themselves).
+ */
+export const liqMapCaption = (shown: Pick<LiqMapShown, 'view' | 'compare' | 'asides'>, bare = false): string => shown.asides.length && !bare ? `${liqMapName(shown)} (${shown.asides.join('; ')})` : liqMapName(shown);
 
 /** A Liquidations grid with only the sides shown (`keptSide` before normalization, `keepSides` as guard). */
 export function sidesGrid(input: HeatInput, sides: LiqSides, takesAlone: boolean): HeatGrid {
