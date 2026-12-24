@@ -86,14 +86,19 @@ export function paintStrip(ctx: CanvasRenderingContext2D, r: StripRoom, c: Compa
     if (born > 0 && born < pw && c.reading[c.curveSince]! > 0) { ctx.fillStyle = p.panel; ctx.strokeStyle = inks[zoneOf(c.reading[c.curveSince]!, levels)]!; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(born, y(c.reading[c.curveSince]!), 3, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
   }
   ctx.font = SMALL; ctx.textBaseline = 'middle';
-  if (said.quiet) { const x = dayX(r, said.quiet.day) + 12, wide = ctx.measureText(said.quiet.text).width; if (x > 0 && x + wide < pw - 8) { ctx.textAlign = 'left'; words(ctx, said.quiet.text, x, (y(levels[4]!) + y(levels[5]!)) / 2, p.muted, p.panel); } }
   for (const m of c.marks) if (m.kind !== 'up' && m.kind !== 'down') paintPeg(ctx, dayX(r, m.day), pegY(m.kind, levels, y), m.known, p, r.narrow ? 2.6 : 3.1, m.kind === 'deep' || m.kind === 'extreme');
   // The great highs of the reading over it (at the top, where there is no room over it, beside the hill once it has come down), its lows over the level they lay under.
-  let right = -Infinity; ctx.font = SMALL_BOLD; const under = top + HEAD + 5;
+  let right = -Infinity; ctx.font = SMALL_BOLD; const under = top + HEAD + 5, numbers: (readonly [number, number, number])[] = [];
   for (const q of said.crests) {
     if (!q.high && r.narrow) continue; const over = q.high && y(q.m) - 13 < top + HEAD - 2; let d = q.day; if (over) while (d < c.last && !(y(c.reading[d]!) > under + 7)) d++;
     const x = dayX(r, d), text = readingText(q.m).slice(1), wide = ctx.measureText(text).width, left = over ? x + 5 : x - wide / 2; if (x < 0 || left < 2 || left + wide > pw - 2 || left < right + 4) continue;
-    right = left + wide; ctx.textAlign = 'left'; words(ctx, text, left, over ? under : q.high ? y(q.m) - 8 : y(levels[1]!) - 8, p.text, p.panel);
+    right = left + wide; const row = over ? under : q.high ? y(q.m) - 8 : y(levels[1]!) - 8; numbers.push([left, right, row]); ctx.textAlign = 'left'; words(ctx, text, left, row, p.text, p.panel);
+  }
+  // Since when no risk signal came, between the two risk levels: after a high's number that stands in its way, and not at all where there is no room left.
+  if (said.quiet) {
+    ctx.font = SMALL; const row = (y(levels[4]!) + y(levels[5]!)) / 2, wide = ctx.measureText(said.quiet.text).width; let x = dayX(r, said.quiet.day) + 12;
+    for (const [from, to, at] of numbers) if (Math.abs(at - row) < 11 && from < x + wide + 6 && to > x - 6) x = to + 8;
+    if (x > 0 && x + wide < pw - 8) { ctx.textAlign = 'left'; words(ctx, said.quiet.text, x, row, p.muted, p.panel); }
   }
   ctx.restore();
   // The scale itself, as every strip has it at its right.
