@@ -24,8 +24,9 @@ export class Cards {
   #seen: IntersectionObserver | null = null; #follow = 0;
   constructor(private page: MacroPage) {}
 
+  /** Not beside its own pop-up, which says all of it: the bar asks again with every price, and the card would lie over what a press has just opened. */
   hover(id: string | null, at: HTMLElement | null): void {
-    if (!id || !at) { this.#hover?.hide(); return; }
+    if (!id || !at || id === this.#open) { this.#hover?.hide(); return; }
     const i = indicator(id); if (!i) return;
     const r = this.page.ready(id), day = r ? knownDay(r.made.read, this.page.day) : this.page.day, box = at.getBoundingClientRect(), lines: InfoLine[] = [{ text: i.name(), bold: true }, { text: i.asks(), color: 'muted', wrap: true }];
     if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) { const ever = everOf(r.made.read, day); lines.push(ever ? { text: ever === 'high' ? t('Higher than ever before') : t('Lower than ever before') } : { label: t('Higher than'), text: t('{share} of the days before', { share: shareText(Math.min(0.994, place)) }) }, ...this.#marks(id)); } }
@@ -42,7 +43,7 @@ export class Cards {
   }
   /** The card of the panel of lamps: the day, how many readings stand at an edge, and what to make of that. */
   sayAll(lines: readonly string[] | null, at: HTMLElement): void {
-    if (!lines) { this.#hover?.hide(); return; }
+    if (!lines || this.#open === 'catalogue') { this.#hover?.hide(); return; }
     const box = at.getBoundingClientRect(); (this.#hover ??= new HoverCard()).show(lines.map((text, i): InfoLine => i === 0 ? { text, bold: true } : i === lines.length - 1 && i > 1 ? { text, color: 'muted', rule: true, wrap: true } : { text, wrap: true }), box.left - 6, box.bottom - 8);
   }
   close(): void { this.#hover?.hide(); if (this.#open) closePanel(); }
@@ -54,7 +55,7 @@ export class Cards {
 
   /** The pop-up of one indicator. */
   open(id: string, at: HTMLElement): void {
-    const i = indicator(id); if (!i) return; this.#hover?.hide(); this.page.want(id); this.#open = id;
+    const i = indicator(id); if (!i) return; this.page.want(id);
     let off = (): void => {}, wait = 0; const picture = new PastPicture(this.page);
     openPanel(at, { title: i.name(), width: 470, align: 'left', stays: true, onClose: () => { off(); window.clearInterval(wait); picture.close(); if (this.#open === id) this.#open = null; } }, (_tools, body) => {
       const said = el('p', { class: 'mc-said' }), words = el('span', {}), record = el('div', { class: 'mc-record' }), dial = el('span', { class: 'mc-said-dial' }, this.#gauge(id) as unknown as Node); let seen = '', days = -1; said.append(dial, words);
@@ -69,11 +70,12 @@ export class Cards {
       body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), picture.root, said, el('div', { class: 'mc-choices' }, draw, pin), heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record, this.page.inGuide('macro-dials'));
       if (!fill()) { words.textContent = t('Loading its past…'); wait = window.setInterval(() => { if (fill()) window.clearInterval(wait); }, 120); } off = this.page.tell(() => { fill(); });
     });
+    // Only now: opening it closed the one before, which may have been its own, and had the bar say again what the pointer rests on.
+    this.#open = id; this.#hover?.hide();
   }
 
   /** All the indicators by the question they answer: each with its past, its needle, and whether it is drawn and pinned. */
   catalogue(at: HTMLElement): void {
-    this.#hover?.hide(); this.#open = 'catalogue';
     openPanel(at, { title: t('Indicators'), width: 860, align: 'edge', stays: true, resizable: 'macro-catalogue', onClose: () => { this.#seen?.disconnect(); window.clearInterval(this.#follow); this.#open = null; } }, (tools, body) => {
       const find = el('input', { type: 'search', class: 'mc-find', placeholder: t('Find an indicator'), ariaLabel: t('Find an indicator') }); tools.append(find);
       const cards: { i: Indicator; root: HTMLElement; group: HTMLElement }[] = [];
@@ -91,6 +93,7 @@ export class Cards {
       find.oninput = () => { const q = find.value.trim().toLowerCase(); setHidden(lit, !!q); for (const c of cards) c.root.hidden = !!q && ![c.i.name(), c.i.short(), c.i.asks(), c.i.since.by, c.i.id].some(w => w.toLowerCase().includes(q)); for (const c of cards) c.group.hidden = ![...c.group.querySelectorAll<HTMLElement>('.mc-card')].some(n => !n.hidden); };
       if (matchMedia('(pointer: fine)').matches) window.setTimeout(() => find.focus({ preventScroll: true }), 0);
     });
+    this.#open = 'catalogue'; this.#hover?.hide();
   }
   /** What the lit lamps are, by name: the indicators that call the price high or low on the day shown. */
   #lit(root: HTMLElement): void {
@@ -100,7 +103,7 @@ export class Cards {
     root.replaceChildren(el('h4', { textContent: t('What they call the price on {day}', { day: dayWords(page.allDays.from + day * DAY) }) }), ...(known ? [el('div', { class: 'mc-lit-rows' }, ...row('high', t('high')), ...row('low', t('low')))] : [el('p', { class: 'mc-asks', textContent: t('No indicator has a year of readings by then.') })]));
   }
   #card(i: Indicator): HTMLElement {
-    const s = this.page.settings.state, name = el('button', { type: 'button', class: 'mc-card-name', textContent: i.name(), tip: t('Its past, how it is made and its record') });
+    const s = this.page.settings.state, name = el('button', { type: 'button', class: 'mc-card-name mc-flat', textContent: i.name(), tip: t('Its past, how it is made and its record') });
     const root = el('div', { class: 'mc-card' }, el('div', { class: 'mc-card-head' }, name, this.#gauge(i.id) as unknown as Node), el('canvas', { class: 'mc-spark' }), el('p', { textContent: i.asks() }), el('div', { class: 'mc-card-foot' }, toggle(t('Draw'), s.on.includes(i.id), on => this.page.setOn(i.id, on)), toggle(t('In the bar'), s.pins.includes(i.id), on => this.page.setPin(i.id, on)), el('span', { class: 'mc-when', textContent: i.since.sure === 'none' || i.since.sure === 'old' ? '' : published(i, true) })));
     root.dataset.id = i.id; name.onclick = () => this.open(i.id, name); return root;
   }
@@ -136,7 +139,7 @@ export class PastPicture {
     const name = !line || made.bands ? i.name() : second ? t('{line} ÷ ({other})', { line: line.name, other: second.name }) : t('Price ÷ {line}', { line: line.name });
     this.#r = r; this.#from = { days, read: made.read, day, when: page.day === allDays.n - 1 ? t('now') : nearDay(at, allDays.from + (allDays.n - 1) * DAY), since: r.since, tags, marks: i.over ? [1] : i.marks ?? [], scale: multiple ? 'multiple' : 'even', say: i.say, over: lines.map(l => l.data), upper: [t('Price'), ...lines.map(l => l.name)], lower: [name, i.short()], ...(made.bands ? { steps: [0, 4, 8].map(k => Math.sqrt(made.bands![k]! * made.bands![k + 1]!)) } : SCALES[i.id]) };
     this.#look = { palette: page.palette, ink: page.colorOf(i) };
-    const v = made.read[day]!, words = tags.length < 2 ? '' : tagsSaid(tags, i.say); setHidden(this.#said, !words); this.#said.textContent = words && `${words} ${t('Which days they were is known only afterwards.')}`; this.#canvas.setAttribute('aria-label', `${i.name()}, ${dayWords(at)}: ${Number.isFinite(v) ? i.say(v) : '–'}. ${words}`); this.#draw();
+    const v = made.read[day]!, words = tagsSaid(tags, i.say); setHidden(this.#said, !words); this.#said.textContent = words && `${words} ${tn(tags.length, 'Which day it was is known only afterwards.', 'Which days they were is known only afterwards.')}`; this.#canvas.setAttribute('aria-label', `${i.name()}, ${dayWords(at)}: ${Number.isFinite(v) ? i.say(v) : '–'}. ${words}`); this.#draw();
   }
   #draw(): void {
     const w = this.root.clientWidth, ratio = pixelRatio(), g = this.#kept.getContext('2d')!; if (!this.#from || w < 10) return;
@@ -214,7 +217,8 @@ export function paintSpark(canvas: HTMLCanvasElement, r: Ready, days: Days, day:
   const f = (v: number): number => log ? Math.log(Math.max(1e-12, v)) : v, seen = Array.from(d.subarray(first, n)).filter(v => Number.isFinite(v) && (!log || v > 0)).map(f).sort((a, b) => a - b);
   // The scale leaves out the wildest two hundredths at each end, which would flatten all the rest.
   let lo = seen[Math.floor(seen.length * 0.004)]!, hi = seen[Math.ceil(seen.length * 0.996) - 1]!; for (const m of r.i.marks ?? []) { if (log && !(m > 0)) continue; lo = Math.min(lo, f(m)); hi = Math.max(hi, f(m)); } if (!(hi > lo)) hi = lo + 1;
-  const left = 2, right = w - 2, top = 5, foot = h - 4, x = (i: number): number => left + (i - first) / Math.max(1, n - 1 - first) * (right - left), y = (v: number): number => foot - (Math.min(hi, Math.max(lo, f(v))) - lo) / (hi - lo) * (foot - top);
+  // Room at either end for the ring on the day shown.
+  const left = 5, right = w - 5, top = 5, foot = h - 4, x = (i: number): number => left + (i - first) / Math.max(1, n - 1 - first) * (right - left), y = (v: number): number => foot - (Math.min(hi, Math.max(lo, f(v))) - lo) / (hi - lo) * (foot - top);
   g.lineWidth = 1; for (const m of r.i.over ? [1] : r.i.marks ?? []) { if (log && !(m > 0)) continue; g.strokeStyle = p.muted; g.globalAlpha = 0.6; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(left, y(m)); g.lineTo(right, y(m)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
   const step = Math.max(1, Math.floor((n - first) / (w * 2)));
   const run = (a: number, b: number, alpha: number): void => { g.globalAlpha = alpha; g.beginPath(); let on = false; for (let i = a; i < b; i += step) { const v = d[i]!; if (!Number.isFinite(v) || (log && !(v > 0))) { on = false; continue; } if (on) g.lineTo(x(i), y(v)); else { g.moveTo(x(i), y(v)); on = true; } } g.stroke(); g.globalAlpha = 1; };

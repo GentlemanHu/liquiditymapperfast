@@ -13,11 +13,11 @@ export interface Tag extends Turn { /** What was read on that day. */ readonly v
 export const tagsOf = (turns: readonly Turn[], read: ArrayLike<number>, n: number, log = false): Tag[] => turns.filter(q => q.day < n && Number.isFinite(read[q.day]!) && (!log || read[q.day]! > 0)).map(q => ({ ...q, v: read[q.day]! }));
 
 type Said = Pick<Tag, 'v' | 'side'>;
-export interface TagWords { readonly highs: readonly [number, number] | null; readonly lows: readonly [number, number] | null; /** Whether every high read above every low (1), every one under (-1), or they overlap (0). */ readonly apart: -1 | 0 | 1; /** How many of the last highs each read lower (or higher) than the one before: 0 where fewer than three did. */ readonly falling: number; readonly rising: number }
+export interface TagWords { readonly highs: readonly [number, number] | null; readonly lows: readonly [number, number] | null; /** Whether every high read above every low (1), every one under (-1), or they overlap (0). */ readonly apart: -1 | 0 | 1; /** How many of the last highs each read lower (or higher) than the one before, which the first of such a run did not: 0 where fewer than two did. */ readonly falling: number; readonly rising: number }
 const spanOf = (v: readonly number[]): readonly [number, number] | null => v.length ? [Math.min(...v), Math.max(...v)] : null;
 export function wordsOf(tags: readonly Said[]): TagWords {
   const h = tags.filter(q => q.side === 'high').map(q => q.v), l = tags.filter(q => q.side === 'low').map(q => q.v), highs = spanOf(h), lows = spanOf(l), apart = !highs || !lows ? 0 : highs[0] > lows[1] ? 1 : highs[1] < lows[0] ? -1 : 0;
-  const run = (better: (a: number, b: number) => boolean): number => { let k = 1; while (k < h.length && better(h[h.length - k]!, h[h.length - k - 1]!)) k++; return k >= 3 ? k : 0; }; return { highs, lows, apart, falling: run((a, b) => a < b), rising: run((a, b) => a > b) };
+  const run = (better: (a: number, b: number) => boolean): number => { let k = 0; while (k + 1 < h.length && better(h[h.length - 1 - k]!, h[h.length - 2 - k]!)) k++; return k >= 2 ? k : 0; }; return { highs, lows, apart, falling: run((a, b) => a < b), rising: run((a, b) => a > b) };
 }
 
 /** The numbers of the picture in words. Whose highs and lows they are is said, for the indicator has its own. */

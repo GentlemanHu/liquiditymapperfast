@@ -239,7 +239,7 @@ html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; m
 .mc-said-dial { flex: none; display: inline-flex; margin-right: 3px; } .mc-said b { margin-right: 5px; white-space: nowrap; }
 .mc-card .mc-gauge { width: 42px; height: 27px; }
 .mc-choices { display: flex; gap: 6px; margin: 6px 0 10px; }
-.mc-case-head { display: flex; justify-content: space-between; margin: 8px 0 2px; }
+.mc-case-head { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; margin: 8px 0 2px; }
 .mc-case-head span { color: var(--muted); }
 .mc-cases { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .mc-cases td { padding: 2px 6px 2px 0; border-top: 1px solid var(--line); }
@@ -263,6 +263,7 @@ html[data-bar="compact"] .panel .mc-lit-name { min-height: 36px; padding: 4px 12
 .mc-card-foot > button { min-height: 0; height: 22px; padding-top: 0; padding-bottom: 0; }
 .mc-when { margin-left: auto; font-size: 10px; color: var(--muted); }
 .mc-find { width: 100%; }
+html[data-bar="compact"] .mc-find { min-height: 40px; padding: 0 10px; font-size: 16px; }
 .panel .mc-whose { margin-top: 8px; }
 
 /* Drawing: a column of tool families beside the chart, so nothing on it is covered; a phone has them in a strip under it. */
@@ -352,6 +353,7 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 .mc-opt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 .mc-opt > :is(select, input) { flex: 0 1 60%; min-width: 0; box-sizing: border-box; height: 24px; font: inherit; }
 .mc-opt > input[type="number"] { flex-basis: 62px; }
+.mc-opt > select { flex-basis: auto; min-width: 60%; }
 .mc-dcard .draw-controls { gap: 2px; flex-wrap: nowrap; }
 .mc-dcard .draw-swatches { gap: 2px; }
 .macro .mc-dcard.draw-editor .draw-widths > button { min-width: 0; padding: 0 6px; }
@@ -392,6 +394,7 @@ html[data-bar="compact"] .mc-stage > :is(.mc-chart, .mc-fold) { grid-area: 1 / 1
 .mc-zone-row.here > i { width: 12px; }
 .mc-zone-row.here > :is(span, .mc-zone-range) { color: var(--text); }
 .mc-signals td:nth-child(2) { width: 74px; } .mc-signals td:nth-child(4) { color: var(--muted); }
+html[data-bar="compact"] .mc-signals td:nth-child(n + 2) { width: auto; white-space: nowrap; }
 .mc-parts { flex-wrap: wrap; }
 
 /* All signals (together-key.ts), beside the panel of lamps: a bead over the scale for each of the four families. */
