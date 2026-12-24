@@ -36,5 +36,5 @@ test('a range is laid round the tightest stretch', () => {
 test('a pattern that went the other way says that it failed, on what day and at what price', () => {
   // A double top whose price then rises far over both highs.
   const e = env([100, 400, 250, 402, 330, 900, 850]), at = (day: number): Anchor => ({ t: FROM + (day + 0.5) * DAY, p: e.days!.c[day]! }), d = { ...newDrawing('kit', [at(30), at(60), at(90)], 1), ...book.fresh('double'), ruler: 'growth' as const }, said = cardOf(d, plotOf(e.days!, true), e).map(x => `${x.label}: ${x.text}`).join('\n');
-  assert.match(said, /failed on/); assert.match(said, /What failed it/); assert.doesNotMatch(said, /not yet/);
+  assert.match(said, /failed on/); assert.match(said, /Why it failed/); assert.doesNotMatch(said, /not yet/);
 });

@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { appRoot } from '../scripts/i18n-keys.mts';
 import { LANGUAGES, setLanguage } from '../src/app/i18n.ts';
 import { ABOVE, ARROWS, lampsOf, ROWS, written } from '../src/app/inner/argus-lamps.ts';
 import type { Stands } from '../src/app/inner/argus-news.ts';
@@ -40,7 +42,7 @@ test('in every language each of its texts has a form for the narrowest stripe, a
   const least = columnsOf(LED_MIN), fits = (texts: readonly string[], room: number): boolean => written(texts, room, print).wide <= room, all: Stands[] = [{ what: 'none' }, { what: 'offline' }, { what: 'rests' }];
   for (const unit of ['min', 'h', 'days'] as const) for (const n of [1, 13, 47]) all.push({ what: 'last', t: 0, ago: { n, unit } });
   for (const { code } of LANGUAGES) {
-    setLanguage(code, code === 'en' ? {} : JSON.parse(readFileSync(new URL(`../src/app/i18n/${code}.json`, import.meta.url), 'utf8')) as Record<string, string>);
+    setLanguage(code, code === 'en' ? {} : JSON.parse(readFileSync(path.join(appRoot, 'i18n', `${code}.json`), 'utf8')) as Record<string, string>);
     for (const stands of all) assert.ok(fits(stripeWords(stands), least), `${code}: ${stripeWords(stands).join(' | ')}`);
     for (const kind of NEWS_KINDS) for (const side of ['up', 'down', null] as const) { const texts = stripeWords({ what: 'news', news: { t: 0, kind, side, coin: null, change: -0.0123, span: 15 } }); assert.ok(fits(texts, least - 8), `${code}: ${texts.join(' | ')}`); }
     const warned = stripeWords({ what: 'warning', t: 0, left: 58 }); assert.ok(fits(warned.filter(text => text.includes('58')), least), `${code}: ${warned.join(' | ')}`);

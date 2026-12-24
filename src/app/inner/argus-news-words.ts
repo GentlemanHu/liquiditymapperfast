@@ -33,7 +33,7 @@ export function newsWords({ kind, side, coin }: ArgusNews): string {
     case 'market': return up ? t('The whole market rises') : t('The whole market falls');
     case 'holds': return up ? t('{coin} holds up while others fall', name) : t('{coin} goes its own way', name);
     case 'leads': return up ? t('{coin} rises more than similar coins', name) : t('{coin} falls more than similar coins', name);
-    case 'lags': return up ? t('{coin} stays behind while similar coins rise', name) : t('{coin} falls less than similar coins', name);
+    case 'lags': return up ? t('{coin} lags behind while similar coins rise', name) : t('{coin} falls less than similar coins', name);
   }
 }
 /** All of it, with its moment under the sentence: for the stripe's tip. */
