@@ -1,4 +1,4 @@
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import { el } from '../dom.ts';
 import type { Palette } from '../theme.ts';
 import { textOn } from '../theme.ts';
@@ -728,8 +728,9 @@ export class MacroChart {
       const wide = Math.max(ctx.measureText(text).width, ctx.measureText(sub).width) + 8; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(end - wide - 3, yy - 9, wide, 31); ctx.globalAlpha = 1;
       ctx.fillStyle = color; ctx.font = BOLD; ctx.fillText(text, end - 7, yy); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(sub, end - 7, yy + 14); ctx.font = BOLD;
     };
-    say(t('{share} at a loss', { share: shareText(above / all) }), t('{n} coins', { n: coinsText(above) }), 14, inkOf(true));
-    say(t('{share} in profit', { share: shareText(below / all) }), t('{n} coins', { n: coinsText(below) }), ph - 28, inkOf(false));
+    const coins = (n: number): string => tn(Math.round(n), '{n} coin', '{n} coins', { n: coinsText(n) });
+    say(t('{share} at a loss', { share: shareText(above / all) }), coins(above), 14, inkOf(true));
+    say(t('{share} in profit', { share: shareText(below / all) }), coins(below), ph - 28, inkOf(false));
     ctx.restore(); ctx.textAlign = 'left';
   }
   /** How long those words are upright, their ground included. */
