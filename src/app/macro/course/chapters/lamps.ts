@@ -42,9 +42,9 @@ export const chapter: Chapter = {
       control: () => ({ do: 'bar', min: 0, max: ALL, says: lampCount }), scene: c => sceneOf(c, '2026-08-01', c.T.x, c.T.x, [lamps(IDS), { k: 'line', price: c.T.now, words: usd(c.T.now) }], { reach: [100_000] }),
       judge(a, c) {
         const n = litAt(nov(c)).length, w = { n }, shown = { next: 'pull', truth: n, look: pulled(c, nov(c)) }, tail = t('Half the lamps go out, even though nothing changed except the price.');
-        if (a.kind !== 'count') return { tag: 'dk', ...shown, say: join(t('It’s {n}.', w), tail) };
+        if (a.kind !== 'count') return { tag: 'dk', ...shown, say: join(t('{n} of them stay lit.', w), tail) };
         if (a.n > n + 7) return { tag: 'too many', ...shown, say: join(t('You thought those lamps were looking at more than the price, yet only {n} stay lit.', w), tail) };
-        return a.n >= n - 3 ? { tag: 'about right', ...shown, say: join(t('It’s {n}.', w), tail) } : { tag: 'too few', ...shown, say: t('Not so fast. For now, {n} lamps stay lit. The other half goes out, even though only the price changed.', w) };
+        return a.n >= n - 3 ? { tag: 'about right', ...shown, say: join(t('{n} of them stay lit.', w), tail) } : { tag: 'too few', ...shown, say: t('Not so fast. For now, {n} lamps stay lit. The other half goes out, even though only the price changed.', w) };
       },
     },
     pull: {

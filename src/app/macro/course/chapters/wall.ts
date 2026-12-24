@@ -134,8 +134,8 @@ export const chapter: Chapter = {
       control: () => ({ do: 'coins', of: still }), scene: melt,
       judge(a, c) {
         const n = remain(c).share, w = { n }, shown = { truth: n, look: melt(c) }, tail = t('The other coins moved later and now wear another sticker.');
-        if (a.kind !== 'count') return { tag: 'dk', next: 'month', ...shown, say: join(t('It’s {n}.', w), tail) };
-        if (a.n <= n + 5) return { tag: 'about right', next: 'yours', ...shown, say: join(t('It’s {n}.', w), tail, t('While you wait for the price to come back, the wall thins out.')) };
+        if (a.kind !== 'count') return { tag: 'dk', next: 'month', ...shown, say: join(t('Only {n} are left.', w), tail) };
+        if (a.n <= n + 5) return { tag: 'about right', next: 'yours', ...shown, say: join(t('Only {n} are left.', w), tail, t('While you wait for the price to come back, the wall thins out.')) };
         return a.n >= 40 ? { tag: 'far too many', next: 'month', ...shown, say: join(t('Far fewer, just {n}.', w), tail) } : { tag: 'too many', next: 'month', ...shown, say: join(t('Fewer, just {n}.', w), tail) };
       },
     },

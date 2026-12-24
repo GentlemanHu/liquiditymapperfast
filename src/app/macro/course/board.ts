@@ -1,4 +1,4 @@
-import { tn } from '../../i18n.ts';
+import { t, tn } from '../../i18n.ts';
 import { el } from '../../dom.ts';
 import { DAY, firstDays } from '../candles.ts';
 import { INDICATORS, indicator } from '../catalog.ts';
@@ -146,7 +146,7 @@ export class Board implements ChartGuest {
   /** The day under a hand that only looks: its date and price, and the coins at a loss where the strip shows them. */
   #paintRead(r: Room, q: Point): void {
     const { T } = this, x = r.x(q.day), y = r.y(T.close(q.day)), n = this.#scene?.marks?.some(m => m.k === 'strip') ? T.seen[q.day]! : -1, own = this.#scene?.marks?.find(m => m.k === 'gauge'), v = own?.of[q.day] ?? NaN; r.g.save(); r.g.strokeStyle = r.p.muted; r.g.lineWidth = 1; r.g.setLineDash([3, 3]); r.g.beginPath(); r.g.moveTo(x, 0); r.g.lineTo(x, r.h); r.g.stroke(); r.g.restore(); ring(r, x, y, 'plain', 4.5);
-    words(r, `${short(T, q.day)} · ${usd(T.close(q.day))}${n >= 0 ? ` · ${tn(n, '{n} of 100', '{n} of 100')}` : ''}${own && Number.isFinite(v) ? ` · ${own.reads(v)}` : ''}`, x, y, { off: q.touch ? 46 : 12, sides: ['up', 'right', 'left', 'down'], key: 'read' });
+    words(r, `${short(T, q.day)} · ${usd(T.close(q.day))}${n >= 0 ? ` · ${t('{n} of 100', { n })}` : ''}${own && Number.isFinite(v) ? ` · ${own.reads(v)}` : ''}`, x, y, { off: q.touch ? 46 : 12, sides: ['up', 'right', 'left', 'down'], key: 'read' });
   }
 
   // ---- lamps -----------------------------------------------------------------------------------------------------------------------
