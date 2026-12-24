@@ -83,7 +83,7 @@ test('it opens at the guide to the view that shows, turns to the other, and find
 
 test('what the guide says of the course is what the course is', () => {
   const told = SECTIONS.find(s => s.id === 'macro-tour')!.blocks.flatMap(b => b.t === 'p' && b.go === 'course' ? [b.text] : []); assert.equal(told.length, 1);
-  assert.match(told[0]!, new RegExp(`${['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][CHAPTERS.length]} chapters`, 'i')); assert.ok(CHAPTERS.some(c => told[0]!.includes(`“${c.belief()}”`)), 'the sentence it names is one of theirs');
+  assert.doesNotMatch(told[0]!, /(\d+|six|seven|eight|nine|ten|eleven|twelve|\w+teen) chapters/i, 'the course grows'); assert.ok(CHAPTERS.some(c => told[0]!.includes(`“${c.belief()}”`)), 'the sentence it names is one of theirs');
 });
 
 test('"Show me" makes way for the tour, and the key there leads back to the same line', async () => {

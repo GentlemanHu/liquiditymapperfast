@@ -1,4 +1,5 @@
-import type { Low, Truth } from './truth.ts';
+import type { ChapterId } from './order.ts';
+import type { Low, Needs, Truth } from './truth.ts';
 
 /**
  * What the course is written in. A chapter is a set of questions; each says what the chart shows, what is asked, how it is answered, and what follows
@@ -19,8 +20,14 @@ export type Answer =
 export interface Memory {
   /** How often they said "I don't know". */
   dk: number;
-  /** The day of their own coin (chapter 1). */
+  /** The day they called too hot (heat), and how far it had to fall, in per cent. */
+  called?: number; fall?: number;
+  /** Where the line they laid under the lows ended: drawn without knowing what came, and once more afterwards (line). */
+  line1?: number; line2?: number;
+  /** The day of their own coin (loss). */
   coin?: number;
+  /** Of a hundred coins, how many have to change hands for a price to count for all (worth). */
+  hands?: number;
   /** Their first guess of the coins at a loss. */
   g1?: number;
   /** They came by way of the old coins, not of the young ones. */
@@ -32,7 +39,7 @@ export interface Memory {
   limit?: number; lent?: boolean; bell?: number; picked?: readonly string[];
   /** The bells they set without knowing the end, in 2012, 2016 and 2024. */
   bells?: readonly number[];
-  /** The day their coin of 2013 moved (chapter 4). */
+  /** The day their coin of 2013 moved (fewer). */
   moved?: number;
   sure1?: number; sure2?: number; sure3?: number; witnesses?: number;
   /** The three questions asked about an unknown day, the one they held on to, whether they knew the day, and the edges they set (as multiples of the day's price). */
@@ -61,8 +68,21 @@ export type Mark =
   | { readonly k: 'paint'; readonly tone: (day: number) => Tone | null }
   /** The way from one price to another on a day. */
   | { readonly k: 'drop'; readonly day: number; readonly from: number; readonly to: number; readonly words?: string; readonly tone?: Tone }
-  /** A bar for each of some days along the chart's foot. */
-  | { readonly k: 'bars'; readonly of: readonly (readonly [day: number, value: number])[]; readonly tone?: Tone; readonly words?: string; readonly at?: number }
+  /**
+   * A bar for each of some days along the chart's foot; `says`: how its scale writes a number. Where some of them are below nothing they stand on a line, up in one
+   * colour and down in the other. `span`: how many days a bar is for, up to its own. `parts`: stretches side by side, each with a scale and a caption of its own.
+   */
+  | { readonly k: 'bars'; readonly of: readonly (readonly [day: number, value: number])[]; readonly says: (v: number) => string; readonly tone?: Tone; readonly words?: string; /** The one that is meant, or those that are: the others step back. */ readonly at?: number; readonly on?: (day: number) => boolean; readonly span?: number; readonly parts?: readonly Stretch[] }
+  /** A reading of its own through all days, under the price: the numbers of its scale beside it, and lines across it that have a name. */
+  | { readonly k: 'gauge'; readonly id: string; readonly words: string; readonly of: ArrayLike<number>; readonly lo: number; readonly hi: number; readonly log?: boolean; readonly ticks: readonly number[]; readonly says: (v: number) => string; /** How it is told of the day under the hand. */ readonly reads: (v: number) => string; readonly lines?: readonly { readonly at: number; readonly words: string }[]; /** The last day shown, where it isn't the price's. */ readonly upto?: number }
+  /** A line through prices of its own, day by day, which may run on where no day has closed yet. Its words stand at its end. */
+  | { readonly k: 'curve'; readonly id: string; readonly of: ArrayLike<number>; readonly from: number; readonly to: number; readonly words?: string; readonly tone?: Tone; readonly dashed?: boolean }
+  /** Days from their lowest price to their highest, with a tick where each closed. */
+  | { readonly k: 'spans'; readonly from: number; readonly to: number }
+  /** Sums side by side on a ground of their own, from a day on to the chart's right edge, and over them what is added up. They have nothing to do with the price, so its axis gives way to theirs. */
+  | { readonly k: 'columns'; readonly from: number; readonly words: string; readonly of: readonly Column[]; readonly says: (v: number) => string }
+  /** Days that are told apart by a sign at each: which way it went from there. */
+  | { readonly k: 'signs'; readonly of: readonly { readonly day: number; readonly words: string; readonly up: boolean }[] }
   /** A hundred coins, each on the day it last moved, in profit or at a loss at a price. */
   | { readonly k: 'hundred'; readonly day: number; readonly price?: number }
   /** The coins by the price on their stickers, along the chart's right edge. */
@@ -83,9 +103,20 @@ export interface Scene {
   /** Prices that have to be in view besides the days' own. */
   readonly reach?: readonly number[];
   readonly marks?: readonly Mark[];
+  /** What stands under the price is what is looked at, and takes nearly half of the chart. */
+  readonly tall?: boolean;
+  /** Made-up weeks instead of the chart: closes that nobody ever paid, the first one 100. */
+  readonly made?: { readonly closes: readonly number[]; readonly words: string };
+  /** Ten made-up coins instead of the chart, each as high as the price on its sticker, and the price the last one went for; `told`: with what they come to by the one and by the other. */
+  readonly ten?: { readonly stickers: readonly number[]; readonly last: number; readonly told?: boolean };
   /** A day without its date and price: the year or two before it, in multiples of its own price, and a year of empty paper after it. */
   readonly blind?: Blind;
 }
+/** A sum, from its foot up; what it is the sum of stands under it. `ask`: nobody has said yet how much it is. */
+export interface Column { readonly words: string; readonly of: readonly Slice[]; readonly ask?: boolean }
+/** `gone`: only its outline, for what isn't there any more; `fresh`: it comes while the rest stands there already. */
+export interface Slice { readonly value: number; readonly tone?: Tone; readonly words?: string; readonly gone?: boolean; readonly fresh?: boolean }
+export interface Stretch { readonly from: number; readonly to: number; readonly words?: string }
 export interface Blind {
   readonly day: number;
   /** Shown without the price line, for somebody who recognised the first day. */
@@ -106,11 +137,12 @@ export type Control =
   | { readonly do: 'coins'; readonly locked?: { readonly n: number; readonly tone: 'loss' | 'profit' }; readonly mark?: { readonly at: number; readonly words: string }; readonly most?: number; /** What is counted, where it isn’t the coins at a loss: as it is chosen, and as it is. */ readonly of?: { readonly says: (n: number) => string; readonly is: (n: number) => string } }
   | { readonly do: 'bar'; readonly min: number; readonly max: number; readonly says: (n: number) => string; readonly start?: number; readonly marks?: readonly { readonly at: number; readonly words: string }[]; readonly live?: (n: number, c: Ctx) => Scene }
   | { readonly do: 'day'; readonly from: number; readonly to: number; readonly none?: boolean; readonly snap?: (day: number) => number; readonly says?: (day: number) => string }
-  | { readonly do: 'price'; readonly lo: number; readonly hi: number; readonly says?: (price: number) => string; readonly live?: (price: number, c: Ctx) => Scene; /** Dragged until it is done: the answer comes of itself. */ readonly until?: (price: number) => boolean; readonly start?: number }
+  | { readonly do: 'price'; readonly lo: number; readonly hi: number; readonly says?: (price: number) => string; readonly live?: (price: number, c: Ctx) => Scene; /** Dragged until it is done: the answer comes of itself. */ readonly until?: (price: number) => boolean; readonly start?: number; /** The day whose price it is: there it is taken hold of. */ readonly on?: number; /** Where the line catches on something, as it comes near. */ readonly snap?: (price: number) => number }
   | { readonly do: 'keys'; readonly keys: readonly { readonly key: string; readonly words: string }[] }
   /** Days on the chart to choose one from, or several. */
   | { readonly do: 'pick'; readonly of: readonly Pick[]; readonly many?: boolean }
-  | { readonly do: 'years'; readonly years: readonly number[]; readonly live: (ids: readonly string[], c: Ctx) => Scene }
+  /** Years to colour, as many as somebody likes or exactly so many; the colour is the marks' own. */
+  | { readonly do: 'years'; readonly years: readonly number[]; readonly choose?: number; readonly tone?: Tone; readonly live: (ids: readonly string[], c: Ctx) => Scene }
   | { readonly do: 'lamps'; readonly ids: readonly string[] }
   | { readonly do: 'cards'; readonly cards: readonly Card[]; readonly choose: number; /** A key for no card at all. */ readonly none?: string; /** Over the answers of two days: which is which. */ readonly heads?: readonly [string, string] }
   /** The lowest and the highest a price may go to within a year, as multiples. */
@@ -155,9 +187,14 @@ export interface Question {
 }
 
 export interface Chapter {
-  readonly n: number;
-  /** The sentence many people believe. */
+  readonly id: ChapterId;
+  /** The sentence many people believe, and in a line what the chapter is about. */
   readonly belief: () => string;
+  readonly about: () => string;
+  /** What has to be there before it can begin, besides the price. */
+  readonly needs: Needs;
+  /** Nobody can know what is asked here, so "I don't know" is as good an answer as any. */
+  readonly open?: true;
   readonly first: string;
   readonly questions: Readonly<Record<string, Question>>;
   /** The sentence as it stands at the end, what else is said there, how others call it, and what it leads to. */

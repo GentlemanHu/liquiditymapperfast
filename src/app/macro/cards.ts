@@ -67,7 +67,7 @@ export class Cards {
         picture.fill(r, day); if (days !== this.page.days.n) { days = this.page.days.n; record.replaceChildren(...recordOf(r, this.page)); } return true;
       };
       const s = this.page.settings.state, draw = toggle(t('Draw it'), s.on.includes(id), on => this.page.setOn(id, on)), pin = toggle(t('Keep in the bar'), s.pins.includes(id), on => this.page.setPin(id, on));
-      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), picture.root, said, el('div', { class: 'mc-choices' }, draw, pin), heading(t('How it is made')), note(i.how()), heading(t('Published')), note(publishedLong(i)), record, this.page.inGuide('macro-dials'));
+      body.append(el('p', { class: 'mc-asks', textContent: i.asks() }), picture.root, said, el('div', { class: 'mc-choices' }, draw, pin), heading(t('How it is made')), note(i.how()), ...this.page.course.lineTo(id), heading(t('Published')), note(publishedLong(i)), record, this.page.inGuide('macro-dials'));
       if (!fill()) { words.textContent = t('Loading its past…'); wait = window.setInterval(() => { if (fill()) window.clearInterval(wait); }, 120); } off = this.page.tell(() => { fill(); });
     });
     // Only now: opening it closed the one before, which may have been its own, and had the bar say again what the pointer rests on.

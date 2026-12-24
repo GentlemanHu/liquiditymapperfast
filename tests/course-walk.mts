@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { Days } from '../src/app/macro/candles.ts';
-import { CHAPTERS, NEW, Play } from '../src/app/macro/course/play.ts';
-import { SERIES, Truth } from '../src/app/macro/course/truth.ts';
+import { ORDER, place } from '../src/app/macro/course/order.ts';
+import { NEW, Play } from '../src/app/macro/course/play.ts';
+import { SERIES, Truth, type Needs } from '../src/app/macro/course/truth.ts';
 import type { Answer, Control, Ctx, Memory, Question } from '../src/app/macro/course/types.ts';
 import { readChain, readCost, readLeft, readPrices, type ChainSeries } from '../src/app/macro/data.ts';
 
@@ -20,11 +21,11 @@ function grown(days: Days, chain: ReadonlyMap<string, ChainSeries>, more: number
     const ends = Math.round((days.from - s.from) / DAY) + n, last = s.data[s.data.length - 1]!; return [id, { ...s, data: Float64Array.from({ length: ends }, (_, k) => k < s.data.length ? s.data[k]! : value(id, k - (ends - n), last)) }];
   }))];
 }
-/** The course's numbers, from the files the page itself loads; `more`: that many made-up days later. */
-export async function truth(more = 0): Promise<Truth> {
-  const chain = new Map<string, ChainSeries>(SERIES.map(id => [id, readChain(json(`chain/${id}.json`))!]));
+/** The course's numbers, from the files the page itself loads; `more`: that many made-up days later; `needs`: with nothing but what a chapter says it stands on. */
+export async function truth(more = 0, needs: Needs = { chain: SERIES, cost: true, left: true }): Promise<Truth> {
+  const chain = new Map<string, ChainSeries>((needs.chain ?? []).map(id => [id, readChain(json(`chain/${id}.json`))!]));
   const days = readPrices(json('prices/BTC.json'))!.days, [d, on] = more ? grown(days, chain, more) : [days, chain];
-  return new Truth(d, on, (await readCost(bytes('cost.bin')))!, (await readLeft(bytes('left.bin')))!);
+  return new Truth(d, { chain: on, ...(needs.cost ? { cost: (await readCost(bytes('cost.bin')))! } : {}), ...(needs.left ? { left: (await readLeft(bytes('left.bin')))! } : {}) });
 }
 
 export const DK: Answer = { kind: 'dk' }, NONE: Answer = { kind: 'none' };
@@ -43,7 +44,7 @@ export function answers(q: Question, c: Ctx, step = 1): Answer[] {
     case 'price': for (const price of grid(k.lo, k.hi, Math.ceil(300 / step))) if (!k.until || k.until(price)) out.push({ kind: 'price', price }); break;
     case 'keys': for (const { key } of k.keys) out.push({ kind: 'key', key }); break;
     case 'pick': if (k.many) for (const ids of subsets(k.of.map(p => p.id))) out.push({ kind: 'set', ids }); else for (const { id } of k.of) out.push({ kind: 'key', key: id }); break;
-    case 'years': { const y = k.years.map(String), add = (ids: string[]): void => { out.push({ kind: 'set', ids }); }; for (let i = 0; i < y.length; i++) for (let j = i; j < y.length; j++) { add(y.slice(i, j + 1)); if (j > i) add([y[i]!, y[j]!]); } for (const s of subsets(y.slice(9))) if (s.length) add(s); break; }
+    case 'years': { if (k.choose) { for (const ids of subsets(k.years.map(String), k.choose)) out.push({ kind: 'set', ids }); break; } const y = k.years.map(String), add = (ids: string[]): void => { out.push({ kind: 'set', ids }); }; for (let i = 0; i < y.length; i++) for (let j = i; j < y.length; j++) { add(y.slice(i, j + 1)); if (j > i) add([y[i]!, y[j]!]); } for (const s of subsets(y.slice(9))) if (s.length) add(s); break; }
     case 'lamps': for (const key of k.ids) out.push({ kind: 'key', key }); break;
     case 'cards': for (const ids of subsets(k.cards.map(p => p.id), k.choose)) out.push({ kind: 'set', ids }); if (k.none) out.push(NONE); break;
     case 'edges': for (const lo of k.only === 'hi' ? [k.from] : grid(k.from, 0.99, 12)) for (const hi of k.only === 'lo' ? [k.to] : grid(1.01, k.to, 14)) out.push({ kind: 'edges', lo, hi }); break;
@@ -63,7 +64,7 @@ export function guess(k: Control, r: () => number): Answer {
     case 'price': return { kind: 'price', price: k.lo * (k.hi / k.lo) ** (k.until ? 1 : r()) };
     case 'keys': return { kind: 'key', key: of(k.keys).key };
     case 'pick': return k.many ? { kind: 'set', ids: some(k.of.map(q => q.id), int(0, k.of.length)) } : { kind: 'key', key: of(k.of).id };
-    case 'years': return { kind: 'set', ids: some(k.years.map(String), int(1, 6)) };
+    case 'years': return { kind: 'set', ids: some(k.years.map(String), k.choose ?? int(1, 6)) };
     case 'lamps': return { kind: 'key', key: of(k.ids) };
     case 'cards': return k.none && r() < 0.15 ? NONE : { kind: 'set', ids: some(k.cards.map(q => q.id), k.choose) };
     case 'edges': return { kind: 'edges', lo: k.only === 'hi' ? k.from : Number((k.from * (1 / k.from) ** (r() * 0.95)).toFixed(3)), hi: k.only === 'lo' ? k.to : Number((1.02 * (k.to / 1.02) ** r()).toFixed(3)) };
@@ -72,15 +73,15 @@ export function guess(k: Control, r: () => number): Answer {
 }
 
 const RIGHT = /^(right|exact|close|about right|near|the same|fits|exactly|there.is.none|holds all)/;
-/** Where people stand when they meet a question: what they have said so far, as a crowd of random ones comes to it. Every third enters at some later chapter, every fifth is good at it. */
+/** Where people stand when they meet a question: what they have said so far, as a crowd of random ones comes to it. Every third enters at some later chapter, every fifth is good at it, and every sixth takes the last key there is, which is how somebody asks to see more. */
 export function met(T: Truth, people: number, seed = 1): Map<string, Ctx[]> {
   const r = rng(seed), out = new Map<string, Ctx[]>(), seen = new Set<string>();
   for (let p = 0; p < people; p++) {
-    const play = new Play(T, NEW), shy = r() < 0.25 ? 0.6 : 0.08, keen = p % 5 === 4;
-    for (let n = p % 3 === 2 ? 1 + Math.floor(r() * CHAPTERS.length) : 1; n <= CHAPTERS.length; n++) {
-      play.begin(n); for (let guard = 0; play.question; guard++) {
-        if (guard > 80) throw new Error(`chapter ${n} does not end: ${play.id}`); const key = `${n}.${play.id}`, c = play.ctx, mark = `${key}|${c.tries}|${JSON.stringify(c.m)}`; if (!seen.has(mark)) { seen.add(mark); (out.get(key) ?? out.set(key, []).get(key)!).push(c); }
-        const q = play.question, no = q.dk?.(c) !== '' && r() < shy && q.control(c).do !== 'words'; let a = no ? DK : guess(q.control(c), r); if (keen) for (let i = 0; i < 40; i++) { const b = guess(q.control(c), r); if (RIGHT.test(q.judge(b, c).tag)) { a = b; break; } } play.answer(a); play.on();
+    const play = new Play(T, NEW), shy = r() < 0.25 ? 0.6 : 0.08, keen = p % 5 === 4, waits = p % 6 === 5;
+    for (const id of ORDER.slice(p % 3 === 2 ? Math.floor(r() * ORDER.length) : 0)) {
+      play.begin(id); for (let guard = 0; play.question; guard++) {
+        if (guard > 80) throw new Error(`chapter ${place(id)} does not end: ${play.id}`); const key = `${id}.${play.id}`, c = play.ctx, mark = `${key}|${c.tries}|${JSON.stringify(c.m)}`; if (!seen.has(mark)) { seen.add(mark); (out.get(key) ?? out.set(key, []).get(key)!).push(c); }
+        const q = play.question, no = q.dk?.(c) !== '' && r() < shy && q.control(c).do !== 'words'; let a = no ? DK : guess(q.control(c), r); if (keen) for (let i = 0; i < 40; i++) { const b = guess(q.control(c), r); if (RIGHT.test(q.judge(b, c).tag)) { a = b; break; } } if (waits) { const k = q.control(c); if (k.do === 'keys') a = { kind: 'key', key: k.keys[k.keys.length - 1]!.key }; } play.answer(a); play.on();
       }
     }
   }

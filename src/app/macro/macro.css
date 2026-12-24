@@ -249,6 +249,7 @@ html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; m
 .mc-past[hidden] { display: none; }
 .mc-asks { margin: 2px 0 6px; }
 .panel .mc-in-guide { align-self: flex-start; margin-top: 12px; }
+.panel .mc-in-course { align-self: flex-start; margin-top: 8px; }
 .panel .mc-asks { color: var(--text); }
 .mc-said { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
 .mc-said-dial { flex: none; display: inline-flex; margin-right: 3px; } .mc-said b { margin-right: 5px; white-space: nowrap; }

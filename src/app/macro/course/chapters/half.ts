@@ -1,10 +1,11 @@
-import { t, tn } from '../../i18n.ts';
-import { history, rings } from './ch2.ts';
-import { FALL_OF, about, day, daysWords, fallName, fallOf, join, list, lowDay, month, near, pct, short, usd } from './say.ts';
-import type { Bell, FallId } from './truth.ts';
-import { END, type Chapter, type Ctx, type Mark, type Pick, type Scene, type Verdict } from './types.ts';
+import { t, tn } from '../../../i18n.ts';
+import { history, rings } from './worst.ts';
+import { place } from '../order.ts';
+import { FALL_OF, about, day, daysWords, fallName, fallOf, join, list, lowDay, month, near, pct, short, usd } from '../say.ts';
+import type { Bell, FallId } from '../truth.ts';
+import { END, type Chapter, type Ctx, type Mark, type Pick, type Scene, type Verdict } from '../types.ts';
 
-/** 3 · "When half of all coins are at a loss, the low is in." A sign is tested by a limit set beforehand, then a number of one's own, then without knowing the end. */
+/** "When half of all coins are at a loss, the low is in." A sign is tested by a limit set beforehand, then a number of one's own, then without knowing the end. */
 const EIGHT: readonly FallId[] = ['2011', 'spring2013', '2014', '2018', '2020', 'spring2021', '2022', '2026'], SIX = EIGHT.filter(id => id !== 'spring2013' && id !== 'spring2021');
 const HALF = 50, SPAN = 2.2;
 const limit = (c: Ctx): number => c.m.limit ?? 20;
@@ -59,11 +60,13 @@ const stops = (c: Ctx): string => t('Even if today’s price halved, the count w
 const TOP = '2016-12-23';
 const purple = (c: Ctx): Mark => ({ k: 'paint', tone: i => i >= c.T.at('2011-06-01') && i <= c.T.x && c.T.seen[i]! >= HALF ? 'loss' : null });
 
-export const CHAPTER3: Chapter = {
-  n: 3, belief: () => t('When half of all coins are at a loss, the low is in.'), first: 'limit',
+export const chapter: Chapter = {
+  id: 'half', belief: () => t('When half of all coins are at a loss, the low is in.'), first: 'limit',
+  about: () => t('If you set an alarm like that, on which days of each fall would it have rung?'),
+  needs: { chain: ['supply_in_profit_share'], cost: true, left: true },
   questions: {
     limit: {
-      lead: c => join(c.m.coin === undefined && !c.m.worst && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. When that sticker is higher than the price now, the coin is at a loss.'), t('Since 2011, all six great lows came with more than half of all coins at a loss. Many people read that as the sign.')),
+      lead: c => c.m.coin === undefined && !c.m.worst ? join(t('Every coin wears a sticker with the price from the day it last moved. If that’s above the price now, the coin is at a loss.'), t('Since 2011, all six great lows came with more than half of all coins at a loss.')) : t('Since 2011, all six great lows came with more than half of all coins at a loss. Many people read that as the sign.'),
       ask: () => t('Before we test the sign, decide what makes a sign good. Suppose it appears and the price still drops. How much further at most?'),
       control: () => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} % lower, from $43,000 to {price}', { n, price: about(43_000 * (1 - n / 100), 2) }) }),
       scene: c => history(c, rings(c).map(q => ({ k: 'flag', day: q.day, words: t('{n} of 100', { n: c.T.seen[q.day]! }) }))),
@@ -165,7 +168,7 @@ export const CHAPTER3: Chapter = {
       },
     },
     eighty: {
-      lead: c => join(t('Notice something odd. At every great low, the count landed between 53 and 61, never at {n}.', { n: wanted(c) }), wanted(c) === c.m.g1 && t('You guessed {n} first, back in chapter 1.', { n: wanted(c) })),
+      lead: c => join(t('Notice something odd. At every great low, the count landed between 53 and 61, never at {n}.', { n: wanted(c) }), wanted(c) === c.m.g1 && t('You guessed {n} first, back in chapter {k}.', { n: wanted(c), k: place('loss') })),
       ask: c => t('At {price}, {seen} of 100 coins are at a loss. How low must the price fall to put {n} at a loss? Drag the line.', { seen: c.T.seen[c.T.x]!, price: usd(c.T.now), n: wanted(c) }),
       control: c => ({ do: 'price', lo: 1, hi: c.T.now }), scene: c => history(c, [{ k: 'line', price: c.T.now, words: `${short(c.T, c.T.x)} · ${usd(c.T.now)}` }]),
       judge(a, c) {

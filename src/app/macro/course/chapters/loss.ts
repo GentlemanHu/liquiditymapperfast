@@ -1,8 +1,9 @@
-import { t } from '../../i18n.ts';
-import { day, hundred, join, list, mn, month, pct, short, usd } from './say.ts';
-import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from './types.ts';
+import { t } from '../../../i18n.ts';
+import { place } from '../order.ts';
+import { day, hundred, join, list, many, month, pct, short, usd } from '../say.ts';
+import { END, type Chapter, type Ctx, type Mark, type Scene, type Verdict } from '../types.ts';
 
-/** 1 · "The price has crashed. Almost everyone must be at a loss." Who is at a loss, and what decides it: the price of the day a coin last moved. */
+/** "The price has crashed. Almost everyone must be at a loss." Who is at a loss, and what decides it: the price of the day a coin last moved. */
 const from = (c: Ctx, iso: string): number => c.T.at(iso);
 const sceneOf = (c: Ctx, a: string | number, b: string | number, marks: readonly Mark[], more: Partial<Scene> = {}): Scene => ({ from: typeof a === 'string' ? c.T.at(a) : a, to: typeof b === 'string' ? c.T.at(b) : b, cut: c.T.x, marks, ...more });
 const now = (c: Ctx, words = short(c.T, c.T.x)): Mark => ({ k: 'line', price: c.T.now, words: `${words} · ${usd(c.T.now)}` });
@@ -24,8 +25,10 @@ const yearDays = (c: Ctx, y: number): [number, number] => [from(c, `${y}-01-01`)
 const whole = (c: Ctx, marks: readonly Mark[]): Scene => sceneOf(c, '2011-01-01', c.T.x, marks);
 const dots = (c: Ctx): Mark[] => [now(c), { k: 'hundred', day: c.T.x }, { k: 'note', words: t('100 coins on the day each last moved, stacked when many share one day') }];
 
-export const CHAPTER1: Chapter = {
-  n: 1, belief: () => t('The price has crashed. Almost everyone must be at a loss.'), first: 'coin',
+export const chapter: Chapter = {
+  id: 'loss', belief: () => t('The price has crashed. Almost everyone must be at a loss.'), first: 'coin',
+  about: () => t('Every coin wears a price sticker. Count how many are still in profit.'),
+  needs: { chain: ['supply_in_profit_share', 'circulating_supply'], left: true },
   questions: {
     coin: {
       lead: c => t('Let’s start on {day}, the lowest close of the fall up to then. A bitcoin costs {price}, {fall} % below its high {n} months before.', { day: day(c.T, c.T.x), price: usd(c.T.now), fall: pct(c.T.under(c.T.x)), n: Math.round((c.T.x - from(c, HIGH)) / 30.44) }),
@@ -50,7 +53,7 @@ export const CHAPTER1: Chapter = {
       },
     },
     guess: {
-      ask: () => t('All 20 million coins wear a sticker like that. How many of 100 coins do you think are at a loss today?'),
+      ask: c => t('All {all} coins wear a sticker like that. How many of 100 coins do you think are at a loss today?', { all: many(c.T.coins(c.T.x), 0) }),
       control: () => ({ do: 'coins' }), scene: c => sceneOf(c, '2016-01-01', c.T.x, [now(c), ...mine(c)]),
       judge(a, c) {
         const n = seen(c), fall = c.T.under(c.T.x), own = c.m.coin === undefined ? null : c.T.close(c.m.coin) > c.T.now;
@@ -238,7 +241,7 @@ export const CHAPTER1: Chapter = {
         { id: 'almost', text: t('Almost'), far: 'yes', say: t('More than half isn’t almost all, and here it’s {n} of 100.', { n: seen(c) }) },
         { id: 'everyone', text: t('everyone'), far: 'yes', say: t('We’re counting coins here, not people. One person can have ten thousand, another a hundredth of one.') },
         { id: 'must', text: t('must'), far: 'yes', say: t('A fall doesn’t force that. In July 2021, at {fall} % below its high, {n} of 100 coins were at a loss.', { fall: pct(c.T.under(from(c, JULY))), n: c.T.seen[from(c, JULY)]! }) },
-        { text: t('be') }, { id: 'loss', text: t('at a loss.'), far: 'fine', say: t('A subtle point. A sticker shows the price when a coin last moved, not what its owner paid. Chapter 4 returns to it.') },
+        { text: t('be') }, { id: 'loss', text: t('at a loss.'), far: 'fine', say: t('A subtle point. A sticker shows the price when a coin last moved, not what its owner paid. Chapter {n} returns to it.', { n: place('fewer') }) },
       ] }),
       scene: c => whole(c, dots(c)), judge: (): Verdict => ({ tag: 'done', next: END, say: '' }),
     },
@@ -246,5 +249,5 @@ export const CHAPTER1: Chapter = {
   end: c => c.m.g1 === undefined ? t('{n} of 100, and you know which coins they are.', { n: seen(c) }) : c.m.g1 === seen(c) ? t('You had {n} from the start. Now you know which coins they are.', { n: seen(c) }) : t('You started at {g1} of 100. It’s {n}, and you know which coins they are.', { g1: c.m.g1, n: seen(c) }),
   own: c => t('The price has crashed. {n} of 100 coins last moved when the price was higher.', { n: seen(c) }),
   names: c => t('Many call that {n} % “supply in loss” and the other {rest} % “supply in profit”.', { n: seen(c), rest: 100 - seen(c) }),
-  on: c => t('{n} of 100 comes to {coins} million coins. Never before were so many coins at a loss at a low. Does that make this the worst crash of all?', { n: seen(c), coins: mn(c.T.lost(c.T.x)) }),
+  on: c => t('{n} of 100 comes to {coins} coins. Never before were so many coins at a loss at a low. Does that make this the worst crash of all?', { n: seen(c), coins: many(c.T.lost(c.T.x)) }),
 };
