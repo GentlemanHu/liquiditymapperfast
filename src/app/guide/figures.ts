@@ -5,6 +5,7 @@ import { t } from '../i18n.ts';
 import { anchorDay } from '../format.ts';
 import { laneColorsFor } from '../cvd/colors.ts';
 import { argusScene } from '../inner/argus-figure.ts';
+import { stripeScene } from '../inner/argus-stripe-figure.ts';
 import type { FigureId } from './content.ts';
 import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
@@ -1540,6 +1541,11 @@ const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCand
   stays: tg('Some hours stay calm all the same.'), stayed: tg('It moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
   moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
 }));
+/** Its stripe in the bottom bar (inner/argus-stripe-figure.ts). */
+const argusStripe: Scene = stripeScene({ smooth, note, strip, fitSize, candle: greyCandle, pointer }, () => ({
+  nothing: tg('Nothing new: the stripe says when the last alert came.'), falls: tg('The price falls fast. The news runs in once, then stands still.'), more: tg('Something else happens. The newest stands there, and the lamp at its end lights up.'),
+  press: tg('A press opens the list of both, and the lamp goes out.'), later: tg('After fifteen minutes the news goes. The time of the last alert stays.'), warning: tg('A warning stands in amber for as long as it holds.'),
+}));
 
 // ---- the gauges of the Macro view ------------------------------------------------------------------------------------------------------
 
@@ -1692,7 +1698,7 @@ const skiron: Scene = skironScene({ smooth, note, strip, fitSize }, () => ({
   kept: tg('Past hours keep their map behind the candles, with what landed on top.'),
 }));
 
-export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
+export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, 'argus-stripe': argusStripe, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
   'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales, 'macro-horizon': macroHorizon, skiron };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------

@@ -28,5 +28,6 @@ export const argusHelp = (): Explanation => ({
       t('The bars show how much the price moved within the hour. Every minute counts, up and down alike, so an hour that swings and ends where it began is a big one too.'),
       t('A little more than the hour before does not make a warning come true, and each kind has a measure of its own.'),
     ] },
+    { id: 'news', title: t('What just happened'), text: [t('Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, a whole market that moves together. It says what happened, never what comes next, and it makes no sound and sends no message.')] },
   ],
 });

@@ -8,6 +8,8 @@ export const ROWS = 11, ABOVE = 2;
 export const PITCH = 2, BEFORE = 3, AFTER_ARROW = 3;
 /** The colours of what it says: news, a warning, and all that is neither. */
 export const TONES = { news: '#ffe9c9', warning: '#ffb02e', idle: '#8a837b' } as const;
+/** The glass where it is lightest: what the arrow's colours have to stand out from. And the small print on it, with the room between two letters (CSS px). */
+export const GLASS = '#161b18', PRINT = '600 14px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', PRINT_SPACE = 1;
 
 const DRAWN: readonly (readonly [letters: string, drawn: string])[] = [['ABCDEFGHIJKLMNOPQRSTUVWXYZ', `
 ..#.. ####. .###. ####. ##### ##### .###. #...# ### ..### #...# #... #...# #...# .###. ####. .###. ####. .#### ##### #...# #...# #...# #...# #...# #####

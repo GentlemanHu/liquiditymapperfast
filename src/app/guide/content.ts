@@ -13,7 +13,7 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
-export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'skiron' | 'argus';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'skiron' | 'argus' | 'argus-stripe';
 
 export type Block =
   | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
@@ -589,6 +589,17 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it for its card, with two bars on one scale: how much the price moved in the hour before, and in the hour after. Every minute counts there, up and down alike, so an hour that swings and ends where it began is a big one too.' },
       { t: 'p', text: '**How many came true** is counted on the page over the last thirty warnings, leaving out those whose end is not known. A little more than the hour before does not make a warning come true, and each kind has a measure of its own.' },
       { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in its panel, is off until you choose it. Then each warning comes once, as a sound where **Sounds** is on and as a message where **Notify** sends, while the page is open.' },
+      { t: 'p', text: '**What just happened.** Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, a whole market that moves together. That is news, not a warning. It says what happened, never what comes next, and it makes no sound and sends no message.' },
+      { t: 'fig', id: 'argus-stripe', caption: 'The news runs in, a press opens the list, and later a warning stands there. The figures are made up.' },
+      { t: 'p', text: '**The stripe.** On a wide enough screen the newest of it stands in the middle of the bottom bar, written in lamps:' },
+      { t: 'keys', rows: [
+        ['Warm white', 'what happened in the last fifteen minutes, with an arrow where it is plain which way'],
+        ['Amber', 'a warning that still holds, with the minutes it has left: no news takes its place'],
+        ['The lamp at its end', 'something else happened too: press for the list'],
+        ['Dimmed', 'nothing new: it says when the last alert came, or that Argus is offline when it has not looked for twenty minutes'],
+      ] },
+      { t: 'p', text: 'Point at the stripe for the whole sentence. Press it for the list of the last two weeks in Argus\'s panel, where a row about Bitcoin takes the map to its minute. On a phone the same list is in the panel, without the stripe.' },
+      { t: 'p', text: 'While the stripe is on, what the bottom bar says of the recording stands under **Data**; only a fault stays in the bar. To switch the stripe off, use Argus\'s panel or the list of the button **Bar**.' },
       { t: 'note', text: 'A warning is neither advice nor a promise: the hour can stay calm all the same. In a replay you see only the warnings given by its moment, and how they ended only once their hour is over there.' },
     ],
   },

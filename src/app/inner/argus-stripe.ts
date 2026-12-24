@@ -1,7 +1,7 @@
 import { el } from '../dom.ts';
 import { deviceLength, pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { setTip, tipAbove } from '../tip.ts';
-import { AFTER_ARROW, ARROWS, BEFORE, PITCH, ROWS, TONES, written } from './argus-lamps.ts';
+import { AFTER_ARROW, ARROWS, BEFORE, GLASS, PITCH, PRINT, PRINT_SPACE, ROWS, TONES, written } from './argus-lamps.ts';
 
 /**
  * Argus's stripe in the bottom bar: a strip of round lamps behind black glass, set into the bar as the frame-rate meter is and the same in every theme. What is
@@ -12,8 +12,6 @@ import { AFTER_ARROW, ARROWS, BEFORE, PITCH, ROWS, TONES, written } from './argu
 const RIM = 1, HEIGHT = ROWS * PITCH + 2 * RIM, LAMP_ROOM = 20;
 /** How many columns the words have on a stripe of this width. */
 export const columnsOf = (width: number): number => Math.floor((width - 2 * RIM - LAMP_ROOM) / PITCH) - BEFORE;
-/** What the arrow's colours have to stand out from: the glass where it is lightest. */
-export const GLASS = '#161b18';
 /** How long something new takes to run in. */
 const RUN_MS = 4_500;
 
@@ -22,7 +20,6 @@ export interface Face {
   readonly words: readonly string[];
   readonly arrow: 'up' | 'down' | null; readonly tone: keyof typeof TONES; readonly lamp: boolean;
 }
-const PRINT = '600 14px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', PRINT_SPACE = 1;
 
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
