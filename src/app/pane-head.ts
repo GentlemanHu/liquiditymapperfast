@@ -29,7 +29,7 @@ import { t } from './i18n.ts';
 /** A side's colour: `bid` buys, `ask` sells; `muted` for a word beside a figure. */
 export type Tone = 'bid' | 'ask' | 'muted' | 'warn' | '';
 /** A piece of a line: its words, and their colour. A later piece of line 2 leaves whole where there is no room for it. */
-export interface Piece { text: string; tone?: Tone; /** A line's own colour (a member of the Long/Short chart). */ color?: string }
+export interface Piece { text: string; tone?: Tone; /** A line's own colour (a member of the Long/Short chart). */ color?: string; /** Line 1 in fewer words, where the row is too narrow for the choices beside the whole of it. */ less?: string }
 
 /** What a pane reads now: said at every drawing, written only where it changed. */
 export interface Answer {
@@ -84,6 +84,8 @@ export interface HeadSpec {
   reading?(): Reading | null;
   /** The longest answers this pane gives, so that the slot is as wide as it can be beside every one of them. */
   widest?(): readonly string[];
+  /** The same in fewer words (`Piece.less`): used where the choices would otherwise fold into a list. */
+  narrow?(): readonly string[];
   /** What the settings key opens where that is a panel of the pane's own (the Scripts). */
   press?(anchor: HTMLElement): void;
   /** A key of its own between the slot and the settings key (the Depth pane's lens). */
@@ -483,7 +485,7 @@ export class PaneHead {
   #said: Answer = { lead: { text: '' } };
   #leadKey = ''; #restKey = '';
   /** The row's width, and the answer's, from the last fitting. */
-  #width = 0; #room = 0; #leadSize = 16;
+  #width = 0; #room = 0; #leadSize = 16; #less = false;
   face = 'ui-sans-serif, system-ui, sans-serif';
 
   constructor(readonly root: HTMLElement, before: HTMLElement, readonly spec: HeadSpec) {
@@ -549,10 +551,12 @@ export class PaneHead {
   #fit(): void {
     if (!this.#width) return;
     const others = (this.spec.key && !this.spec.key.hidden ? KEY + GAP : 0) + KEY + GAP, free = this.#width - others;
-    this.#leadSize = 16;
+    this.#leadSize = 16; this.#less = false;
     if (this.#slot && !this.#slot.root.hidden) {
-      const longest = Math.max(0, ...(this.spec.widest?.() ?? []).map(w => widthOf(w, 16, 700, this.face))) + (this.spec.reading ? 14 : 0);
-      const fit = fitRow(free - GAP, this.#slot.labels.map(l => widthOf(l, 13, 600, this.face)), longest);
+      const labels = this.#slot.labels.map(l => widthOf(l, 13, 600, this.face));
+      const beside = (leads: readonly string[]): RowFit => fitRow(free - GAP, labels, Math.max(0, ...leads.map(w => widthOf(w, 16, 700, this.face))) + (this.spec.reading ? 14 : 0));
+      let fit = beside(this.spec.widest?.() ?? []);
+      if (fit.form === 'list' && this.spec.narrow) { const less = beside(this.spec.narrow()); if (less.form !== 'list') { fit = less; this.#less = true; } }
       this.#slot.shape(fit.form, fit.cols); this.#leadSize = fit.lead; this.#room = free - GAP - fit.cols.reduce((a, b) => a + b, 0);
     } else this.#room = free;
     this.#leadKey = this.#restKey = ''; this.#paint(true);
@@ -560,7 +564,7 @@ export class PaneHead {
 
   #paint(fitted: boolean): void {
     if (!this.#width && !fitted) return;
-    const { lead, rest = [], caveat, at } = this.#said, upright = this.spec.tab && layoutMode() !== 'phone-landscape';
+    const { lead: whole, rest = [], caveat, at } = this.#said, lead = this.#less && whole.less ? { ...whole, text: whole.less } : whole, upright = this.spec.tab && layoutMode() !== 'phone-landscape';
     // Without a plate over it (held sideways, or a pane under the map) the name, the time and the caveat are line 2's.
     const extra: Piece[] = upright ? [] : [...(at ? [{ text: at }] : []), ...(caveat ? [{ text: caveat, tone: 'warn' as const }] : [])];
     const line = [...extra, ...rest].filter(p => p.text), key = `${lead.text}\u0001${lead.tone ?? ''}`, lineKey = line.map(p => `${p.text}\u0001${p.tone ?? ''}`).join('\u0002');
@@ -572,7 +576,7 @@ export class PaneHead {
     }
     if (lineKey !== this.#restKey) {
       this.#restKey = lineKey;
-      const n = fitPieces(line.map(p => widthOf(p.text, 11, 500, this.face)), 8, this.#room);
+      const n = fitPieces(line.map(p => widthOf(p.text, 11, 500, this.face)), 8, this.#room - 3);
       this.#rest.replaceChildren(...line.slice(0, n).map(p => el('span', { textContent: p.text, class: p.tone ?? '' })));
     }
     const opens = this.#said.opens !== false;

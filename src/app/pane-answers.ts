@@ -85,9 +85,12 @@ export function depthAnswer(below: number, above: number, levels: boolean): Pick
   if (!r || !r.lead) return { lead: evenly(), rest };
   const below1 = r.lead > 0, times = { ratio: r.text };
   const text = levels ? below1 ? t('Longs {ratio} the shorts', times) : t('Shorts {ratio} the longs', times) : below1 ? t('Bids {ratio} the asks', times) : t('Asks {ratio} the bids', times);
-  return { lead: { text, tone: below1 ? low : high }, rest };
+  const value = { value: r.text }, less = levels ? below1 ? t('Longs {value}', value) : t('Shorts {value}', value) : below1 ? t('Bids {value}', value) : t('Asks {value}', value);
+  return { lead: { text, less, tone: below1 ? low : high }, rest };
 }
 export const depthWidest = (levels: boolean): string[] => { const x = { ratio: '1.29×' }; return levels ? [t('Longs {ratio} the shorts', x), t('Shorts {ratio} the longs', x)] : [t('Bids {ratio} the asks', x), t('Asks {ratio} the bids', x)]; };
+/** The same in fewer words, for a narrow row. */
+export const depthNarrow = (levels: boolean): string[] => { const x = { value: '1.29×' }; return levels ? [t('Longs {value}', x), t('Shorts {value}', x)] : [t('Bids {value}', x), t('Asks {value}', x)]; };
 
 /**
  * The long shares of the lines drawn, as one range from the lowest to the highest: "Longs 55–73 %"; all of them under a half, the shorts' shares; on

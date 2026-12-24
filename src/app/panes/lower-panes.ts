@@ -43,7 +43,7 @@ import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLi
 import { isPhone } from '../device.ts';
 import { placeTags, short, TAG_H, type EndTag } from './end-tags.ts';
 import { PaneHead, ROW, byDefault, leverOf, rowOf, type Reading, type Row } from '../pane-head.ts';
-import { depthAnswer, depthWidest, evenly, leading, tableReading, takersTimes, takersWidest, toneOf, whoAnswer, whoReading, whoWidest } from '../pane-answers.ts';
+import { depthAnswer, depthNarrow, depthWidest, evenly, leading, tableReading, takersTimes, takersWidest, toneOf, whoAnswer, whoReading, whoWidest } from '../pane-answers.ts';
 import { filledColumns, gapText, liqGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { BandLayer, LitPainter, bandUnder, depthLook, paneLit, type LitBand } from './depth-look.ts';
 import { depthZoneOn, ringOf, stripeRing, zoneAfter, type DepthZone } from '../depth-zone.ts';
@@ -812,7 +812,7 @@ export class DepthPane extends TimePane {
         ];
       },
       reading: () => this.#reading?.() ?? null,
-      widest: () => depthWidest(liq() && curveOf(this.setup.view()) !== 'takes'),
+      widest: () => depthWidest(liq() && curveOf(this.setup.view()) !== 'takes'), narrow: () => depthNarrow(liq() && curveOf(this.setup.view()) !== 'takes'),
     });
   }
   #lensKey: HTMLButtonElement | null = null;
@@ -3157,7 +3157,7 @@ export class BarStatsPane extends TimePane {
     const buys = sides.buys[i] ?? null, sells = sides.sells[i] ?? null, when = clock(table.times[i]!, true), scope = `${markets > 1 ? t('{n} markets', { n: markets }) : t('The chart market')} · ${unitName()}`, at = older ? when : null;
     this.#reading = () => ({ when, notes: share !== null && share < 0.95 ? [t('{share}% recorded', { share: Math.round(share * 100) })] : [], rows: table.defs.map((def, r) => { const value = table.shown[r]![i], tone = value === null || value === undefined ? 'text' : toneOf(def, value);
       return { name: labels.get(def.id) ?? def.label, cells: [{ text: says(def, value), tone: tone === 'buy' ? 'bid' as const : tone === 'sell' ? 'ask' as const : '' as const }] }; }) });
-    if (buys === null || sells === null) { this.#phone.say({ lead: { text: '–', tone: 'muted' }, scope, at }); return; }
+    if (buys === null || sells === null) { this.#phone.say({ lead: { text: '–', tone: 'muted' }, scope, at, opens: table.defs.some((_, r) => (table.shown[r]![i] ?? null) !== null) }); return; }
     this.#phone.say({ lead: takersTimes(buys, sells), rest: [{ text: `${t('Volume')} ${figure(buys + sells)}` }, { text: `Δ ${signedFigure(buys - sells)}` }], scope, at });
   }
 
