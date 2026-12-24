@@ -76,6 +76,7 @@ test('the long shares are one range; on both sides of a half no side leads', () 
 test('open interest names nobody where no reading says who traded', () => {
   const candle = { longOpened: 10, shortOpened: 20, longClosed: 5, shortClosed: 940 } as Parameters<typeof whoAnswer>[0];
   assert.equal(whoAnswer(candle, -915, 262_000).lead.text, 'Shorts closed 940'); assert.equal(whoAnswer(candle, -915, 262_000).lead.tone, 'bid');
+  assert.equal(whoAnswer(candle, -915, 262_000).lead.less, '940'); assert.deepEqual(whoAnswer(candle, -915, 262_000).lessRest![0], { text: 'Shorts closed', tone: 'bid' }, 'in a narrow row the name stands under its figure');
   const unknown = whoAnswer(null, -915, 262_000).lead;
   assert.match(unknown.text, /^Net −915/); assert.equal(unknown.tone, undefined);
   assert.equal(whoAnswer(null, 0, 262_000).lead.text, 'No change');

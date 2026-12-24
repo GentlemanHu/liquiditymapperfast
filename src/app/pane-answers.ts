@@ -44,10 +44,11 @@ export const whoFour = (c: Pick<NlnsCandle, 'longOpened' | 'shortOpened' | 'long
  * A candle's change of open interest: the largest of its four parts ("Shorts closed 939"), and under it the net change and what is open in all. Where
  * nobody can be named (no readings of who traded that far back), the change alone, in the plain ink: a sign says which way, no side is made up.
  */
-export function whoAnswer(c: NlnsCandle | null, change: number | null, open: number | null): Pick<Answer, 'lead' | 'rest'> {
+export function whoAnswer(c: NlnsCandle | null, change: number | null, open: number | null): Pick<Answer, 'lead' | 'rest' | 'lessRest'> {
   const net: Piece[] = [...(change === null ? [] : [{ text: t('net {value}', { value: signedCoin(change, '') }) }]), ...(open === null ? [] : [{ text: t('{value} open', { value: coinSize(open, '') }) }])];
   const parts = c ? whoFour(c) : [], first = parts.reduce<(typeof parts)[number] | null>((a, b) => (b.size > (a?.size ?? 0) ? b : a), null);
-  if (first) return { lead: { text: `${first.name} ${coinSize(first.size, '')}`, tone: first.tone }, rest: net };
+  // In a narrow row the figure alone, in its side's colour, and what it is under it.
+  if (first) return { lead: { text: `${first.name} ${coinSize(first.size, '')}`, less: coinSize(first.size, ''), tone: first.tone }, rest: net, lessRest: [{ text: first.name, tone: first.tone }, ...net] };
   if (change === null || change === 0) return { lead: { text: t('No change') }, rest: net.slice(change === null ? 0 : 1) };
   return { lead: { text: `${t('Net')} ${signedCoin(change, '')}` }, rest: net.slice(1) };
 }

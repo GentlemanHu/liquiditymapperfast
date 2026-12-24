@@ -163,7 +163,7 @@ export class DeltaPane extends TimePane {
           rowOf(list(t('As')), t('As'), d0.nlns), d().nlns === 'split' ? rowOf(list(t('CVD from')), t('CVD from'), d0.reset) : null]
         : [rowOf(list(t('CVD from')), t('CVD from'), d0.reset), leverOf(check, t('Divergences'), d0.divergence), d().divergence ? rowOf(list(t('Swing')), t('Swing'), String(d0.pivot)) : null, leverOf(this.#tableBox, t('Table'), byDefault().deltaTable)],
       reading: () => this.#reading?.() ?? null,
-      widest: () => [...takersWidest('+1.29K'), ...whoWidest()],
+      widest: () => [...takersWidest('+1.29K'), ...whoWidest()], narrow: () => takersWidest('+1.29K'),
     });
     this.#sync.push(() => this.#phone.sync());
   }

@@ -37,6 +37,8 @@ export interface Answer {
   lead: Piece;
   /** Line 2: the figures behind it, the most useful first. */
   rest?: readonly Piece[];
+  /** Line 2 where line 1 stands in its fewer words (`lead.less`), if the words it left out belong there. */
+  lessRest?: readonly Piece[];
   /** The plate: what is counted ("13 markets · BTC"). */
   scope?: string;
   /** The plate: what is missing or old ("24 of 25 markets", "6 min old"), in the warning colour, in place of the scope. */
@@ -565,7 +567,7 @@ export class PaneHead {
 
   #paint(fitted: boolean): void {
     if (!this.#width && !fitted) return;
-    const { lead: whole, rest = [], caveat, at } = this.#said, lead = this.#less && whole.less ? { ...whole, text: whole.less } : whole, upright = this.spec.tab && layoutMode() !== 'phone-landscape';
+    const { lead: whole, caveat, at } = this.#said, few = this.#less && !!whole.less, lead = few ? { ...whole, text: whole.less! } : whole, rest = (few ? this.#said.lessRest : null) ?? this.#said.rest ?? [], upright = this.spec.tab && layoutMode() !== 'phone-landscape';
     // Without a plate over it (held sideways, or a pane under the map) the name, the time and the caveat are line 2's.
     const extra: Piece[] = upright ? [] : [...(at ? [{ text: at }] : []), ...(caveat ? [{ text: caveat, tone: 'warn' as const }] : [])];
     const line = [...extra, ...rest].filter(p => p.text), key = `${lead.text}\u0001${lead.tone ?? ''}`, lineKey = line.map(p => `${p.text}\u0001${p.tone ?? ''}`).join('\u0002');
