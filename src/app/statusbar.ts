@@ -156,7 +156,7 @@ export class StatusBar {
   }
   /** Leave the words on the recording out, but for one that says it is not kept. */
   get brief(): boolean { return this.#brief; }
-  set brief(on: boolean) { if (on === this.#brief) return; this.#brief = on; this.#again(); }
+  set brief(on: boolean) { if (on === this.#brief) return; this.#brief = on; this.root.toggleAttribute('data-brief', on); this.#again(); }
   /** The words left out now, each with what it means. */
   left(): readonly { readonly text: string; readonly tip: string }[] { return this.#brief ? ON_RECORDING.map(slot => this.#items[slot]).filter(node => node.hidden && node.textContent).map(node => ({ text: node.textContent!, tip: node.dataset.tip ?? '' })) : []; }
   #faulty(state: string | undefined): boolean { return state === 'off' || state === 'failed'; }
