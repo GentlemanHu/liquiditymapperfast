@@ -599,7 +599,7 @@
  "Appearance": "Darstellung",
  "Theme": "Design",
  "Keep screen on": "Bildschirm anlassen",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "Verhindert, dass sich der Bildschirm ausschaltet, solange diese Seite offen ist. Ein Bildschirm im Ruhezustand stoppt die Aufzeichnung, und die Karte hat dann eine Lücke.",
+ "Stops the screen turning off while this page is open. If the screen sleeps, recording stops; when you come back, the page loads what it missed, unless History is off.": "Verhindert, dass sich der Bildschirm ausschaltet, solange diese Seite offen ist. Ein Bildschirm im Ruhezustand stoppt die Aufzeichnung; kommst du zurück, liest die Seite nach, was ihr fehlt, außer wenn Verlauf aus ist.",
  "perpetual": "Perpetual",
  "spot": "Spot",
  "perp": "perp",

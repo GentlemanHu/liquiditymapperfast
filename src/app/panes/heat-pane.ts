@@ -32,7 +32,7 @@ import type { Store, AppState, CandleRow } from '../store.ts';
 import { paneOn } from '../pane-on.ts';
 import { MAX_BINS, cumulative, groupLevels, groupSpan, type Grouped } from './levels-data.ts';
 import { Held, ROW_HOLD_MS, booksReaching, depthBand, depthBandLines, depthHereLine, depthToHere, depthRow, depthRowLines, liqCardLines, liqCardRow, seamCardLines, seamSpan, type DepthRow } from '../hover-rows.ts';
-import { activeIds, emptyScopeMessage, heatmapSourceOf, kindOf, type Kind } from '../scope.ts';
+import { emptyScopeMessage, heatmapSourceOf, kindOf, mapIds, type Kind } from '../scope.ts';
 import { venueOfInstrument } from '../cvd/families.ts';
 import { fitText, wrapText } from '../text-fit.ts';
 import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
@@ -2165,9 +2165,9 @@ export class HeatPane {
   #enabledIds(): string[] {
     const state = this.store.state;
     if (!state.levels) return [];
-    const source = heatmapSourceOf(state);
+    const books = this.hub.mapBooks(), source = books.some(b => b.id === state.heatmapSource) ? state.heatmapSource : heatmapSourceOf(state);
     if (source !== 'aggregated') return [source];
-    return activeIds(state);
+    return mapIds(state, books);
   }
 
   #manageRaster(): void {

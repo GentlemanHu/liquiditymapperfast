@@ -589,7 +589,7 @@
  "Appearance": "外観",
  "Theme": "テーマ",
  "Keep screen on": "画面を点灯したままにする",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "このページを開いている間、画面が消えないようにします。画面がスリープすると記録が止まり、マップにはその分の空白ができます。",
+ "Stops the screen turning off while this page is open. If the screen sleeps, recording stops; when you come back, the page loads what it missed, unless History is off.": "このページを開いている間、画面が消えないようにします。画面がスリープすると記録が止まります。戻ってくると、「履歴」がオフでなければ、ページは抜けた分を読み込みます。",
  "perpetual": "無期限",
  "spot": "現物",
  "perp": "無期限",

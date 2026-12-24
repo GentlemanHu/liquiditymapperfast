@@ -603,7 +603,7 @@
  "Appearance": "Apparence",
  "Theme": "Thème",
  "Keep screen on": "Garder l'écran allumé",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "Empêche l'écran de s'éteindre tant que cette page est ouverte. Un écran qui se met en veille arrête l'enregistrement, et la carte a alors un trou à cet endroit.",
+ "Stops the screen turning off while this page is open. If the screen sleeps, recording stops; when you come back, the page loads what it missed, unless History is off.": "Empêche l'écran de s'éteindre tant que cette page est ouverte. Un écran qui se met en veille arrête l'enregistrement ; à votre retour, la page lit ce qu'elle a manqué, sauf si Historique est désactivé.",
  "perpetual": "perpétuel",
  "spot": "spot",
  "perp": "perp",

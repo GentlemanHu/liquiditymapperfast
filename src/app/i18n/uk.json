@@ -912,7 +912,7 @@
  "Theme": "Тема",
  "Time zone": "Часовий пояс",
  "Keep screen on": "Не вимикати екран",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "Не дає екрану вимикатися, поки ця сторінка відкрита. Екран, що засинає, зупиняє запис, і на карті тоді з'являється прогалина.",
+ "Stops the screen turning off while this page is open. If the screen sleeps, recording stops; when you come back, the page loads what it missed, unless History is off.": "Не дає екрану вимикатися, поки ця сторінка відкрита. Екран, що засинає, зупиняє запис; коли ви повернетеся, сторінка прочитає пропущене, якщо «Історію» не вимкнено.",
  "perpetual": "перпетуал",
  "Sound notifications: off": "Звукові сповіщення: вимкнено",
  "Sound is on but the browser keeps audio locked until you click or press a key on the page": "Звук увімкнено, але браузер блокує аудіо, доки ви не клацнете чи не натиснете клавішу на сторінці",
