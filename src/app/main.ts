@@ -161,6 +161,7 @@ import { ServedBy, fileHost } from './served.ts';
 import { RunLocalButton } from './run-local/button.ts';
 import { ConnectAiButton } from './ai-connect/button.ts';
 import { AiMember } from './ai-connect/member.ts';
+import { StatusLed } from './status-led.ts';
 import { StatusLeads } from './status-leads.ts';
 
 /** The JSON a response holds, or null (a file host's page, an error, another kind of body). */
@@ -323,7 +324,10 @@ async function main(): Promise<void> {
       });
     });
   }
-  new StatusLeads(statusbar, [runLocal.root, connectAi.root]);
+  // The middle of the bar, for a display of the members' features (inner/): nobody else has it. Measured after the buttons beside it.
+  const led = new StatusLed(statusbar);
+  new StatusLeads(statusbar, [runLocal.root, connectAi.root]).onFit = () => { led.fit(); };
+  statusbar.onLeft = fault => { toolbar.sayOnData(statusbar.left()); if (fault) led.fit(); };
   toolbar.hostStatusControls(statusbar.controls, statusbar.notices, [runLocal.root, connectAi.root]);
   toolbar.setCollapsed(store.state.barCollapsed);
   let venuesLive = '';
@@ -1414,15 +1418,16 @@ async function main(): Promise<void> {
     const begin = (): void => {
       if (begun || !inner.open) return; begun = true;
       void lazy(() => import('./inner/live.ts')).then(m => {
-        if (!m) { begun = false; store.offerSkiron(false); return; }
-        m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); } });
+        if (!m) { begun = false; store.offerSkiron(false); led.offer(false); return; }
+        m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); },
+          led, barRow: row => { toolbar.innerRow = row; }, live: () => views.go('live') });
         toolbar.syncPositionsAccess(); heat.invalidate();
       });
       // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.
-      store.offerSkiron(true);
+      store.offerSkiron(true); led.offer(true);
     };
     toolbar.innerOffered = () => inner.open;
-    plus().subscribe(() => { begin(); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });
+    plus().subscribe(() => { begin(); led.offer(inner.open); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });
     begin();
   }
   // The page opens on the coin's Binance perpetual wherever it is read (`defaultMarket`): its series is asked for as the page starts. Giving

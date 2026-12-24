@@ -58,6 +58,8 @@ export interface BarEditorHost {
   openSettings(id: BarControlId, anchor?: HTMLElement): void;
   readonly usage: BarUsageTracker;
   onEditingChange(editing: boolean): void;
+  /** A switch of the bottom bar, for the members who have something to switch there; it holds at once, whatever becomes of the draft. */
+  row?(again: () => void): HTMLElement | null;
   /** Whether browser WebMCP agents are allowed to read local usage summaries (tab-local opt-in). */
   getShareUsageWithAgent(): boolean;
   setShareUsageWithAgent(on: boolean): void;
@@ -915,6 +917,7 @@ export class BarEditor {
       }
     }
     sections.push(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Off the bar') }), tray));
+    const row = this.host.row?.(() => { this.#renderBody(); }); if (row) sections.push(el('div', { class: 'bar-ed-sec' }, el('h4', { textContent: t('Bottom bar') }), row));
     body.replaceChildren(...sections);
   }
 

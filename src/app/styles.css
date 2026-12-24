@@ -288,6 +288,9 @@ html[data-layout="desktop"] .statusbar { display: flex; }
 .statusbar .status-venues[data-state="none"] { color: var(--warn); font-weight: 600; }
 .statusbar .status-save[data-state="off"], .statusbar .status-save[data-state="failed"] { color: var(--warn); }
 .statusbar .status-save[data-state="failed"] { font-weight: 600; }
+/* The place of a wide display in the bar's middle, for the members' features that have one (status-led.ts): dark glass until they draw on it, as tall as the bar inside. */
+.statusbar .status-led { flex: none; height: 24px; margin: -2px 0; border-radius: 2px; background: #0b0e0c; }
+.statusbar .status-led[hidden] { display: none; }
 .statusbar .status-controls { display: inline-flex; align-items: center; gap: 6px; }
 .statusbar .status-controls button { padding: 0 6px; min-height: 20px; font-size: 11px; }
 .statusbar .status-controls .led-btn { padding-left: 18px; }
