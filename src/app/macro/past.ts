@@ -23,11 +23,11 @@ export interface PastOf {
   readonly tags: readonly Tag[];
   /** The lines its author drew; readings to write at its scale where round numbers would not do, the ones that matter most first. */
   readonly marks: readonly number[]; readonly steps?: readonly number[];
-  /** Equal steps are equal numbers, equal multiples, or equal growth of what is read as a change (+100 % is a doubling). */
-  readonly scale: 'even' | 'multiple' | 'change';
+  /** Equal steps are equal numbers, equal multiples, or equal growth of what is read as a change (+100 % is a doubling); `near` spreads what lies close to the first of its author's lines, where only the side of it counts. */
+  readonly scale: 'even' | 'multiple' | 'change' | 'near';
   say(v: number): string;
-  /** What is drawn in the upper row, the price first; and the name of the lower, with a shorter one for where it has no room. */
-  readonly upper: readonly string[]; readonly lower: readonly [string, string];
+  /** The lines the chart draws over the price for it, by day; what stands in the upper row by name, the price first; and the name of the lower, with a shorter one for where it has no room. */
+  readonly over: readonly ArrayLike<number>[]; readonly upper: readonly string[]; readonly lower: readonly [string, string];
 }
 export interface Box { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }
 /** A word of the picture: `x` is its left edge, `y` its middle. */
@@ -79,7 +79,8 @@ export function roundsOf(lo: number, hi: number, px: number, multiple: boolean, 
 
 /** Where everything stands in a picture `w` px wide; null before it knows three days. `wide` measures a text. */
 export function pastOf(q: PastOf, w: number, wide: (text: string, bold?: boolean) => number): Past | null {
-  const { days, read, scale, say } = q, n = Math.min(days.n, read.length), least = scale === 'multiple' ? 0 : scale === 'change' ? -1 : -Infinity, on = (v: number | undefined): v is number => Number.isFinite(v) && v! > least, f = scale === 'multiple' ? Math.log : scale === 'change' ? Math.log1p : (v: number): number => v;
+  const { days, read, scale, say } = q, n = Math.min(days.n, read.length), least = scale === 'multiple' ? 0 : scale === 'change' ? -1 : -Infinity, on = (v: number | undefined): v is number => Number.isFinite(v) && v! > least, mid = q.marks[0] ?? 0;
+  const f = scale === 'multiple' ? Math.log : scale === 'change' ? Math.log1p : scale === 'near' ? (v: number): number => Math.sign(v - mid) * Math.sqrt(Math.abs(v - mid)) : (v: number): number => v;
   let first = 0; while (first < n && !on(read[first])) first++; if (first > n - 3 || !(w > 200)) return null;
   const day = Math.min(q.day, n - 1), shown = on(read[day]) ? read[day]! : NaN, tags = q.tags.filter(g => g.day >= first && g.day < n && on(g.v));
 
@@ -91,8 +92,8 @@ export function pastOf(q: PastOf, w: number, wide: (text: string, bold?: boolean
 
   // The numbers at the left: round prices, the author's lines, and round readings only where those leave the scale open.
   const prices = roundsOf(p0, p1, tall, true, 26).map((v): Level => ({ v, y: priceY(v), text: `$${axisPrice(v)}` })), marks = q.marks.filter(on).map((v): Level => ({ v, y: readY(v), text: plain(say(v)) })), levels: Level[] = [];
-  const back = scale === 'multiple' ? Math.exp : scale === 'change' ? Math.expm1 : (v: number): number => v;
-  for (const v of q.steps?.filter(on) ?? roundsOf(back(lo), back(hi), readTall, scale === 'multiple', 32)) { const y = readY(v), text = plain(say(v)); if (y > READ[0] && y < READ[1] && ![...marks, ...levels].some(m => Math.abs(m.y - y) < 28 || m.text === text)) levels.push({ v, y, text }); }
+  const back = scale === 'multiple' ? Math.exp : scale === 'change' ? Math.expm1 : scale === 'near' ? (v: number): number => mid + Math.sign(v) * v * v : (v: number): number => v, nought = scale === 'multiple' ? plain(say(0)) : '';
+  for (const v of q.steps?.filter(on) ?? roundsOf(back(lo), back(hi), readTall, scale === 'multiple', 32)) { const y = readY(v), text = plain(say(v)); if (y > READ[0] && y < READ[1] && text !== nought && ![...marks, ...levels].some(m => Math.abs(m.y - y) < 28 || m.text === text)) levels.push({ v, y, text }); }
   // Of two lines of its author's too near each other, the first keeps its number.
   for (let i = 1; i < marks.length; i++) if (marks.slice(0, i).some(m => m.text && Math.abs(m.y - marks[i]!.y) < 12)) marks[i] = { ...marks[i]!, text: '' };
   const beside = { word: q.when, price: macroPrice(days.c[day]!), read: Number.isFinite(shown) ? say(shown) : '' };
@@ -104,12 +105,13 @@ export function pastOf(q: PastOf, w: number, wide: (text: string, bold?: boolean
   const runs = (b: Box, high: (i: number) => number, low: (i: number) => number): boolean => { if (b.x1 < left || b.x0 > right) return false; for (let i = dayAt(b.x0), last = dayAt(b.x1); i <= last; i++) if (high(i) < b.y1 && low(i) > b.y0) return true; return false; };
 
   // The great days, and the years at them: the largest turns first, a year once on each side, over the high or under the low, or to that side of it where nothing
-  // stands in its way: no other year, no dot, not the price, and no other hair line but at its very edge, where the word cuts it.
-  const bare = tags.map(tag => ({ tag, x: x(tag.day), top: priceY(tag.p), foot: readY(tag.v) })), years = new Map<Tag, Word>(), said = new Set<string>(), short = right - left < 260;
-  const free = (word: Word, own: Tag): boolean => { const b = boxOf(word); return b.x0 >= left - 3 && b.x1 <= right + 7 && !bare.some(o => meets(b, { x0: o.x - 4, x1: o.x + 4, y0: o.top - 4, y1: o.top + 4 }) || (o.tag !== own && o.x > b.x0 + 3 && o.x < b.x1 - 3 && o.top < b.y1)) && ![...years.values()].some(o => meets(boxOf(o, 3), b)) && !runs(b, i => priceY(days.h[i]!), i => priceY(days.l[i]!)); };
+  // stands in its way: no other year, no dot, not the price, and no other hair line but at its very edge, where the word cuts it. A line over the price is left free too
+  // where there is a choice.
+  const bare = tags.map(tag => ({ tag, x: x(tag.day), top: priceY(tag.p), foot: readY(tag.v) })), years = new Map<Tag, Word>(), said = new Set<string>(), short = right - left < 260, over = q.over.map(l => (i: number): number => l[i]! > 0 ? priceY(l[i]!) : -99);
+  const free = (word: Word, own: Tag, all: boolean): boolean => { const b = boxOf(word); return b.x0 >= left - 3 && b.x1 <= right + 7 && !bare.some(o => meets(b, { x0: o.x - 4, x1: o.x + 4, y0: o.top - 4, y1: o.top + 4 }) || (o.tag !== own && o.x > b.x0 + 3 && o.x < b.x1 - 3 && o.top < b.y1)) && ![...years.values()].some(o => meets(boxOf(o, 3), b)) && !runs(b, i => priceY(days.h[i]!), i => priceY(days.l[i]!)) && !(all && over.some(y => runs(b, y, y))); };
   for (const s of [...bare].sort((a, b) => b.tag.size - a.tag.size)) {
     const { tag } = s, year = String(new Date(days.from + tag.day * DAY).getUTCFullYear()), text = short ? `’${year.slice(2)}` : year, width = wide(text), key = tag.side + year; if (said.has(key)) continue;
-    const word = [s.x - width / 2, s.x + 3 - width, s.x - 3].map((at): Word => ({ text, w: width, x: at, y: s.top + (tag.side === 'high' ? -10 : 11) })).find(o => free(o, tag)); if (word) { years.set(tag, word); said.add(key); }
+    const near = [s.x - width / 2, s.x + 3 - width, s.x - 3].map((at): Word => ({ text, w: width, x: at, y: s.top + (tag.side === 'high' ? -10 : 11) })), word = near.find(o => free(o, tag, true)) ?? near.find(o => free(o, tag, false)); if (word) { years.set(tag, word); said.add(key); }
   }
   const spots = bare.map((s): Spot => { const year = years.get(s.tag) ?? null; return { ...s, year, from: year && s.tag.side === 'low' ? year.y + 7 : s.top }; });
   const every = [1, 2, 4, 5, 10].find(k => k * 365.25 / (n - first) * (right - left) >= wide('2000') + 9) ?? 20, axis: Word[] = [];
@@ -144,8 +146,8 @@ const FACE = 'ui-sans-serif, system-ui, sans-serif', FONT = `11px ${FACE}`, BOLD
 /** Measures texts as the picture writes them. */
 export const measures = (g: CanvasRenderingContext2D) => (text: string, bold = false): number => { g.font = bold ? BOLD : FONT; return g.measureText(text).width; };
 
-/** What the painter needs besides the plan: the theme, the indicator's own colour, and the lines the chart draws over the price for it. */
-export interface PastLook { readonly palette: Palette; readonly ink: string; readonly over: readonly ArrayLike<number>[] }
+/** What the painter needs besides the plan: the theme, and the indicator's own colour. */
+export interface PastLook { readonly palette: Palette; readonly ink: string }
 
 /** A line over many days on few pixels: in each column of them from where it comes in to where it leaves, by way of its lowest and highest, so that no peak is lost. */
 function trace(g: CanvasRenderingContext2D, s: Past, a: number, b: number, low: (i: number) => number, high: (i: number) => number, end: (i: number) => number): void {
@@ -171,7 +173,7 @@ const step = (at: number, from: number, to: number): number => 1 - (1 - Math.max
  * them, one after the other; those readings then go over to the two columns, all at once; and at last today's line runs through these.
  */
 export function paintPast(g: CanvasRenderingContext2D, q: PastOf, s: Past, look: PastLook, at = 1): void {
-  const { palette: p, ink, over } = look, { days, read, since } = q, inks = heatInks(p), inkOf = (side: Side): string => side === 'high' ? inks.high : inks.low, known = (day: number): boolean => day >= since;
+  const { palette: p, ink } = look, { days, read, since, over } = q, inks = heatInks(p), inkOf = (side: Side): string => side === 'high' ? inks.high : inks.low, known = (day: number): boolean => day >= since;
   const fallen = (o: Spot): number => { const from = 0.42 * (o.x - s.left) / (s.right - s.left); return step(at, from, from + 0.18); }, gone = step(at, 0.6, 0.9), through = step(at, 0.86, 1);
   const word = (o: Word, bold = false): void => { g.font = bold ? BOLD : FONT; g.fillText(o.text, o.x, o.y + 0.5); }, line = (x0: number, y0: number, x1: number, y1: number): void => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }, level = (y: number): void => line(s.left, Math.round(y) + 0.5, s.right, Math.round(y) + 0.5);
   const inside = ([top, foot]: readonly [number, number], draw: () => void): void => { g.save(); g.beginPath(); g.rect(s.left - 1, top, s.right - s.left + 3, foot - top); g.clip(); draw(); g.restore(); };
@@ -181,13 +183,13 @@ export function paintPast(g: CanvasRenderingContext2D, q: PastOf, s: Past, look:
   g.strokeStyle = p.muted; g.globalAlpha = 0.16; for (const l of [...s.prices, ...s.levels]) level(l.y); g.globalAlpha = 0.75; g.setLineDash([3, 3]); for (const l of s.marks) level(l.y); g.setLineDash([]); g.globalAlpha = 1;
   g.font = FONT; g.textAlign = 'right'; for (const l of [...s.prices, ...s.levels, ...s.marks]) { g.fillStyle = s.marks.includes(l) ? p.text : p.muted; g.fillText(l.text, s.left - 6, l.y + 0.5); } g.textAlign = 'left'; g.fillStyle = p.muted; for (const o of s.axis) word(o);
 
-  // From each great day of the price down to what was read on it, past the years.
+  // From each great day of the price down to what was read on it.
   for (const o of s.spots) { g.strokeStyle = inkOf(o.tag.side); g.globalAlpha = known(o.tag.day) ? 0.6 : 0.33; line(o.x, o.from, o.x, o.from + (o.foot - o.from) * fallen(o)); } g.globalAlpha = 1;
-  g.fillStyle = p.text; for (const { year } of s.spots) if (year) { clear(g, () => g.rect(year.x - 1, year.y - 6, year.w + 2, 12)); word(year); }
 
   // The lines the chart draws for this indicator, and over them the price they are drawn on.
   inside(PRICE, () => { g.strokeStyle = ink; g.lineWidth = 1.3; over.forEach((l, k) => { const y = (i: number): number => l[i]! > 0 ? s.priceY(l[i]!) : NaN; g.setLineDash(k ? [4, 3] : []); trace(g, s, s.first, s.n, y, y, y); }); });
   g.strokeStyle = p.muted; g.lineWidth = 1.2; trace(g, s, s.first, s.n, i => s.priceY(days.l[i]!), i => s.priceY(days.h[i]!), i => s.priceY(days.c[i]!));
+  g.fillStyle = p.text; for (const { year } of s.spots) if (year) { clear(g, () => g.rect(year.x - 0.5, year.y - 5.5, year.w + 1, 11)); word(year); }
 
   // What was read: faint until the day its rule was published, for nobody could read it before.
   const own = (i: number): number => q.scale === 'multiple' && !(read[i]! > 0) ? NaN : s.readY(read[i]!), day = Math.max(s.first, Math.min(s.n, since));

@@ -51,6 +51,9 @@ test('the best-known readings are where the world has them', () => {
   assert.ok(read('thermo', '2017-12-17') > 40);
 });
 
+test('computing power is said in the unit of its time, not in millionths of today’s', () => {
+  const { say } = indicator('hashrate')!; assert.deepEqual([4.4e6, 27e9, 4.24e12, 1.5e15, 899e18, 1.04e21].map(say), ['4.4 MH/s', '27 GH/s', '4.24 TH/s', '1.5 PH/s', '899 EH/s', '1040 EH/s']);
+});
 test('only Bitcoin has its chain; every other coin has what its price alone gives', () => {
   const x = input(eth);
   for (const i of INDICATORS) { if (!hasFor(i, 'ETH')) { assert.ok(i.chain.length || i.btc); continue; } assert.equal(i.make(x).read.length, eth.n); }

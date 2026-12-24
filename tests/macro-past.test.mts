@@ -10,9 +10,9 @@ import { turnsOf } from '../src/app/macro/turns.ts';
 /** Bitcoin's days up to one of them, and readings made up for this: the price against its mean of 200 days, that as a change, and one that swings between 0 and 100. */
 const all = readPrices(JSON.parse(readFileSync('src/app/public/macro/prices/BTC.json', 'utf8')))!.days, dayOn = (y: number, m = 0, d = 1): number => (Date.UTC(y, m, d) - all.from) / DAY;
 const cut = (n: number): Days => ({ ...all, n }), mean = Float64Array.from({ length: all.n }, (_, i) => i < 199 ? NaN : all.c[i]! / (all.c.subarray(i - 199, i + 1).reduce((a, b) => a + b, 0) / 200));
-const swing = mean.map(v => 100 * v / (1 + v)), growth = mean.map(v => v * v - 1), wide = (text: string): number => text.length * 6;
-const of = (read: Float64Array, more: Partial<PastOf> = {}, n = all.n): PastOf => { const days = cut(n), scale = more.scale ?? 'multiple'; return { days, read, day: n - 1, when: 'now', since: 0, tags: tagsOf(turnsOf(days, GREAT), read, n, scale === 'multiple'), marks: [1], scale, say: v => `×${v.toFixed(2)}`, upper: ['Price', 'Mean of 200 days'], lower: ['Price ÷ mean of 200 days', 'Price ÷ mean'], ...more }; };
-const CASES: [string, PastOf][] = [['a price against its line', of(mean)], ['one between 0 and 100', of(swing, { scale: 'even', marks: [30, 70], say: v => v.toFixed(0) })], ['a growth', of(growth, { scale: 'change', marks: [0], say: v => `${(v * 100).toFixed(0)} %` })], ['published late', of(mean, { since: dayOn(2018, 5) })], ['published lately', of(swing, { scale: 'even', marks: [30, 70], since: dayOn(2025, 2) })], ['a day of the past', of(mean, { day: dayOn(2021, 3), when: 'Apr 2021' })], ['cut in 2016', of(mean, {}, dayOn(2016))], ['cut in 2022', of(swing, { scale: 'even', marks: [30, 70] }, dayOn(2022, 6))]];
+const swing = mean.map(v => 100 * v / (1 + v)), growth = mean.map(v => v * v - 1), hugs = mean.map(v => 1 + Math.log(v) ** 3 / 20), line = mean.map((v, i) => all.c[i]! / v), wide = (text: string): number => text.length * 6;
+const of = (read: Float64Array, more: Partial<PastOf> = {}, n = all.n): PastOf => { const days = cut(n), scale = more.scale ?? 'multiple'; return { days, read, day: n - 1, when: 'now', since: 0, tags: tagsOf(turnsOf(days, GREAT), read, n, scale === 'multiple'), marks: [1], scale, say: v => `×${v.toFixed(2)}`, over: [line], upper: ['Price', 'Mean of 200 days'], lower: ['Price ÷ mean of 200 days', 'Price ÷ mean'], ...more }; };
+const CASES: [string, PastOf][] = [['a price against its line', of(mean)], ['one between 0 and 100', of(swing, { scale: 'even', marks: [30, 70], say: v => v.toFixed(0) })], ['a growth', of(growth, { scale: 'change', marks: [0], say: v => `${(v * 100).toFixed(0)} %` })], ['one that keeps close to 1', of(hugs, { scale: 'near', steps: [1.1, 0.9, 1.4] })], ['published late', of(mean, { since: dayOn(2018, 5) })], ['published lately', of(swing, { scale: 'even', marks: [30, 70], since: dayOn(2025, 2) })], ['a day of the past', of(mean, { day: dayOn(2021, 3), when: 'Apr 2021' })], ['cut in 2016', of(mean, {}, dayOn(2016))], ['cut in 2022', of(swing, { scale: 'even', marks: [30, 70] }, dayOn(2022, 6))]];
 const WIDTHS = [328, 440, 700], each = (look: (s: Past, q: PastOf, name: string) => void): void => { for (const [name, q] of CASES) for (const w of WIDTHS) { const s = pastOf(q, w, wide); assert.ok(s, name); look(s, q, `${name}, ${w} px`); } };
 const inside = (b: Box, s: Past): boolean => b.x0 >= 0 && b.x1 <= s.w + 0.01 && b.y0 >= -1 && b.y1 <= PAST_H + 1;
 
@@ -47,6 +47,11 @@ test('the years: each at its own dot, a high’s over it and a low’s under it,
     }
   });
 });
+test('a year steps aside for a line over the price where it can, and stays at its dot where it cannot', () => {
+  const n = 1000, c = Float64Array.from({ length: n }, (_, i) => 100 * 4 ** (1 - Math.abs(i - 500) / 500)), days: Days = { ...all, n, o: c, h: c, l: c, c }, tags = [{ day: 500, side: 'high' as const, p: 400, size: 2, v: 5 }], past = (over: Float64Array[]): Past => pastOf(of(c, { days, tags, over }, n), 440, wide)!;
+  const free = past([]).spots[0]!; let at = 400; while (past([]).priceY(at) > free.year!.y) at *= 1.001; const from = (day: number): Float64Array => c.map((_, i) => i < day ? NaN : at);
+  assert.ok(Math.abs(free.year!.x + free.year!.w / 2 - free.x) < 1e-9); const aside = past([from(515)]); assert.ok(aside.spots[0]!.year!.x + aside.spots[0]!.year!.w <= aside.x(515)); assert.deepEqual(past([from(0)]).spots[0]!.year, free.year);
+});
 test('the scales: round numbers, the lines its author drew, and room between any two numbers', () => {
   each((s, q, name) => {
     for (const rows of [s.prices, [...s.levels, ...s.marks]]) { const ys = rows.filter(l => l.text).map(l => l.y).sort((a, b) => a - b); ys.forEach((y, i) => { if (i) assert.ok(y - ys[i - 1]! >= 12, `${name}: ${rows.map(l => l.text)}`); }); }
@@ -54,6 +59,10 @@ test('the scales: round numbers, the lines its author drew, and room between any
   });
   const even = pastOf(CASES[1]![1], 440, wide)!, grown = pastOf(CASES[0]![1], 440, wide)!, change = pastOf(CASES[2]![1], 440, wide)!, near = (a: number, b: number): void => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
   near(even.readY(30) - even.readY(40), even.readY(60) - even.readY(70)); near(grown.readY(1) - grown.readY(2), grown.readY(4) - grown.readY(8)); near(change.readY(0) - change.readY(1), change.readY(1) - change.readY(3)); near(grown.priceY(1) - grown.priceY(10), grown.priceY(1000) - grown.priceY(10_000));
+  // Close to the author's line a little is a lot, on both sides of it alike.
+  const hug = pastOf(CASES[3]![1], 440, wide)!; near(hug.readY(1) - hug.readY(1.01), hug.readY(0.99) - hug.readY(1)); near(hug.readY(1) - hug.readY(1.04), 2 * (hug.readY(1) - hug.readY(1.01)));
+  // A number whose own writing calls it nothing says nothing where equal steps are multiples.
+  assert.ok(pastOf(of(mean.map(v => v / 1000), { say: v => v.toFixed(2), marks: [] }), 440, wide)!.levels.every(l => l.text !== '0'));
   // Two of an author's lines on top of each other: both are drawn, one is numbered.
   assert.deepEqual(pastOf(of(swing, { scale: 'even', marks: [30, 31, 70] }), 440, wide)!.marks.map(l => l.text), ['×30', '', '×70']); assert.deepEqual(pastOf(of(mean, { steps: [0.3, 0.9, 3], marks: [1] }), 440, wide)!.levels.map(l => l.v), [0.3, 3], 'and of the steps asked for, those with room');
 });
@@ -81,7 +90,7 @@ test('the day its rule was published is marked where a word can say so, over no 
     const s = pastOf(q, w, wide)!, o = s.published; if (q.since <= s.first) { assert.equal(o, null, name); continue; } if (!o) continue; const b = boxOf(o.word); assert.equal(o.x, s.x(q.since)); assert.ok(inside(b, s) && !meets(b, boxOf(s.lower)), name); assert.ok(o.word.x > o.x || o.word.x + o.word.w < o.x, name);
     for (const spot of s.spots) assert.ok(!meets(b, { x0: spot.x - 4, x1: spot.x + 4, y0: spot.foot - 4, y1: spot.foot + 4 }), name); for (let i = Math.max(s.first, s.dayAt(b.x0)); i <= s.dayAt(b.x1); i++) { const y = s.readY(q.read[i]!); assert.ok(y >= b.y1 || y <= b.y0, `${name}, ${w} px: over the reading`); }
   }
-  assert.ok(pastOf(CASES[3]![1], 440, wide)!.published); assert.equal(pastOf(of(mean, { since: -1 }), 440, wide)!.published, null, 'no date is known: nothing is marked');
+  assert.ok(pastOf(CASES[4]![1], 440, wide)!.published); assert.equal(pastOf(of(mean, { since: -1 }), 440, wide)!.published, null, 'no date is known: nothing is marked');
 });
 test('the rows are named inside the picture: a line without room for its name goes unnamed, the lower row takes its short name', () => {
   each((s, _q, name) => { for (const o of [...s.upper, s.lower]) assert.ok(inside(boxOf(o), s), `${name}: ${o.text}`); assert.equal(s.upper[0]!.text, 'Price'); s.upper.forEach((o, i) => { if (i) assert.ok(o.x > s.upper[i - 1]!.x + s.upper[i - 1]!.w + 12); }); });

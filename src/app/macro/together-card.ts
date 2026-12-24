@@ -4,7 +4,7 @@ import { isCoarse } from '../device.ts';
 import { heading, note, openPanel } from '../ui.ts';
 import { OFF_BY, RUNS_ON, TOO_ROUGH, UNTOLD } from './ahead.ts';
 import { DAY } from './candles.ts';
-import { PastPicture, publishedLong, recordOf, toggle } from './cards.ts';
+import { PastPicture, publishedLong, recordOf, standsWords, toggle } from './cards.ts';
 import { INDICATORS, groupName, indicator, leansOf } from './catalog.ts';
 import { dayWords, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
@@ -41,7 +41,7 @@ class Recipe {
   #words(): void {
     const i = indicator(this.#near), r = i ? this.page.ready(i.id) : null; this.said.disabled = !r; if (!i || !r) { this.said.textContent = isCoarse() ? t('Each mark is one signal. Touch it for its name.') : t('Each mark is one signal. Point at it for its name.'); return; }
     const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!;
-    this.said.replaceChildren(el('b', { textContent: i.name() }), ` ${Number.isFinite(v) ? i.say(v) : '–'}${Number.isFinite(place) ? `, ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}${leansOf(i.id) < 0 ? ` (${t('high means the price is low, so it is turned round')})` : ''}`);
+    this.said.replaceChildren(el('b', { textContent: i.name() }), ` ${Number.isFinite(v) ? i.say(v) : '–'}${Number.isFinite(place) ? `, ${standsWords(r, day)}` : ''}${leansOf(i.id) < 0 ? ` (${t('high means the price is low, so it is turned round')})` : ''}`);
   }
   turn(): void {
     const { page } = this, now = page.allOn(), inks = heatInks(page.palette); this.root.classList.toggle('none', !now); if (!now) return;
@@ -65,7 +65,7 @@ export function openAll(page: MacroPage, at: HTMLElement): void {
       const r = page.make(TOGETHER), now = page.allOn(), { look } = page, key = `${r ? page.days.n : 0}|${now?.day}|${now?.read}|${look.face}|${look.light}|${look.back}|${page.palette.label}`; if (key === seen) return !!r; const first = !seen.startsWith(String(page.days.n)); seen = key;
       recipe.turn(); dial.turn(look, now, look.back ? page.allOn(look.back) : null); if (!r) { words.textContent = t('Loading its past…'); return false; }
       if (!now) { words.textContent = t('On this day not all four had a year behind them.'); agree.textContent = ''; return true; }
-      words.replaceChildren(el('b', { textContent: t('{n} of 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${t('higher than {share} of the days before', { share: shareText(now.place) })}` : ''}`);
+      words.replaceChildren(el('b', { textContent: t('{n} of 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${standsWords(r, now.day)}` : ''}`);
       const span = spanOn(page.votes!, now.day)!; agree.textContent = `${t('On this day the four lie between {low} ({lowName}) and {high} ({highName}), closer together than on {share} of the days before.', { low: hundred(span.from), lowName: groupName(span.low), high: hundred(span.to), highName: groupName(span.high), share: shareText(span.closer) })} ${t('Four votes are hardly more than one opinion, though: all of them are made with the same price, and they mostly rise and fall together.')}`;
       past.fill(r, now.day); if (first) record.replaceChildren(...recordOf(r, page)); return true;
     };

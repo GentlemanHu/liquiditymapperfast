@@ -28,7 +28,7 @@ export class Cards {
     if (!id || !at) { this.#hover?.hide(); return; }
     const i = indicator(id); if (!i) return;
     const r = this.page.ready(id), day = r ? knownDay(r.made.read, this.page.day) : this.page.day, box = at.getBoundingClientRect(), lines: InfoLine[] = [{ text: i.name(), bold: true }, { text: i.asks(), color: 'muted', wrap: true }];
-    if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) lines.push({ label: t('Higher than'), text: t('{share} of the days before', { share: shareText(place) }) }, ...this.#marks(id)); }
+    if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) { const ever = everOf(r.made.read, day); lines.push(ever ? { text: ever === 'high' ? t('Higher than ever before') : t('Lower than ever before') } : { label: t('Higher than'), text: t('{share} of the days before', { share: shareText(Math.min(0.994, place)) }) }, ...this.#marks(id)); } }
     else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
     lines.push({ label: t('Published'), text: published(i) });
     if (r && r.since > 0 && day < r.since) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights.'), color: 'muted', wrap: true });
@@ -62,7 +62,7 @@ export class Cards {
       const fill = (): boolean => {
         const r = this.page.make(id); if (!r) return false;
         const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!, key = `${day} ${this.page.days.n} ${v} ${this.page.palette.label}`; this.#turn(dial); if (key === seen) return true; seen = key;
-        words.replaceChildren(el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}`);
+        words.replaceChildren(el('b', { textContent: Number.isFinite(v) ? i.say(v) : '–' }), ` ${dayWords(this.page.allDays.from + day * DAY)}${Number.isFinite(place) ? ` · ${standsWords(r, day)}` : ''}`);
         picture.fill(r, day); if (days !== this.page.days.n) { days = this.page.days.n; record.replaceChildren(...recordOf(r, this.page)); } return true;
       };
       const s = this.page.settings.state, draw = toggle(t('Draw it'), s.on.includes(id), on => this.page.setOn(id, on)), pin = toggle(t('Keep in the bar'), s.pins.includes(id), on => this.page.setPin(id, on));
@@ -111,6 +111,8 @@ export class Cards {
   }
 }
 
+/** Readings that say little on an even scale: those that keep close to the 1 between gain and loss, or between more and less, and growth, which goes by doublings; and the second line of a rule that has two. */
+const NEAR = { scale: 'near', steps: [1.1, 0.9, 1.4] } as const, SCALES: Readonly<Record<string, Partial<Pick<PastOf, 'scale' | 'steps' | 'marks'>>>> = { sopr: NEAR, sthsopr: NEAR, hash: NEAR, pace: { scale: 'change', steps: [1, 3, 9] }, ma2y: { marks: [1, 5] } };
 /**
  * The picture a pop-up opens with (past.ts) and its numbers in words. The day pointed at is shown in both rows, and near a great high or low that one;
  * what a finger has shown stays until it touches elsewhere. The picture itself is drawn once and kept: what a pointer adds lies over it.
@@ -131,11 +133,9 @@ export class PastPicture {
   fill(r: Ready, day: number): void {
     const { page } = this, { i, made } = r, { days, allDays } = page, multiple = !!i.log || i.over, tags = tagsOf(page.turnsFrom(GREAT), made.read, days.n, multiple), lines = i.over ? made.lines.slice(0, i.id === 'picycle' ? 2 : 1) : [], [line, second] = lines, at = days.from + day * DAY;
     // A line over the price is read as the price against it, and the Pi Cycle as one of its two lines against the other: the lower row's name says which.
-    const name = !line ? i.name() : second ? t('{line} ÷ {other}', { line: line.name, other: second.name }) : t('Price ÷ {line}', { line: line.name });
-    // The rainbow is read by its bands and four years' growth by doublings, where even steps of the reading would say little.
-    const steps = made.bands ? [0, 4, 8].map(k => Math.sqrt(made.bands![k]! * made.bands![k + 1]!)) : i.id === 'pace' ? [1, 3, 9] : null;
-    this.#r = r; this.#from = { days, read: made.read, day, when: page.day === allDays.n - 1 ? t('now') : nearDay(at, allDays.from + (allDays.n - 1) * DAY), since: r.since, tags, marks: i.over ? [1] : i.marks ?? [], ...(steps ? { steps } : {}), scale: multiple ? 'multiple' : i.id === 'pace' ? 'change' : 'even', say: i.say, upper: [t('Price'), ...lines.map(l => l.name)], lower: [name, i.short()] };
-    this.#look = { palette: page.palette, ink: page.colorOf(i), over: lines.map(l => l.data) };
+    const name = !line || made.bands ? i.name() : second ? t('{line} ÷ ({other})', { line: line.name, other: second.name }) : t('Price ÷ {line}', { line: line.name });
+    this.#r = r; this.#from = { days, read: made.read, day, when: page.day === allDays.n - 1 ? t('now') : nearDay(at, allDays.from + (allDays.n - 1) * DAY), since: r.since, tags, marks: i.over ? [1] : i.marks ?? [], scale: multiple ? 'multiple' : 'even', say: i.say, over: lines.map(l => l.data), upper: [t('Price'), ...lines.map(l => l.name)], lower: [name, i.short()], ...(made.bands ? { steps: [0, 4, 8].map(k => Math.sqrt(made.bands![k]! * made.bands![k + 1]!)) } : SCALES[i.id]) };
+    this.#look = { palette: page.palette, ink: page.colorOf(i) };
     const v = made.read[day]!, words = tags.length < 2 ? '' : tagsSaid(tags, i.say); setHidden(this.#said, !words); this.#said.textContent = words && `${words} ${t('Which days they were is known only afterwards.')}`; this.#canvas.setAttribute('aria-label', `${i.name()}, ${dayWords(at)}: ${Number.isFinite(v) ? i.say(v) : '–'}. ${words}`); this.#draw();
   }
   #draw(): void {
@@ -159,6 +159,12 @@ export class PastPicture {
     (this.#card ??= new HoverCard()).show([...(spot ? [{ text: spot.tag.side === 'high' ? t('Great high') : t('Great low'), bold: true }] : []), { label: dayWords(days.from + day * DAY), text: macroPrice(spot ? spot.tag.p : days.c[day]!) }, { label: r.i.short(), text: Number.isFinite(v) ? r.i.say(v) : '–' }, ...(day < r.since ? [{ text: t('Before its rule was published.'), color: 'muted' as const, wrap: true }] : [])], e.clientX, e.clientY);
   }
 }
+/** Whether a reading stood higher, or lower, than on every day before it. */
+function everOf(read: ArrayLike<number>, day: number): 'high' | 'low' | null {
+  const v = read[day]!; let high = true, low = true; for (let i = 0; i < day && (high || low); i++) { if (read[i]! >= v) high = false; if (read[i]! <= v) low = false; } return high === low ? null : high ? 'high' : 'low';
+}
+/** Where a reading stands among those before it. All of them is said only where it is all. */
+export function standsWords(r: Ready, day: number): string { const ever = everOf(r.made.read, day); return ever ? ever === 'high' ? t('higher than ever before') : t('lower than ever before') : t('higher than {share} of the days before', { share: shareText(Math.min(0.994, r.place[day]!)) }); }
 /** What a reading's extremes were followed by, as the cases they are. */
 export function recordOf(r: Ready, page: MacroPage): HTMLElement[] {
   const { days } = page, out: HTMLElement[] = [heading(t('Its record'))], all = (['high', 'low'] as const).map(side => ({ side, cases: casesOf(r.place, days, side, r.since) }));
@@ -167,13 +173,14 @@ export function recordOf(r: Ready, page: MacroPage): HTMLElement[] {
     if (!cases.length) continue;
     const known = cases.filter(c => c.known), shown = cases.slice(-6);
     const head = side === 'high' ? t('Among its highest twentieth so far') : t('Among its lowest twentieth so far');
-    const count = r.since < 0 ? tn(cases.length, '{n} time', '{n} times') : t('{known} of {n} since it was published', { known: known.length, n: cases.length });
-    out.push(el('p', { class: 'mc-case-head' }, el('b', { textContent: head }), el('span', { textContent: count })), el('table', { class: 'mc-cases' }, el('tbody', {}, ...shown.map(c => caseRow(c, days, page)))));
+    const count = r.since > 0 ? t('{known} of {n} since it was published', { known: known.length, n: cases.length }) : tn(cases.length, '{n} time', '{n} times');
+    out.push(el('p', { class: 'mc-case-head' }, el('b', { textContent: head }), el('span', { textContent: shown.length < cases.length ? t('{count}, the last {n} here', { count, n: shown.length }) : count })), el('table', { class: 'mc-cases' }, el('tbody', {}, ...shown.map(c => caseRow(c, days, page, r.since > 0 && !c.known)))));
   }
   out.push(note(t('Each line is one stretch of days, not a rule: with so few of them, what followed says little about what will follow.'))); return out;
 }
-function caseRow(c: Case, days: Days, page: MacroPage): HTMLElement {
-  const row = el('tr', { class: c.known ? '' : 'early', tip: c.known ? '' : t('Before the rule was published') }, el('td', { textContent: dayWords(days.from + c.day * DAY) }), el('td', { textContent: tn(c.days, '{n} day', '{n} days') }), el('td', { textContent: macroPrice(c.price) }), el('td', { textContent: Number.isFinite(c.after) ? t('{change} a year later', { change: changeText(c.after) }) : t('the year is not over') }));
+/** One case; `early` where it was before the day the rule was published, which only a rule with a date can say. */
+function caseRow(c: Case, days: Days, page: MacroPage, early: boolean): HTMLElement {
+  const row = el('tr', { class: early ? 'early' : '', tip: early ? t('Before the rule was published') : '' }, el('td', { textContent: dayWords(days.from + c.day * DAY) }), el('td', { textContent: tn(c.days, '{n} day', '{n} days') }), el('td', { textContent: macroPrice(c.price) }), el('td', { textContent: Number.isFinite(c.after) ? t('{change} a year later', { change: changeText(c.after) }) : t('the year is not over') }));
   row.onclick = () => { const at = days.from + c.day * DAY; page.chart.go(at - 400 * DAY, at + 500 * DAY); }; return row;
 }
 
@@ -195,7 +202,7 @@ export function publishedLong(i: Indicator): string {
   const { sure } = i.since;
   if (sure === 'old') return t('A rule older than Bitcoin itself: nothing on this chart was used to make it.');
   if (sure === 'none') return `${published(i)}. ${t('Without one, nobody can say which part of its past it was made from, so none of it is marked here.')}`;
-  return `${published(i)}. ${t('What is faint on the chart and dashed on its gauge was before that day: the rule was made knowing it.')}`;
+  return `${sure === 'by' ? t('In print {when}', { when: published(i) }) : published(i)}. ${t('What is faint on the chart and dashed on its gauge was before that day: the rule was made knowing it.')}`;
 }
 
 /** A reading over all its days as a card of the catalogue shows it: solid from the day it was published, with the lines its author drew and the day shown. */
