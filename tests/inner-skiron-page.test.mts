@@ -145,7 +145,7 @@ test('whoever has no pass of the plan meets no word of it: not in the Guide, the
   for (const s of sectionsShown(true, false)) assert.ok(!JSON.stringify(s).includes('Skiron'), `${s.id} names it`);
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'); assert.match(heat, /\n  skiron: SkironOnChart \| null = null;\n/);
   // The room right of "now" and the frame are the page's own without it.
-  assert.match(heat, /return pw < 140 \? null : this\.skiron\?\.block\([^\n]*\) \?\? null; \}/); assert.match(heat, /const size = this\.#blockSize\(state\); if \(!size\) return 0;/, 'no block, no room'); assert.match(heat, /#liveRoom\(span: number\): number \{ return span \* Math\.max\(this\.#liveShare\(\), this\.plotW > 0 \? this\.#blockRoom\([^\n]*\) \/ this\.plotW : 0\); \}/);
+  assert.match(heat, /return pw < 140 \? null : this\.skiron\?\.block\([^\n]*\) \?\? null; \}/); assert.match(heat, /const size = this\.#blockSize\(state, pw\); if \(!size\) return 0;/, 'no block, no room'); assert.match(heat, /#liveRoom\(span: number\): number \{ const pw = this\.plotW; return span \* Math\.max\(this\.#liveShare\(\), pw > 0 \? this\.#blockRoom\([^\n]*\) \/ pw : 0\); \}/);
   assert.match(heat, /if \(this\.skiron \|\| this\.#roomAsked > 0\) this\.#keepRoom\(state, held\);/); assert.match(heat, /margin = this\.skiron \? this\.#liveRoom\(span\) : span \* 0\.08;/);
 });
 
