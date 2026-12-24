@@ -728,9 +728,9 @@ export class MacroChart {
       const wide = Math.max(ctx.measureText(text).width, ctx.measureText(sub).width) + 8; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(end - wide - 3, yy - 9, wide, 31); ctx.globalAlpha = 1;
       ctx.fillStyle = color; ctx.font = BOLD; ctx.fillText(text, end - 7, yy); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(sub, end - 7, yy + 14); ctx.font = BOLD;
     };
-    const coins = (n: number): string => tn(Math.round(n), '{n} coin', '{n} coins', { n: coinsText(n) });
-    say(t('{share} at a loss', { share: shareText(above / all) }), coins(above), 14, inkOf(true));
-    say(t('{share} in profit', { share: shareText(below / all) }), coins(below), ph - 28, inkOf(false));
+    const counted = (n: number): string => tn(Math.round(n), '{n} coin', '{n} coins', { n: coinsText(n) });
+    say(t('{share} at a loss', { share: shareText(above / all) }), counted(above), 14, inkOf(true));
+    say(t('{share} in profit', { share: shareText(below / all) }), counted(below), ph - 28, inkOf(false));
     ctx.restore(); ctx.textAlign = 'left';
   }
   /** How long those words are upright, their ground included. */
