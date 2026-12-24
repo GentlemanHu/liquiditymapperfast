@@ -20,7 +20,7 @@ export const BLOCK_W = 72, BLOCK_W_PHONE = 36, BLOCK_GAP = 6, BLOCK_GAP_PHONE = 
 /** Bars hold words where a step is this high; one of them can come out 2 px lower, a pixel for the gap and one for the rounding. */
 const WORDS_H = 12;
 /** Skiron's mark at its head (px), and the room before its name. */
-const MARK = 13, MARK_GAP = 3;
+const MARK = 14, MARK_GAP = 3;
 
 export interface BlockBar { readonly y0: number; readonly y1: number; readonly buy: number; readonly sell: number; readonly of: SkironBar }
 /** `on`: it stands on its own bar, in ink that reads there; else left of the bars, in the side's colour. */
@@ -146,7 +146,7 @@ export class SkironBlock {
       const x = left + (line.in ?? 0); ctx.font = line.font; ctx.fillStyle = line.ink; ctx.fillText(line.text, x, line.y);
       o.board.claim({ x0: left, x1: x + ctx.measureText(line.text).width, y0: line.y - 1, y1: line.y + 11 });
     }
-    if (signed) paintSkironMark(ctx, left + MARK / 2 - 0.5, top + size / 2 - 0.5, MARK, p);
+    if (signed) paintSkironMark(ctx, left + MARK / 2, Math.floor(top + (size - MARK) / 2) + MARK / 2, MARK, p);
     ctx.restore();
   }
 

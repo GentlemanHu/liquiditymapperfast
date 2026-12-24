@@ -9,6 +9,7 @@ import type { InfoLine } from '../src/app/infobox.ts';
 import type { SkironMap } from '../src/app/inner/files.ts';
 import type { HourLanded } from '../src/app/inner/skiron-landed.ts';
 import { skironBars } from '../src/app/inner/skiron-map.ts';
+import { skironMark } from '../src/app/inner/skiron-mark.ts';
 import { barSpot, blockCard, gapCard, legendWords, pastCard, pastSpot } from '../src/app/inner/skiron-words.ts';
 
 const HOUR = 3_600_000, T = Date.UTC(2026, 11, 22, 14), now = T + 60_000;
@@ -60,4 +61,13 @@ test('no text of Skiron\'s promises anything: never that they will come, a chanc
   for (const s of texts) { assert.doesNotMatch(s, /\bwill\b|\bsignal|accura|predict|forecast|probab|\bchance|\blikely|guarantee|\bhit rate|\$\s?\d/i, s); assert.doesNotMatch(s, /\bgreen\b|\bred\b/i, `a side goes by its colour's name in the theme: ${s}`); }
   // Wherever a share of the hour ahead is told, so is the "if".
   for (const s of texts.filter(x => /\{share\} forced/.test(x))) assert.match(s, /^if liquidations happen: /);
+});
+
+test("its mark is a sail, forced buying's half above forced selling's, and the whole sign where there is room for it", () => {
+  const small = skironMark(14), whole = skironMark(24), top = (svg: string, half: string): number => Number(new RegExp(`class="${half}" d="M[\\d.]+ ([\\d.]+)`).exec(svg)?.[1] ?? NaN), side = (svg: string): number => Number(/viewBox="0 0 (\d+)/.exec(svg)![1]);
+  for (const [svg, size] of [[small, 14], [whole, 24]] as const) {
+    assert.ok(top(svg, 'up') < top(svg, 'down') && top(svg, 'down') < side(svg)); assert.match(svg, new RegExp(`width="${size}" height="${size}"`));
+    assert.match(svg, /class="up"[^>]*fill="var\(--bid\)"/); assert.match(svg, /class="down"[^>]*fill="var\(--ask\)"/); assert.match(svg, /stroke="currentColor"/);
+  }
+  assert.ok(side(small) === 14 && side(whole) === 24, 'each on its own square: a pixel of the mark is a pixel of the screen');
 });

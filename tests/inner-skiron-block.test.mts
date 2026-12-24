@@ -104,7 +104,7 @@ function painted(o: { steps?: number; px?: number; now?: number; map?: SkironMap
 
 test('its head says forced buying\'s share in the buy colour, its foot forced selling\'s in the sell colour, and the two make 100', () => {
   const b = painted(), head = b.said.find(t => /^\d+ %$/.test(t.text) && t.ink === p.bid)!, foot = b.said.find(t => /^\d+ %$/.test(t.text) && t.ink === p.ask)!; for (const words of ['Skiron', 'Next hour', 'forced buying', 'forced selling']) assert.ok(b.texts.join(' ').includes(words), words);
-  const [name, hour] = b.said.filter(t => t.text === 'Skiron' || t.text === 'Next hour') as [Said, Said]; assert.deepEqual([name.text, hour.text], ['Skiron', 'Next hour']); assert.ok(name.y < hour.y && hour.y < head.y && name.x0 >= b.x0 + 6 + 13 + 3, 'its mark stands before the name');
+  const [name, hour] = b.said.filter(t => t.text === 'Skiron' || t.text === 'Next hour') as [Said, Said]; assert.deepEqual([name.text, hour.text], ['Skiron', 'Next hour']); assert.ok(name.y < hour.y && hour.y < head.y && name.x0 >= b.x0 + 6 + 14 + 3, 'its mark stands before the name');
   assert.ok(head.y < 80 && foot.y > b.ph - 40); assert.equal(Number.parseInt(head.text) + Number.parseInt(foot.text), 100);
   // Both sides in one bar: forced buying always next to the axis, forced selling after it.
   const bars = b.boxes.filter(x => (x.ink === p.bid || x.ink === p.ask) && x.h > 1), buy = bars.filter(x => x.ink === p.bid), sell = bars.filter(x => x.ink === p.ask); assert.ok(buy.length > 5 && sell.length > 5); for (const x of buy) assert.ok(Math.abs(x.x + x.w - b.x1) < 1e-9);
