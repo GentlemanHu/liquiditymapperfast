@@ -1226,11 +1226,11 @@ test('on a phone each line of the pop-up of a member closes it and opens its fea
     const body = document.createElement('div') as unknown as FakeElement, went: string[] = [];
     document.body.append(body as unknown as Node);
     const go = (id: string) => () => { went.push(id); };
-    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades'), compass: go('compass') }), tiers: true, ent: () => 10 });
+    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades'), compass: go('compass'), horizon: go('horizon') }), tiers: true, ent: () => 10 });
     pop.build(body as unknown as HTMLElement);
     assert.doesNotMatch(body.textContent, /PnL positions/);
-    for (const id of ['groups', 'history', 'trades', 'compass']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
-    assert.deepEqual(went, ['close', 'groups', 'close', 'history', 'close', 'trades', 'close', 'compass']);
+    for (const id of ['groups', 'history', 'trades', 'compass', 'horizon']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
+    assert.deepEqual(went, ['close', 'groups', 'close', 'history', 'close', 'trades', 'close', 'compass', 'close', 'horizon']);
     pop.destroy(); body.remove();
   } finally { done(); reset(); }
 });

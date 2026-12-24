@@ -144,7 +144,7 @@ const LABELS: Record<PopAction, () => string> = {
  * there, given by the page (main.ts). Absent (a computer, the Plus page), the lines are words. A feature a phone does not have (PnL positions)
  * has no line on one.
  */
-export interface PlusDoors { groups(): void; history(): void; trades(): void; compass(): void }
+export interface PlusDoors { groups(): void; history(): void; trades(): void; compass(): void; horizon(): void }
 let doors: () => PlusDoors | null = () => null;
 export const setPlusDoors = (get: () => PlusDoors | null): void => { doors = get; };
 
@@ -367,7 +367,7 @@ const havingList = (close: () => void, open: PlusDoors | null): HTMLElement => {
     b.dataset.focus = id;
     return el('li', {}, b);
   };
-  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass));
+  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass), door('door-horizon', t('Horizon, in the Macro view'), open.horizon));
 };
 
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
