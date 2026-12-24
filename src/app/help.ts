@@ -205,6 +205,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     title: t('Liquidations'), guide: 'trades',
     tip: t('Positions the exchanges closed by force, as diamonds where the market was: in the sell colour where longs were closed, the buy colour where shorts were, the area in proportion to the size. Hover one for the exchange, the size and the prices.'),
     body: [t('A liquidation is a market order the exchange placed to close a position whose margin ran out, so it is also among the trade bubbles and in the Range panel\'s volume; the diamond says it was forced.'),
+      t('They appear as you zoom in and grow as you come closer, so a wide view keeps its candles clear.'),
       t('Binance, Bybit, OKX and Deribit publish their liquidations; Binance only its largest each second, so a cascade there shows fewer than happened. Hyperliquid, Coinbase and the other exchanges publish none.'),
       t('Bybit reports the price at which the position\'s margin was gone, which can be some way from where the market traded; the diamond is drawn at the price trading when it happened, and the box gives both.')],
   },

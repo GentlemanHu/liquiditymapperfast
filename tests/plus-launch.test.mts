@@ -100,7 +100,7 @@ test('a lock on what Pro adds opens the sheet on that side; a member of Plus is 
     const access = page.body.querySelector('.px-access')!; assert.equal(access.querySelector('.px-amount')!.textContent, '$100 a month'); assert.ok(access.querySelector('.px-subscribe')); assert.equal(access.querySelector('.pt-login'), null); assert.match(access.textContent, /Plus is on in this browser/);
   } finally { done(); }
   const pro = sheet(true, holds(PRO_ENT), PRO_SECTIONS.skiron);
-  try { const access = pro.page.body.querySelector('.px-access')!; assert.match(access.textContent, /Pro is on in this browser\./); assert.equal(access.querySelector('.px-subscribe'), null); } finally { pro.done(); }
+  try { const access = pro.page.body.querySelector('.px-access')!; assert.match(access.textContent, /Pro is on in this browser\./); assert.ok(!access.textContent.includes('Join on Patreon'), 'nothing left to join'); } finally { pro.done(); }
 });
 
 test('off the tiers the presentation is as before: its three sections, no Patreon, no offer', () => {
