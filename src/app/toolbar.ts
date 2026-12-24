@@ -1901,15 +1901,10 @@ export class Toolbar {
       if (!DEFAULT_COLLAPSE_ORDER.includes(deckId)) continue;
       deckEl.dataset.collapsible = '1';
       const title = deckEl.querySelector(':scope > legend')?.textContent?.trim() || deckId;
-      const maxCount = Math.max(1, this.#deckControlIds(deckId).length);
-      const label = el('span', { class: 'deck-collapse-label', textContent: t('Off') });
-      const stack = el('span', { class: 'deck-collapse-stack' },
-        el('span', { class: 'deck-collapse-sizer', ariaHidden: 'true', textContent: t('Off') }),
-        el('span', { class: 'deck-collapse-sizer', ariaHidden: 'true', textContent: t('{n} on', { n: maxCount }) }),
-        label,
-      );
+      // The figure alone: beside it a word ("4 on", 4 项开启) set the key's width, not the deck's title. The words are in its name and its tip.
+      const label = el('span', { class: 'deck-collapse-label', textContent: '0' });
       const caret = el('span', { class: 'deck-collapse-caret', ariaHidden: 'true' });
-      const btn = el('button', { type: 'button', class: 'led-btn deck-collapse-btn' }, stack, caret);
+      const btn = el('button', { type: 'button', class: 'led-btn deck-collapse-btn' }, label, caret);
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.setAttribute('aria-expanded', 'false');
       btn.onclick = event => this.#toggleDeckPopover(deckEl, deckId, title, btn, isKeyboardActivation(event));
@@ -2131,7 +2126,8 @@ export class Toolbar {
         delete info.button.dataset.note;
       }
       const text = onIds.length > 0 ? t('{n} on', { n: onIds.length }) : t('Off');
-      if (info.label.textContent !== text) info.label.textContent = text;
+      const figure = String(onIds.length);
+      if (info.label.textContent !== figure) info.label.textContent = figure;
       const aria = `${info.title}: ${text}`;
       if (info.button.getAttribute('aria-label') !== aria) info.button.setAttribute('aria-label', aria);
       const names = onIds.map(id => CONTROL_BY_ID.get(id)?.label() ?? id).join(', ');

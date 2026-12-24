@@ -88,25 +88,25 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-row {
   display: none;
 }
+/* The key stands upright under the deck's title (Karl, 2026-12-24): lamp, how many are on, caret, one above the other, as tall as the other decks' two
+   rows and no wider than the title. No word is on it and none is turned, so every language reads as it does along the rest of the bar. */
 .toolbar.cockpit .deck > .deck-collapse-btn {
   display: none;
+  flex: 1 1 46px;
+  flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  white-space: nowrap;
+  gap: 0;
+  min-width: 34px;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 4px 5px;
   font-variant-numeric: tabular-nums;
 }
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack {
-  display: inline-grid;
-  align-items: center;
-}
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack > span {
-  grid-area: 1 / 1;
-}
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-sizer {
-  visibility: hidden;
-  pointer-events: none;
-}
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn { padding: 6px 4px 5px; }
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn::before { position: static; flex: none; margin: 0; transform: none; }
+.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-label { font-size: 13px; font-weight: 650; line-height: 14px; }
+.toolbar.cockpit .deck > .deck-collapse-btn[data-state="off"] .deck-collapse-label { font-weight: 500; opacity: .7; }
 .toolbar.cockpit:not(.fitting) .deck.deck-collapsed > .deck-collapse-btn,
 .toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-collapse-btn {
   display: inline-flex;

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { BAR_ZOOM_FLOOR, COLLAPSE_HYSTERESIS_PX, DEFAULT_COLLAPSE_ORDER, ROWS_ORDER, arrangeBar, fitBar, planBarCollapse, rowsOf } from '../src/app/bar-fit.ts';
 
 /** The decks of the full top bar as measured in Chrome (2026-10-25): Market, Time, Heatmap, Panels, Chart, Alerts and the page's own, with their gaps and padding. */
@@ -151,4 +152,13 @@ test('planBarCollapse keeps all decks expanded on wide screens, collapses Alerts
   for (const r of rowsOf(p900.order.map(k => eff900[k]!), p900.fit.breaks)) {
     assert.ok(rowWidth(r) * p900.fit.zoom <= 900 + 1e-9, `row fits 900px`);
   }
+});
+
+test('a folded deck is an upright key with a figure and no word, under a title that is never turned, in every language', () => {
+  const css = fs.readFileSync('src/app/styles.css', 'utf8'), ts = fs.readFileSync('src/app/toolbar.ts', 'utf8');
+  const key = css.match(/\n\.toolbar\.cockpit \.deck > \.deck-collapse-btn \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(key, /flex-direction: column/);
+  for (const rule of css.match(/[^{}]*(?:deck-collapse|\.deck > legend)[^{}]*\{[^}]*\}/g) ?? []) assert.doesNotMatch(rule, /writing-mode|text-orientation/, rule);
+  assert.match(ts, /const figure = String\(onIds\.length\);/, 'the key shows how many are on');
+  assert.match(ts, /const aria = `\$\{info\.title\}: \$\{text\}`;/, 'and its name says it in words');
 });
