@@ -39,6 +39,8 @@ interface Night {
   files?: readonly HourOf[];
   /** The device's share and the hours it reads. */
   share?: number; hours?: number;
+  /** The recordings it opened with reach up to here (its opening, when not said). */
+  readTo?: number;
   /** How long an answer takes, and whether the line is down at a time. */
   takes?: number; down?: (now: number) => boolean;
   /** How far apart the loop's passes are outside the stretches slept (a hidden page's timers). */
@@ -51,7 +53,7 @@ interface Night {
   hold?: Promise<unknown>; last?: () => Promise<unknown>; venueHistory?: EngineOptions['historyFetch'];
 }
 /** A page opened at `OPENED` with the day before it, asleep over each of `sleeps`, looked at at `end`. */
-async function night(sleeps: readonly Stretch[], end: number, { files = service, share = Infinity, hours = DAY_HOURS, takes = 0, down = () => false, beat = () => 1_000, attached = OPENED + 3_000, then = [], hold, last, venueHistory }: Night = {}) {
+async function night(sleeps: readonly Stretch[], end: number, { files = service, share = Infinity, hours = DAY_HOURS, takes = 0, down = () => false, beat = () => 1_000, attached = OPENED + 3_000, readTo = OPENED, then = [], hold, last, venueHistory }: Night = {}) {
   const realNow = Date.now, globals = globalThis as { indexedDB?: unknown; IDBKeyRange?: unknown }, realDb = globals.indexedDB, realRange = globals.IDBKeyRange, info = console.info;
   const clock = { now: OPENED }, db = database(), asked: string[] = [], words: [number, number][] = [], timers: { at: number; run: () => void }[] = [];
   let beside = 0, most = 0;
@@ -81,7 +83,7 @@ async function night(sleeps: readonly Stretch[], end: number, { files = service,
     /** Until what is being read waits for the clock, or nothing is read. */
     const settle = async (): Promise<void> => { while (handed && busy && !timers.length) await turn(); };
     second(page, clock.now);
-    const cut = Math.floor(OPENED / MIN) * MIN;
+    const cut = Math.floor(readTo / MIN) * MIN;
     for (const file of structuredClone(service.filter(f => f.hour < cut)).reverse()) { kept.importColumns(file.columns.filter(c => c.column.t < cut)); kept.importRows(within(file.rows, START - HOUR, cut)); }
     const owed = [...sleeps], todo = [...then];
     while (clock.now < end) {
@@ -215,6 +217,14 @@ test('a page back from the background asks its venues for the trades it missed a
     const whole = await stayed(end);
     for (const key of ['minutes', 'footprint', 'both', 'flow', 'prints', 'printSums', 'absorption', 'areas', 'profile', 'sizes', 'liquidations', 'oi']) assert.equal(difference(slept.said[key], whole.said[key], true), null, `${first} first: ${key}`);
     assert.deepEqual(seconds(slept.said), seconds(whole.said));
+  }
+});
+
+test('the minutes the service had not written yet as the page opened come with the first sleep in that hour, on a phone as on a computer', async () => {
+  const end = clockTime(10, 48), whole = await stayed(end);
+  for (const share of [Infinity, 1_000_000]) {
+    const page = await night([[clockTime(10, 32, 12), clockTime(10, 38, 14)]], end, { share, readTo: OPENED - 2 * MIN });
+    for (const key of Object.keys(whole.said)) assert.equal(difference(page.said[key], whole.said[key], true), null, `a share of ${share}: ${key}`);
   }
 });
 

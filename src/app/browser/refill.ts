@@ -104,12 +104,12 @@ export class Refill {
 
   /** Reads what was missed over `stretches`: what is left of it, and whether that is because the service could not be read. */
   async #read(kept: Recordings, stretches: readonly Stretch[]): Promise<{ left: Stretch[]; failed: boolean }> {
-    const { engine, late, hours, retentionMs, share } = this.#o, bounded = Number.isFinite(share);
+    const { engine, late, hours, retentionMs } = this.#o;
     const oldest = importSince(this.#now(), hours, retentionMs), wanted = stretches.filter(s => s.to > oldest), from = Math.min(...stretches.map(s => s.from));
     if (!wanted.length) { this.#reached = minuteOf(this.#now()); this.#o.done?.(from, oldest); return { left: [], failed: false }; }
-    // From the start of the hour it broke off in, so the hour is taken whole and counts as read. A phone or a tablet begins with the minute it
-    // broke off in: the minutes before are held already, and its share is weighed over all it takes.
-    const begin = Math.min(...wanted.map(s => s.from)), since = Math.max(oldest, bounded ? minuteOf(begin) : hourOf(begin));
+    // From the start of the hour it broke off in, so the hour is taken whole and counts as read, and the minutes the service had not written
+    // yet as the page opened come too. A phone's share is spent on the newest first, so the held minutes before cost what it slept through nothing.
+    const since = Math.max(oldest, hourOf(Math.min(...wanted.map(s => s.from))));
     const total = await this.#pass(kept, since, wanted);
     let left = total.error || total.failed ? wanted : [], failed = left.length > 0;
     late.say();
