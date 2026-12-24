@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { el } from '../dom.ts';
 import { isCoarse } from '../device.ts';
 import { heading, note, openPanel } from '../ui.ts';
@@ -65,7 +65,7 @@ export function openAll(page: MacroPage, at: HTMLElement): void {
       const r = page.make(TOGETHER), now = page.allOn(), { look } = page, key = `${r ? page.days.n : 0}|${now?.day}|${now?.read}|${look.face}|${look.light}|${look.back}|${page.palette.label}`; if (key === seen) return !!r; const first = !seen.startsWith(String(page.days.n)); seen = key;
       recipe.turn(); dial.turn(look, now, look.back ? page.allOn(look.back) : null); if (!r) { words.textContent = t('Loading its past…'); return false; }
       if (!now) { words.textContent = t('On this day, not all four had a year of readings.'); agree.textContent = ''; return true; }
-      words.replaceChildren(el('b', { textContent: t('{n} of 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${standsWords(r, now.day)}` : ''}`);
+      words.replaceChildren(el('b', { textContent: tc('{n} of 100', 'a reading from 0 to 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${standsWords(r, now.day)}` : ''}`);
       const span = spanOn(page.votes!, now.day)!; agree.textContent = `${t('On this day the four lie between {low} ({lowName}) and {high} ({highName}), closer together than on {share} of the days before.', { low: hundred(span.from), lowName: groupName(span.low), high: hundred(span.to), highName: groupName(span.high), share: shareText(span.closer) })} ${t('Four votes are hardly more than one opinion, though: all of them are made with the same price, and they mostly rise and fall together.')}`;
       past.fill(r, now.day); if (first) record.replaceChildren(...recordOf(r, page)); return true;
     };

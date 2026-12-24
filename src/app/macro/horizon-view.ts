@@ -42,7 +42,7 @@ export function saidOf(f: HorizonFile, at: Pointed | null, late: boolean, now: n
   return { named: true, words: [{ text: t('from the close of {day}', { day }), day: true }, ...[late ? tc('late', 'a range') : '', trust].filter(Boolean).map(text => ({ text }))] };
 }
 /** A figure of the record on the picture, whole and where there is little room: never without what it aims at. */
-const inWords = (n: number, aim: number): { whole: [string, string]; short: [string, string] } => { const aims = t('aims for {n}', { n: Math.round(aim) }); return { whole: [t('{n} of 100 ended inside', { n: Math.round(n) }), aims], short: [t('{n} of 100', { n: Math.round(n) }), aims] }; };
+const inWords = (n: number, aim: number): { whole: [string, string]; short: [string, string] } => { const aims = t('aims for {n}', { n: Math.round(aim) }); return { whole: [t('{n} of 100 ended inside', { n: Math.round(n) }), aims], short: [tc('{n} of 100', 'prices inside a range', { n: Math.round(n) }), aims] }; };
 
 /**
  * Horizon on the chart, for members: the range the price could move in over the next year, right of today, behind everything else that is drawn. It is

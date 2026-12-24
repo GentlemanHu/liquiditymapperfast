@@ -35,12 +35,12 @@ const inUnits = (v: number, unit: Unit, most = 1): number => Number((v / unit).t
 /** Dollars as they are said: $43,079, $452, $5.13, $61.5 million, $819 billion. `unit`: what they are counted in where they stand beside other sums, $0.9 billion. */
 export function usd(p: number, unit?: Unit): string {
   if (!p) return '$0'; if (p < 1e6 && !unit) return `$${plain(p, p >= 100 ? 0 : 2)}`; const u = unit ?? unitOf(p), n = inUnits(p, u), own = MYRIADS[language()];
-  return own ? `$${myriads(n * u, own)}` : u === 1e9 ? t('${n} billion', { n: spare(n, 1) }) : t('${n} million', { n: spare(n, 1) });
+  return own ? `$${myriads(n * u, own)}` : u === 1e9 ? tn(n, '${n} billion', '${n} billion', { n: spare(n, 1) }) : tn(n, '${n} million', '${n} million', { n: spare(n, 1) });
 }
 /** Coins as they are said: 12.2 million, 650,000 in round ten thousands, 1,200. `most`: how many figures behind the point. */
 export function many(v: number, most = 1): string {
   const own = MYRIADS[language()]; if (v < 1e6) { const n = v < 1e4 ? Math.round(v) : Math.round(v / 1e4) * 1e4; return own && n >= 1e4 ? myriads(n, own) : plain(n); }
-  const n = inUnits(v, 1e6, most); return own ? myriads(n * 1e6, own) : t('{n} million', { n: spare(n, 1) });
+  const n = inUnits(v, 1e6, most); return own ? myriads(n * 1e6, own) : tn(n, '{n} million', '{n} million', { n: spare(n, 1) });
 }
 /** The same on the chart, where there is no room for words: 12.2M, and with a sign before it $35B. `unit`: as above, $0.9B. */
 export function tight(v: number, sign = '', unit?: Unit): string {

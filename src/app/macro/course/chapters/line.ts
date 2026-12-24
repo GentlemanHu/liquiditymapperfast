@@ -1,4 +1,4 @@
-import { t, tn } from '../../../i18n.ts';
+import { t, tc, tn } from '../../../i18n.ts';
 import { asked, at, flag, price, sceneOf } from '../scenes.ts';
 import { about, brief, change, day, join, list, month, pct, short, times, usd } from '../say.ts';
 import { COUNTED, LOWS, LOW_IDS, TODAY, UNDER, type Low } from '../truth.ts';
@@ -187,7 +187,7 @@ export const chapter: Chapter = {
       control: c => ({ do: 'words', parts: [
         { text: t('The price') },
         { id: 'never', text: t('has never'), far: 'yes', say: t('“Never” is true of any line that is laid under the lows of the past. It tells you how the line was drawn, not what comes next.') },
-        { id: 'closed', text: t('closed'), far: 'fine', say: t('That word hides a lot. On {day}, the price fell {x} % below the best-known line, yet by the close it stood back above it.', { day: day(c.T, at(c, DEEP)), x: pct(1 - c.T.days.l[at(c, DEEP)]! / known(c)[at(c, DEEP)]!) }) },
+        { id: 'closed', text: tc('closed', 'the price closed'), far: 'fine', say: t('That word hides a lot. On {day}, the price fell {x} % below the best-known line, yet by the close it stood back above it.', { day: day(c.T, at(c, DEEP)), x: pct(1 - c.T.days.l[at(c, DEEP)]! / known(c)[at(c, DEEP)]!) }) },
         { text: t('below') },
         { id: 'this', text: t('this line.'), far: 'yes', say: t('Which one? You can draw as many as you like. Up to the end of 2023, every line like yours held that ended at {price} or lower.', { price: about(c.T.tight) }) },
       ] }),

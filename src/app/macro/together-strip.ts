@@ -1,4 +1,4 @@
-import { t } from '../i18n.ts';
+import { t, tc } from '../i18n.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import type { Palette } from '../theme.ts';
@@ -173,7 +173,7 @@ export class AllStrip implements StripArt {
   }
   #rowSays(id: string, days: Days): InfoLine[] {
     const r = this.page.held(id); if (!r) return []; const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!, turned = leansOf(id) < 0;
-    return [{ text: r.i.name(), bold: true }, { text: r.i.asks(), color: 'muted', wrap: true }, { label: dayWords(days.from + day * DAY), text: Number.isFinite(v) ? r.i.say(v) : '–', rule: true }, ...(Number.isFinite(place) ? [{ label: t('How high the price stands by it'), text: t('{n} of 100', { n: hundred(turned ? 1 - place : place) }) }] : []), ...(turned ? [{ text: t('A high reading means a low price, so it is reversed.'), color: 'muted' as const, wrap: true }] : []),
+    return [{ text: r.i.name(), bold: true }, { text: r.i.asks(), color: 'muted', wrap: true }, { label: dayWords(days.from + day * DAY), text: Number.isFinite(v) ? r.i.say(v) : '–', rule: true }, ...(Number.isFinite(place) ? [{ label: t('How high the price stands by it'), text: tc('{n} of 100', 'a reading from 0 to 100', { n: hundred(turned ? 1 - place : place) }) }] : []), ...(turned ? [{ text: t('A high reading means a low price, so it is reversed.'), color: 'muted' as const, wrap: true }] : []),
       { label: t('Published'), text: published(r.i, true) }, ...(r.i.since.sure === 'none' ? [{ text: t('Thin all along: without a date, nobody can say when it was available to read.'), color: 'muted' as const, wrap: true }] : r.since > 0 && day < r.since ? [{ text: t('Thin: on this day its rule did not exist yet.'), color: 'muted' as const, wrap: true }] : []), { text: this.page.chart.pointer?.touch ? t('The price above is in its colours. Touch it again to open its card.') : t('The price above is in its colours. Press to open its card.'), color: 'muted', rule: true, wrap: true }];
   }
   /** The signal a press at this height opens: with a mouse the one there, with a finger the one it touched before, for the first touch only shows it. */
