@@ -279,9 +279,10 @@ test('the split\'s pieces are where the page draws them: the map\'s split painte
   assert.match(tab, /const split = phoneSplit\(state\.liqLevels, member\), fit = this\.#fit\(phoneColumns\(state\.liqLevels, member\), split, W - AXIS\);/); assert.match(tab, /#paintColumns\(/);
   // The Depth pane is not split (owner, 2026-11-20): every place that asks what it draws (its series, its button, its Range summary's key) reads
   // its setup's view (depth-setup.ts, 2026-11-26: a second Depth pane has its own), never the left column's set; the first pane's setup is
-  // `liveDepthView` of the page's choice, a copy's its own levels; only a split of traders is told in the first pane's tip, by its name.
+  // `liveDepthView` of the page's choice, a copy's its own levels; only a split of traders is told in the first pane's tip, by its name. A phone's row
+  // (pane-head.ts) asks the same view twice more, for the longest words its answer can have.
   const setup = fs.readFileSync('src/app/depth-setup.ts', 'utf8');
-  assert.equal((depth.match(/setup\.view\(\)/g) ?? []).length, 3); assert.doesNotMatch(depth, /liveView\(|liveDepthView\(/);
+  assert.equal((depth.match(/setup\.view\(\)/g) ?? []).length, 5); assert.doesNotMatch(depth, /liveView\(|liveDepthView\(/);
   assert.match(setup, /view: \(\) => liveDepthView\(s\(\)\.liqLevels\),/); assert.doesNotMatch(setup, /liveView\(|effectiveView\(/);
   // The split as chosen (`chosenSplit`), which the tiers' comparison lock never changes for the Depth pane (2026-12-02).
   assert.match(setup, /allUnder: \(\) => \{ const split = chosenSplit\(s\(\)\.liqLevels\)\?\.split \?\? 'none'; return traderSplit\(split\) \? split : null; \},/);

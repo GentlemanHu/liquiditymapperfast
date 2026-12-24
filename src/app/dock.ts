@@ -170,7 +170,7 @@ export class Dock {
     this.#more.append(this.#moreFace); this.#wearMore(null);
     this.root.append(this.#more, this.ink);
     main.append(this.grip);
-    usePlate({ name: this.#name, scope: this.#scope, grip: this.grip, drag: (event, from) => this.#drag(event, from) });
+    usePlate({ name: this.#name, scope: this.#scope, grip: this.grip, drag: (event, from, pressed) => this.#drag(event, from, pressed) });
     this.#bindGrip(); this.#bindMore();
     onLayoutMode(() => { this.#openMore(false); this.#size(); this.#moveInk(false); });
     // The bar's own size changes with the window, the tabs shown and the language (a longer word), and the mark follows the button it is under.
@@ -290,14 +290,14 @@ export class Dock {
       const now = event.timeStamp;
       if (now - lastTap < 350) { delete this.#sizes[this.#key()]; this.#persist(); this.#size(); lastTap = 0; return; }
       lastTap = now;
-      this.#drag(event, this.grip);
+      this.#drag(event, this.grip, { x: event.clientX, y: event.clientY });
     });
   }
   /** Follow a finger that resizes from `from` (the handle, or a pane's answer): the pane's edge keeps its distance from it, so nothing jumps under it. */
-  #drag(event: PointerEvent, from: HTMLElement): void {
+  #drag(event: PointerEvent, from: HTMLElement, pressed: { x: number; y: number }): void {
     from.setPointerCapture(event.pointerId); this.grip.classList.add('active');
     const axis = this.#axis(), rect = this.main.getBoundingClientRect(), grip = this.grip.getBoundingClientRect(), upright = axis === 'portrait';
-    const off = upright ? event.clientY - grip.top : event.clientX - grip.left, available = upright ? rect.height : rect.width;
+    const off = upright ? pressed.y - grip.top : pressed.x - grip.left, available = upright ? rect.height : rect.width;
     const move = (e: PointerEvent): void => { this.#sizes[this.#key()] = clampSize((upright ? rect.bottom - e.clientY : rect.right - e.clientX) + off - GRIP, available, axis); this.#size(); };
     const done = (): void => {
       this.grip.classList.remove('active');

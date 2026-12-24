@@ -159,7 +159,7 @@ export const leverOf = (box: HTMLInputElement, label: string, base?: boolean): R
 /* ---- the plate ------------------------------------------------------------------------------------------------------------------------- */
 
 /** The plate's words, on the dock's handle, and how the handle resizes from another place (a drag on the answer). */
-export interface Plate { name: HTMLElement; scope: HTMLElement; grip: HTMLElement; drag(event: PointerEvent, from: HTMLElement): void }
+export interface Plate { name: HTMLElement; scope: HTMLElement; grip: HTMLElement; drag(event: PointerEvent, from: HTMLElement, pressed: { x: number; y: number }): void }
 let plate: Plate | null = null, plateTab = '';
 const byTab = new Map<string, PaneHead>();
 export const usePlate = (p: Plate): void => { plate = p; };
@@ -586,12 +586,16 @@ export class PaneHead {
   /** A press opens the reading; a drag up or down resizes the panel, as the handle over it does. */
   #bindAnswer(): void {
     let start: { x: number; y: number; id: number } | null = null, dragged = false;
-    this.answer.addEventListener('pointerdown', e => { if (e.button === 0) { start = { x: e.clientX, y: e.clientY, id: e.pointerId }; dragged = false; } });
+    this.answer.addEventListener('pointerdown', e => { if (e.button !== 0) return;
+      // Held from the press on, as a finger is by itself: a quick mouse has left the row before its first move.
+      if (plate && this.spec.tab) this.answer.setPointerCapture(e.pointerId);
+      start = { x: e.clientX, y: e.clientY, id: e.pointerId }; dragged = false;
+    });
     this.answer.addEventListener('pointermove', e => {
       if (!start || start.id !== e.pointerId || dragged || !plate || !this.spec.tab) return;
       const sideways = layoutMode() === 'phone-landscape', far = Math.abs(sideways ? e.clientX - start.x : e.clientY - start.y);
       if (far < DRAG) return;
-      dragged = true; plate.drag(e, this.answer);
+      dragged = true; plate.drag(e, this.answer, start);
     });
     for (const end of ['pointerup', 'pointercancel'] as const) this.answer.addEventListener(end, () => { start = null; });
     this.answer.addEventListener('click', e => { if (dragged) { dragged = false; e.preventDefault(); return; } if (this.spec.reading && this.#said.opens !== false) this.toggle('reading', this.answer); });

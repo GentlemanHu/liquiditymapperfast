@@ -24,6 +24,8 @@ export function placeTags(tags: readonly EndTag[], height: number): EndTag[] {
 export function short(text: string): string {
   const m = /^([+−-]?)(\d+)\.(\d+)([A-Z%]?)$/.exec(text);
   if (text.length <= 5 || !m) return text;
-  const [, sign, whole, rest, unit] = m as unknown as [string, string, string, string, string], digits = 5 - sign.length - whole.length - unit.length - 1;
-  return `${sign}${Number(`${whole}.${rest}`).toFixed(Math.max(0, digits))}${unit}`;
+  const [, sign, whole, rest, unit] = m as unknown as [string, string, string, string, string], value = Number(`${whole}.${rest}`);
+  // One decimal fewer at a time: rounding up may add a figure in front ("99.95%" is "100%").
+  for (let digits = rest.length - 1; digits > 0; digits--) { const out = `${sign}${value.toFixed(digits)}${unit}`; if (out.length <= 5) return out; }
+  return `${sign}${value.toFixed(0)}${unit}`;
 }

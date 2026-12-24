@@ -83,6 +83,9 @@ html[data-layout^="phone"] .ph-top > button { flex: none; box-sizing: border-box
 html[data-layout^="phone"] .ph-top > button.ph-reset { width: auto; padding: 0 10px; font-size: 13px; font-weight: 600; }
 html[data-layout^="phone"] .ph-top > button.ph-reset[hidden] { display: none; }
 html[data-layout^="phone"] .ph-top > button.help { font-size: 0; line-height: 0; } html[data-layout^="phone"] .ph-top > button.help::after { inset: 0; }
+/* The bevel frame draws its help key as a 16 px box with a pixel mark: here it is a key like the others, its mark twice as large, as on the sheets. */
+:root[data-frame="bevel"][data-layout^="phone"] .ph-top > button.help { width: 40px; height: 40px; margin: 0; }
+:root[data-frame="bevel"][data-layout^="phone"] .ph-top > button.help::before { left: calc(50% - 6px); top: calc(50% - 9px); width: 12px; height: 18px; -webkit-mask-size: 12px 18px; mask-size: 12px 18px; }
 .ph-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .ph-set { display: flex; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 45px; padding: 2px var(--ph-edge, 10px); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .ph-set:first-child { border-top: 0; min-height: 44px; }

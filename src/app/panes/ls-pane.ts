@@ -31,7 +31,7 @@ import { LS_CHOSEN_VENUES, LS_METRICS, LS_VENUES, lsPopulationOf, type LsMetric,
 import { lsHeldKey, type LsPaneHeld } from '../range/ls-lines.ts';
 import { HL_MAX_DAYS, HL_PERIOD_MS, HL_ROLLUP_MS, HlSides, hlAt, hlColor, hlFixedLines, hlLines, hlName, hlTag, type HlFixed, type HlLine } from '../hl-sides.ts';
 import { HL_SPLITS, HL_UNITS, type HlSplit, type HlUnit, type LsNetGroups, type LsView } from '../hl-split.ts';
-import { NET_BAR_MS, NET_EVEN, netBarAt, netBarMs, netBars, netGaps, netGapsBy, netLean, netReadingsFixed, netReadingsLive, type NetBar, type NetGap, type NetGroup, type NetLean } from '../hl-net.ts';
+import { NET_BAR_MS, netBarAt, netBarMs, netBars, netGaps, netGapsBy, netLean, netReadingsFixed, netReadingsLive, type NetBar, type NetGap, type NetGroup, type NetLean } from '../hl-net.ts';
 import { paintGaps } from './depth-gaps.ts';
 import { drawnTimeframe } from '../measures/volume-strip.ts';
 import { rateTicks, tickText } from './funding-pane.ts';
@@ -474,7 +474,7 @@ export class LsPane extends TimePane {
         ];
       },
       reading: () => this.#reading?.() ?? null,
-      widest: () => this.#can.netOn ? [t('{group} longer by {pct}', { group: hlName('pos'), pct: '12.0%' })] : shareWidest(),
+      widest: () => this.#can.netOn ? [`${t('Difference')} +12.0%`] : shareWidest(),
     });
   }
   /** What can be chosen changed (another coin, a pass, the lines drawn): the row and an open drawer follow. */
@@ -861,8 +861,9 @@ export class LsPane extends TimePane {
       const read = bar, when = clock(at, true), older = !!hover && read !== newest;
       if (!read) { this.#reading = null; this.#phone.nothing(hover ? when : null); }
       else {
-        // Plain ink: an exposure is neither a buy nor a sell. Longer by how much, of the two groups' own scale (the bar).
-        const lead: Piece = Math.abs(read.value) < NET_EVEN ? { text: t('About even') } : { text: t('{group} longer by {pct}', { group: hlName(read.value > 0 ? 'pos' : 'neg'), pct: `${Math.abs(read.value * 100).toFixed(1)}%` }) };
+        // In plain ink (an exposure is neither a buy nor a sell) and by the bar's own name: it is measured against both groups' positions together, each
+        // figure under it against that group's own, so "longer by" would be wrong, and may even name the wrong group where one is much the larger.
+        const lead: Piece = { text: `${t('Difference')} ${netPct(read.value)}` };
         const own = (g: NetGroup, key: string): Piece[] => g.own === null ? [] : [{ text: `${hlName(key)} ${netPct(g.own)}` }], lean = netLean(read, live);
         this.#reading = () => tableReading(['', ...heads.slice(1)], netTableRows(read, fixed, p), `${when} · ${netAverageName(barMs, read.partial)}`, undefined, lean ? [netSentence(lean)] : []);
         this.#phone.say({ lead, rest: [...own(read.pos, 'pos'), ...own(read.neg, 'neg')], at: older ? when : null, scope: `${venueLabel(HL)} · ${live ? t('Live labels') : t('Fixed groups')}` });

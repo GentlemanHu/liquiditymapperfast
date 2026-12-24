@@ -1305,7 +1305,7 @@ export class DepthPane extends TimePane {
         const said = depthAnswer(below, above, levels);
         this.#reading = () => tableReading(['', ...heads, 'Δ', '×'], depthTableRows(cells, p, sides), when);
         this.#phone.say({ lead: said.lead, rest: [...said.rest!, { text: `±${bandText(s.radii[top]!)}%` }], at: past ? when : null,
-          scope: liq ? `${group === 'all' ? 'Hyperliquid' : groupTitle(group)} · ${readRow ? clock(readRow.asOf) : ''}` : `${t('{n} markets', { n: live ? liveNow!.present : bookIds(state).length })} · ${unitName()}`,
+          scope: liq ? `${group === 'all' ? venueLabel('hyperliquid:BTC') : groupTitle(group)} · ${readRow ? clock(readRow.asOf) : ''}` : `${t('{n} markets', { n: live ? liveNow!.present : bookIds(state).length })} · ${unitName()}`,
           caveat: liq ? !past && old > LEVELS_OLD_MIN ? t('{n} min ago', { n: old }) : null : live && liveShort ? liveShort : null });
       }
     }
