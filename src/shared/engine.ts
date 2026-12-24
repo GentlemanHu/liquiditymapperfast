@@ -536,6 +536,7 @@ export class Engine {
     if (this.#waiting) this.#settleThen = true; else this.#settle();
     const kept = (list: { from: number; to: number }[]): { from: number; to: number }[] => list.filter(s => s.to > now - this.#retentionMs);
     this.#missed = [...kept(this.#missed), { from, to: now }];
+    for (const key of this.#lateFlow) if (Number(key.slice(key.lastIndexOf('|') + 1)) < now - this.#retentionMs) this.#lateFlow.delete(key);
     if (!this.#refills.some(r => r.to === Infinity)) this.#refills = [...kept(this.#refills), { from, to: Infinity }];
   }
   /** What was recorded is final, and written: the history's copy of a minute is stored after the page's own part of it. */
