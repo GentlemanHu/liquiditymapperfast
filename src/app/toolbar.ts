@@ -94,7 +94,7 @@ import { CHART_HIDDEN, CHART_TYPES, chartChoiceName, chartChoiceOf, chartChoiceP
 import { compactBar, isCoarse, isPhone, layoutMode, onLayoutMode } from './device.ts';
 import { DOCK_TABS, axisOf, type DockTab } from './dock.ts';
 import { sheetPlan, type SheetPlan } from './sheet-plan.ts';
-import { createLevelsControl, type LevelsControl } from './levels-control.ts';
+import { createLevelsControl, levelsMap, type LevelsControl } from './levels-control.ts';
 import { effectiveChoice, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
 import { closeSheet, openSheet, type Sheet } from './sheet.ts';
 import { toast } from './toast.ts';
@@ -377,6 +377,9 @@ const COLOUR_SCALE_TIP = t('Classic: one colour window over everything on screen
 const WALLS_LIT_TIP = t('How many walls turn orange: the share of the book beyond 3 % of the price that reaches orange, from 0.3 % to 3 %.');
 const HEAT_SCALE_OPTIONS: [HeatScale, string][] = [['classic', t('Classic')], ['apart', t('Spot and perps apart')], ['walls', t('Walls')]];
 const fmtLit = (v: number): string => `${v.toFixed(1)} %`;
+
+/** The liquidation heat map's switch to follow the page's levels: a phone's map draws them as lanes and has no column to name. */
+const sameName = (): string => isHandheldPhone() ? t('Same as the levels') : t('Same as the levels column');
 
 /** The Chart type menu's row that opens the Candle colours panel (not a chart type). */
 const CANDLE_COLOURS_ITEM = 'candle-colours';
@@ -2226,7 +2229,7 @@ export class Toolbar {
         ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Level style'), this.#liqStyleSel)]),
         field(t('Contrast'), this.#heatScale, true),
         ...this.#sheetShow(field(t('Opacity'), el('span', { class: 'wave-strength', tip: t('How strongly the map shows under the candles; its key is not changed.') }, this.#liqOpacity, this.#liqOpacityOut)),
-          field(t('Same as the levels column'), (() => { this.#liqSameBox.setAttribute('aria-label', t('Same as the levels column')); return el('label', { class: 'switch', tip: t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
+          field(sameName(), (() => { this.#liqSameBox.setAttribute('aria-label', sameName()); return el('label', { class: 'switch', tip: isHandheldPhone() ? t('Kinds and traders follow the levels.') : t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel)),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         ...this.#sheetShow(field(t('Compare over time'), this.#liqAcrossSel), field(t('Longs and shorts'), this.#liqSideScaleSel)),
@@ -2766,7 +2769,7 @@ export class Toolbar {
       MAP_TRADERS.map(g => [g, g === 'compare' && compareLocked() ? `${tradersName(g)} (Plus)` : tradersName(g)] as [string, string]), tradersOf(shown), v => { this.#pressLiqShow({ group: v as MapTraders }); rebuild(); });
     // A select's change never opens Plus: without it the choice is there to be read, not to be taken.
     if (compareLocked()) traders.querySelector<HTMLOptionElement>('option[value="compare"]')!.disabled = true;
-    const show = section('show', t('Show'), () => `${liqMapCaption(this.#liqShown())} · ${sidesName(this.store.state.liqMap.sides)}`,
+    const show = section('show', t('Show'), () => `${liqMapCaption(this.#liqShown(), levelsMap.compact)} · ${sidesName(this.store.state.liqMap.sides)}`,
       switchRow(t('Same as the levels column'), m.same ? t('Kinds and traders follow the levels column.') : t('The map\'s own kinds and traders; on, the levels column\'s again.'),
         m.same, on => set(on ? { same: true, compare: false } : { same: false, kind: curveOf(view), group: view.group, compare: false })),
       kinds, traders,
@@ -2920,7 +2923,7 @@ export class Toolbar {
     const s = this.store.state;
     if (s.layer !== 'liquidation') return `${s.layer}|${s.cellDetails}`;
     const shown = this.#liqShown(s);
-    return `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}|${s.liqMap.same}|${s.liqMap.sides}|${s.liqMap.across}|${s.liqMap.sideScale}|${s.liqMap.style}|${s.theme}|${s.cellDetails}|${s.liqLooks.map(l => l.name).join('/')}|${viewKey(shown.view)}|${liqMapCaption(shown)}|${shown.heldNote ?? ''}`;
+    return `liquidation|${s.liqMap.shading}|${s.liqMap.hold}|${this.liqScaleOf()?.shading ?? ''}|${s.liqMap.same}|${s.liqMap.sides}|${s.liqMap.across}|${s.liqMap.sideScale}|${s.liqMap.style}|${s.theme}|${s.cellDetails}|${s.liqLooks.map(l => l.name).join('/')}|${viewKey(shown.view)}|${liqMapCaption(shown, levelsMap.compact)}|${shown.heldNote ?? ''}`;
   }
 
   /**

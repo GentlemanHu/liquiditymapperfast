@@ -70,7 +70,7 @@ import { HEAL_URL, HealMember, serverSays, isLoopbackOrigin } from './archive/he
 import { TileGapHealer } from './archive/tile-healer.ts';
 import { historyUrl } from './history-url.ts';
 import type { SetId } from './data/csv.ts';
-import { liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
+import { compareLocked, givenSplit, liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
 import { phoneDrawnViews, WARM_VIEWS } from './liq-chips.ts';
 import { levelsOffers } from './levels-control.ts';
 import { columnPanesLabel, depthPanesFull } from './liq-words.ts';
@@ -234,6 +234,13 @@ async function main(): Promise<void> {
   registerCustomThemes(loadCustomThemes());
   const returning = knownHere();
   const store = new Store(forCoin(initialState(), choice.coin, choice.from), liqMapHere());
+  // Whose levels a phone shows until someone chooses (`givenSplit`), before anything is drawn and as a membership comes or goes; not while a pass
+  // that ran out is being renewed.
+  const giveGroups = (): void => {
+    const s = store.state, split = plus().state === 'checking' ? null : givenSplit(s.liqLevels, s.levelsPicked, isHandheldPhone(), plusOn() && !compareLocked());
+    if (split) store.set({ liqLevels: { ...s.liqLevels, split }, levelsPicked: false });
+  };
+  giveGroups(); plus().subscribe(giveGroups);
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
   setUnits(store.state.units);

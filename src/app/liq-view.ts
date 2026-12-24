@@ -259,6 +259,18 @@ export function lockedNote(s: LiqChoice, locked: boolean = compareLocked()): str
   return locked && compared(s) ? t('Comparing groups is part of Plus: {what}', { what: groupName(lockedChoice(s, true).group) }) : null;
 }
 
+/**
+ * The split a page takes by itself while nobody has chosen whose levels to show (`AppState.levelsPicked`), or null to leave it: on a phone in the
+ * hand (`phone`) a member who may compare groups has all three (Karl, 2026-12-23: +PnL, −PnL and everyone "are extremely useful" there), and has
+ * everyone's again once the membership is over, with no lock on what was never asked for. A computer and a tablet keep everyone's.
+ */
+export function givenSplit(s: LiqChoice, picked: boolean, phone: boolean, member: boolean): LiqSplit | null {
+  if (picked || !phone) return null;
+  const split = s.split ?? 'none';
+  if (!member) return split === 'cohorts' ? 'none' : null;
+  return split === 'none' && splitFor('cohorts', s) === 'cohorts' ? 'cohorts' : null;
+}
+
 /** What the page draws for these settings now, as one series (the left column's set under a split; its left group under the comparison lock). */
 export const liveView = (s: LiqChoice): LiqView => effectiveView(lockedChoice(s, compareLocked()), plusOn());
 /** What the Depth pane draws for these settings now (`depthView`: the comparison lock leaves it as it is). */

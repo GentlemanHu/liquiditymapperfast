@@ -83,7 +83,7 @@ test('every column\'s heading draws on the grid: its name on the tools\' row, it
   assert.match(heat, /top = `\$\{heading\.historyTop\}px`/);
   // The settings look is taken off the button wherever the split is not drawn (too narrow, unsplit, locked), and the button stands at the
   // column's inset there; under a drawn split it is the settings button at the column's right end, holding no words.
-  assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.maxWidth = `\$\{room\}px`; button\.style\.width = ''; button\.textContent = pairName\(pair\);/);
+  assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.maxWidth = `\$\{room\}px`; button\.style\.width = ''; button\.textContent = pair\.split === 'cohorts' && isHandset\(\) \? t\('All three'\) : pairName\(pair\);/, 'the split by name; the three groups in short on a phone on its side (2026-12-23), whose column cuts their names off');
   assert.match(heat, /button\.classList\.remove\('split-tune'\); button\.style\.width = '';\n/);
   assert.match(heat, /button\.classList\.add\('split-tune'\); button\.style\.maxWidth = ''; button\.style\.width = ''; button\.replaceChildren\(\);/);
   assert.match(heat, /const at = tune \? x \+ W - HEAD_INSET - toolsH\(html\.frame\) : x \+ HEAD_INSET;/);
