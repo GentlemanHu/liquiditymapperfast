@@ -793,7 +793,8 @@ test('the toolbar holds the Plus button where Plus is placed (sold, or the tiers
   assert.match(toolbar, /const tools = !plusPlaced\(\)\n\s+\? deck\('tools', 'LMF', \[this\.#guide, this\.#author\]/);
   assert.match(toolbar, /tools\.classList\.toggle\('deck-tools-plus', plusPlaced\(\)\);/);
   assert.match(toolbar, /this\.#more, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\] : \[\]\), this\.#collapse/, 'the compact bar ends in it');
-  assert.match(button, /const on = plusLit\(\), m = plus\(\);\n\s+for \(const key of keys\) \{\n\s+key\.classList\.toggle\('on', on && !compactBar\(\)\);/);
+  assert.match(button, /const on = plusLit\(\), m = plus\(\), pro = proLit\(\), word = pro \? PRO_KEY : PLUS_NAME;/);
+  assert.match(button, /key\.classList\.toggle\('on', on\); key\.dataset\.tier = pro \? 'pro' : on \? 'plus' : 'none';/, 'lit on both bars, and it says which plan');
   assert.match(button, /onclick: \(\) => \{ pressPlus\(key\); \}/, 'it opens its panel on a click only');
   reset(); assert.equal(plusPlaced(), true, 'the tiers are on since the launch');
   setPlusTiersForTests(false); assert.equal(plusPlaced(), false, 'Plus free without them: no button');
