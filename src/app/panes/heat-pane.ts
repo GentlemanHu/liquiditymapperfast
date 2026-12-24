@@ -25,7 +25,7 @@ import type { ProfileWindow, SessionDef } from '../traded/sessions.ts';
 import type { Kernels } from '../kernels.ts';
 import { PALETTES, cautionInk, rgb, textOn, type Palette, paletteOf } from '../theme.ts';
 import { View, niceStep, type Bounds } from '../view.ts';
-import { anchorDate, anchorDay, clock, clockYear, price as fmtPrice, priceDecimals, shortPrice, startOfDay, timeZone, usd, zoneName } from '../format.ts';
+import { anchorDate, anchorDay, clock, clockYear, price as fmtPrice, priceDecimals, axisPrice, startOfDay, timeZone, usd, zoneName } from '../format.ts';
 import { besideKey, momentCentre, timeAxis } from '../time-axis.ts';
 export { timeTicks } from '../time-axis.ts';
 import type { Store, AppState, CandleRow } from '../store.ts';
@@ -2770,13 +2770,14 @@ export class HeatPane {
   }
   /** A phone's scale (`SLIM`): the prices on their side, read from the foot up as the lanes' names are, as many as have room along it. */
   #paintSlimPrices(ctx: CanvasRenderingContext2D, step: number, ph: number, axisX: number, taken: (y: readonly [number, number]) => boolean): void {
-    const v = this.view, first = Math.ceil(v.p0 / step), last = Math.floor(v.p1 / step), text = (i: number): string => shortPrice(i * step, step);
-    const long = Math.max(ctx.measureText(text(first)).width, ctx.measureText(text(last)).width), apart = Math.abs(v.yOf(first * step, ph) - v.yOf((first + 1) * step, ph));
-    const every = [1, 2, 5, 10].find(n => n * apart >= long + 8) ?? 10, turn = textRunsDown() ? Math.PI / 2 : -Math.PI / 2;
+    const v = this.view, first = Math.ceil(v.p0 / step), last = Math.floor(v.p1 / step), text = (i: number, n: number): string => axisPrice(i * step, step * n);
+    const longOf = (n: number): number => Math.max(ctx.measureText(text(Math.ceil(first / n) * n, n)).width, ctx.measureText(text(Math.floor(last / n) * n, n)).width);
+    const apart = Math.abs(v.yOf(first * step, ph) - v.yOf((first + 1) * step, ph)), every = [1, 2, 5, 10].find(n => n * apart >= longOf(n) + 8) ?? 10, long = longOf(every);
+    const turn = textRunsDown() ? Math.PI / 2 : -Math.PI / 2;
     ctx.save(); ctx.textAlign = 'center';
     for (let i = Math.ceil(first / every) * every; i <= last; i += every) {
       const y = v.yOf(i * step, ph), half = long / 2 + 1; if (y - half < 2 || y + half > ph - 2 || taken([y - half, y + half])) continue;
-      ctx.save(); ctx.translate(axisX + AXIS_W / 2 + 0.5, y); ctx.rotate(turn); ctx.fillText(text(i), 0, 0.5); ctx.restore();
+      ctx.save(); ctx.translate(axisX + AXIS_W / 2 + 0.5, y); ctx.rotate(turn); ctx.fillText(text(i, every), 0, 0.5); ctx.restore();
     }
     ctx.restore();
   }

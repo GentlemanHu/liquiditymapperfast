@@ -103,7 +103,7 @@ export function paintStrip(ctx: CanvasRenderingContext2D, r: StripRoom, c: Compa
   ctx.restore();
   // The scale itself, as every strip has it at its right.
   ctx.font = SMALL; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = p.muted; const taken: number[] = [];
-  for (const m of [1, levels[0]!, levels[4]!, levels[5]!, levels[1]!]) { const q = y(m); if (taken.some(o => Math.abs(o - q) < 11)) continue; taken.push(q); ctx.fillText(`×${Number(m.toPrecision(2))}`, r.axisX + 6, q); }
+  for (const m of [1, levels[0]!, levels[4]!, levels[5]!, levels[1]!]) { const q = y(m); if (taken.some(o => Math.abs(o - q) < 11)) continue; taken.push(q); ctx.fillText(`×${Number(m.toPrecision(2))}`, r.axisX + (r.narrow ? 4 : 6), q); }
 }
 export function paintPeg(ctx: CanvasRenderingContext2D, x: number, y: number, known: boolean, p: Palette, size: number, outer: boolean): void {
   const shape = (s: number): void => { ctx.beginPath(); if (outer) { const a = s * 1.32; ctx.moveTo(x, y - a); ctx.lineTo(x + a, y); ctx.lineTo(x, y + a); ctx.lineTo(x - a, y); ctx.closePath(); } else ctx.arc(x, y, s, 0, 2 * Math.PI); };

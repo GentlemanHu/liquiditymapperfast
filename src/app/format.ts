@@ -47,7 +47,7 @@ export function price(value: number, step = 0): string {
   return fixedFormat(priceDecimals(value, step)).format(value);
 }
 /** A price on a scale whose steps leave its last digits unused: "47.5K" for 47,500 on steps of 500, wherever that is the shorter; else as `price` writes it. */
-export function shortPrice(value: number, step: number): string {
+export function axisPrice(value: number, step: number): string {
   const plain = price(value, step); if (!(value >= 1000) || !(step >= 100)) return plain;
   const short = `${fixedFormat(stepDecimals(step / 1000)).format(value / 1000)}K`;
   return short.length < plain.length ? short : plain;
