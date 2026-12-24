@@ -8,8 +8,15 @@ import { HOUR_LEAST_PX, SKIRON_FIRST, SkironPast, type PastDays, type PastFrame 
 import { WHY_W, skironLegend, type SkironLegend } from '../src/app/inner/skiron-legend.ts';
 import { legendWords } from '../src/app/inner/skiron-words.ts';
 import type { SkironDay, SkironMap } from '../src/app/inner/files.ts';
+import { paintDrawings } from '../src/app/draw/paint.ts';
+import { newDrawing, type DrawKind, type Drawing } from '../src/app/draw/model.ts';
+import type { KeyLine } from '../src/app/keylevels/levels.ts';
+import { paintKeyLevels } from '../src/app/keylevels/paint.ts';
 import { LabelBoard } from '../src/app/labels.ts';
 import { paletteOf } from '../src/app/theme.ts';
+import { View } from '../src/app/view.ts';
+import { paintVwap } from '../src/app/vwap/paint.ts';
+import { VWAP_DEFAULTS } from '../src/app/vwap/settings.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, D0 = Date.UTC(2026, 11, 22), T = D0 + 14 * HOUR, p = paletteOf('daylight'), dark = paletteOf('nightfall');
 /** A made-up map of `steps` steps round 50,000: forced selling below the price, forced buying above it, each with a peak and a few small steps on the other's side. */
@@ -115,8 +122,27 @@ test('a late map is paler and says from when it is; one on its way keeps the blo
   const alphaOf = (b: ReturnType<typeof painted>): number => b.boxes.find(x => x.ink === p.bid)!.alpha, now = painted(), late = painted({ now: T + 10 * 60_000 }); assert.ok(alphaOf(late) < alphaOf(now) * 0.6);
   assert.ok(!now.texts.join(' ').includes('late')); assert.match(late.texts.join(' '), /late · map from/); assert.ok(painted({ now: T + 10 * 60_000, phone: true }).texts.includes('late'));
   const wait = painted({ map: null }); assert.ok(wait.texts.includes('Next hour') && wait.texts.includes('Loading…')); assert.ok(!wait.boxes.some(x => x.ink === p.bid || x.ink === p.ask)); assert.equal(wait.block.at(300), null);
+  assert.deepEqual(painted({ map: null, phone: true }).texts, ['…'], 'a phone\'s is too narrow for the word, which the legend says');
   const out = painted({ out: 40 }); assert.deepEqual(out.clips[0], [out.x0, 0, out.pw - out.x0, out.ph], 'half out of view with "now"');
   assert.deepEqual([now.boxes[0]!.x, now.boxes[0]!.w, now.boxes[0]!.h, now.boxes[0]!.ink], [now.x0, BLOCK_W, now.ph, p.bg], 'a plain ground, not the stripes');
+});
+
+test('what names itself at the plot\'s right end stops before the block; where there is none, everything stands as it did', () => {
+  const pw = 1_000, ph = 600, edge = pw - BLOCK_W - 6, view = new View({ t0: T - 20 * HOUR, t1: T + 4 * HOUR, p0: 49_000, p1: 51_000 }), lists = { visible: () => [], shown: () => drawn, noteSize: null } as unknown as Parameters<typeof paintDrawings>[1];
+  const line = (over: Partial<KeyLine>): KeyLine => ({ period: 'day', what: 'high', prev: true, price: 50_500, from: T - 10 * HOUR, to: T + 14 * HOUR, of: T - 34 * HOUR, window: 'd', ...over }), keys = [line({}), line({ price: 50_300, to: T - 4 * HOUR, reached: null }), line({ price: 50_100, to: T - 4 * HOUR })];
+  const drawing = (kind: DrawKind, points: { t: number; p: number }[], over: Partial<Drawing>): Drawing => ({ ...newDrawing(kind, points), text: 'Mine', ...over }), drawn = [drawing('level', [{ t: T - 5 * HOUR, p: 49_800 }], { extendRight: true }), drawing('position', [{ t: T - 9 * HOUR, p: 49_500 }, { t: T + 3 * HOUR, p: 49_700 }, { t: T + 3 * HOUR, p: 49_300 }], { text: '' })];
+  const ends = (at: number | undefined): Record<string, number> => {
+    const s = surface(), ctx = Object.assign(s.ctx, { setLineDash: () => { /* dashes */ }, closePath: () => { /* a shape */ }, quadraticCurveTo: () => { /* a bell */ }, arc: () => { /* a dot */ }, fill: () => { /* filled */ } }), p0 = p as Parameters<typeof paintKeyLevels>[5], day = { prev: true, mid: true, open: true, sofar: true };
+    paintKeyLevels(ctx, keys, view, pw, ph, p0, { on: true, day, week: day, month: day, untouched: true, labels: true, tags: true }, T, 'UTC', new LabelBoard(), ...(at === undefined ? [] : [at]));
+    paintVwap(ctx, [{ kind: 'rolling', n: 7, points: [{ t: T - 9 * HOUR, vwap: 49_200, sd: 0 }, { t: T, vwap: 49_250, sd: 0 }], live: true, key: 'r' }], view, pw, ph, p0, { ...VWAP_DEFAULTS, on: true }, new LabelBoard(), [], ...(at === undefined ? [] : [at]));
+    paintDrawings(ctx, lists, { x: q => view.xOf(q, pw), y: q => view.yOf(q, ph), t: x => view.tOf(x, pw), p: y => view.pOf(y, ph), w: pw, h: ph, ...(at === undefined ? {} : { edge: at }) }, p0);
+    return Object.fromEntries(s.said.map(x => [x.text, Math.round(x.x1)]));
+  };
+  const free = ends(undefined), beside = ends(edge), names = Object.keys(free); assert.ok(names.length >= 7, names.join(', ')); assert.deepEqual(Object.keys(beside), names, 'none is lost');
+  // A position's words stand in the middle of the part of its box that is free, so they move with it.
+  const fixed = names.filter(n => !/^(Target|Stop|Short)/.test(n)); assert.deepEqual(fixed.filter(n => free[n]! > edge), fixed.filter(n => free[n]! !== beside[n]!), 'of the rest only what stood there gives way'); assert.ok(fixed.filter(n => free[n]! > edge).length >= 4); for (const n of names) assert.ok(beside[n]! <= edge, `${n} ends at ${beside[n]}`);
+  // Where they stood before there was a block: at the plot's end, or at the line's own.
+  const at = (price: string): number => free[names.find(n => n.startsWith(`PDH ${price}`))!]!; assert.deepEqual([at('50,500'), at('50,300'), at('50,100'), free.Mine], [pw - 6, pw - 6, Math.round(view.xOf(T - 4 * HOUR, pw)) - 6, pw - 6]);
 });
 
 test('the pointer reads the bar under it, the gap below a bar included, and what lies past the map\'s ends', () => {

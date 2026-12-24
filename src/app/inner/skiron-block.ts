@@ -103,7 +103,9 @@ export class SkironBlock {
       for (const line of share('buy')) { head.push({ ...line, y }); y += HEAD_PITCH; }
       const under = share('sell'); under.forEach((line, i) => { foot.push({ ...line, y: ph - 4 - (under.length - i) * HEAD_PITCH }); });
     }
-    const said = !map ? wrapText(measureIn(bodyFont(10)), t('Loading…'), room, 2) : age !== 'late' ? [] : narrow ? [tc('late', 'a map'), clock(map.t)] : wrapText(measureIn(bodyFont(10)), t('late · map from {time}', { time: clock(map.t) }), room, 3);
+    // A phone's block has room for a short word: one that is longer in a language is left out, not broken (the legend's line says it whole).
+    const short = (texts: string[]): string[] => texts.filter(text => measureIn(bodyFont(10))(text) <= room);
+    const said = !map ? narrow ? ['…'] : wrapText(measureIn(bodyFont(10)), t('Loading…'), room, 2) : age !== 'late' ? [] : narrow ? short([tc('late', 'a map'), clock(map.t)]) : wrapText(measureIn(bodyFont(10)), t('late · map from {time}', { time: clock(map.t) }), room, 3);
     for (const text of said) { head.push({ text, font: bodyFont(10), ink: map ? cautionInk(p) : p.muted, y }); y += HEAD_PITCH; }
     const headEnd = y + 3, footStart = foot.length ? foot[0]!.y - 3 : ph;
 

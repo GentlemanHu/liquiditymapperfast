@@ -136,6 +136,14 @@ test('whoever has no pass of the plan meets no word of it: not in the Guide, the
   assert.match(heat, /if \(this\.skiron \|\| this\.#roomAsked > 0\) this\.#keepRoom\(state, held\);/); assert.match(heat, /margin = this\.skiron \? this\.#liveRoom\(span\) : span \* 0\.08;/);
 });
 
+test('all that stands at the plot\'s right end is told where the block begins, and has the plot\'s own end without one', () => {
+  const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8');
+  assert.match(heat, /#plotEnd\(pw: number\): number \{ return this\.#blockAt \? [^\n]* : pw; \}/); assert.match(heat, /this\.#blockTakes = size \? size\.gap \+ size\.w : 0;/);
+  for (const [name, call] of [['the level stripes', /#paintLiquidationLevels\(ctx, state, this\.#plotEnd\(pw\), ph\)/], ['key levels', /paintKeyLevels\([^\n]*, this\.#plotEnd\(pw\)\) : \[\];/], ['VWAP lines', /paintVwap\([^\n]*, this\.#plotEnd\(pw\)\) : \[\];/], ['drawings', /\.\.\.\(this\.#blockAt \? \{ edge: this\.#plotEnd\(w\) \} : \{\}\)/], ['the volume strip', /paintVolumeStrip\(ctx, bars, \{ pw: this\.#plotEnd\(pw\)/], ['the day\'s high and low', /extremeTagPlace\([^\n]*this\.#plotEnd\(pw\), ph, gap\)/]] as const) assert.match(heat, call, name);
+  // A script's tables are moved by hand: their corner keeps still while the block goes out of view with "now".
+  assert.match(heat, /#tablePlot\(\): \{ w: number; h: number \} \{ return \{ w: this\.plotW - this\.#blockTakes, h: this\.plotH \}; \}/); assert.equal(heat.match(/this\.#tablePlot\(\)/g)!.length, 3, 'drawn, dropped and held in one plot');
+});
+
 test('the map\'s menu, its first line and a Range say of the hourly maps what they are', () => {
   const place = (over: Partial<MenuPlace> = {}): MenuPlace => ({ where: 'plot', mode: 'menu', replay: false, card: true, alert: null, tpo: null, ...over }), tip = (over: Partial<MenuPlace>): string => cellMenuItems(place(over)).find(x => x.id === 'details')!.tip!;
   assert.match(tip({ skiron: true }), /^This price and hour in detail, pinned: the map's share of each side here, and in a past hour what landed$/); assert.ok(!/depth|exchanges/.test(tip({ skiron: true })));

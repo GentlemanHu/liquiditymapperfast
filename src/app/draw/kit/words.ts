@@ -22,7 +22,7 @@ export const yearlyText = (growth: number, ms: number): string => { const v = ye
 export function over(c: Ctx, a: Pt, b: Pt, text: string, look: Look = {}, up = 12): void { c.text({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - up }, text, { align: 'center', look }); }
 /** Words at a line's right end, where the plot ends or the line does. */
 export function atEnd(c: Ctx, price: PriceAt, end: number, text: string, look: Look = {}): void {
-  const x = Math.min(c.pr.x(end), c.pr.w - 6), y = c.pr.y(price(c.pr.t(x))); if (x > 20 && y > 4 && y < c.pr.h - 4) c.text({ x: x - 4, y: y - 9 }, text, { align: 'right', look });
+  const x = Math.min(c.pr.x(end), (c.pr.edge ?? c.pr.w) - 6), y = c.pr.y(price(c.pr.t(x))); if (x > 20 && y > 4 && y < c.pr.h - 4) c.text({ x: x - 4, y: y - 9 }, text, { align: 'right', look });
 }
 /** An arrow's head at `b`, coming from `a`. */
 export function head(c: Ctx, a: Pt, b: Pt, look: Look = {}, size = 9): void {

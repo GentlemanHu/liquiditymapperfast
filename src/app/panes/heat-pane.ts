@@ -2898,7 +2898,7 @@ export class HeatPane {
   /** The map's time and price in the plot's pixels and back, for the drawing tools. */
   drawProjection(): Projection {
     const v = this.view, w = this.plotW, h = this.plotH;
-    return { x: t => v.xOf(t, w), y: q => v.yOf(q, h), t: x => v.tOf(x, w), p: y => v.pOf(y, h), w, h };
+    return { x: t => v.xOf(t, w), y: q => v.yOf(q, h), t: x => v.tOf(x, w), p: y => v.pOf(y, h), w, h, ...(this.#blockAt ? { edge: this.#plotEnd(w) } : {}) };
   }
 
   /**
@@ -3252,12 +3252,14 @@ export class HeatPane {
     out.missing = here.length - out.shown.length + this.#tablesLost;
     return out;
   }
+  /** The room the tables have: the plot, without what the block of the next hour takes of its right end, in view or not, so that none moves as that goes. */
+  #tablePlot(): { w: number; h: number } { return { w: this.plotW - this.#blockTakes, h: this.plotH }; }
   /**
    * The tables that stand elsewhere on the map, each on a plate of its own under its script's name: those at rest at one of the six places, clear
    * of the legend, the corner buttons, the bands along the top and each other, then those a hand moved, on top.
    */
   #paintTables(ctx: CanvasRenderingContext2D, lines: readonly ScriptLegendLine[]): void {
-    const pw = this.plotW, ph = this.plotH, plot = { w: pw, h: ph }, p = this.#palette, all = new Set([...lines.map(l => l.id), ...this.#tablesDrawn.map(d => d.id)]);
+    const pw = this.plotW, ph = this.plotH, plot = this.#tablePlot(), p = this.#palette, all = new Set([...lines.map(l => l.id), ...this.#tablesDrawn.map(d => d.id)]);
     for (const id of this.#tables.keys()) if (!all.has(id)) this.#tables.delete(id);
     const taken: TableBox[] = [...this.#legendParts], corner = this.#cornerTools(pw), note = this.store.state.liqLevels.on ? this.#liqNoteBox : null, { up, down } = this.#countRoom;
     if (corner) taken.push({ x: corner.x0, y: 0, w: corner.x1 - corner.x0, h: corner.y1 - this.overlay.offsetTop });
@@ -3283,7 +3285,7 @@ export class HeatPane {
       here.forEach((a, k) => place(a, shares[k]!, (w, h) => { const at = settle(where, w, h, plot, taken, [...this.#legendParts, ...resting]); if (at) resting.push(at.box); return at; }));
     }
     const hand = this.#tableHand;
-    for (const a of asks) if (a.at.dx !== undefined) place(a, ph, (w, h) => ({ place: a.at.place, box: hand?.id === a.line.id ? { x: Math.max(2, Math.min(pw - w - 2, hand.x)), y: Math.max(2, Math.min(ph - h - 2, hand.y)), w, h } : movedBox({ place: a.at.place, dx: a.at.dx!, dy: a.at.dy! }, w, h, plot) }));
+    for (const a of asks) if (a.at.dx !== undefined) place(a, ph, (w, h) => ({ place: a.at.place, box: hand?.id === a.line.id ? { x: Math.max(2, Math.min(plot.w - w - 2, hand.x)), y: Math.max(2, Math.min(ph - h - 2, hand.y)), w, h } : movedBox({ place: a.at.place, dx: a.at.dx!, dy: a.at.dy! }, w, h, plot) }));
     // Those with no room are counted in the legend, as its own are, never just gone. (Its line for them takes a little of the room: with it they
     // fit no better, and without it no worse, so the count does not go back and forth.)
     if (lost !== this.#tablesLost) { this.#tablesLost = lost; this.invalidateHover(); }
@@ -3347,9 +3349,9 @@ export class HeatPane {
       const own = SIZE_SCALE[asked.size ?? 'normal'];
       if (Math.abs(hand.scale - own) < 0.03) delete next.scale; else next.scale = { by: Math.round(hand.scale * 1000) / 1000, was: asked.size ?? '' };
       // A moved one grew from its top left: where that leaves it is where it stands now.
-      if (now.at.dx !== undefined) next.at = { ...spotAt(now.box, { w: this.plotW, h: this.plotH }, []), was: asked.place ?? '' };
+      if (now.at.dx !== undefined) next.at = { ...spotAt(now.box, this.#tablePlot(), []), was: asked.place ?? '' };
     } else {
-      const plot = { w: this.plotW, h: this.plotH }, others = this.#tablesDrawn.filter(d => d.id !== hand.id && !d.held && d.at.dx === undefined).map(d => d.box);
+      const plot = this.#tablePlot(), others = this.#tablesDrawn.filter(d => d.id !== hand.id && !d.held && d.at.dx === undefined).map(d => d.box);
       const rests = TABLE_PLACES.map((place: TablePlace) => ({ place, ...(place === 'top left' ? this.#legendTableAt : restBox(place, now.box.w, now.box.h, plot, [...this.#tablesClear, ...others])) }));
       // Let go on the legend it goes into it, its place at the top left, rather than lie over the prices and the scripts' buttons.
       const onLegend = this.#legendParts.some(b => now.box.x < b.x + b.w - 8 && now.box.y < b.y + b.h - 8), at = onLegend ? { place: 'top left' as const, dx: undefined } : spotAt(now.box, plot, rests);
