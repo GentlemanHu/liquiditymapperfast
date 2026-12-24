@@ -35,8 +35,8 @@ const kept = (): boolean => { try { return readOn(localStorage.getItem(KEPT)); }
 const HELD_MS = 250;
 const HOUR = SKIRON_HOLDS, WIDE = { w: BLOCK_W, gap: BLOCK_GAP }, NARROW = { w: BLOCK_W_PHONE, gap: BLOCK_GAP_PHONE };
 
-/** What the feeds said last; `wanted`: the block has asked for what is newer since. */
-interface Said { readonly open: boolean; readonly now: SkironNow; wanted: boolean }
+/** What the feeds said last, at `at`; `wanted`: the block has asked for what is newer since. */
+interface Said { readonly open: boolean; readonly now: SkironNow; readonly at: number; wanted: boolean }
 
 class Skiron implements SkironOnChart {
   #on = kept(); readonly #block = new SkironBlock(); readonly #past: SkironPast; readonly #landed: SkironLandings; readonly #toggle: SkironToggle; readonly #why = questionButton(SKIRON);
@@ -75,10 +75,10 @@ class Skiron implements SkironOnChart {
   #shows(layer: Layer): boolean { return this.#ask().open && (this.#on || layer === 'skiron'); }
 
   #ask(): Said {
-    const said = this.#said, was = said?.now, now = pageNow(), since = was ? now - was.now : -1, then = replaying();
-    // By the page's own clock: no longer than the map's hour, and in replay for its very moment, for a jump to another hour is another question.
+    const at = performance.now(), said = this.#said, was = said?.now, now = pageNow(), since = was ? now - was.now : -1, then = replaying();
+    // By the page's own clock too: no longer than the map's hour, and in replay for its very moment, for a jump to another hour is another question.
     const holds = was?.then === then && (then ? since === 0 : since >= 0 && since < HELD_MS && !(was.map && now >= was.map.t + HOUR));
-    return said && holds ? said : this.#said = { open: this.env.feeds.open, now: this.#find(), wanted: false };
+    return said && holds && at - said.at < HELD_MS ? said : this.#said = { open: this.env.feeds.open, now: this.#find(), at, wanted: false };
   }
   #now(): SkironNow { return this.#ask().now; }
   /** The map of the hour ahead at the page's moment, or why there is none. In replay the one that was written down for that hour, or the hour before in the minutes until it was. */

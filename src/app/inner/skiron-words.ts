@@ -27,7 +27,7 @@ export interface SkironNow { readonly state: 'loading' | 'none' | 'lost' | 'read
 /** The line in the legend, the fullest first: the one that fits is drawn. The side with more of the map is named, with its share, which stands in that side's colour. */
 export interface LegendWords { readonly texts: readonly string[]; readonly share: string; readonly side: SkironSide | null }
 export function legendWords(s: SkironNow): LegendWords {
-  if (!s.map) return { texts: [`${SKIRON} · ${s.state === 'loading' ? t('Loading…') : s.then ? t('no map was written down for this hour') : s.state === 'lost' ? t('cannot be reached right now') : t('no map right now')}`], share: '', side: null };
+  if (!s.map) return { texts: [`${SKIRON} · ${s.state === 'loading' ? t('Loading…') : s.state === 'lost' ? t('cannot be reached right now') : s.then ? t('no map was written down for this hour') : t('no map right now')}`], share: '', side: null };
   const all = wholePercents(skironSides(s.map)), side: SkironSide = all.buy >= all.sell ? 'buy' : 'sell', share = `${all[side]} %`;
   const come = side === 'buy' ? t('if liquidations come: {share} forced buying', { share }) : t('if liquidations come: {share} forced selling', { share });
   const late = !s.then && skironAge(s.map, s.now) === 'late' ? t('late · map from {time}', { time: clock(s.map.t) }) : null;
