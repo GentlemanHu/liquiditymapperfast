@@ -49,9 +49,11 @@ export function swarm(y: readonly number[], size: number, most: number): number[
 
 export interface DotInk { readonly text: string; readonly muted: string; readonly bg: string; readonly dark: boolean }
 const FONT = 'ui-sans-serif, system-ui, sans-serif', DAYS = Array.from({ length: STEPS + 1 }, (_, i) => i * STEP);
+/** How far from the left edge its words begin. */
+const PAD = 8;
 /** Where its parts are on a surface so wide and high: today, the end of the year, the foot of the plot, how large a dot is, and the height of a price. */
 function laid(w: number, h: number, fan: Fan) {
-  const r = Math.min(3.6, Math.max(2.3, h / 80)), x0 = 18, x1 = w - 9 * r, foot = h - 19, all = DAYS.map(d => pricesOn(fan, d)!), rim = fan.lines.p10 ? 2 : 1, most = rim + ASTRAY, lo = Math.log(Math.min(...all.map(p => priceAt(p, -most)))), hi = Math.log(Math.max(...all.map(p => priceAt(p, most))));
+  const r = Math.min(3.6, Math.max(2.3, h / 80)), x0 = PAD + 14, x1 = w - 9 * r, foot = h - 19, all = DAYS.map(d => pricesOn(fan, d)!), rim = fan.lines.p10 ? 2 : 1, most = 2 + ASTRAY, lo = Math.log(Math.min(...all.map(p => priceAt(p, -most)))), hi = Math.log(Math.max(...all.map(p => priceAt(p, most))));
   return { r, x0, x1, foot, all, rim, x: (d: number): number => x0 + (x1 - x0) * d / YEAR, y: (p: number): number => foot - 4 - (Math.log(p) - lo) / (hi - lo) * (foot - 14) };
 }
 /** A day so far on, in words. */
@@ -60,7 +62,7 @@ export const daysOn = (n: number): string => n === YEAR ? t('A year') : n === 18
 export const dayIn = (x: number, w: number, h: number, fan: Fan): number => { const { x0, x1 } = laid(w, h, fan); return Math.round(Math.min(1, Math.max(0, (x - x0) / (x1 - x0))) * YEAR); };
 /** What a place on it is: the count, one of the two ranges, or what lies outside them; null before today and under the days. */
 export function partIn(x: number, y: number, w: number, h: number, fan: Fan): 'count' | 'narrow' | 'wide' | 'out' | null {
-  const { x0, x1, foot, y: high } = laid(w, h, fan); if (x < 110 && y < 46) return 'count'; if (x < x0 || x > w || y > foot) return null;
+  const { x0, x1, foot, y: high } = laid(w, h, fan); if (x < PAD + 107 && y < 46) return 'count'; if (x < x0 || x > w || y > foot) return null;
   const p = pricesOn(fan, Math.min(1, (x - x0) / (x1 - x0)) * YEAR)!, on = (a: number, b: number): boolean => y >= high(a) && y <= high(b); return on(p.p75!, p.p25!) ? 'narrow' : p.p10 && on(p.p90!, p.p10) ? 'wide' : 'out';
 }
 
@@ -97,7 +99,7 @@ export function paintDots(g: CanvasRenderingContext2D, w: number, h: number, fan
   if (n > 0) { const back = Array.from({ length: 7 }, (_, i) => n - (i + 1) * 4).filter(d => d > 0), trail = back.map(d => put(d, spotsOn(d, inside(d)))); g.strokeStyle = ink.text; g.lineWidth = 0.8; g.globalAlpha = 0.16 * more; for (let i = 0; i < DOTS; i++) { path(now[i]!, ...trail.map(q => q[i]!)); g.stroke(); } }
   const out = (i: number): boolean => Math.abs(spots[i]!) > rim; g.globalAlpha = 1; for (const hollow of [true, false]) now.forEach(([a, b], i) => { if (out(i) !== hollow) return; g.beginPath(); g.arc(a, b, hollow ? r - 0.5 : r, 0, Math.PI * 2); g.fillStyle = hollow ? ink.bg : ink.text; g.fill(); g.lineWidth = hollow ? 1.1 : 0.7; g.strokeStyle = hollow ? ink.text : ink.bg; g.stroke(); });
   // How many are inside, on a scale of one hundred with a mark at what the range aims at.
-  const many = spots.length - spots.filter((_, i) => out(i)).length; g.textAlign = 'left'; g.font = `600 12px ${FONT}`; words(g, t('{n} of 100 inside', { n: many }), 3, 12, ink.text, ink.bg);
-  g.fillStyle = ink.bg; g.fillRect(3, 23, 100, 7); g.globalAlpha = 0.14; g.fillStyle = ink.text; g.fillRect(3, 23, 100, 7); g.globalAlpha = 0.8; g.fillRect(3, 23, many, 7); g.globalAlpha = 1; g.fillRect(2.25 + aim, 20, 1.5, 13);
-  g.font = `10px ${FONT}`; g.textAlign = 'right'; words(g, t('aims at {n}', { n: Math.round(aim) }), 4 + aim, 40, ink.muted, ink.bg); g.restore(); return many;
+  const many = spots.length - spots.filter((_, i) => out(i)).length; g.textAlign = 'left'; g.font = `600 12px ${FONT}`; words(g, t('{n} of 100 inside', { n: many }), PAD, 12, ink.text, ink.bg);
+  g.fillStyle = ink.bg; g.fillRect(PAD, 23, 100, 7); g.globalAlpha = 0.14; g.fillStyle = ink.text; g.fillRect(PAD, 23, 100, 7); g.globalAlpha = 0.8; g.fillRect(PAD, 23, many, 7); g.globalAlpha = 1; g.fillRect(PAD - 0.75 + aim, 20, 1.5, 13);
+  g.font = `10px ${FONT}`; g.textAlign = 'right'; words(g, t('aims at {n}', { n: Math.round(aim) }), PAD + 1 + aim, 40, ink.muted, ink.bg); g.restore(); return many;
 }

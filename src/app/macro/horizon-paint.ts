@@ -24,9 +24,10 @@ export const dayUnder = (f: HorizonFile, v: MacroView, x: number, w: number): nu
 /** Where the close so many days on stands: in the middle of its day, as every close of the chart. */
 export const xOn = (f: HorizonFile, v: MacroView, n: number, w: number): number => v.xOf(f.asOf + (n - 0.5) * DAY, w);
 
-/** The places of its lines on the screen. A line is straight where equal steps are equal growth; where they are equal dollars it bends a little on its way, so there it is followed day by day. */
+const FAST = 30;
+/** The places of its lines on the screen. A line is straight where equal steps are equal growth; where they are equal dollars it bends a little on its way, to be seen in the first weeks alone, where it opens fastest: there it is followed day by day. */
 function traces(f: HorizonFile, v: MacroView, w: number, h: number): { readonly x: readonly number[]; readonly y: Readonly<Partial<Record<Line, readonly number[]>>> } {
-  const days = v.scale === 'log' ? bendsBetween(0, YEAR) : Array.from({ length: YEAR + 1 }, (_, n) => n), prices = days.map(n => pricesOn(f, n)!), y: Partial<Record<Line, number[]>> = {};
+  const days = v.scale === 'log' ? bendsBetween(0, YEAR) : [...Array(FAST).keys(), ...bendsBetween(FAST, YEAR)], prices = days.map(n => pricesOn(f, n)!), y: Partial<Record<Line, number[]>> = {};
   for (const k of LINES) if (f.lines[k]) y[k] = prices.map(p => clamp(v.yOf(p[k]!, h), -1e5, 1e5)); return { x: days.map(n => xOn(f, v, n, w)), y };
 }
 const along = (x: readonly number[], y: readonly number[]): Path2D => { const p = new Path2D(); x.forEach((q, i) => { if (i) p.lineTo(q, y[i]!); else p.moveTo(q, y[i]!); }); return p; };
@@ -58,12 +59,12 @@ const TALL = 24, STANDS = 7, APART = 8, CLOSE = 60;
 /**
  * Which figures of the record are said, and where: over the edge, each ending at its own day, since the fan opens to the right. The farthest first,
  * which is said at every zoom; then the nearer ones, whole or in short, as each has room right of today beside those there are already, and the
- * nearest only where it is no closer to the next. `free`: the places something else stands on (the legend).
+ * nearest only where it is no closer to the next. `right`: where the words end at the latest, and `end`: where the picture does; `free`: the places something else stands on (the legend).
  */
-export function placeMarks(marks: readonly Mark[], room: { readonly today: number; readonly right: number; readonly h: number }, free: readonly Box[] = []): Tag[] {
+export function placeMarks(marks: readonly Mark[], room: { readonly today: number; readonly right: number; readonly end?: number; readonly h: number }, free: readonly Box[] = []): Tag[] {
   const out: Tag[] = [], sorted = [...marks].sort((a, b) => b.days - a.days);
   sorted.forEach((m, i) => {
-    if (m.x < 0 || m.x > room.right + 8 || (i > 0 && i === sorted.length - 1 && sorted[i - 1]!.x - m.x < CLOSE)) return;
+    if (m.x < 0 || m.x > (room.end ?? room.right) + 8 || (i > 0 && i === sorted.length - 1 && sorted[i - 1]!.x - m.x < CLOSE)) return;
     for (const [said, w] of [[m.whole, m.wide], [m.short, m.narrow]] as const) {
       const first = i === 0, box = { x: clamp(m.x - w, 4, Math.max(4, room.right - w)), y: clamp(m.y - STANDS - TALL, first ? 2 : -Infinity, room.h - TALL - 2), w, h: TALL };
       if (!(first && said === m.short) && (box.x < room.today || box.y < 2 || [...out.map(t => t.box), ...free].some(b => meet(box, b, APART)))) continue; out.push({ ...m, said, box }); return;
@@ -75,7 +76,7 @@ export function paintRecord(ctx: CanvasRenderingContext2D, r: GuestRoom, f: Hori
   const { p, view: v, w, h } = r; if (!f.lines.p50) return []; const { hi, of } = widest(f); ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
   const long = (s: readonly [string, string]): number => { ctx.font = BOLD; const a = ctx.measureText(s[0]).width; ctx.font = SMALL; return Math.ceil(Math.max(a, ctx.measureText(s[1]).width)); };
   const marks = f.record.rows.map((q): Mark => { const s = say(q[of], f.record[of]); return { days: q.days, x: xOn(f, v, q.days, w), y: v.yOf(pricesOn(f, q.days)![hi]!, h), ...s, wide: long(s.whole), narrow: long(s.short) }; });
-  const tags = placeMarks(marks, { ...room, h }, free); for (const t of tags) {
+  const tags = placeMarks(marks, { ...room, end: w, h }, free); for (const t of tags) {
     const x = Math.round(t.x) + 0.5, end = t.box.x + t.box.w; ctx.strokeStyle = p.text; ctx.globalAlpha = 0.8; ctx.lineWidth = 1; line(ctx, x, t.y, x, t.y - STANDS + 2); ctx.globalAlpha = 1;
     ctx.font = BOLD; words(ctx, t.said[0], end, t.box.y + 6, p.text, p.bg); ctx.font = SMALL; words(ctx, t.said[1], end, t.box.y + 18, p.muted, p.bg);
   }

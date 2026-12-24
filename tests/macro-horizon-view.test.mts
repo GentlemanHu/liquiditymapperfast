@@ -70,7 +70,7 @@ test('the record at the fan’s edge: the year’s figure at every zoom, the nea
     for (const t of tags) if (t.days !== 365) assert.ok(t.box.x >= room.today, 'right of today'); if (60 * px < 60) assert.ok(!tags.some(t => t.days === 30), 'the nearest waits until it is clear of the next');
   }
   const legend = { x: 0, y: 0, w: 620, h: 400 }; assert.deepEqual(said(1.6, [legend]), ['365'], 'none on the legend');
-  assert.equal(placeMarks(marks(3), room).some(t => t.days === 365), false, 'a year that is out of sight is not said'); assert.ok(placeMarks(marks(1.6, 40), room)[0]!.box.y >= 2, 'the year’s stays in the plot');
+  assert.equal(placeMarks(marks(3), room).some(t => t.days === 365), false, 'a year that is out of sight is not said'); assert.equal(placeMarks(marks(1.7), { ...room, end: 930 })[0]!.box.x + 120, 900, 'one under the words at the end of a phone’s chart is said beside them'); assert.ok(placeMarks(marks(1.6, 40), room)[0]!.box.y >= 2, 'the year’s stays in the plot');
 });
 test('small in the bar it fills its window, with a hair at the price it starts from', () => {
   const p = fanPaths(FULL, 52, 24)!, ys = (d: string): number[] => [...d.matchAll(/[ML][\d.]+ ([\d.]+)/g)].map(m => Number(m[1])); assert.ok(Math.min(...ys(p.wide)) >= 1.9 && Math.max(...ys(p.wide)) <= 22.1); assert.ok(p.now > 4 && p.now < 20); assert.ok(Math.min(...ys(p.narrow)) > Math.min(...ys(p.wide))); assert.equal(fanPaths(THIN, 52, 24)!.wide, ''); assert.equal(fanPaths(NONE, 52, 24), null);
@@ -117,11 +117,12 @@ test('on a phone the way to the year ahead takes the place of the day it is from
 }, true));
 
 test('the room right of today: a year and the words at its end beside, at every zoom, and as before where none is asked for', () => {
-  const after = (span: number, guest: object | null): number => MacroChart.prototype.after.call({ guest, endRoom: 12, plotW: 1000 } as never, span * DAY) / DAY; assert.equal(after(1000, null), 60); assert.equal(after(1000, { ahead: 500 }), 140); assert.equal(after(1000, { ahead: 500, least: 0 }), 140); assert.ok(Math.abs(after(1000, { ahead: 0, least: YEAR }) - (YEAR + 1365 * 0.012)) < 1e-9); assert.equal(after(9000, { ahead: 500, least: YEAR }), 540, 'more where the share asks for more');
+  const after = (span: number, guest: object | null): number => MacroChart.prototype.after.call({ guest, plotW: 1000 } as never, span * DAY) / DAY; assert.equal(after(1000, null), 60); assert.equal(after(1000, { ahead: 500 }), 140); assert.equal(after(1000, { ahead: 500, least: 0 }), 140); assert.ok(Math.abs(after(1000, { ahead: 0, least: YEAR, spare: 12 }) - (YEAR + 1365 * 0.012)) < 1e-9); assert.equal(after(9000, { ahead: 500, least: YEAR, spare: 12 }), 540, 'more where the share asks for more');
 });
 test('the chart asks one guest for all of it, and one without Horizon has none of it', () => {
-  const page = { asOf: null, mapped: false, maps: false, days: { n: 0 }, spanNow: () => 'all', span() { /* where it stood */ } }, compass = { on: false }, seen: unknown[] = [], horizon = { least: YEAR, reach: () => ({ lo: 1, hi: 2 }), heed: (...q: unknown[]) => { seen.push(q); } };
-  const plain = new AheadView(page as never, compass as never, {} as never); plain.refresh(); assert.equal(plain.least, 0); assert.equal(plain.reach(0, 1), null); const with_ = new AheadView(page as never, compass as never, {} as never, horizon as never); with_.refresh(); assert.equal(with_.least, YEAR); assert.equal(with_.ahead, 0); assert.deepEqual(with_.reach(0, 1), { lo: 1, hi: 2 });
+  const page = { asOf: null, mapped: false, maps: false, days: { n: 9 }, chart: { endRoom: 12 }, spanNow: () => 'all', span: (...q: unknown[]) => { stood.push(q); } }, stood: unknown[][] = [], compass = { on: false }, seen: unknown[] = [], horizon = { least: YEAR, reach: () => ({ lo: 1, hi: 2 }), heed: (...q: unknown[]) => { seen.push(q); } };
+  const plain = new AheadView(page as never, compass as never, {} as never); plain.refresh(); assert.equal(plain.least, 0); assert.equal(plain.reach(0, 1), null); const with_ = new AheadView(page as never, compass as never, {} as never, horizon as never); stood.length = 0; with_.refresh(); assert.equal(with_.least, YEAR); assert.equal(with_.spare, 12); assert.equal(with_.ahead, 0); with_.refresh(); assert.deepEqual(stood, [['all', undefined]], 'where the chart stood it stands still, with the other room');
+  page.chart.endRoom = 20; with_.refresh(); assert.equal(with_.spare, 20); assert.deepEqual(stood[1], ['all', 0], 'the coins’ column came: its words have their room at once'); assert.deepEqual(with_.reach(0, 1), { lo: 1, hi: 2 });
 });
 
 /** Everything a box says: its words and what it says to a reader of the screen. */

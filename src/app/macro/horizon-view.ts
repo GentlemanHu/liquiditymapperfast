@@ -137,7 +137,7 @@ export class HorizonView {
     this.#at = !f ? null : q ? q.x >= chart.plotW || q.region === 'axis' || q.region === 'ladder' ? null : on(dayUnder(f, chart.view, q.x, chart.plotW), q.x, q.region === 'plot' ? chart.view.pOf(q.y, chart.plotH) : to?.price ?? null) : to ? on(daysAfter(f, to.at), xOn(f, chart.view, daysAfter(f, to.at), chart.plotW), to.price) : null; this.say();
   }
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void {
-    const f = this.drawn, { chart, days } = this.page; this.#tags = []; if (!f) return; paintFan(ctx, r, f);
+    const f = this.drawn, { chart, days } = this.page; this.#tags = []; if (!f || r.view.t1 < madeOn(f)) return; paintFan(ctx, r, f);
     this.#tags = paintRecord(ctx, r, f, inWords, { today: r.view.xOf(days.from + days.n * DAY, r.w), right: r.w - (chart.striped ? chart.endRoom : 0) }, [{ x: 0, y: 0, w: chart.legendRight, h: chart.legendBottom }]);
   }
   /** The range pointed at, under everything that follows the pointer; and over it the line through the fan, beside what is said of a price supposed there (`box`). */

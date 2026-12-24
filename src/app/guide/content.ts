@@ -694,7 +694,7 @@ export const SECTIONS: readonly Section[] = [
         '**Two ranges**, one within the other. Of a hundred prices the outer one aims to hold 80, and the inner one 50. The dotted line is the middle: as many end above it as below. It is no target, and nothing in it says which way the price goes.',
         '**The window** in the bar, beside the Compass, holds the range as it stands today. Press it to draw it on the chart. A right-click on it, or the key beside it, opens all it says in one card. On a phone it is behind [[⋯]] as well.',
         '**See the year ahead**, in its row at the top left of the chart, puts today at the left third, and the whole year stands in view.',
-        '**Point right of today**, and that row gives the two ranges of the day you point at, while a line through the fan shows where they lie.',
+        '**Point right of today**, and that row gives the two ranges of the day you point at, while a line through the fan shows where they lie. On a phone it gives the one under your finger.',
         '**Its record stands on its edge**: after 30 days, 90 days, half a year and a year, how many of 100 prices ended inside, beside the number the range aims at. Where that is fewer, such ranges were too narrow.',
         '**Some days there is little to go by.** With *limited trust* the range is paler and its edges are broken. With still less the inner range stands alone, and with too little there is none; the row says so.',
         '**It is made for today only.** With the chart cut at an earlier day, or measured against one of its lines, it is not drawn. When no new one has come for two days, the last one stays, and its row says *late*.',

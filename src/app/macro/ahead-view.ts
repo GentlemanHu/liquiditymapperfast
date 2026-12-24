@@ -34,7 +34,7 @@ export interface Place { readonly at: number; readonly price: number; readonly b
 const round = (p: number): number => Number(p.toPrecision(3));
 
 export class AheadView implements ChartGuest {
-  ahead = 0; least = 0;
+  ahead = 0; least = 0; spare = 0;
   #aim: Place | null = null; #kept: Place | null = null; #rested = 0; #wait = 0; #ring: Ring | null = null; #grip: { x: number; y: number } | null = null;
   #fan: { readonly of: string; readonly start: number; readonly signals: SignalsAhead; readonly fan: Fan | null } | null = null; #filling = 0; #doors = { id: '', on: new Map<number, Doors>() }; #finer = 0;
   readonly #listeners = new Set<() => void>(); #told = '';
@@ -75,9 +75,9 @@ export class AheadView implements ChartGuest {
 
   /** The page draws again: the chart keeps its room after today while something drawn can speak of it, or soon will. */
   refresh(): void {
-    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, least = this.horizon?.least ?? 0; if (to === this.ahead && least === this.least) return;
-    // Where the chart stood at one of its spans it stands at it still, with the other room.
-    const was = page.days.n ? page.spanNow() : null; this.ahead = to; this.least = least; if (was) page.span(was);
+    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, least = this.horizon?.least ?? 0, spare = least ? page.chart.endRoom : 0; if (to === this.ahead && least === this.least && spare === this.spare) return;
+    // Where the chart stood at one of its spans it stands at it still, with the other room; at once where it is only the words at its end that came or went.
+    const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least; this.ahead = to; this.least = least; this.spare = spare; if (was) page.span(was, same ? 0 : undefined);
   }
   quiet(): void { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#say(); }
   /** Escape: the price supposed goes. */

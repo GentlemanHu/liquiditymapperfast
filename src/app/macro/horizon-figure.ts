@@ -18,7 +18,7 @@ interface Row { readonly days: number; readonly cells: readonly { readonly of: '
 
 export class HorizonFigure {
   readonly root = el('div', { class: 'mc-hundred' });
-  #canvas = el('canvas', { class: 'fig-canvas', role: 'img' }); #play = el('button', { type: 'button', class: 'fig-play', tip: t('Pause or play'), ariaLabel: t('Pause or play') }); #days = el('input', { type: 'range', class: 'fig-scrub', min: '0', max: String(YEAR), step: '1', ariaLabel: t('Days after today') });
+  #canvas = el('canvas', { class: 'fig-canvas', role: 'img' }); #play = el('button', { type: 'button', class: 'fig-play', textContent: '▶', tip: t('Pause or play'), ariaLabel: t('Pause or play') }); #days = el('input', { type: 'range', class: 'fig-scrub', min: '0', max: String(YEAR), step: '1', ariaLabel: t('Days after today') });
   #table = el('div', { class: 'mc-held', role: 'table' }); #rows: Row[] = []; #fan: Fan = EXAMPLE; #record: HorizonRecord | null = null;
   #n = YEAR; #rest = YEAR; #frame = 0; #sized: ResizeObserver | null = null; #made: HorizonFile | null | undefined;
   constructor(private palette: () => Palette) {
@@ -62,7 +62,7 @@ export class HorizonFigure {
       const cells = (['wide', 'narrow'] as const).map(of => { const bar = el('i', {}), read = el('b', {}); bar.style.setProperty('--aim', String(aims[of])); return { of, bar, read, root: el('span', { role: 'cell', class: 'mc-held-cell' }, bar, read) }; });
       return { days, cells, said: '', root: el('div', { role: 'row' }, el('span', { role: 'rowheader', textContent: daysOn(days) }), ...cells.map(c => c.root)) };
     });
-    this.#table.replaceChildren(el('p', { textContent: t('How many of 100 prices ended inside') }), el('div', { role: 'row', class: 'mc-held-head' }, el('span', { role: 'columnheader', textContent: t('After') }), head(t('Outer range'), 'wide'), head(t('Inner range'), 'narrow')), ...this.#rows.map(q => q.root));
+    this.#table.replaceChildren(el('p', { role: 'caption', textContent: t('How many of 100 prices ended inside') }), el('div', { role: 'row', class: 'mc-held-head' }, el('span', { role: 'columnheader', textContent: t('After') }), head(t('Outer range'), 'wide'), head(t('Inner range'), 'narrow')), ...this.#rows.map(q => q.root));
   }
   /** The lines of the days it has come past, and the one it is on its way to. */
   #write(): void {

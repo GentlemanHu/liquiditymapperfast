@@ -53,7 +53,10 @@ test('it says how many are inside against what the range aims at, and its words 
   }
 });
 test('with little to go on the inner range stands alone, and it is what they are counted in', () => {
-  const { g, texts } = surface(), many = paintDots(g, 446, 190, THIN, 100, n => ({ wide: held(n).narrow, narrow: held(n).narrow / 2 }), [100], record.narrow, ink); assert.ok(!texts.some(q => q.text === 'Outer range') && texts.some(q => q.text === 'Inner range')); assert.ok(many <= 58);
+  for (const n of [1, 100, 365]) {
+    const { g, texts, dots } = surface(), many = paintDots(g, 446, 190, THIN, n, held, [100], record.narrow, ink); assert.ok(!texts.some(q => q.text === 'Outer range') && texts.some(q => q.text === 'Inner range')); assert.equal(many, Math.round(held(n).narrow)); assert.ok(texts.some(q => q.text === 'aims at 60'));
+    assert.ok(dots.every(d => d.x > 0 && d.x < 446 && d.y > 0 && d.y < 190 - 15), `those far outside it are in the picture too on day ${n}`);
+  }
 });
 test('the pointer finds its parts', () => {
   const part = (x: number, y: number): string | null => partIn(x, y, 600, 240, EXAMPLE), mid = 116; assert.equal(part(40, 20), 'count'); assert.equal(part(400, mid), 'narrow'); assert.equal(part(492, 66), 'wide'); assert.equal(part(400, 14), 'out'); assert.equal(part(400, 236), null); assert.equal(part(5, mid), null);

@@ -63,8 +63,8 @@ export interface GuestRoom { readonly w: number; readonly h: number; readonly ax
 export interface ChartGuest {
   /** The days of room it wants after today, and the pixels it stands on beside the price axis. */
   readonly ahead: number; readonly edge: number;
-  /** Days it needs after today at every zoom; and the lowest and highest price it draws between two moments, for the scale to hold them too. */
-  readonly least?: number; reach?(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null;
+  /** Days it needs after today at every zoom, and the pixels that stay free after them; and the lowest and highest price it draws between two moments, for the scale to hold them too. */
+  readonly least?: number; readonly spare?: number; reach?(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null;
   /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
   heed?(q: Pointer | null): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
@@ -296,7 +296,7 @@ export class MacroChart {
     const span = n * DAY; return { t0: from - span * 0.012, t1: from + span + this.after(span, 0.05) };
   }
   /** The room left after today where `span` is on the screen: a share of it, and more of it for a guest who has something to say there. */
-  after(span: number, share = 0.06): number { const g = this.guest, least = (g?.least ?? 0) * DAY; return Math.max(span * share, Math.min(g?.ahead ?? 0, span / DAY * 0.14) * DAY, least && least + (span + least) * this.endRoom / this.plotW); }
+  after(span: number, share = 0.06): number { const g = this.guest, least = (g?.least ?? 0) * DAY; return Math.max(span * share, Math.min(g?.ahead ?? 0, span / DAY * 0.14) * DAY, least && least + (span + least) * (g?.spare ?? 0) / this.plotW); }
   /** What stays free at the plot's right end where a guest's days fill the room after today (px): on a phone the words beside the stripe stand there. */
   get endRoom(): number { return this.striped ? STRIPE_WORDS + 3 : 12; }
   /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
