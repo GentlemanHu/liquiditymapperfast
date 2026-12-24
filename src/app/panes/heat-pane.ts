@@ -98,7 +98,7 @@ import { TablePicture, wholeHeight } from '../script/table.ts';
 import { TABLES_SHARE_H, gripOf, movedBox, pinnedAt, pulledScale, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom, SIZE_SCALE, type Box as TableBox, type TableAt } from '../script/table-place.ts';
 import { TABLE_PLACES, type ScriptTable, type TablePlace } from '../script/protocol.ts';
 import type { TableSpot } from '../script/types.ts';
-import { dayStartOf, enabledStats, readsRows, coinRunOf } from './bar-stats.ts';
+import { dayStartOf, enabledStats, readsRows, statsShown, coinRunOf } from './bar-stats.ts';
 import { preRollMs } from '../size-history/model.ts';
 import { WARM_IDLE, WARM_LOOK_MS, warmAfter, warmLiquidationSpan, warmNext, type WarmState } from '../size-history/warm.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
@@ -1464,7 +1464,7 @@ export class HeatPane {
   statsReadRows(state: AppState): boolean {
     if (!paneOn(state, 'stats')) return false;
     const totals = this.#statSums.totals, coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
-    return enabledStats(state.barStats).some(def => readsRows(def, totals, coinRun));
+    return enabledStats(statsShown(state)).some(def => readsRows(def, totals, coinRun));
   }
 
   /**
@@ -2456,7 +2456,7 @@ export class HeatPane {
     // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins from a source whose bars
     // without rows carry no coins): the row statistics read the view alone.
     const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
-    const dayRows = paneOn(state, 'stats') && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
+    const dayRows = paneOn(state, 'stats') && state.barStatOptions.cvdFrom === 'day' && enabledStats(statsShown(state)).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
     const from = dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0;
     const cuts = dayRows && coinRun ? linesToAsk([state.barStatOptions.retailUsd, state.barStatOptions.whaleUsd], scaledUsd) : [];
     // A map zoomed out past drawing its rows reads none of a membership's older history for them (weeks of files, for nothing seen).

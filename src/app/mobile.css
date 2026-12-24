@@ -575,13 +575,12 @@ html[data-layout^="phone"] main[data-tab="map"] .pane.sizes:not([hidden]) { disp
 @media (max-height: 520px) { html[data-layout="phone-landscape"] main[data-tab="map"] .pane.sizes:not([hidden]) { flex-basis: 50% !important; } }
 html[data-layout^="phone"] main[data-tab="map"]:is(:has(.pane.lt:not([hidden])), :has(.pane.funding:not([hidden]))) .pane.sizes:not([hidden]) { flex-basis: 30% !important; }
 html[data-layout^="phone"] main[data-tab="map"]:has(.pane.lt:not([hidden])):has(.pane.funding:not([hidden])):has(.pane.sizes:not([hidden])) :is(.pane.lt, .pane.funding):not([hidden]) { flex-basis: 20% !important; }
-/* Held sideways its line goes on the title's row, as the flow column's does: there is the width, and the rows need the height. */
-html[data-layout="phone-landscape"] .pane.sizes .pane-head .readout { order: 1; flex: 1 1 0; align-self: center; padding: 0 4px; }
 
 /* The handle between the map and the pane: a sheet-style pill that drags to resize. */
 .dock-grip { display: none; }
 html[data-layout^="phone"] main:not([data-tab="map"]) > .dock-grip { display: grid; place-items: center; order: 1; flex: 0 0 20px; position: relative; z-index: 6; background: var(--panel); border-top: 1px solid var(--line); touch-action: none; cursor: row-resize; }
-.dock-grip::before { content: ""; position: absolute; inset: -12px 0; }
+/* Its reach is over the map alone: under it stand the pane's keys (pane-head.ts), which it lay over with 12 px of theirs. */
+.dock-grip::before { content: ""; position: absolute; inset: -14px 0 0; }
 .dock-grip i { width: 40px; height: 4px; background: color-mix(in srgb, var(--text) 26%, transparent); transition: background .12s, width .12s; }
 .dock-grip.active i { background: var(--ui); width: 56px; }
 
@@ -591,6 +590,9 @@ html[data-layout^="phone"] .dock { display: flex; background: var(--panel); bord
 .dock-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 5px 2px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 1.1; }
 .dock-tab[hidden] { display: none; }
 .dock-tab svg { width: 22px; height: 22px; flex: none; }
+/* More wears the icon and the name of its tab that is open (dock.ts `#wearMore`), its own three dots small at the corner. */
+.dock-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.dock-face > svg.dock-dots { position: absolute; left: calc(50% + 12px); top: -3px; width: 13px; height: 13px; }
 .dock-tab.on { background: transparent; color: var(--text); }
 .dock-tab.on svg { color: var(--ui); }
 /* The mark under the open tab slides to the one chosen (dock.ts `ink`): the top of its button upright, its edge on the rail. */
@@ -919,11 +921,6 @@ html[data-layout="phone"] main[data-tab="book"] { display: flex; flex-direction:
 html[data-layout="phone"] main[data-tab="book"] .pane.heat, html[data-layout="phone"] main[data-tab="book"] > .dock-grip { display: none; }
 html[data-layout="phone"]:has(main[data-tab="book"]) .toolbar .tb-time { display: none; }
 html[data-layout="phone"] main[data-tab="book"] .pane.ladder:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; order: 0; }
-/* The tab already says "Tape": its header is the readout and help on one slim row (its choices are in Settings). */
-html[data-layout^="phone"] .pane.candle .pane-head strong { display: none; }
-html[data-layout^="phone"] .pane.candle .pane-head { flex-wrap: nowrap; min-height: 0; column-gap: 6px; }
-html[data-layout^="phone"] .pane.candle .pane-head .readout { order: 0; flex: 1 1 auto; padding-bottom: 0; }
-html[data-layout^="phone"] .pane.candle .pane-head button.help { order: 1; flex: none; }
 .candle-body { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: var(--bg); }
 .candle-body canvas { position: absolute; left: 0; top: 0; }
 .candle-body .candle-fg { touch-action: none; }
@@ -938,7 +935,7 @@ html[data-layout="phone-landscape"] main:not([data-tab="map"]) .pane.heat { grid
 html[data-layout="phone-landscape"] main:not([data-tab="map"]) > .dock-grip { display: grid; grid-column: 2; grid-row: 1; flex: none; border-top: 0; border-left: 1px solid var(--line); cursor: col-resize; }
 html[data-layout="phone-landscape"] .dock-grip i { width: 4px; height: 40px; }
 html[data-layout="phone-landscape"] .dock-grip.active i { width: 4px; height: 56px; }
-html[data-layout="phone-landscape"] .dock-grip::before { inset: 0 -12px; }
+html[data-layout="phone-landscape"] .dock-grip::before { inset: 0 0 0 -14px; }
 html[data-layout="phone-landscape"] main[data-tab="book"] .pane.ladder:not([hidden]),
 html[data-layout="phone-landscape"] main[data-tab="depth"] .pane.depth:not([hidden]),
 html[data-layout="phone-landscape"] main[data-tab="oi"] .pane.oi:not([hidden]),
@@ -975,17 +972,10 @@ html[data-layout^="phone"] .pane-head strong { font-size: 13px; }
    running delta in the colours of the lines. The map's own span is not among the chips: the view fills the area, with no map to follow. */
 .pane.cvd .pane-head .readout { display: none; }
 html[data-layout^="phone"] .pane.cvd .pane-head { flex-wrap: wrap; gap: 6px 8px; padding: 6px var(--ph-edge) 0; }
-/* The Tape tab's head is one row (its title, Settings, ?): the room above its keys below them too, as the Flow tab's rows under its keys give
-   it (Karl, 2026-11-30: no space between the buttons and the bottom of the row). Sideways the head has its own 4 px above and below. */
-html[data-layout="phone"] .pane.cvd[data-view="trades"] .pane-head { padding-bottom: 6px; }
 html[data-layout^="phone"] .pane.cvd .pane-head strong, html[data-layout^="phone"] .pane.cvd .cvd-span-select, html[data-layout^="phone"] .pane.cvd .cvd-seg button[data-span="map"] { display: none; }
 html[data-layout^="phone"] .pane.cvd .cvd-seg { display: flex; order: 0; flex: 1 1 0; min-width: 0; }
 html[data-layout^="phone"] .pane.cvd .cvd-seg button { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 2px; font-size: 14px; }
 html[data-layout^="phone"] .pane.cvd .pane-head .cvd-gear { order: 1; margin-left: 0; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; display: inline-grid; place-items: center; }
-/* Bar stats' settings key: a key of a finger's size, as the flow column's. */
-html[data-layout^="phone"] .pane.bars .pane-head .stats-gear { order: 1; flex: none; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; margin-left: auto; display: inline-grid; place-items: center; }
-/* Its key first, then the "?", as on every other tab (the "?" right after a title otherwise takes the line's free room, before the key). */
-html[data-layout^="phone"] .pane.bars .pane-head:not(.tuned) > strong + button.help { order: 2; margin-left: 0; }
 html[data-layout^="phone"] .pane.cvd .pane-head button.help { order: 2; }
 html[data-layout^="phone"] .pane.cvd .pane-head .readout { display: block; order: 9; flex: 1 0 100%; font-size: 13px; padding: 2px 2px 5px; font-variant-numeric: tabular-nums; }
 /* A phone's Tape is a tab of its own (2026-11-14; `CvdPane.phoneView`): the Tape's first row keeps its name before the settings and the help;
@@ -1009,13 +999,8 @@ html[data-layout="phone"] .pane.cvd:not([data-view="trades"]) .cvd-seg { order: 
 /* Held sideways the three keys stand at the row's start at their words' width, the spans and the readout after them. */
 html[data-layout="phone-landscape"] .pane.cvd:not([data-view="trades"]) .pane-head strong.cvd-views { flex: 0 0 auto; }
 html[data-layout="phone-landscape"] .pane.cvd .pane-head strong.cvd-views .cvd-view { flex: 0 0 auto; padding: 0 9px; }
-.cvd-phone-title { display: none; }
-html[data-layout^="phone"] .pane.cvd[data-view="trades"] .pane-head .cvd-phone-title { display: block; order: 0; flex: 1 1 0; min-width: 0; align-self: center; padding-left: 2px; font-size: 16px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html[data-layout^="phone"] .pane.cvd .pane-head .readout[hidden], html[data-layout^="phone"] .pane.cvd .cvd-seg[hidden] { display: none; }
-/* Trades' controls at touch size: its menus at 16 px (iOS zooms the page into a smaller one) and a resume key a thumb can hit. */
-html[data-layout^="phone"] .trades-bar { padding: 4px var(--ph-edge) 6px; font-size: 13px; flex-wrap: wrap; }
-html[data-layout^="phone"] .trades-mode, html[data-layout^="phone"] .trades-unit, html[data-layout^="phone"] .trades-floor { font-size: 15px; min-height: var(--ph-ctl-h); padding: 0 8px; }
-html[data-layout^="phone"] .trades-pin { font-size: 15px; min-height: var(--ph-ctl-h); padding: 0 10px; }
+/* The Tape's strip and its resume key at a thumb's size (its choices are in the shared row: pane-head.ts). */
 html[data-layout^="phone"] .tls-row { padding: 6px var(--ph-edge) 6px 8px; font-size: 13px; }
 html[data-layout^="phone"] .trades-resume { padding: 8px 18px; font-size: 14px; bottom: 14px; }
 html[data-layout^="phone"] .trades-inspector { font-size: 14px; }
@@ -1093,18 +1078,6 @@ html[data-layout^="phone"] .pane-head.tuned > strong { align-self: center; }
 .sheet .tune-body > .ctl .size-ctl .size-menu { width: 44px; min-height: var(--tap); }
 .sheet .tune-body > button { width: 100%; margin-top: 8px; }
 .sheet .tune-body > [hidden] { display: none; }
-
-/* The Liquidity Tracker's header: the half-lives are chips, one tap each, and the title goes (a rule from when a tab said "LT": it has had
-   none since 2026-11-01, when Liq took its place). */
-.lt-halves { display: none; }
-html[data-layout^="phone"] .pane.lt .pane-head .lt-halves { display: flex; flex: 1 1 0; min-width: 0; margin: 0; }
-html[data-layout^="phone"] .pane.lt .pane-head > strong { display: none; }
-html[data-layout^="phone"] .pane.lt .lt-halves .cap { display: block; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg { display: flex; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg button { flex: 1 1 0; min-width: 0; min-height: var(--ph-ctl-h); padding: 0 2px; font-size: 14px; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg button.far:not(.on) { display: none; }
-html[data-layout^="phone"] .pane.lt .lt-halves .seg button.on { background: var(--text); border-color: var(--text); color: var(--panel); font-weight: 650; }
-/* Where there is room (a phone held sideways) the half-life says its name beside the chips. */
 
 /* ---- a touch screen that keeps the desktop's arrangement (a tablet held sideways): the same panes with fingers' room --------------- */
 @media (pointer: coarse) {

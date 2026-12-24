@@ -10,6 +10,8 @@ import { clock, price as fmtPrice } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import { togglePanel, type Panel } from '../ui.ts';
+import { PaneHead } from '../pane-head.ts';
+import { currentCoin } from '../coin.ts';
 import { toast } from '../toast.ts';
 import { isPhone } from '../device.ts';
 import { TimePane, setText } from './lower-panes.ts';
@@ -210,7 +212,11 @@ export class ScriptPane extends TimePane {
     this.#button.onclick = () => this.openPanel();
     group.append(this.#button);
     this.root.append(this.#rowTools);
+    // On a phone the settings key opens the Scripts panel itself: a drawer with one key to it would be a press more.
+    this.#phone = new PaneHead(this.root, this.head, { name: t('Scripts'), tab: 'script', help: 'scriptPane', rows: () => [], press: anchor => this.openPanel(anchor) });
   }
+
+  readonly #phone: PaneHead;
 
   /** The scripts, in their order. */
   get records(): readonly ScriptRecord[] { return this.#records; }
@@ -884,6 +890,7 @@ export class ScriptPane extends TimePane {
     const { ctx, palette: p } = this, state = this.store.state, pw = this.plotW, ph = this.h, v = this.view;
     const running = this.#records.filter(r => r.on), on = running.filter(r => this.#inPane(r));
     setText(this.head.querySelector('.readout'), this.#records.length ? tn(running.length, '{n} script on', '{n} scripts on') : '');
+    this.#phone.say({ lead: { text: tn(running.length, '{n} script on', '{n} scripts on') }, rest: running.map(r => ({ text: r.name })), scope: currentCoin().coin });
     ctx.textBaseline = 'middle';
     this.#reportStatus();
     this.#publishRange(on, TIMEFRAMES[state.timeframe] ?? 3_600_000);
