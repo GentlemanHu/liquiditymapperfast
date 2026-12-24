@@ -90,4 +90,13 @@ test('a feed is asked for only while somebody wants it', async () => {
     s.pass = null; feeds.tick(); assert.equal(feeds.open, false); assert.equal(feeds.skiron.value, null); assert.equal(feeds.argus.state, 'locked');
   } finally { feeds.stop(); }
 });
+test('what else Argus said is a file of its own, asked for while its stripe or its list is there, and the warnings stand without it', async () => {
+  let there = false; const { s, read } = reader(url => url === 'argus.json' ? { status: 200, body: { v: 1, since: T, checked: T, warnings: [] } } : there ? { status: 200, body: { v: 1, since: T, checked: T, news: [{ t: T, kind: 'market', side: 'down', coin: null, change: -0.02, span: 15 }] } } : { status: 404, body: null }), feeds = new InnerFeeds(read); let shown = false; s.pass = 'A';
+  try {
+    feeds.demand('argus', () => true); feeds.demand('news', () => shown); await settled(); assert.deepEqual(s.asked, ['argus.json']);
+    shown = true; feeds.tick(); await settled(); assert.deepEqual(s.asked, ['argus.json', 'argus-news.json']); assert.equal(feeds.news.state, 'absent'); assert.equal(feeds.argus.state, 'ready');
+    there = true; s.now += ABSENT_MS; feeds.tick(); await settled(); assert.equal(feeds.news.state, 'ready'); assert.equal(feeds.news.value!.news[0]!.kind, 'market'); const n = s.asked.filter(f => f === 'argus-news.json').length; s.now += 29_000; feeds.tick(); await settled(); assert.equal(s.asked.filter(f => f === 'argus-news.json').length, n); s.now += 1_000; feeds.tick(); await settled(); assert.equal(s.asked.filter(f => f === 'argus-news.json').length, n + 1, 'every thirty seconds');
+    s.pass = null; assert.equal(feeds.news.value, null, 'gone with the pass');
+  } finally { feeds.stop(); }
+});
 test('no map, no warning and no Horizon is among what the site serves', () => { assert.deepEqual(readdirSync('src/app/public', { recursive: true }).map(String).filter(f => /skiron|argus|horizon|^inner/i.test(f)), []); });
