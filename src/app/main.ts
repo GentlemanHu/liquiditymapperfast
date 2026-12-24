@@ -116,6 +116,8 @@ import './chrome.css';
 import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
+import { greetPlus } from './plus/button.ts';
+import { takePicture } from './screenshot/button.ts';
 import { COMPASS_SECTION, PLUS_ENT, PLUS_LEVELS_FROM, loopbackPage, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { innerFeeds } from './inner/feeds.ts';
@@ -1115,7 +1117,7 @@ async function main(): Promise<void> {
   window.setTimeout(() => preload(() => import('./screenshot/editor.ts')), 5_000);
   // The Plus window too while Plus is sold: pressed while the page's own server sent the chart's history, it opened 11 s later (2026-12-07).
   if (plusTiers()) window.setTimeout(() => preload(() => import('./plus/sheet-entry.ts')), 5_000);
-  if (plusTiers()) window.setTimeout(() => toolbar.greetPlus(), 4_000);
+  if (plusTiers()) window.setTimeout(greetPlus, 4_000);
   // A tab goes on with the build it was opened with: when the site serves a newer one, the page says so, quietly prewarms its changed
   // startup assets into the browser cache, and only the person reloads (update-check.ts, update-notice.ts).
   const update = watchBuild((meaning, deployed) => toolbar.answerBuild(meaning, deployed), document, {
@@ -1174,7 +1176,7 @@ async function main(): Promise<void> {
     else if (a.kind === 'draw') drawBar.toggle();
     else if (a.kind === 'goto') toolbar.openGoTo();
     else if (a.kind === 'maximize') { const id = arrange.maximized ?? arrange.pointed; if (id) arrange.toggleMax(id); }
-    else if (a.kind === 'screenshot') { toolbar.noteControlUse('shot'); void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); }
+    else if (a.kind === 'screenshot') { toolbar.noteControlUse('shot'); takePicture(); }
     else if (a.kind === 'show') {
       store.set(showPatch(store.state, a.key));
       const id = a.key === 'script' ? 'scripts' : paneControlId(a.key);

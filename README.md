@@ -165,7 +165,7 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **Highlights (`H`)**: one consistent anomaly rule across every pane that lifts unusual bars above quiet baseline activity.
 - **Sounds & Glass Waves**: configurable audio cues on large market-order sweeps and rare panel events, plus optional **Waves** WebGL glass panels that illuminate on large orders.
 - **Notify (desktop & phone alerts)**: browser notification pop-ups and messages to your own **Telegram** bot, **ntfy** topic, or **Discord** webhook, sent directly by a Web Worker in your open tab (no server holds your tokens or watches your alerts; tokens are excluded from layout backups).
-- **Screenshot annotator (`S`)**: capture and annotate the current chart straight from the browser.
+- **Screenshot annotator (`S`)**: capture and annotate the current chart straight from the browser, in the Live view and in Macro.
 - **Layouts & backups**: six ready-made layouts (**Default**, **Map only**, **Order book**, **Order flow**, **Positioning**, **Everything**) plus custom saved layout cards, draggable splitters, and JSON backup/restore.
 - **23 themes in 4 frames**: Text mode (**Terminal**, **Amber**, **Blue Mode**), Bevel (**Classic 95**), Paper (**Latte**, **Parchment**, **Newsprint**, **Blush**), and crisp light/dark palettes including **Colour-blind safe, light** (default) and **High contrast, light** — plus a built-in theme editor.
 - **12 languages**: English, Spanish, German, French, Portuguese, Italian, Russian, Ukrainian, Turkish, Chinese, Japanese, and Korean — auto-detected from browser preferences and applied to every canvas label, popup, tooltip, and the built-in **Guide**.

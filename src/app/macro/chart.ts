@@ -56,6 +56,8 @@ export interface StripRoom { readonly top: number; readonly h: number; readonly 
 export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The line across it at the pointer's height, where it has one scale there. */ level?(r: StripRoom, q: Pointer): Level | null; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
 /** The room of a guest on the chart: the plot (`w` by `h`), and where the price axis begins. */
 export interface GuestRoom { readonly w: number; readonly h: number; readonly axisX: number; readonly axisW: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
+/** A part of the chart that can be taken by itself: where it stands (px from the chart's corner), and a panel's name. */
+export interface ChartPart { readonly is: 'price' | 'cost' | 'strip' | 'all'; readonly name: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /**
  * What else has a place on the chart and draws there itself: behind the candles and, with the pointer, over it all. It has the empty room right of
  * today to itself, where nothing of the chart's own answers the pointer, unless a drawing tool is in hand (it hears of no pointer then).
@@ -258,6 +260,15 @@ export class MacroChart {
   #stripRoom(i: number, p: Palette): StripRoom { return { top: this.stripTop(i), h: this.stripTall(i), plotW: this.plotW, axisX: this.#w - this.axisW, w: this.#w, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
   /** Where a strip stands, by its id. */
   roomOf(id: string): StripRoom | null { const i = this.strips.findIndex(s => s.id === id); return i < 0 ? null : this.#stripRoom(i, this.host.palette()); }
+  /**
+   * What stands on this one canvas, for whoever takes a part of it alone (the screenshot tool): the price; the coins' column with the prices beside it, where it
+   * is more than a phone's stripe; every strip; and all of it together with the dates. Without a strip the price has the dates to itself and is all there is.
+   */
+  parts(): ChartPart[] {
+    const w = this.#w, h = this.#h, ph = this.plotH, some = this.strips.length > 0; if (!w || !h) return [];
+    return [{ is: 'price', name: '', x: 0, y: 0, w, h: some ? ph : h }, ...(this.ladderW > 0 && !this.striped ? [{ is: 'cost' as const, name: t('Coins’ cost'), x: this.plotW, y: 0, w: w - this.plotW, h: ph }] : []),
+      ...this.strips.map((s, i) => ({ is: 'strip' as const, name: s.name, x: 0, y: this.stripTop(i), w, h: this.stripTall(i) })), ...(some ? [{ is: 'all' as const, name: '', x: 0, y: 0, w, h }] : [])];
+  }
   #guestRoom(p: Palette): GuestRoom { return { w: this.plotW, h: this.plotH, axisX: this.#w - this.axisW, axisW: this.axisW, view: this.view, days: this.days, p, narrow: this.#w < NARROW }; }
   /** The guest, where there is one and the chart shows dollars (turned to multiples there is no price for it to stand at). */
   get #guest(): ChartGuest | null { return this.flat === 0 && this.days.n ? this.guest : null; }
@@ -270,14 +281,18 @@ export class MacroChart {
     const box = this.root.getBoundingClientRect(), r = pixelRatio();
     this.#w = Math.round(box.width); this.#h = Math.round(box.height);
     const w = deviceLength(box.left, box.width, r), h = deviceLength(box.top, box.height, r);
-    for (const c of [this.base, this.over]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    // A canvas given another size is empty: what is on it is to be drawn again, by whoever draws next (a sharp picture does at once).
+    for (const c of [this.base, this.over]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.#baseDirty = true; }
   }
 
   /** The coins' cost steps back while a tool is in hand, a drawing selected or a price rested on, so that what lies over it reads. */
   hush(why: 'draw' | 'price' | 'bands', on: boolean): void { if (on) this.#hushed.add(why); else this.#hushed.delete(why); const to = this.#hushed.size ? 0.5 : 1; if (to === this.#hushTo) return; this.#hushTo = to; this.#hushAt = performance.now(); if (reducedMotion() || document.hidden) this.#hush = to; this.invalidate(); }
   #settle(now: number): void { if (this.#hush === this.#hushTo) return; const left = this.#hushTo - this.#hush, k = Math.min(1, Math.max(0.02, (now - this.#hushAt) / 260)); this.#hush = Math.abs(left) < 0.02 || k >= 1 ? this.#hushTo : this.#hush + left * k; this.invalidate(); }
-  /** Draw all of it now, as it is without a pointer over it: for a picture. */
+  /** Draw all of it now, as it is without a pointer over it. */
   still(): void { const q = this.pointer, line = this.#line; this.pointer = null; this.#line = null; this.#paint(); this.#paintOver(); this.pointer = q; this.#line = line; }
+  /** Without the handles and helps of a drawing in hand, from now on or until now: a picture shows the drawing, as the live view's do. */
+  bare(on: boolean): void { this.#bare = on; this.#paintOver(); }
+  #bare = false;
   invalidate(): void { this.#baseDirty = true; if (!this.#frame && this.#w > 0) this.#frame = requestAnimationFrame(now => this.#tick(now)); }
   invalidateOver(): void { if (!this.#frame && !this.#overFrame) this.#overFrame = requestAnimationFrame(() => { this.#overFrame = 0; this.#paintOver(); }); }
   #tick(now: number): void {
@@ -851,7 +866,7 @@ export class MacroChart {
     if (this.glow && this.flat === 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.clip(); this.#paintDiscs(ctx, this.glow.on, this.glow.loss, p, pw, this.plotH, 1.2, true); ctx.restore(); }
     this.#paintLit(ctx, p, pw, ph, day);
     const guest = this.#guest; if (guest) { ctx.save(); guest.over(ctx, this.#guestRoom(p)); ctx.restore(); }
-    if (this.flat === 0 && !this.led) this.host.paintEditing(ctx, this.projection);
+    if (this.flat === 0 && !this.led && !this.#bare) this.host.paintEditing(ctx, this.projection);
     if (!q || q.region === 'axis') { if (q) this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'ladder') { ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5); ctx.setLineDash([]); this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'strip' && q.x >= pw) return;
