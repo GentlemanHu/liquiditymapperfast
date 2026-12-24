@@ -51,7 +51,7 @@ function stepper(less: string, more: string, step: (by: -1 | 1) => void, signs: 
 
 export function makeControl(k: Control, h: Host): Asked {
   switch (k.do) {
-    case 'coins': return coins(k, h); case 'bar': return bar(k, h); case 'day': return day(k, h); case 'price': return price(k, h); case 'keys': return keys(k, h);
+    case 'coins': return coins(k, h); case 'bar': return bar(k, h); case 'day': return day(k, h); case 'price': return price(k, h); case 'keys': return keys(k, h); case 'draw': return draw(k, h);
     case 'pick': return pick(k, h); case 'years': return years(k, h); case 'lamps': return lamps(k, h); case 'cards': return cards(k, h); case 'edges': return edges(k, h); case 'pad': return pad(k, h); case 'words': return sentence(k, h);
   }
 }
@@ -111,7 +111,7 @@ function veil(r: Room, x0: number, x1: number): void { r.g.save(); r.g.globalAlp
 
 /** A day: a mouse takes it with a click; a finger finds it first and takes it with the key. */
 function day(k: Of<'day'>, h: Host): Asked {
-  const { T } = h.c, b = h.board; let at: number | null = null, near: number | null = null, touch = false; const snap = (d: number): number => { const q = clamp(d, k.from, k.to); return k.snap ? k.snap(q) : q; }, says = k.says ?? ((d: number): string => `${short(T, d)} · ${usd(T.close(d))}`);
+  const { T } = h.c, b = h.board; let at: number | null = null, near: number | null = null, touch = false; const snap = (d: number): number => { const q = clamp(d, k.from, k.to); return k.snap ? k.snap(q) : q; }, says = k.says ?? ((d: number): string => k.blind ? short(T, d) : `${short(T, d)} · ${usd(T.close(d))}`);
   const move = (by: number): void => set((at ?? near ?? Math.round((k.from + k.to) / 2)) + by, by), { root, value } = stepper(t('A day earlier'), t('A day later'), move, ['‹', '›']), free = slider(b, t('A day on the chart'));
   const tell = (): void => { const d = at ?? near; value.classList.toggle('asks', d === null); value.textContent = d === null ? (isCoarse() ? t('Tap a day on the chart') : t('Click a day on the chart')) : says(d); b.glass.ariaValueText = value.textContent; h.draft(at === null ? null : taking({ kind: 'day', day: at }, short(T, at))); b.repaint(); };
   // A question that only some days answer snaps to the next of them; a step must still leave the one it stands on.
@@ -121,7 +121,7 @@ function day(k: Of<'day'>, h: Host): Asked {
     up: q => { const d = snap(q.day); if (touch) set(q.day); else h.take({ kind: 'day', day: d }, short(T, d)); },
     key: e => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 365, PageDown: -365 }[e.key]; if (by !== undefined) { move(by * (e.shiftKey && Math.abs(by) === 1 ? 30 : 1)); return true; } if (e.key === 'Home') { set(k.from); return true; } if (e.key === 'End') { set(k.to); return true; } return false; },
     under: r => veil(r, r.x(k.from - 0.5), r.x(k.to + 0.5)), draw: r => {
-      const d = at ?? near; if (d === null) return; const x = r.x(d), y = r.y(T.close(d)); r.g.strokeStyle = ink(r.p, 'accent'); r.g.lineWidth = 1.2; r.g.setLineDash([3, 3]); r.g.beginPath(); r.g.moveTo(x, 0); r.g.lineTo(x, r.h); r.g.stroke(); r.g.setLineDash([]); ring(r, x, y, 'accent', at === null ? 5.5 : 7);
+      const d = at ?? near; if (d === null) return; const x = r.x(d), y = k.blind ? r.h / 3 : r.y(T.close(d)); r.g.strokeStyle = ink(r.p, 'accent'); r.g.lineWidth = 1.2; r.g.setLineDash([3, 3]); r.g.beginPath(); r.g.moveTo(x, 0); r.g.lineTo(x, r.h); r.g.stroke(); r.g.setLineDash([]); if (!k.blind) ring(r, x, y, 'accent', at === null ? 5.5 : 7);
       plate(r, says(d), x, y, { tone: 'accent', off: touch ? 48 : 14, sides: ['up', 'right', 'left', 'down'], key: 'asked' });
     },
   };
@@ -186,6 +186,12 @@ function lamps(k: Of<'lamps'>, h: Host): Asked {
 // ---- keys and cards ----------------------------------------------------------------------------------------------------------------
 
 function keys(k: Of<'keys'>, h: Host): Asked { const root = el('div', { class: `mc-course-keys${k.keys.length > 3 ? ' many' : ''}` }, ...k.keys.map(q => key(q.words, () => h.take({ kind: 'key', key: q.key }, q.words), 'mc-course-choice'))); return { root, first: root.firstElementChild as HTMLElement, end: () => {} }; }
+
+/** Days that nobody chooses. The key draws them, and which they were is the answer. */
+function draw(k: Of<'draw'>, h: Host): Asked {
+  const b = key(k.words, () => { const of = new Set<number>(); while (of.size < k.n) of.add(k.from + Math.floor(Math.random() * (k.to - k.from + 1))); const ids = [...of].sort((p, q) => p - q); h.take({ kind: 'set', ids: ids.map(String) }, list(ids.map(d => short(h.c.T, d)))); }, 'mc-course-choice');
+  return { root: el('div', { class: 'mc-course-keys' }, b), first: b, none: k.none, end: () => {} };
+}
 
 /** Questions to ask of a day, so many of them; where both answers are known they stand under each. */
 function cards(k: Of<'cards'>, h: Host): Asked {

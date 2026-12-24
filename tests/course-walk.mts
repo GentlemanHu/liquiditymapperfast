@@ -43,6 +43,7 @@ export function answers(q: Question, c: Ctx, step = 1): Answer[] {
     case 'day': { const met = new Set<number>(); for (let d = k.from; d <= k.to; d += d + step > k.to && d < k.to ? k.to - d : step) { const day = k.snap ? k.snap(d) : d; if (!met.has(day)) { met.add(day); out.push({ kind: 'day', day }); } } if (k.none) out.push(NONE); break; }
     case 'price': for (const price of grid(k.lo, k.hi, Math.ceil(300 / step))) if (!k.until || k.until(price)) out.push({ kind: 'price', price }); break;
     case 'keys': for (const { key } of k.keys) out.push({ kind: 'key', key }); break;
+    case 'draw': { const r = rng(k.from + c.tries); for (let i = 0; i < 40; i++) out.push(guess(k, r)); out.push(NONE); break; }
     case 'pick': if (k.many) for (const ids of subsets(k.of.map(p => p.id))) out.push({ kind: 'set', ids }); else for (const { id } of k.of) out.push({ kind: 'key', key: id }); break;
     case 'years': { if (k.choose) { for (const ids of subsets(k.years.map(String), k.choose)) out.push({ kind: 'set', ids }); break; } const y = k.years.map(String), add = (ids: string[]): void => { out.push({ kind: 'set', ids }); }; for (let i = 0; i < y.length; i++) for (let j = i; j < y.length; j++) { add(y.slice(i, j + 1)); if (j > i) add([y[i]!, y[j]!]); } for (const s of subsets(y.slice(9))) if (s.length) add(s); break; }
     case 'lamps': for (const key of k.ids) out.push({ kind: 'key', key }); break;
@@ -65,6 +66,7 @@ export function guess(k: Control, r: () => number): Answer {
     case 'day': { if (k.none && r() < 0.15) return NONE; const d = int(k.from, k.to); return { kind: 'day', day: k.snap ? k.snap(d) : d }; }
     case 'price': return { kind: 'price', price: k.lo * (k.hi / k.lo) ** (k.until ? 1 : r()) };
     case 'keys': return { kind: 'key', key: of(k.keys).key };
+    case 'draw': { if (r() < 0.25) return NONE; const days = new Set<number>(); while (days.size < k.n) days.add(int(k.from, k.to)); return { kind: 'set', ids: [...days].sort((a, b) => a - b).map(String) }; }
     case 'pick': return k.many ? { kind: 'set', ids: some(k.of.map(q => q.id), int(0, k.of.length)) } : { kind: 'key', key: of(k.of).id };
     case 'years': return { kind: 'set', ids: some(k.years.map(String), k.choose ?? int(1, 6)) };
     case 'lamps': return { kind: 'key', key: of(k.ids) };

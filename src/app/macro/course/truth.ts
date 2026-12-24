@@ -12,7 +12,7 @@ import { sma } from '../math.ts';
  * One rule for the count of coins at a loss: what a person sees is always the share in whole coins of a hundred (`seen`), and everything that is said
  * about it, a bell that rings at a number included, goes by that same rounded count.
  */
-export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h', 'burger_power_law_floor', 'thermo_cap', 'coindays_destroyed', 'liveliness', 'lth_supply', 'hashrate', 'hash_price', 'fees_usd', 'coinbase_usd'] as const;
+export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h', 'burger_power_law_floor', 'thermo_cap', 'coindays_destroyed', 'liveliness', 'lth_supply', 'hashrate', 'hash_price', 'fees_usd', 'coinbase_usd', 'stock_to_flow_price'] as const;
 export type Series = (typeof SERIES)[number];
 /** What a chapter stands on besides the price: series, the coins by their sticker, and what is left of each day's coins. */
 export interface Needs { readonly chain?: readonly Series[]; readonly cost?: true; readonly left?: true }
@@ -33,6 +33,8 @@ export const TOPS = ['2013-04-09', '2013-12-04', '2017-12-16'] as const, LATER =
 export const WINTER = ['2017-12-16', '2019-02-28'] as const;
 /** A year, which an even climb from the last day on is drawn for. */
 export const AHEAD = 365;
+/** The days on which the new coins were cut in half, as the page's own chart marks them. */
+export const HALVINGS = ['2012-11-28', '2016-07-09', '2020-05-11', '2024-04-20'] as const;
 /** The lengths its two averages can have, in days. */
 export const SHORT = { min: 10, max: 200, step: 1 } as const, LONG = { min: 200, max: 700, step: 5 } as const;
 /** A pair of lengths that rang at each of the three highs and on no other day from 2012 to 2018: whether it rang at the next two as well, and whether it was silent from 2019 to 2023. */
@@ -288,6 +290,16 @@ export class Truth {
   /** Of every hundred dollars that miners were paid, how many were fees: over the month up to each day, and on one day alone. */
   get fees(): Float64Array { return this.#keep('fees', () => { const all = sma(this.of('coinbase_usd'), 30); return sma(this.of('fees_usd'), 30).map((v, i) => 100 * v / all[i]!); }); }
   feesOn(day: number): number { return 100 * this.of('fees_usd')[day]! / this.of('coinbase_usd')[day]!; }
+
+  // ---- half as many new coins --------------------------------------------------------------------------------------------------------
+
+  /** New coins for every 1,000 there were on a day, over the year after it. */
+  perThousand(day: number): number { return 1000 * (this.coins(day + AHEAD) - this.coins(day)) / this.coins(day); }
+  /** Of every hundred dollars traded, how many would have been new coins, had all of them gone there: over the month up to each day. */
+  get newShares(): Float64Array { return this.#keep('new/traded', () => { const pay = sma(this.of('coinbase_usd'), 30), fees = sma(this.of('fees_usd'), 30), all = sma(this.days.v, 30); return pay.map((v, i) => 100 * (v - fees[i]!) / all[i]!); }); }
+  /** Whether the price was higher a year after a day; and after how many of a hundred days from one to another it was, or was at least so many times as high. */
+  higher(day: number): boolean { return this.close(day + AHEAD) > this.close(day); }
+  risen(from: number, to: number, by = 0): number { return this.#keep(`risen/${from}/${to}/${by}`, () => { let n = 0; for (let i = from; i <= to; i++) if (by ? this.close(i + AHEAD) >= by * this.close(i) : this.higher(i)) n++; return 100 * n / (to - from + 1); }); }
 
   // ---- falls and bells -------------------------------------------------------------------------------------------------------------
 

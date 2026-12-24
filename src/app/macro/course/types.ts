@@ -30,6 +30,8 @@ export interface Memory {
   short?: number; long?: number; looked?: number; trust?: number;
   /** What they think it cost to make a coin on the high of 2025, in dollars (cost). */
   costs?: number;
+  /** How many draws of three days they made, and how many of these had a higher price a year later after all three (halving). */
+  draws?: number; hits?: number;
   /** The day of their own coin (loss). */
   coin?: number;
   /** Of a hundred coins, how many have to change hands for a price to count for all (worth). */
@@ -61,8 +63,8 @@ export interface Ctx { readonly T: Truth; readonly m: Memory; readonly tries: nu
 export type Tone = 'loss' | 'profit' | 'plain' | 'accent';
 /** What is drawn over the chart. */
 export type Mark =
-  /** A price across the whole chart. */
-  | { readonly k: 'line'; readonly price: number; readonly words?: string; readonly tone?: Tone; readonly dashed?: boolean }
+  /** A price across the whole chart. `under`: its words belong under it, so that those of several lines are read the same way. */
+  | { readonly k: 'line'; readonly price: number; readonly words?: string; readonly tone?: Tone; readonly dashed?: boolean; readonly under?: boolean }
   /** A day, by a ring where it closed. */
   | { readonly k: 'flag'; readonly day: number; readonly words?: string; readonly tone?: Tone; readonly under?: boolean }
   /** A coin on the day it last moved, with its sticker. */
@@ -74,6 +76,8 @@ export type Mark =
   | { readonly k: 'bell'; readonly day: number; readonly words?: string; readonly tone?: Tone }
   /** The price drawn in a colour where a day answers: over the line in one, under it in another. */
   | { readonly k: 'paint'; readonly tone: (day: number) => Tone | null }
+  /** Straight from the price of one day to that of another, with a head at its end, in the colour of the way it went. */
+  | { readonly k: 'leaps'; readonly of: readonly (readonly [from: number, to: number])[] }
   /** The way from one price to another on a day. */
   | { readonly k: 'drop'; readonly day: number; readonly from: number; readonly to: number; readonly words?: string; readonly tone?: Tone }
   /**
@@ -150,8 +154,10 @@ export type Control =
   /** A hundred coins, to be coloured. Some may be known already; a mark says what it was on another day. */
   | { readonly do: 'coins'; readonly locked?: { readonly n: number; readonly tone: 'loss' | 'profit' }; readonly mark?: { readonly at: number; readonly words: string }; readonly most?: number; /** What is counted, where it isn’t the coins at a loss: as it is chosen, and as it is. */ readonly of?: { readonly says: (n: number) => string; readonly is: (n: number) => string } }
   | { readonly do: 'bar'; readonly min: number; readonly max: number; readonly says: (n: number) => string; readonly start?: number; readonly marks?: readonly { readonly at: number; readonly words: string }[]; readonly live?: (n: number, c: Ctx) => Scene }
-  | { readonly do: 'day'; readonly from: number; readonly to: number; readonly none?: boolean; readonly snap?: (day: number) => number; readonly says?: (day: number) => string }
+  | { readonly do: 'day'; readonly from: number; readonly to: number; readonly none?: boolean; readonly snap?: (day: number) => number; readonly says?: (day: number) => string; /** The chart ends before these days, so the hand shows none of their prices. */ readonly blind?: true }
   | { readonly do: 'price'; readonly lo: number; readonly hi: number; readonly says?: (price: number) => string; readonly live?: (price: number, c: Ctx) => Scene; /** Dragged until it is done: the answer comes of itself. */ readonly until?: (price: number) => boolean; readonly start?: number; /** The day whose price it is: there it is taken hold of. */ readonly on?: number; /** Where the line catches on something, as it comes near. */ readonly snap?: (price: number) => number }
+  /** So many days that chance picks: nobody chooses them, and a key says when it is enough. */
+  | { readonly do: 'draw'; readonly from: number; readonly to: number; readonly n: number; readonly words: string; readonly none: string }
   | { readonly do: 'keys'; readonly keys: readonly { readonly key: string; readonly words: string }[] }
   /** Days on the chart to choose one from, or several. */
   | { readonly do: 'pick'; readonly of: readonly Pick[]; readonly many?: boolean }

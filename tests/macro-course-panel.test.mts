@@ -57,7 +57,7 @@ async function work(d: Desk, k: Control, r: () => number): Promise<{ a: Answer; 
     case 'coins': case 'bar': if (k.do === 'coins' || k.start === undefined) assert.equal(d.key().disabled, true, 'nothing to take yet'); for (let i = 0; i < times; i++) pressed(one(k.do === 'coins' ? '.mc-coins' : '.mc-course-range'), r() < 0.5 ? 'PageUp' : 'PageDown'); go(); break;
     case 'day': assert.equal(d.key().disabled, true); for (let i = 0; i < times; i++) hand(r() < 0.5 ? 'PageUp' : 'ArrowLeft'); go(); break;
     case 'price': for (let i = 0; i < 40 && !d.took.length && (k.until || i < times); i++) { hand(k.start === k.hi ? 'PageDown' : 'PageUp'); if (k.until) await tick(); } if (k.until) await tick(450); else go(); break;
-    case 'keys': one('.mc-course-choice').click(); break;
+    case 'keys': case 'draw': one('.mc-course-choice').click(); break;
     case 'lamps': one('.mc-course-chip').click(); break;
     case 'pick': one('.mc-course-chip').click(); if (k.many) go(); break;
     case 'years': for (let i = 0; i < times; i++) one('.mc-course-chip').click(); if (d.key().disabled) one('.mc-course-chip').click(); go(); break;
@@ -88,7 +88,7 @@ test('every chapter can be worked with keys alone, and every question gives back
       }
       d.panel.last(play, watched(play.ctx)); assert.equal(d.find('.mc-course-pairs li').length, ORDER.length); assert.ok(d.find('.mc-course-pairs .mc-course-own').every(n => Object.values(play.done).includes(n.textContent))); alive(d, 'the last page'); d.key().click(); assert.equal(d.calls.pop(), 'leave');
     }
-    assert.deepEqual([...kinds].sort(), ['bar', 'cards', 'coins', 'day', 'edges', 'keys', 'lamps', 'pad', 'pick', 'price', 'words', 'years'], 'every way to answer has been used');
+    assert.deepEqual([...kinds].sort(), ['bar', 'cards', 'coins', 'day', 'draw', 'edges', 'keys', 'lamps', 'pad', 'pick', 'price', 'words', 'years'], 'every way to answer has been used');
   });
 });
 
@@ -114,11 +114,11 @@ test('Enter takes what is chosen, but a key that has the keyboard answers for it
   });
 });
 
-test('the card of an indicator leads to the chapter that puts its idea to the test, and every chapter is led to by one', async () => {
-  const cards = [...INDICATORS.map(i => i.id), TOGETHER], named = ORDER.flatMap(id => IDEAS[id]); assert.deepEqual(named.filter(id => !cards.includes(id)), [], 'an indicator that is not there'); assert.equal(new Set(named).size, named.length, 'one that is named twice');
+test('the card of every indicator leads to the chapter that puts its idea to the test, and every chapter is led to by one', async () => {
+  const cards = [...INDICATORS.map(i => i.id), TOGETHER], named = ORDER.flatMap(id => IDEAS[id]); assert.deepEqual(named.filter(id => !cards.includes(id)), [], 'an indicator that is not there'); assert.equal(new Set(named).size, named.length, 'one that is named twice'); assert.deepEqual(cards.filter(id => !chapterOf(id)), [], 'an indicator no chapter is about');
   await withPanel(d => {
     const door = new CourseDoor({} as MacroPage), opened: unknown[] = []; door.take = id => { opened.push(id); return Promise.resolve(); };
-    for (const id of cards) { const of = door.lineTo(id) as unknown as FakeElement[]; assert.equal(of.length, chapterOf(id) ? 1 : 0, id); for (const b of of) { assert.equal(b.tagName, 'BUTTON'); assert.ok(b.textContent.length <= 46, 'it has one line on a phone'); d.page.body.append(b); b.click(); assert.equal(opened.at(-1), chapterOf(id)); } }
+    for (const id of cards) { const of = door.lineTo(id) as unknown as FakeElement[]; assert.equal(of.length, 1, id); for (const b of of) { assert.equal(b.tagName, 'BUTTON'); assert.ok(b.textContent.length <= 46, 'it has one line on a phone'); d.page.body.append(b); b.click(); assert.equal(opened.at(-1), chapterOf(id)); } }
     assert.deepEqual(ORDER.filter(id => !opened.includes(id)), []);
   });
 });

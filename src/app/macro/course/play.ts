@@ -2,6 +2,7 @@ import { t } from '../../i18n.ts';
 import { chapter as cost } from './chapters/cost.ts';
 import { chapter as fewer } from './chapters/fewer.ts';
 import { chapter as half } from './chapters/half.ts';
+import { chapter as halving } from './chapters/halving.ts';
 import { chapter as heat } from './chapters/heat.ts';
 import { chapter as hindsight } from './chapters/hindsight.ts';
 import { chapter as lamps } from './chapters/lamps.ts';
@@ -21,7 +22,7 @@ import { END, type Answer, type Chapter, type Ctx, type Memory, type Part, type 
  * How the course goes: which question is open, what has been said, what is remembered, and the way back. It knows nothing of the page, so a test can play it
  * (tests/macro-course.test.mts), and what it holds is plain data, so it can be left in the middle of a chapter and taken up again another day.
  */
-const ALL: Readonly<Record<ChapterId, Chapter>> = { heat, line, pair, loss, worst, worth, half, fewer, wall, old, cost, lamps, hindsight };
+const ALL: Readonly<Record<ChapterId, Chapter>> = { heat, line, pair, loss, worst, worth, half, fewer, wall, old, cost, halving, lamps, hindsight };
 export const CHAPTERS: readonly Chapter[] = ORDER.map(id => ALL[id]);
 
 /** One question as it was met, to go back to. */

@@ -5,6 +5,7 @@ import { lampOf } from '../src/app/macro/bar.ts';
 import { INDICATORS, leansOf, type Indicator, type Input } from '../src/app/macro/catalog.ts';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
 import * as cost from '../src/app/macro/course/chapters/cost.ts';
+import * as halving from '../src/app/macro/course/chapters/halving.ts';
 import * as heat from '../src/app/macro/course/chapters/heat.ts';
 import { FIRST, SECOND } from '../src/app/macro/course/chapters/hindsight.ts';
 import * as line from '../src/app/macro/course/chapters/line.ts';
@@ -15,10 +16,11 @@ import * as worth from '../src/app/macro/course/chapters/worth.ts';
 import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from '../src/app/macro/course/lamps.ts';
 import { ORDER, place, type ChapterId } from '../src/app/macro/course/order.ts';
 import { CHAPTERS, NEW, Play, type Kept } from '../src/app/macro/course/play.ts';
-import { about, day, hundred, many, tight, usd } from '../src/app/macro/course/say.ts';
-import { LATER, LOWS, LOW_IDS, NEAR, TOPS, Truth, UNDER } from '../src/app/macro/course/truth.ts';
+import { about, day, hundred, many, tight, times, usd } from '../src/app/macro/course/say.ts';
+import { HALVINGS, LATER, LOWS, LOW_IDS, NEAR, TOPS, Truth, UNDER } from '../src/app/macro/course/truth.ts';
 import { END, type Answer, type Control, type Ctx, type Scene } from '../src/app/macro/course/types.ts';
 import { onDays, readChain, readPrices, type ChainSeries } from '../src/app/macro/data.ts';
+import { HALVINGS as MARKED } from '../src/app/macro/fold.ts';
 import { rsi, standing } from '../src/app/macro/math.ts';
 import { setLanguage } from '../src/app/i18n.ts';
 import { DK, NONE, after, answers, guess, met, rng, truth } from './course-walk.mts';
@@ -48,6 +50,10 @@ const SENTENCES = ORDER.flatMap(n => { const s = readFileSync(`src/app/macro/cou
 
 /** The closes that were the highest there had been, and after which the price lost more than half before it closed higher. */
 const GREAT = ((): string[] => { const out: string[] = []; let top = 0; for (let i = 0; i <= x; i++) { if (T.close(i) <= top) continue; top = T.close(i); let low = top; for (let k = i + 1; k <= x && T.close(k) <= top; k++) low = Math.min(low, T.close(k)); if (low < top / 2) out.push(iso(i)); } return out.filter(d => d >= '2012' && d < '2025'); })();
+/** For the halvings: how many new coins came for every thousand in the year after each, how many days it took to the highest close of the next two years, and how many times the price of the halving that was. */
+const MADE1000 = HALVINGS.map(at).map(i => 1000 * (T.coins(i + 365) / T.coins(i) - 1)), TOPPED = HALVINGS.map(at).map(i => T.most(i, i + 730)), TOOK = TOPPED.map((d, k) => d - at(HALVINGS[k]!)), ROSE = TOPPED.map((d, k) => T.close(d) / close(HALVINGS[k]!));
+/** How often something holds for all of so many days that chance picks from the years the course draws from. */
+const tries = (n: number, holds: (day: number) => boolean): number => { const r = rng(11), [from, to] = halving.EVER.map(at) as [number, number]; let k = 0; for (let i = 0; i < 40_000; i++) if (Array.from({ length: n }, () => from + Math.floor(r() * (to - from + 1))).every(holds)) k++; return k / 40_000; };
 /** What a sentence claims, by some of its words, and the fact behind it. A sentence with a number in it, in digits or in words, has to be here. */
 const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   // heat
@@ -114,6 +120,20 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   // What the machine earns went mostly with the price, the rest with the machines that had come: from 100 to what is left by the price alone, and from there.
   [/mostly from the price drop/, () => { const [a, b] = cost.PAY.map(at) as [number, number], alone = 100 * T.close(b) / T.close(a), left = 100 * T.paid[b]! / T.paid[a]!; return left < alone && 100 - alone > 2 * (alone - left); }],
   [/Fees do spike on some days/, () => { let n = 0; for (let i = at('2016-01-01'); i <= x; i++) if (T.feesOn(i) > 25) n++; return n >= 10 && T.feesOn(at(cost.BUSY)) > 50; }],
+  // halving
+  [/[Ee]very four years|four-year cycle/, () => HALVINGS.slice(1).every((d, k) => near((at(d) - at(HALVINGS[k]!)) / 365.25, 3.8, 0.25))],
+  [/for every 1,000/, () => MADE1000.map(Math.round).join() === '148,44,18,8' && HALVINGS.every((d, k) => near(T.perThousand(at(d)), MADE1000[k]!, 1e-9))],
+  [/After the second (halving )?it (was|dropped to|stood at) \{b\}/, () => MADE1000.every((v, k) => !k || v < 0.5 * MADE1000[k - 1]!) && MADE1000[1]! < 50],
+  [/Cutting \{a\} in half three times|One more halving would land around there/, () => near(MADE1000[0]! / 8, 19, 5) && near(MADE1000[0]! / 2, 73, 12) && near(T.coins(at(HALVINGS[3])) / T.coins(at(HALVINGS[0])), 1.9, 0.05)],
+  [/in 2023, with no halving, it ran from under \$1 to over \$3/, () => { const of = Array.from({ length: 365 }, (_, k) => T.newShares[at('2023-01-01') + k]!); return Math.min(...of) < 0.5 && Math.max(...of) > 3.3; }],
+  [/only a little the third/, () => { const before = HALVINGS.slice(0, 3).map(d => close(d) / T.close(at(d) - 365)), later = HALVINGS.slice(0, 3).map(d => T.close(at(d) + 365) / close(d)); return before.every((v, k) => v > 1 && later[k]! > v) && before[2]! < 1.3; }],
+  [/between \{b\} days the second time and \{c\} the third|close to the \{b\} and \{c\} days of the second and third time|compared with \{b\} days the second time and \{c\} the third/, () => TOOK[1]! < TOOK[3]! && TOOK[3]! < TOOK[2]! && TOOK[2]! - TOOK[3]! < 15 && TOOK[3]! - TOOK[1]! < 15],
+  [/You’re up near what the third time brought/, () => near(ROSE[2]!, 7.9, 0.05) && near(ROSE[3]!, 1.9, 0.05)],
+  [/^Four highs came|^Nobody can say for sure\. Four cases/, () => HALVINGS.length === 4 && halving.HIGHS.length === 4],
+  [/All four halvings fell in years when the United States elected a president/, () => HALVINGS.every(d => Number(d.slice(0, 4)) % 4 === 0)],
+  [/Rises this big rarely come from chance alone|almost four times as high or more/, () => { const least = Math.min(...HALVINGS.slice(0, 3).map(d => T.close(at(d) + 365) / close(d))); return near(least, 3.9, 0.05) && near(100 * tries(3, i => T.close(i + 365) >= least * T.close(i)), 2, 0.7); }],
+  // Two years after a halving, when the year that it counts new coins over has long gone by.
+  [/With every halving, it climbs to more than ten times its earlier number/, () => HALVINGS.every(d => T.of('stock_to_flow_price')[at(d) + 730]! > 10 * T.of('stock_to_flow_price')[at(d) - 1]!)],
   // loss
   [/One person can have ten thousand/, () => true],
   [/the lowest close of the fall up to then/, () => { for (let i = at('2025-10-06'); i < x; i++) if (T.close(i) <= T.now) return false; return true; }],
@@ -227,6 +247,8 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/the other five|One of the eight|Which of the eight/, () => true],
   [/twelve months/, () => near(T.yearAfter(at(FIRST)).end, T.close(at(FIRST) + 365) / close(FIRST), 1e-9)],
   [/It rang six times, and five times the price still dropped by more than a quarter/, () => bells(HALF).filter(b => b).length === 6 && bells(HALF).filter(b => b && b.further > 0.25).length === 5],
+  [/(under every close up to 2023\. You could only draw it looking back, and in \{month\}|with every low up to 2023 already on the chart\. In \{month\},) the price fell through it/, () => [line.ROOM * T.tight, T.tight].every(end => { const c = { T, m: { dk: 0, line2: end }, tries: 0 }, d = line.gave(c), of = T.floor(end).at; return holds(end) && d > at('2023-12-31') && d < x && T.close(d) < of[d]! && T.close(d - 1) >= of[d - 1]!; })],
+  [/[Mm]ore than a thousand (others|pairs)/, () => T.field.length > 1001],
   [/Take December 17, 2026\. More losses were taken than on any day before/, () => true], [/Almost the same answers twice|nearly the same readings led to opposite years|Two days had nearly the same readings/, () => Math.abs(seen(FIRST) - seen(SECOND)) <= 1],
 ];
 
@@ -277,6 +299,13 @@ test('the numbers the story hangs on are the ones the script was written from', 
     assert.ok(near(T.power[at(cost.UP[1])]! / week('hashrate', cost.UP[1]), 1, 1e-9) && near(T.paid[at(cost.PAY[1])]! / week('hash_price', cost.PAY[1]), 1, 1e-6) && near(T.fees[x]!, part(iso(x), 30), 1e-6)); }
   { const top = at(cost.TOP), work = (i: number): number => sum(Array.from({ length: 30 }, (_, k) => T.of('hashrate')[i - k]!)) / sum(Array.from({ length: 30 }, (_, k) => (T.of('coinbase_usd')[i - k]! - T.of('fees_usd')[i - k]!) * 2 / (T.close(i - k) + T.close(i - k - 1)))), slow = (p: number): string | null => { for (let i = top; i <= x; i++) if (T.close(i) < p * work(i) / work(top)) return iso(i); return null; };
     for (const k of [0.3, 0.4, 0.5, 0.6, 0.7, 0.9]) { const p = k * T.close(top), i = cost.crossed(T, p); assert.equal(i === null ? null : iso(i), slow(p)); } assert.deepEqual([0.3, 0.5, 0.6, 0.7].map(k => slow(k * T.close(top))), [null, '2026-02-05', '2026-02-01', '2025-11-17']); }
+  // Half as many new coins: the days the page's own chart marks, what followed on them and on any day, what three days of chance do, the four highs, and the formula as it was published.
+  assert.deepEqual(HALVINGS.map(d => Date.parse(d)), MARKED); { const [from, to] = halving.EVER.map(at) as [number, number], after = Array.from({ length: to - from + 1 }, (_, k) => T.close(from + k + 365) / T.close(from + k)), first = HALVINGS.slice(0, 3);
+    assert.deepEqual([after.length, Math.round(100 * after.filter(v => v > 1).length / after.length), Math.round(100 * tries(3, i => T.higher(i))), Math.round(100 * tries(3, i => !T.higher(i)))], [4225, 72, 37, 2]); assert.ok(near(T.risen(from, to), T.risen(from, to, 1), 1e-9)); assert.equal(iso(to + 365), '2023-12-31');
+    assert.deepEqual(first.map(d => times(T.close(at(d) + 365) / close(d))), ['83', '3.9', '6.6']); assert.deepEqual(first.map(d => times(close(d) / T.close(at(d) - 365))), ['4.5', '2.3', '1.2']); }
+  assert.deepEqual([TOPPED.map(iso), TOOK, ROSE.map(times)], [[...halving.HIGHS], [371, 525, 546, 534], ['93', '29', '7.9', '1.9']]); assert.equal(T.most(at(HALVINGS[3]), x), at(halving.HIGHS[3])); assert.deepEqual([usd(close(HALVINGS[3])), usd(close(halving.HIGHS[3]))], ['$64,941', '$124,659']);
+  { const month = (i: number): number => 100 * sum(Array.from({ length: 30 }, (_, k) => T.of('coinbase_usd')[i - k]! - T.of('fees_usd')[i - k]!)) / sum(Array.from({ length: 30 }, (_, k) => T.days.v[i - k]!)), i = at(HALVINGS[3]); assert.deepEqual([month(i - 1), month(i + 30)].map(v => Number(v.toFixed(1))), [2.2, 1.4]); assert.ok(near(T.newShares[i - 1]!, month(i - 1), 1e-9)); }
+  { const asks = (i: number): number => Math.exp(14.6) * (T.coins(i) / (T.coins(i) - T.coins(i - 365))) ** 3.3 / T.coins(i), said = T.of('stock_to_flow_price'); for (const d of [halving.MADE, HALVINGS[2], halving.HIGHS[2], '2024-04-19', iso(x)]) assert.ok(near(said[at(d)]! / asks(at(d)), 1, 0.02), d); assert.deepEqual([usd(said[at(halving.HIGHS[2])]!), usd(close(halving.HIGHS[2])), usd(said[x]!), Math.round(said[x]! / T.now)], ['$73,050', '$67,526', '$857,660', 20]); }
   // Old coins: how many have lain still for ten years and what they do to the average, the day on which those of 2011 moved, the loudest days, and the coins that grew old in the fall of 2018.
   const woke = at(old.WOKE); assert.deepEqual([Math.round(100 * T.moved(-9999, T.tenBefore(x))), iso(T.tenBefore(x)), Math.round(T.awake[x]! / 1e3), Math.round(T.sticker(x) / 1e3)], [18, '2016-12-05', 63, 52]); assert.ok(Math.max(...Array.from({ length: T.tenBefore(x) + 1 }, (_, i) => T.close(i))) < 1_140);
   assert.deepEqual([usd(T.close(woke)), usd(T.close(at(old.AFTER))), Math.round(T.ended(woke) / 1e6)], ['$107,984', '$117,925', 420]); for (let i = at('2025-01-01'); i <= at('2025-12-31'); i++) assert.ok(i === woke || T.ended(i) < T.ended(woke));
@@ -286,6 +315,16 @@ test('the numbers the story hangs on are the ones the script was written from', 
   const turned = at(old.HIGH) + old.OLD, g = old.grown(T); assert.deepEqual([iso(turned), Math.round(100 * (1 - T.close(turned) / close(old.HIGH))), Math.round(T.aged[at(old.HIGH)]!), Math.round(T.aged[at(old.END_OF)]!), g.n, usd(g.price)], ['2018-05-15', 56, 54, 70, 27, '$9,216']);
   const made = T.makers(at('2026-01-25'), Math.sqrt(WALL.lo * WALL.hi)), all = made.reduce((n, q) => n + q[1], 0); assert.equal(Math.round(100 * made.find(q => q[0] === at('2025-11-22'))![1] / all), 60);
   assert.deepEqual([FIRST, SECOND].map(d => [seen(d), Math.round(100 * T.underSticker(at(d))), Math.round(T.lossPart(at(d)))]), [[55, 4, 74], [54, 4, 73]]);
+});
+
+test('what chance draws is told as it fell, and the tally goes along', () => {
+  const q = CHAPTERS.find(c => c.id === 'halving')!.questions.cast!, r = rng(5), met = new Set<string>(); let c: Ctx = { T, m: { dk: 0 }, tries: 0 }, hits = 0;
+  for (let turn = 0; turn < 40; turn++) for (let n = 1; n <= halving.DRAWS; n++) {
+    if (n === 1) { c = { T, m: { dk: 0 }, tries: 0 }; hits = 0; } const k = q.control(c); assert.ok(k.do === 'draw'); const none = q.judge(NONE, c); assert.deepEqual([none.next, none.keep], ['before', { draws: n - 1, hits }]);
+    const days = Array.from({ length: k.n }, () => k.from + Math.floor(r() * (k.to - k.from + 1))), up = days.filter(d => T.close(d + 365) > T.close(d)).length, v = q.judge({ kind: 'set', ids: days.map(String) }, c); if (up === 3) hits++;
+    met.add(v.tag); assert.equal(v.tag, ['none', 'one', 'two', 'three'][up]); assert.deepEqual([v.next, v.keep], [n < halving.DRAWS ? 'cast' : 'before', { draws: n, hits }]); c = { T, m: { ...c.m, ...v.keep }, tries: n };
+  }
+  assert.equal(met.size, 4);
 });
 
 test('a call that it has to fall is judged by what the price did after it, for every day it can be made on and every fall it can be held to', () => {

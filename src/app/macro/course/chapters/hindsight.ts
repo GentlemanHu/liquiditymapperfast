@@ -1,8 +1,10 @@
 import { t, tn } from '../../../i18n.ts';
 import { LOWS_LIT, LAMPS } from '../lamps.ts';
 import { place } from '../order.ts';
-import { about, day, inner, join, list, lowMonth, near, pct, short, times, usd } from '../say.ts';
+import { about, day, inner, join, list, lowMonth, month, near, pct, short, times, usd } from '../say.ts';
 import { END, type Answer, type Card, type CardId, type Chapter, type Ctx, type Edges, type Scene, type Verdict } from '../types.ts';
+import { gave } from './line.ts';
+import { FAMOUS } from './pair.ts';
 
 /**
  * "Looking back, it was obvious." Two days whose readings are the same and whose following years were opposites, first without their dates, then every
@@ -183,7 +185,7 @@ export const chapter: Chapter = {
       },
     },
     now: {
-      lead: c => t('We’re back where you started, on {day} at {price}: {n} of 100 coins at a loss, the price {x} % below the average sticker, ${a} in losses for every ${b} in gains, and {lamps} lamps.', { ...parts(c, c.T.x), day: day(c.T, c.T.x), price: usd(c.T.now), n: c.T.seen[c.T.x]!, x: pct(c.T.underSticker(c.T.x)), lamps: LAMPS.length }),
+      lead: c => t('Now comes the day this course keeps coming back to, {day}, at {price}. {n} of 100 coins were at a loss. The price was {x} % below the average sticker, with ${a} in losses for every ${b} in gains, and {lamps} lamps showed “low”.', { ...parts(c, c.T.x), day: day(c.T, c.T.x), price: usd(c.T.now), n: c.T.seen[c.T.x]!, x: pct(c.T.underSticker(c.T.x)), lamps: LAMPS.length }),
       ask: () => t('On that day, nobody knew what would follow. Set your edges for the next twelve months.'), control: c => ({ do: 'edges', ...REACH, dollars: c.T.now }), scene: c => today(c),
       judge(a, c) {
         const e = edgesOf(a), next = 'sure3'; if (!e) return { tag: 'dk', next, say: t('Leaving it open is an answer too. Readings describe the day you’re looking at, not what comes next.') };
@@ -205,16 +207,18 @@ export const chapter: Chapter = {
     },
     since: {
       lead: since, ask: () => t('One last thing. Someone points to a chart and says the low is in. What do you ask first?'),
-      control: () => ({ do: 'keys', keys: [{ key: 'loss', words: t('Which coins, and how many?') }, { key: 'worst', words: t('Lowest by which measure?') }, { key: 'half', words: t('How often did that sign come too early?') }, { key: 'fewer', words: t('Did someone let go, or did coins just move?') }, { key: 'wall', words: t('Who are the many?') }, { key: 'lamps', words: t('How many of those signals are one and the same?') }, { key: 'hindsight', words: t('What followed all the other days like this one?') }] }),
+      control: () => ({ do: 'keys', keys: [{ key: 'line', words: t('Was that line drawn before the low, or after?') }, { key: 'pair', words: t('How many other signs fit the past just as well?') }, { key: 'worst', words: t('Lowest by which measure?') }, { key: 'half', words: t('How often did that sign come too early?') }, { key: 'fewer', words: t('Did someone let go, or did coins just move?') }, { key: 'lamps', words: t('How many of those signals are one and the same?') }, { key: 'hindsight', words: t('What followed all the other days like this one?') }] }),
       scene: c => ({ from: c.T.at('2025-06-01'), to: Math.max(c.T.days.n - 1, c.T.x + 365), cut: c.T.days.n - 1, reach: [c.T.now * 0.4], marks: [{ k: 'flag', day: c.T.x, words: `${short(c.T, c.T.x)} · ${usd(c.T.now)}` }, ...(c.m.now ? [{ k: 'band' as const, lo: c.T.now * c.m.now.lo, hi: c.T.now * c.m.now.hi, from: c.T.x, to: c.T.x + 365, tone: 'accent' as const, words: t('your edges') }] : [])] }),
       judge(a, c) {
         const next = 'words'; if (a.kind !== 'key') return { tag: 'dk', next, say: t('Start with the shortest one then. How do you know?') };
         const of: Record<string, () => string> = {
-          loss: () => t('First you worked out {n} of 100 coins. The price on a coin’s day decides whether it is at a loss, not its age.', { n: c.T.seen[c.T.x]! }),
+          line: () => { const w = { month: month(c.T, gave(c)) }; return c.m.line2 === undefined ? t('Take the highest line under every close up to 2023. You could only draw it looking back, and in {month} the price fell through it.', w) : t('You drew your own line with every low up to 2023 already on the chart. In {month}, the price fell through it.', w); },
+          pair: () => { // The person's own pair, where it did mark all three; whoever was shown the famous one, or left halfway, hears of all pairs.
+            const { short: a, long: b } = c.m; return a !== undefined && b !== undefined && (a !== FAMOUS[0] || b !== FAMOUS[1]) && c.T.fits(a, b) ? t('The signal you built, {a} and {b} days, marked three highs out of three. So did more than a thousand others.', { a, b }) : t('More than a thousand pairs of moving averages mark the three great highs of the past. You only hear about the pair somebody picked.');
+          },
           worst: () => c.m.worst ? t('Just like the six lows. You picked {month} as the worst, then had to say by what measure.', { month: lowMonth(c.T, c.m.worst) }) : t('Just like the six lows. Which of them looked worst depended on what you measured.'),
           half: () => c.m.bell === undefined ? t('Think of the bell at half. It rang six times, and five times the price still dropped by more than a quarter.') : t('Think of your bell set at {n}. Every number rang too early, too late, or not at all.', { n: c.m.bell }),
           fewer: () => t('Take December 17, 2026. More losses were taken than on any day before, yet nobody can say who gave up.'),
-          wall: () => t('Remember the wall at $84,000. That was one exchange on one Saturday.'),
           lamps: () => t('Remember the 28 lamps. When nothing but the price changed, 25 went out.'),
           hindsight: () => { const q = after(c); return t('Think of those five stretches, from {f} % lower to {k} times as high. Anyone who shows you one day picked it.', { f: pct(1 - q.lo), k: Math.round(q.hi) }); },
         };

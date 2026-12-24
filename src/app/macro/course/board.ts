@@ -33,7 +33,7 @@ interface Window4 { t0: number; t1: number; p0: number; p1: number }
 interface Lie { readonly key: string; readonly of: readonly Coin[]; readonly size: number; readonly to: readonly Spot[] }
 /** How long the window moves, a mark takes to come, a year to be uncovered and a machine to stop (ms). */
 const MOVE = 760, GROW = 300, OPEN = 3000, HOP = 900, STOP = 700;
-const ORDER: readonly Mark['k'][] = ['strip', 'bars', 'gauge', 'columns', 'stickers', 'days', 'bell', 'band', 'spans', 'line', 'curve', 'paint', 'hundred', 'drop', 'signs', 'note', 'coin', 'flag', 'lamps'];
+const ORDER: readonly Mark['k'][] = ['strip', 'bars', 'gauge', 'columns', 'stickers', 'days', 'bell', 'band', 'spans', 'line', 'curve', 'paint', 'hundred', 'leaps', 'drop', 'signs', 'note', 'coin', 'flag', 'lamps'];
 const ease = (s: number): number => s < 0.5 ? 4 * s ** 3 : 1 - (-2 * s + 2) ** 3 / 2;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const keyOf = (m: Mark): string => m.k === 'paint' ? 'paint' : m.k === 'bars' ? `bars|${m.words}|${m.of.length}|${JSON.stringify(m.parts ?? '')}` : m.k === 'gauge' ? `gauge|${m.id}|${m.upto ?? ''}` : m.k === 'curve' ? `curve|${m.id}|${m.from}|${m.to}` : JSON.stringify(m);

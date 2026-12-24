@@ -46,7 +46,7 @@ const average = (c: Ctx, cut: string, marks: readonly Mark[] = []): Scene => sce
 const days = (c: Ctx, from: string, to: string): number[] => c.T.below(c.T.average(WEEKS), at(c, from), at(c, to));
 const share = (c: Ctx): number => Math.round(100 * days(c, '2022-01-01', COUNTED).length / (at(c, COUNTED) - at(c, '2022-01-01') + 1));
 /** The first close under their line after the days it was drawn by, and how far the price stands under it on the course's day. */
-const gave = (c: Ctx): number => c.T.below(c.T.floor(own(c)).at, at(c, COUNTED) + 1, c.T.x)[0]!;
+export const gave = (c: Ctx): number => c.T.below(c.T.floor(own(c)).at, at(c, COUNTED) + 1, c.T.x)[0]!;
 const far = (c: Ctx): number => 1 - c.T.now / own(c);
 const now = (c: Ctx, marks: readonly Mark[] = []): Scene => sceneOf(c, '2015-01-01', TODAY, TODAY, [line(c, own(c), { tone: 'accent', words: t('your line') }), broken(c, c.T.floor(own(c)).at), ...marks]);
 

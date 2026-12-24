@@ -181,7 +181,7 @@ export const chapter: Chapter = {
   },
   own: () => t('When the price falls below what a coin costs, machines stop until the cost comes down to meet it.'),
   names: () => t('Many call computing power “hash rate” and what a machine earns “hash price”. “Hash Ribbons” mark when machines switch off and when they come back. The “Puell Multiple” compares what miners earn in a day with the average over the past year.'),
-  on: () => t('By itself, one count says little. What happens when 28 signals all say the same thing on the same day?'),
+  on: () => t('We know ahead of time how many new coins arrive, and when that number drops by half. Many people think that makes the price rise. Does it?'),
 };
 
 /** For a test: the day on which the price fell under a cost laid at the high. */

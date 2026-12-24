@@ -9,7 +9,7 @@ export const PARTS = [
   { name: () => t('The price alone'), of: ['heat', 'line', 'pair'] },
   { name: () => t('The price on each coin'), of: ['loss', 'worst', 'worth', 'half'] },
   { name: () => t('The coins that move'), of: ['fewer', 'wall', 'old'] },
-  { name: () => t('The coins being made'), of: ['cost'] },
+  { name: () => t('The coins being made'), of: ['cost', 'halving'] },
   { name: () => t('The pieces put together'), of: ['lamps', 'hindsight'] },
 ] as const satisfies readonly { name: () => string; of: readonly string[] }[];
 export type ChapterId = (typeof PARTS)[number]['of'][number];
@@ -31,6 +31,7 @@ export const IDEAS: Readonly<Record<ChapterId, readonly string[]>> = {
   wall: ['whales', 'small', 'sthcost'],
   old: ['woke', 'lth', 'lthcost', 'liveliness', 'cdd', 'reserve', 'rhodl', 'vaulted', 'active', 'cointime', 'tmm'],
   cost: ['puell', 'hash', 'hashrate', 'hashprice', 'fees'],
+  halving: ['s2f', 'pace'],
   lamps: ['together'],
   hindsight: ['swing'],
 };

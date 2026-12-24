@@ -106,6 +106,7 @@ export function ground(r: Room, m: Mark): readonly Box[] {
     case 'line': { const y = r.y(m.price); return [{ x0: 0, y0: y - 1.5, x1: r.w, y1: y + 1.5, thin: true }]; }
     case 'curve': { const out: Box[] = []; let last: Spot | null = null; for (const q of along(r, m, 24)) { if (last) out.push({ x0: last.x, y0: Math.min(last.y, q.y) - 1.5, x1: q.x, y1: Math.max(last.y, q.y) + 1.5, thin: true }); last = q; } return out; }
     case 'flag': return m.day > r.last ? [] : [about(r.x(m.day), r.y(T.close(m.day)), 7)];
+    case 'leaps': return m.of.filter(q => q[1] <= r.last).flatMap(([i, j]) => { const x = r.x(i), y = r.y(T.close(i)), w = (r.x(j) - x) / 4, h = (r.y(T.close(j)) - y) / 4; return [0, 1, 2, 3].map(n => ({ x0: x + n * w, y0: y + n * h + Math.min(0, h) - 1.5, x1: x + (n + 1) * w, y1: y + n * h + Math.max(0, h) + 1.5, thin: true })); });
     case 'coin': return [about(r.x(m.day), r.y(T.close(m.day)), r.narrow ? 7 : 8.5)];
     case 'bell': return m.day > r.last ? [] : [about(r.x(m.day), 13, 9)];
     case 'drop': { const x = r.x(m.day), a = r.y(m.from), b = r.y(m.to); return [{ x0: x - 7, y0: Math.min(a, b) - 1, x1: x + 7, y1: Math.max(a, b) + 1 }]; }
@@ -119,7 +120,7 @@ export function over(r: Room, m: Mark, k: number): void {
   switch (m.k) {
     case 'line': {
       const y = Math.round(r.y(m.price)) + 0.5; if (y < -20 || y > r.h + 20) break; g.strokeStyle = ink(p, m.tone); g.lineWidth = m.dashed ? 1.4 : 1.8; if (m.dashed) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, y); g.lineTo(r.w * Math.min(1, k * 1.2), y); g.stroke(); g.setLineDash([]);
-      if (m.words) words(r, m.words, [8, r.w * 0.3, r.w * 0.52, r.w * 0.74, r.w - 8], y, { tone: m.tone, off: 4, sides: ['up', 'down'], key: `line ${m.words}`, rings: 1 }); break;
+      if (m.words) words(r, m.words, [8, r.w * 0.3, r.w * 0.52, r.w * 0.74, r.w - 8], y, { tone: m.tone, off: 4, sides: m.under ? ['down'] : ['up', 'down'], key: `line ${m.words}`, rings: 1 }); break;
     }
     case 'curve': curve(r, m, k); break;
     case 'spans': spans(r, m); break;
@@ -144,6 +145,10 @@ export function over(r: Room, m: Mark, k: number): void {
       for (const [width, color] of [[5.5, p.bg], [2.2, ink(p, m.tone)]] as const) { g.lineWidth = width; g.strokeStyle = color; g.beginPath(); g.moveTo(x - 7, y0); g.lineTo(x + 7, y0); g.moveTo(x, y0); g.lineTo(x, y1); g.moveTo(x - 5, y1 - way * 7); g.lineTo(x, y1); g.lineTo(x + 5, y1 - way * 7); g.stroke(); }
       if (m.words) words(r, m.words, x, (y0 + r.y(m.to)) / 2, { tone: m.tone, sides: ['right', 'left', 'up', 'down'], key: `drop ${m.day}`, tie: true }); break;
     }
+    case 'leaps': for (const [i, j] of m.of) {
+      if (j > r.last) continue; const x0 = r.x(i), y0 = r.y(T.close(i)), x = x0 + (r.x(j) - x0) * k, y = y0 + (r.y(T.close(j)) - y0) * k, way = Math.atan2(y - y0, x - x0); g.lineCap = 'round';
+      for (const [width, color] of [[5.5, p.bg], [2.2, ink(p, T.close(j) > T.close(i) ? 'profit' : 'loss')]] as const) { g.lineWidth = width; g.strokeStyle = color; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); for (const side of [-0.5, 0.5]) { g.moveTo(x, y); g.lineTo(x - 9 * Math.cos(way + side), y - 9 * Math.sin(way + side)); } g.stroke(); }
+    } break;
     case 'bars': bars(r, m, k); break;
     case 'strip': strip(r, m); break;
     case 'gauge': gauge(r, m); break;
