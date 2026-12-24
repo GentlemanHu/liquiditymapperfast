@@ -39,6 +39,13 @@ export interface InfoLine {
   table?: false;
   /** A bar across the box in the line's colour, filled this far (0 to 1) and pale beyond: a part of a whole, with the lines under it for its key. `text` says it where no bar is drawn. */
   share?: number;
+  /** The colour (CSS) of a short stroke before the line: what it is about, as the chart draws it (the page-element card). */
+  ink?: string;
+  /**
+   * One bar of a small chart of lengths (the page-element card; elsewhere the line is its label and its text): the label names it, `text` stands at its end. Filled to
+   * `to` and outlined on to `on` (shares of the room there is), in `ink`, or in the muted colour; `dim`: paler. `at`: a hairline at that share, which the bars under it carry on.
+   */
+  bar?: { readonly to: number; readonly on?: number; readonly at?: number; readonly ink?: string; readonly dim?: boolean };
 }
 /** A piece of a line drawn in pieces: its words, colour (the line's by default), weight, face (`value`: the monospace one) and mark. */
 export interface InfoRun { text: string; color?: InfoColor; bold?: boolean; value?: boolean; mark?: string; gap?: boolean }

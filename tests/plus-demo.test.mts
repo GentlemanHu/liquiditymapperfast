@@ -1112,10 +1112,10 @@ test('the module asks nothing of the network and touches none of the app\'s sett
       assert.ok(allowed.has(spec) || /^\.\/[\w-]+\.ts$/.test(spec), `${file} imports ${spec}`);
     }
   }
-  // What it borrows from the app imports nothing more.
-  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts', 'src/app/macro/compass-words.ts', 'src/app/macro/meter-shape.ts']) {
-    const imports = [...fs.readFileSync(borrowed, 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
-    assert.ok(imports.every(s => /^\.\.?\/i18n\.ts$/.test(s!)), `${borrowed}: ${imports.join(', ')}`);
+  // What it borrows from the app imports nothing more: only the words, and for the Compass's the counting of days, which imports nothing itself. A type is gone from what is built.
+  for (const borrowed of ['src/app/i18n.ts', 'src/app/format.ts', 'src/app/plus/name.ts', 'src/app/macro/compass-words.ts', 'src/app/macro/streaks.ts', 'src/app/macro/meter-shape.ts']) {
+    const imports = [...fs.readFileSync(borrowed, 'utf8').matchAll(/^import(?! type\b)[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1]);
+    assert.ok(imports.every(s => /^\.\.?\/i18n\.ts$/.test(s!) || borrowed.endsWith('/compass-words.ts') && s === './streaks.ts'), `${borrowed}: ${imports.join(', ')}`);
   }
 });
 

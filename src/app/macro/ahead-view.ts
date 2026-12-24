@@ -164,7 +164,7 @@ export class AheadView implements ChartGuest {
   }
   drop(): void { this.#grip = null; }
   click(x: number, y: number, touch: boolean): boolean {
-    const label = this.#inLabel(x, y); if (label) { if (label === 'off') this.letGo(); return true; } if (this.#onRing(x, y, touch) || this.compass.press(x, y)) return true;
+    const label = this.#inLabel(x, y); if (label) { if (label === 'off') this.letGo(); return true; } if (this.#onRing(x, y, touch) || this.compass.press(x, y, touch)) return true;
     const { chart } = this.page, to = this.#meant({ x, y, region: chart.regionAt(x, y) }); if (!to) return false;
     // What was kept by one signal's row is a price like any other from then on.
     this.#kept = to.by === COMPASS ? to : { ...to, by: TOGETHER }; this.#aim = null; this.#say(); chart.invalidateOver(); return true;

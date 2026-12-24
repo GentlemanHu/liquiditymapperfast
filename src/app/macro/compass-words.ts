@@ -1,12 +1,11 @@
 import type { InfoLine } from '../infobox.ts';
 import { t, tc, tn } from '../i18n.ts';
+import { middleOf } from './streaks.ts';
 
 /** The names of the Compass's seven zones (0 the lowest) and of its directions: words alone, for its view and for the example picture of what Plus adds (plus/demo/compass.ts). */
 export const zoneName = (z: 0 | 1 | 2 | 3 | 4 | 5 | 6): string => [t('Deep value'), tc('Value', 'a zone of the Compass'), t('Value watch'), tc('Balanced', 'a zone of the Compass'), t('Risk watch'), t('Cycle risk'), t('Extreme risk')][z]!;
 export const directionName = (d: 'rising' | 'falling' | 'turning'): string => d === 'rising' ? t('rising') : d === 'falling' ? t('falling') : t('turning');
 
-/** The middle one of some lengths: one very long stay would pull an average away from what is usual. */
-function middleOf(days: readonly number[]): number { const a = [...days].sort((p, q) => p - q), k = a.length >> 1; return a.length % 2 ? a[k]! : Math.round((a[k - 1]! + a[k]!) / 2); }
 /** The stays past a level before a day: up to three of them each by its length, in their order; of more how many there were, the usual one and the longest. */
 export function earlierStays(days: readonly number[], low: boolean): InfoLine {
   if (!days.length) return { text: low ? t('First time below this level.') : t('First time above this level.'), wrap: true };

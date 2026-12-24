@@ -152,7 +152,7 @@ export class AllStrip implements StripArt {
   /** The line at the pointer's height, over the days there are: with the reading it stands for. */
   level(r: StripRoom, q: Pointer): Level | null {
     const l = this.#last, all = this.page.votes, now = this.page.allOn(); if (!l || !all || !now || this.#hit(r, l.room, q.y) !== TOGETHER || q.x > r.view.xOf(r.days.from + r.days.n * DAY, r.plotW)) return null; const y = this.#scale(r, l.room.line), foot = y(0), top = y(1); if (q.y < top - 4 || q.y > foot + 5) return null;
-    const at = clamp(restAt(q.y, y(now.read)), top, foot); return { y: at, text: hundred((foot - at) / (foot - top)), middle: y(0.5), ...traceOf(r, d => all.read[d]!, y) };
+    const at = clamp(restAt(q.y, y(now.read)), top, foot), v = at === y(now.read) ? now.read : (foot - at) / (foot - top); return { y: at, v, say: hundred, read: d => all.read[d]!, ...traceOf(r, d => all.read[d]!, y), ink: inkOf(now.read, heatInks(r.p)) };
   }
   /** What is at a height in the strip: a signal's id, or that of the reading over the rows. */
   #hit(r: StripRoom, room: MapRoom, y: number): string {

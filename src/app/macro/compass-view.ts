@@ -53,6 +53,8 @@ export class CompassView implements StripArt {
   #laid: Compass | null = null; #words: StripWords | null = null; #line: Ready | null = null; #rails: Float64Array[] | null = null;
   #row: Signal | null = null; #price: number | null = null;
   #still: { c: Compass; price: number; way: readonly Step[] } | null = null; #strip: StripRoom | null = null; #card: HoverCard | null = null; #carded = false; #told = '';
+  /** The mark whose card a finger has opened, by its day; -1: none. */
+  #tapped = -1;
   constructor(private page: MacroPage, private members: Members | null) {
     this.source = members ? new CompassSource(members) : null; const again = (): void => { if (page.shown) page.refresh(); else this.source?.want(); };
     this.source?.listen(again); members?.listen(again);
@@ -80,7 +82,7 @@ export class CompassView implements StripArt {
   set(patch: Partial<{ on: boolean; line: boolean; rails: boolean; stripes: boolean }>): void { const { settings } = this.page; settings.set({ compass: { ...settings.state.compass, ...patch } }); }
 
   /** The page draws again: what is due is asked for. */
-  refresh(): void { this.source?.want(); if (!this.on || this.page.asOf !== null) this.#row = null; }
+  refresh(): void { this.source?.want(); if (!this.on || this.page.asOf !== null) this.#row = null; if (!this.on) this.#hush(); }
   want(): void { this.source?.want(); }
   quiet(): void { this.#hush(); this.#row = null; this.#price = null; }
   seePlus(at: HTMLElement): void { this.members?.seePlus(at); }
@@ -166,7 +168,7 @@ export class CompassView implements StripArt {
   /** The line at the pointer's height, with what it reads there: over the days there are. */
   level(r: StripRoom, q: Pointer): Level | null {
     const c = this.drawn; if (!c) return null; const { levels } = c.file, y = stripY(r, levels), [lo, hi] = rulerEnds(levels), head = y(hi), foot = y(lo), day = toldDay(c, this.page.day); if (q.y < head || q.y > foot || q.x > r.view.xOf(c.days.from + (c.last + 1) * DAY, r.plotW)) return null;
-    const at = day < 0 ? q.y : restAt(q.y, y(c.reading[day]!)); return { y: at, text: readingText(stripM(r, levels)(at)), middle: y(1), ...traceOf(r, d => c.reading[d]!, y) };
+    const own = day < 0 ? NaN : c.reading[day]!, at = restAt(q.y, y(own)), v = at === q.y ? stripM(r, levels)(at) : own; return { y: at, v, say: readingText, read: d => c.reading[d]! > 0 ? c.reading[d]! : NaN, ...traceOf(r, d => c.reading[d]!, y), ...(day < 0 ? {} : { ink: zoneInks(this.page.palette)[zoneOf(own, levels)]! }), carded: this.#carded };
   }
   /** What the pointer is on: a row beside the strip, or a signal's mark in it. */
   #see(q: Pointer | null, r: StripRoom, c: Compass): void {
@@ -175,7 +177,7 @@ export class CompassView implements StripArt {
     else if (q && inside) { const m = this.#markAt(c, r, q.x, q.y); if (m) said = this.#markSays(c, m); }
     this.#row = row; if (said && q) { const box = chart.over.getBoundingClientRect(); this.#carded = true; (this.#card ??= new HoverCard()).show(said, box.left + q.x, box.top + r.top + 8); } else this.#hush();
   }
-  #hush(): void { if (this.#carded) { this.#carded = false; this.#card?.hide(); } }
+  #hush(): void { this.#tapped = -1; if (this.#carded) { this.#carded = false; this.#card?.hide(); } }
   #markAt(c: Compass, r: StripRoom, x: number, y: number): Compass['marks'][number] | null {
     const at = stripY(r, c.file.levels); let best: Compass['marks'][number] | null = null, off = 9;
     for (const m of c.marks) { if (m.kind === 'up' || m.kind === 'down') continue; const d = Math.hypot(r.view.xOf(c.days.from + (m.day + 0.5) * DAY, r.plotW) - x, pegY(m.kind, c.file.levels, at) - y); if (d < off) { off = d; best = m; } }
@@ -202,9 +204,10 @@ export class CompassView implements StripArt {
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void { const s = this.drawn ? this.shown() : null; if (!s) return; paintRuler(ctx, r, s.edges, s.balance, s.supposed); if (this.#row && s.supposed) paintDoor(ctx, r, s.price, ENTERS[this.#row], macroPrice(s.price)); }
   /** Whether a row beside the strip is pointed at: what it says is of tonight. */
   get rowed(): boolean { return this.#row !== null; }
-  /** A press in the strip: a signal's mark shows the time around it. */
-  press(x: number, y: number): boolean {
+  /** A press in the strip: a signal's mark shows the time around it. A finger, which cannot rest on one first, reads its card with the first tap and goes there with the second. */
+  press(x: number, y: number, touch = false): boolean {
     const c = this.drawn, r = this.#strip; if (!c || !r || y < r.top || y >= r.top + r.h || x >= r.plotW) return false; const m = this.#markAt(c, r, x, y); if (!m) return false;
+    if (touch && this.#tapped !== m.day) { this.#tapped = m.day; return false; }
     const at = c.days.from + m.day * DAY; this.page.chart.go(at - 500 * DAY, at + 700 * DAY); return true;
   }
   /** Whether the reading shown is of a day not over yet. */

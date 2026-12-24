@@ -31,6 +31,7 @@ import { openMyData } from '../backup-panel.ts';
 import type { StudioView } from '../look-view.ts';
 import { MacroStudio } from './studio.ts';
 import { HereCard } from './here-card.ts';
+import { StreakCard } from './streak-card.ts';
 import { COMPASS, CompassView, type Members } from './compass-view.ts';
 import { CompassKey } from './compass-key.ts';
 import { openCompass } from './compass-card.ts';
@@ -137,6 +138,7 @@ export class MacroPage {
     chart.onPull = (key, by, done) => this.#pull(key, by, done); chart.onHome = key => { const id = this.#lineOwner.get(key); window.clearTimeout(this.#opening); closePanel(); if (id) this.sendHome(id); };
     chart.onBand = (lo, hi, done) => this.#survived.band(lo, hi, done);
     chart.onPrice = (p, y) => { this.#here.point(p, y); compass.suppose(p); };
+    const streaks = new StreakCard(chart.over); chart.onAsk = q => streaks.show(q);
     chart.onClick = (x, y, region) => { void this.#click(x, y, region); };
     window.addEventListener('keydown', e => { if (this.#shown && pressed(this, e)) e.preventDefault(); });
     this.settings.subscribe((_, changed) => this.#changed(changed));
@@ -379,7 +381,7 @@ export class MacroPage {
       if (!r && id === TOGETHER && this.maps) { const none = new Float64Array(n).fill(NaN); strips.push({ id, name: ALL_SIGNALS.name(), color: this.colorOf(ALL_SIGNALS), data: none, log: false, place: none, marks: [], since: 0, say: () => '', art: this.#allStrip }); }
       if (!r) continue;
       const by = this.by(id), home = this.home(id), color = this.colorOf(r.i), since = Math.max(0, r.since);
-      if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, home, since, ...(k === 0 && r.made.bands ? { bands: r.made.bands } : {}) });
+      if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, ...(l.part ? { whole: `${r.made.lines[0]!.name}${l.name.startsWith('×') ? ' ' : ' · '}${l.name}` } : {}), color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, home, since, ...(k === 0 && r.made.bands ? { bands: r.made.bands } : {}) });
         if (home === 1 && by !== 1) ghosts.push({ id: l.key + GHOST, name: l.name, color, width: k ? 1.1 : 1.8, dashed: false, data: l.data.subarray(0, n), by: 1, home, since, ghost: true }); });
       else strips.push({ id, name: r.i.name(), color, data: r.made.read.subarray(0, n), log: !!r.i.log, place: r.place.subarray(0, n), marks: r.i.marks ?? [], since: Math.max(0, r.since), say: v => r.i.say(v), ...(id === TOGETHER ? { art: this.#allStrip } : {}) });
     }
