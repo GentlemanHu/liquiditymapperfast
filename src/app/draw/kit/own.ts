@@ -67,23 +67,23 @@ export function cardOf(d: Drawing, pr: Projection, env: KitEnv): Figure[] {
   const weigh = (lo: number, hi: number, label: string): void => { if (!env.cost) return; const v = coinsIn(env.cost, lo, hi, env.now); if (v.n) out.push(figure(label, `${coins(v.n)}, ${shareText(v.share)}`)); };
   if (d.kind === 'level') {
     const p = a.p; let first = -1, above = 0, crossed = 0; for (let i = 0; i < days.n; i++) { if (first < 0 && days.h[i]! >= p) first = i; if (first >= 0 && days.c[i]! > p) above++; if (i > 0 && days.c[i]! > p !== days.c[i - 1]! > p) crossed++; }
-    out.push(figure(t('From the price now'), changeText(p / now - 1)), figure(t('First reached'), first < 0 ? t('Never') : dayWords(days.from + first * DAY)));
+    out.push(figure(t('From the current price'), changeText(p / now - 1)), figure(t('First reached'), first < 0 ? t('Never') : dayWords(days.from + first * DAY)));
     if (first >= 0) out.push(figure(t('Closed above it since'), t('{share} of the days', { share: shareText(above / (days.n - first)) })), figure(t('Crossed'), tn(crossed, '{n} time', '{n} times'))); weigh(p * 0.99, p * 1.01, t('Coins last moved within 1 % of it'));
   } else if (d.kind === 'zone' && b) {
-    const lo = Math.min(a.p, b.p), hi = Math.max(a.p, b.p), s = stays(days, lo, hi); out.push(figure(t('Between'), `${money(lo)} – ${money(hi)}`), figure(t('How high'), changeText(hi / lo - 1)), figure(t('Closed inside it'), `${tn(s.days, '{n} day', '{n} days')}, ${tn(s.visits, '{n} visit', '{n} visits')}`)); weigh(lo, hi, t('Coins last moved inside it'));
+    const lo = Math.min(a.p, b.p), hi = Math.max(a.p, b.p), s = stays(days, lo, hi); out.push(figure(t('Between'), `${money(lo)} – ${money(hi)}`), figure(t('Height'), changeText(hi / lo - 1)), figure(t('Closed inside it'), `${tn(s.days, '{n} day', '{n} days')}, ${tn(s.visits, '{n} visit', '{n} visits')}`)); weigh(lo, hi, t('Coins last moved inside it'));
   } else if (d.kind === 'trend' && b) {
     const [s, e] = a.t <= b.t ? [a, b] : [b, a]; if (s.t === e.t) return out; const growth = d.ruler === 'growth', k = growth ? Math.log(e.p / s.p) / (e.t - s.t) : (e.p - s.p) / (e.t - s.t), at = growth ? s.p * Math.exp(k * (end - s.t)) : s.p + k * (end - s.t);
-    out.push(growth ? figure(t('It grows'), yearlyText(Math.log(e.p / s.p), e.t - s.t)) : figure(t('It moves'), t('{usd} a day', { usd: `${k < 0 ? '−' : '+'}${money(Math.abs(k) * DAY)}` })), figure(t('Between its points'), `${changeText(e.p / s.p - 1)}, ${lasted((e.t - s.t) / DAY)}`));
-    if (at > 0) out.push(figure(d.extendRight || e.t >= end ? t('On it today') : t('If it ran on, today'), money(at)), figure(t('The price from it'), changeText(now / at - 1)));
+    out.push(growth ? figure(t('Growth'), yearlyText(Math.log(e.p / s.p), e.t - s.t)) : figure(t('Pace'), t('{usd} a day', { usd: `${k < 0 ? '−' : '+'}${money(Math.abs(k) * DAY)}` })), figure(t('Between its points'), `${changeText(e.p / s.p - 1)}, ${lasted((e.t - s.t) / DAY)}`));
+    if (at > 0) out.push(figure(d.extendRight || e.t >= end ? t('Line today') : t('If extended to today'), money(at)), figure(t('Price from the line'), changeText(now / at - 1)));
   } else if (d.kind === 'channel' && b && c) {
     const [s, e] = a.t <= b.t ? [a, b] : [b, a]; if (s.t === e.t) return out; const growth = d.ruler === 'growth', f = growth ? Math.log : (p: number): number => p, k = (f(e.p) - f(s.p)) / (e.t - s.t), off = f(c.p) - (f(s.p) + k * (c.t - s.t)), where = (i: number): number => (f(days.c[i]!) - (f(s.p) + k * (days.from + (i + 0.5) * DAY - s.t))) / off;
     let inside = 0, of = 0; for (let i = day(s.t); i < days.n; i++) { of++; const w = where(i); if (w >= 0 && w <= 1) inside++; } const w = where(days.n - 1), up = off > 0 ? w : 1 - w;
-    if (growth) out.push(figure(t('It grows'), yearlyText(Math.log(e.p / s.p), e.t - s.t)), figure(t('How wide'), changeText(Math.exp(Math.abs(off)) - 1)));
-    if (of) out.push(figure(t('Closed inside it since'), t('{share} of the days', { share: shareText(inside / of) }))); out.push(figure(t('The price in it now'), up > 1 ? t('Above it') : up < 0 ? t('Under it') : t('{share} of the way up', { share: shareText(up) })));
+    if (growth) out.push(figure(t('Growth'), yearlyText(Math.log(e.p / s.p), e.t - s.t)), figure(t('Width'), changeText(Math.exp(Math.abs(off)) - 1)));
+    if (of) out.push(figure(t('Closed inside it since'), t('{share} of the days', { share: shareText(inside / of) }))); out.push(figure(t('Where price is now'), up > 1 ? t('Above it') : up < 0 ? t('Below it') : t('{share} of the way up', { share: shareText(up) })));
   } else if (d.kind === 'vline') {
     const i = day(a.t), ago = (end - a.t) / DAY; if (ago >= 1 && a.t >= days.from) out.push(figure(t('How long ago'), lasted(ago)), figure(t('Price then'), money(days.c[i]!)), figure(t('Since then'), changeText(now / days.c[i]! - 1)));
   } else if (d.kind === 'position' && b && c) {
-    const f = positionFigures(d), i0 = dayAt(days, a.t) + 1, long = f.side === 'long'; out.push(figure(t('Risked'), shareText(Math.abs(f.riskPct) / 100)), figure(t('To win'), shareText(Math.abs(f.rewardPct) / 100)), figure(t('Won for each dollar risked'), Number.isFinite(f.ratio) ? f.ratio.toFixed(2) : '–'));
+    const f = positionFigures(d), i0 = dayAt(days, a.t) + 1, long = f.side === 'long'; out.push(figure(t('Risk'), shareText(Math.abs(f.riskPct) / 100)), figure(t('Gain'), shareText(Math.abs(f.rewardPct) / 100)), figure(t('Gain per dollar risked'), Number.isFinite(f.ratio) ? f.ratio.toFixed(2) : '–'));
     if (i0 >= 0 && i0 < days.n) {
       let said = t('Neither reached yet'), lamp: Figure['lamp']; for (let i = i0; i < days.n; i++) { const stop = long ? days.l[i]! <= f.stop : days.h[i]! >= f.stop, target = long ? days.h[i]! >= f.target : days.l[i]! <= f.target; if (!stop && !target) continue; const n = lasted(i - i0 + 1); said = stop && target ? t('Both on one day, after {time}', { time: n }) : target ? t('Target after {time}', { time: n }) : t('Stop after {time}', { time: n }); lamp = stop && target ? 'near' : target ? 'ok' : 'no'; break; } out.push(figure(t('What came first'), said, lamp));
     }

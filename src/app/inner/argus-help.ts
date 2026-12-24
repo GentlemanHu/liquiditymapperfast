@@ -18,15 +18,15 @@ function figure(): Element {
 /** What Argus is, behind the "?" at its name: for the members of its plan alone, so its words come with its code (help.ts `HELP` is in everyone's). */
 export const argusHelp = (): Explanation => ({
   title: ARGUS, guide: 'argus',
-  tip: t('Argus warns when the next hour is likely to move more than the last one.'),
+  tip: t('Argus warns when the price is likely to move more in the next hour than in the last.'),
   body: [`${neverSays()} ${t('It is a warning, not a promise: some hours stay calm all the same.')}`],
-  rows: [[kindShort('bigger'), t('The next hour moves clearly more than the last one.')], [kindShort('wakes'), t('An unusually big hour after a calm one.')], [kindShort('storm'), t('One of the biggest hours of the last weeks.')]],
+  rows: [[kindShort('bigger'), t('The next hour moves clearly more than the last one.')], [kindShort('wakes'), t('An unusually big hour after a calm one.')], [kindShort('storm'), t('One of the biggest hours in recent weeks.')]],
   sections: [
     { id: 'ends', title: t('What can follow a warning'), figure, text: [] },
     { id: 'marks', title: t('The marks and the bars'), text: [
-      t('Each earlier warning is a mark on the time axis: filled where the hour after was what the warning said, hollow where it was not. A half filled one is not decided yet, or how it ended is not known.'),
-      t('The bars show how much the price swung within the hour, up and down alike: an hour that ends where it began can still be a big one.'),
-      t('A little more than the hour before does not make a warning come true, and each kind has a measure of its own.'),
+      t('Each earlier warning is a mark on the time axis: filled if the warning came true, hollow if it did not. A half-filled mark is not decided yet, or its outcome is not known.'),
+      t('The bars show how much the price swung within the hour, whether up or down: an hour that ends where it began can still be a big one.'),
+      t('Moving just a little more than the hour before does not make a warning come true. Each kind has its own measure.'),
     ] },
     { id: 'news', title: t('What just happened'), text: [t('Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, a whole market that moves together. It says what happened, never what comes next, and it makes no sound and sends no message.')] },
   ],

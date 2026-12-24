@@ -11,9 +11,9 @@ import type { ArgusKind, ArgusWarning } from './files.ts';
 /** Its name, the same in every language, as the bar's catalogue has it. */
 export const ARGUS = CONTROL_BY_ID.get('argus')!.label();
 /** What a kind of warning says, inside a line. */
-export const kindPhrase = (kind: ArgusKind): string => kind === 'bigger' ? t('bigger move than the last hour') : kind === 'wakes' ? t('unusually big hour after a calm one') : t('one of the biggest hours of the last weeks');
+export const kindPhrase = (kind: ArgusKind): string => kind === 'bigger' ? t('bigger move than the last hour') : kind === 'wakes' ? t('unusually big hour after a calm one') : t('one of the biggest hours in recent weeks');
 /** The same on a line of its own. */
-export const kindName = (kind: ArgusKind): string => kind === 'bigger' ? t('Bigger move than the last hour') : kind === 'wakes' ? t('Unusually big hour after a calm one') : t('One of the biggest hours of the last weeks');
+export const kindName = (kind: ArgusKind): string => kind === 'bigger' ? t('Bigger move than the last hour') : kind === 'wakes' ? t('Unusually big hour after a calm one') : t('One of the biggest hours in recent weeks');
 /** The same where a table has room for a few words. */
 export const kindShort = (kind: ArgusKind): string => kind === 'bigger' ? t('Bigger move') : kind === 'wakes' ? t('Big after a calm hour') : t('One of the biggest');
 
@@ -35,10 +35,10 @@ export function legendWords(says: Says): string {
 }
 /** How long an hour still has, and when it ends. */
 export const untilWords = (left: number, until: number): string => t('{n} min left, until {time}', { n: left, time: clock(until) });
-export const lookedWords = (checked: number): string => t('Argus last looked at {time}', { time: lookedAt(checked) });
+export const lookedWords = (checked: number): string => t('Argus last checked at {time}', { time: lookedAt(checked) });
 /** What its clock says when it is pointed at, and to a screen reader. */
 export function clockWords(says: Says): string {
-  if (says === 'loading') return t('Loading…'); if (says === 'missing') return t('Argus cannot be reached right now.'); if (says === 'replay') return t('Argus rests during a replay.');
+  if (says === 'loading') return t('Loading…'); if (says === 'missing') return t('Argus cannot be reached right now.'); if (says === 'replay') return t('Argus is paused during a replay.');
   if (says.running.length) return `${phrases(says, kindName).join('. ')}. ${untilWords(says.left, says.until)}`;
   return says.overdue ? lookedWords(says.checked) : t('No warning. Checked {time}', { time: lookedAt(says.checked) });
 }
@@ -54,9 +54,9 @@ export function endWords(end: ArgusEnd, left: number | null): string {
   switch (end) {
     case 'came': return t('It came true.');
     case 'not': return t('It did not come true.');
-    case 'soon': return t('Its hour is over. How it ended comes in a few minutes.');
-    case 'open': return t('How it ended is not known.');
-    case 'runs': return left === null ? t('Its hour is not over yet.') : t('Its hour is not over: {n} min left.', { n: left });
+    case 'soon': return t('The hour is over. The outcome appears in a few minutes.');
+    case 'open': return t('The outcome is not known.');
+    case 'runs': return left === null ? t('The hour is not over yet.') : t('The hour is not over: {n} min left.', { n: left });
   }
 }
 /** How many of the last ones came true: a count of what was, not of what comes. */

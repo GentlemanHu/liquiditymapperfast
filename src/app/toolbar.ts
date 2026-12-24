@@ -799,7 +799,7 @@ export class Toolbar {
     const held = this.#layer.querySelector('[data-layer="skiron"]'); if (!held === !this.store.skironOffered) return false;
     if (held) held.remove();
     else {
-      const b = el('button', { type: 'button', textContent: SKIRON, tip: t('The maps Skiron wrote down, one an hour, behind the candles: where forced trades would have landed, and where they did.'), onclick: () => this.store.set({ layer: 'skiron' }) });
+      const b = el('button', { type: 'button', textContent: SKIRON, tip: t('The maps Skiron saved, one each hour, behind the candles: where forced trades would have landed, and where they did.'), onclick: () => this.store.set({ layer: 'skiron' }) });
       b.dataset.layer = 'skiron'; this.#layer.append(b);
     }
     return true;
@@ -2256,7 +2256,7 @@ export class Toolbar {
         ...(this.#sheetShowRows = [field(t('Looks'), this.#liqLookSel), field(t('Level style'), this.#liqStyleSel)]),
         ...(this.#sheetScaleRows = [field(t('Contrast'), this.#heatScale, true)]),
         ...this.#sheetShow(field(t('Opacity'), el('span', { class: 'wave-strength', tip: t('How strongly the map shows under the candles; its key is not changed.') }, this.#liqOpacity, this.#liqOpacityOut)),
-          field(sameName(), (() => { this.#liqSameBox.setAttribute('aria-label', sameName()); return el('label', { class: 'switch', tip: isHandheldPhone() ? t('Kinds and traders follow the levels.') : t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
+          field(sameName(), (() => { this.#liqSameBox.setAttribute('aria-label', sameName()); return el('label', { class: 'switch', tip: isHandheldPhone() ? t('Kinds and traders follow the levels setting.') : t('Kinds and traders follow the levels column.') }, this.#liqSameBox, el('i')); })()),
           field(t('Kinds'), this.#liqKindSel), field(t('Sides'), this.#liqSidesSel)),
         this.#sheetColourRow = field(t('Colours'), this.#colourSlot),
         ...this.#sheetShow(field(t('Compare over time'), this.#liqAcrossSel), field(t('Longs and shorts'), this.#liqSideScaleSel)),
@@ -2754,7 +2754,7 @@ export class Toolbar {
     this.#heatPanelFor = this.#heatPanelKey();
     if (this.store.state.layer === 'liquidation') { this.#buildLiqHeat(body, rebuild); return; }
     // Skiron's hourly maps: nothing to set but what a pointed step tells.
-    if (this.store.state.layer === 'skiron') { body.append(note(t('Each past hour is a column: the map as it was written down when the hour began. A shade is a share of that map, on one scale for all that is in view.')), this.#cellDetailsRow()); return; }
+    if (this.store.state.layer === 'skiron') { body.append(note(t('Each past hour is a column showing the map saved when that hour began. Each shade shows a share of that map, on one scale across everything in view.')), this.#cellDetailsRow()); return; }
     const set = (change: Partial<AppState['heat']>): void => { this.store.set({ heat: { ...this.store.state.heat, ...change } }); };
     const h = this.store.state.heat, choices: [string, string][] = [['auto', t('Auto')], ['off', t('Off')]];
     tools.append(helpButton('heatmap'));

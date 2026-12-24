@@ -1,4 +1,4 @@
-import { t } from '../i18n.ts';
+import { t, tc } from '../i18n.ts';
 import { el } from '../dom.ts';
 import { lazy } from '../lazy.ts';
 import { closeMenus } from '../menu.ts';
@@ -73,7 +73,7 @@ export class ViewSwitch {
     this.#busy = true; this.#turn(to, to === 'macro');
     try {
       const landed = quick || still() ? null : new Promise(done => window.setTimeout(done, CLICK_MS)), page = await this.#load(); if (page && to === 'macro' && !plain) await page.tour.mount(); await landed;
-      if (!page) { delete document.documentElement.dataset.view; toast(t('The Macro view could not be loaded. Check the connection and try again.')); return; }
+      if (!page) { delete document.documentElement.dataset.view; toast(t('The Macro view could not be loaded. Check your connection and try again.')); return; }
       if (to === 'macro') await this.#enter(page, quick); else gone = await this.#leave(page, coin, quick);
     } finally {
       const wish = this.#wish; this.#busy = false; this.#wish = null;
@@ -152,6 +152,6 @@ function turnOver(bar: HTMLElement, down: boolean): void {
   bar.classList.toggle('up', !down); bar.classList.add('mc-turning'); window.setTimeout(() => bar.classList.remove('mc-turning', 'up'), TURN_MS);
 }
 
-const MACRO_TIP = (): string => t('The Macro view: the whole price history, what the coins cost their holders, the cycle indicators and the drawing tools');
+const MACRO_TIP = (): string => t('The Macro view: the whole price history, where the coins last moved, the cycle indicators and the drawing tools');
 /** The switch in its deck: the first of both bars, at the same place in each. */
-export function viewDeck(knob: HTMLElement): HTMLElement { const box = el('fieldset', { class: 'deck deck-view' }, el('legend', { textContent: t('View') }), knob); box.dataset.deck = 'view'; return box; }
+export function viewDeck(knob: HTMLElement): HTMLElement { const box = el('fieldset', { class: 'deck deck-view' }, el('legend', { textContent: tc('View', 'Live or Macro') }), knob); box.dataset.deck = 'view'; return box; }

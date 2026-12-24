@@ -19,7 +19,7 @@ const only = (k: keyof typeof CATCHES) => ({ turns: false, cost: false, lines: f
 test('a turn is caught at its own day and price, and says how long it stood', () => {
   const s = scene(), x = s.pr.x(when(500)), y = s.pr.y(3000), got = catchOn({ x: x + 5, y: y + 6 }, 'weak', false, 'both', null, s, CATCHES)!;
   assert.equal(got.field, 'turn'); assert.equal(got.t, when(500)); assert.equal(got.p, 3000); assert.match(got.title, /^High \$3,000/); assert.equal(got.label, ''); assert.equal(got.day, 500);
-  const past = days.h.findIndex((h, i) => i > 500 && h > 3000); assert.deepEqual(stoodFor(days, 500, 'high'), { days: past - 500, still: false }); assert.match(got.more, new RegExp(`stood ${past - 500} days`));
+  const past = days.h.findIndex((h, i) => i > 500 && h > 3000); assert.deepEqual(stoodFor(days, 500, 'high'), { days: past - 500, still: false }); assert.match(got.more, new RegExp(`stood for ${past - 500} days`));
   const top = stoodFor(days, 1000, 'high'); assert.deepEqual(top, { days: 100, still: true });
 });
 
@@ -49,7 +49,7 @@ test('a line begun at a low is brought onto the way through other lows, and says
   // Lows on one straight line of growth: days 100, 300, 500 and 700.
   const g = (d: number): number => 100 * Math.exp(0.003 * d), own = legs([[0, 150], [100, g(100)], [200, 600], [300, g(300)], [400, 1200], [500, g(500)], [600, 2500], [700, g(700)], [800, 4000], [1000, 3000]]), t2 = turnsOf(own, 0.02), pr = plotOf(own, true);
   const from: Anchor = { t: when(100), p: g(100) }, s: Scene = { ...scene(), days: own, turns: t2, pr, from, bar: () => null }, x = pr.x(when(900)), y = pr.y(g(900)), got = catchOn({ x, y: y + 9 }, 'strong', false, 'both', null, s, only('third'))!;
-  assert.ok(got, 'caught'); assert.equal(got.rings.length, 3); assert.equal(got.more, 'Along 3 more lows'); assert.ok(Math.abs(Math.log(got.p / g(900))) < 0.01); assert.ok(Math.abs(pr.x(got.t) - x) < 1e-6);
+  assert.ok(got, 'caught'); assert.equal(got.rings.length, 3); assert.equal(got.more, 'Through 3 more lows'); assert.ok(Math.abs(Math.log(got.p / g(900))) < 0.01); assert.ok(Math.abs(pr.x(got.t) - x) < 1e-6);
   // Off every direction there is, nothing holds it.
   assert.equal(catchOn({ x, y: y + 160 }, 'weak', false, 'both', null, s, only('third')), null);
 });

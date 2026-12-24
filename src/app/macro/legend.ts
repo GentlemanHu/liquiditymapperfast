@@ -35,7 +35,7 @@ export class Legend {
   /** Room under the lines for a word of the page's own that holds for this chart too (Argus's warning, inner/argus). */
   readonly guest = el('div', { class: 'mc-guest' });
   #note = el('div', { class: 'mc-note' });
-  #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Every line and strip in its own place, the prices following the candles, the time in view as the chart opens. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
+  #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Returns every line and strip to its place, fits prices to the candles, and resets the time range to how the chart opens. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
   /** The row of an indicator, for what opens beside it. */
   at(id: string): HTMLElement | null { return this.#values.get(id)?.row ?? null; }
@@ -70,20 +70,20 @@ export class Legend {
       if (at.by.textContent !== by) at.by.textContent = by;
       at.row.classList.toggle('moved', x.moved); setHidden(at.home, !x.moved); at.row.classList.toggle('early', x.early); at.measure.setAttribute('aria-pressed', String(host.measuring() === x.id));
     }
-    const asOf = host.asOf(), note = [asOf ? t('Cut at {day}: nothing after it was known', { day: asOf }) : '', host.sources(slim)].filter(Boolean).join(' · ');
+    const asOf = host.asOf(), note = [asOf ? t('Cut off at {day}: only what was known by then', { day: asOf }) : '', host.sources(slim)].filter(Boolean).join(' · ');
     if (this.#note.textContent !== note) this.#note.textContent = note;
     this.#note.classList.toggle('cut', asOf !== null);
   }
   #fromHigh(day: number): HTMLElement[] {
     const { days } = this.chart; let top = 0, at = 0; for (let i = 0; i <= day && i < days.n; i++) if (days.h[i]! > top) { top = days.h[i]!; at = i; }
     if (!top || at === day) return [];
-    return [el('span', { class: 'mc-part mc-off', tip: t('Below the highest price up to that day, and how long after it') }, el('i', { textContent: t('from the high') }), el('b', { textContent: changeText(days.c[day]! / top - 1) }), el('i', { textContent: lengthWords(day - at) }))];
+    return [el('span', { class: 'mc-part mc-off', tip: t('How far below the highest price up to that day, and how long after') }, el('i', { textContent: t('from the high') }), el('b', { textContent: changeText(days.c[day]! / top - 1) }), el('i', { textContent: lengthWords(day - at) }))];
   }
   #build(lines: readonly LegendLine[], slim: boolean): void {
     this.#values.clear();
     this.#rows.replaceChildren(...lines.map(x => {
-      const l = x.lines[0]!, value = el('span', { class: 'mc-value' }), by = el('button', { type: 'button', class: 'mc-by', tip: t('The multiple it is drawn at. Drag the line, or its tag on the price axis, to any other') }), home = el('button', { type: 'button', class: 'mc-home', hidden: true, ariaLabel: `${t('Put it back in its own place')}: ${x.name}`, tip: t('Put it back in its own place. A double-click on the line does the same.') });
-      const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${x.name}`, tip: t('What this shows') }), measure = el('button', { type: 'button', class: 'mc-measure', textContent: '÷', tip: t('Measure the price against it: the line lies flat and the axis counts how many times it') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${x.name}`, tip: t('Remove') });
+      const l = x.lines[0]!, value = el('span', { class: 'mc-value' }), by = el('button', { type: 'button', class: 'mc-by', tip: t('The multiple it is drawn at. Drag the line, or its tag on the price axis, to change it') }), home = el('button', { type: 'button', class: 'mc-home', hidden: true, ariaLabel: `${t('Put the line back in its place')}: ${x.name}`, tip: t('Put the line back in its place. Double-clicking the line does the same.') });
+      const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${x.name}`, tip: t('What this shows') }), measure = el('button', { type: 'button', class: 'mc-measure', textContent: '÷', tip: t('Measure the price against this line: it lies flat, and the axis shows multiples of it') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${x.name}`, tip: t('Remove') });
       by.onclick = () => this.host.multiple(by, x.id); home.onclick = () => this.host.home(x.id); help.onclick = () => this.host.about(help, x.id); measure.onclick = () => this.host.measure(x.id); off.onclick = () => this.host.remove(x.id);
       const key = el('span', { class: `mc-key${l.dashed ? ' dashed' : ''}` }); key.style.setProperty('--key', l.color);
       // On a phone the name opens the card, which holds the rest.
@@ -107,8 +107,8 @@ export class StripTools {
     const c = this.chart, key = c.strips.map(s => s.id).join();
     if (key !== this.#built) {
       this.#built = key;
-      this.root.replaceChildren(...c.strips.map(s => { const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); const tall = el('button', { type: 'button', class: 'mc-tall', ariaLabel: `${t('Taller')}: ${s.name}`, tip: t('Taller, or back again. Pull its top edge for any height.') }); tall.onclick = () => this.host.tall(s.id);
-        const dye = this.host.dyes(s.id) ? el('button', { type: 'button', class: 'mc-dye', ariaLabel: t('The price in these colours'), tip: t('The price in these colours, as one line instead of candles') }) : null; if (dye) dye.onclick = () => this.host.dye(); return el('span', { class: 'script-row-tool mc-tools' }, ...(dye ? [dye] : []), tall, help, off); }));
+      this.root.replaceChildren(...c.strips.map(s => { const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); const tall = el('button', { type: 'button', class: 'mc-tall', ariaLabel: `${t('Taller')}: ${s.name}`, tip: t('Taller, or back to normal. Drag its top edge for any height.') }); tall.onclick = () => this.host.tall(s.id);
+        const dye = this.host.dyes(s.id) ? el('button', { type: 'button', class: 'mc-dye', ariaLabel: t('Show the price in these colours'), tip: t('Show the price in these colours, as one line instead of candles') }) : null; if (dye) dye.onclick = () => this.host.dye(); return el('span', { class: 'script-row-tool mc-tools' }, ...(dye ? [dye] : []), tall, help, off); }));
     }
     [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style, press = (cls: string, on: boolean): void => { const b = n.querySelector<HTMLElement>(cls); if (b && b.ariaPressed !== String(on)) b.ariaPressed = String(on); }; press('.mc-tall', this.host.isTall(c.strips[i]!.id)); press('.mc-dye', this.host.dyed()); if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
   }

@@ -21,14 +21,14 @@ export function openHorizon(view: HorizonView, page: MacroPage, at: HTMLElement)
     const see = el('button', { type: 'button', textContent: t('See the year ahead') }), plus = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds') }); see.onclick = () => { if (compactBar()) closePanel(); view.show(); }; plus.onclick = () => view.seePlus(plus); keys.append(draw, see, plus);
     const fill = (): void => {
       const { file, state } = view, locked = state === 'locked'; figure.show(file);
-      const stands = file ? [view.late ? t('A newer one has not come yet: this is the last there is.') : '', trustWords(file.trust)].filter(Boolean) : [], made = !file?.lines.p50; said.textContent = stands.join(' '); setHidden(said, !stands.length);
-      held.replaceChildren(...(file ? [] : [el('b', { textContent: locked ? t('Members see the measured figures here.') : stateWords(state) }), ' ']), [file ? `${heldSaid(file.record)} ${t('Counted on the ranges made from {from} to {to}. What was is no promise.', { from: dayWords(file.record.from), to: dayWords(file.record.to) })}` : '', made ? t('The range and the dots are an example, with no real price in it.') : ''].filter(Boolean).join(' '));
+      const stands = file ? [view.late ? t('No newer one has arrived yet: this is the latest available.') : '', trustWords(file.trust)].filter(Boolean) : [], made = !file?.lines.p50; said.textContent = stands.join(' '); setHidden(said, !stands.length);
+      held.replaceChildren(...(file ? [] : [el('b', { textContent: locked ? t('Members see the measured figures here.') : stateWords(state) }), ' ']), [file ? `${heldSaid(file.record)} ${t('Counted on ranges made from {from} to {to}. Past results are no promise.', { from: dayWords(file.record.from), to: dayWords(file.record.to) })}` : '', made ? t('The range and dots are an example only, with no real prices.') : ''].filter(Boolean).join(' '));
       foot.textContent = file ? t('Made from the close of {day} (UTC). The next one follows the next close.', { day: dayWords(madeOn(file)) }) : ''; setHidden(foot, !file);
       setHidden(draw, locked); setHidden(see, !view.due); setHidden(plus, !locked); draw.dataset.state = view.on ? 'on' : 'off'; draw.setAttribute('aria-pressed', String(view.on));
     };
-    body.append(el('p', { class: 'mc-asks', textContent: t('How far could the price move over the next year?') }), said, figure.root, held, keys, heading(t('What it is')), note(t('The range the price could move in over the next year, made anew after every daily close. Of 100 prices the outer range aims to hold {wide} and the inner one {narrow}. The dotted line is the middle: as many end above it as below.', { wide: AIMS.wide, narrow: AIMS.narrow })),
-      heading(t('How it is made')), note(t('From Bitcoin’s own earlier years: what followed days like today, made after each close on the server.')), heading(t('What it is not')), note(t('No target and no advice. It says how far the price could move, not which way.')),
-      heading(t('How to use it')), el('ul', { class: 'mc-hz-use' }, ...[t('Point right of today: the row at the top left gives the prices of that day.'), t('Hold a price you have in mind against the ranges: is it inside the inner one, the outer one, or beyond both?'), t('Read a range together with the figure at its edge: how many of 100 ended inside, beside what it aims at.')].map(textContent => el('li', { textContent }))), page.inGuide('macro-horizon'), foot);
+    body.append(el('p', { class: 'mc-asks', textContent: t('How far could the price move over the next year?') }), said, figure.root, held, keys, heading(t('What it is')), note(t('The range the price could move in over the next year, updated after every daily close. Out of 100 prices, the outer range aims to hold {wide} and the inner one {narrow}. The dotted line is the middle: as many end above it as below.', { wide: AIMS.wide, narrow: AIMS.narrow })),
+      heading(t('How it is made')), note(t('From Bitcoin’s earlier years: what followed days like today. Calculated on the server after each close.')), heading(t('What it is not')), note(t('Not a target and not advice. It shows how far the price could move, not which way.')),
+      heading(t('How to use it')), el('ul', { class: 'mc-hz-use' }, ...[t('Point to the right of today: the row at the top left shows the prices for that day.'), t('Compare a price you have in mind with the ranges: is it inside the inner one, the outer one, or outside both?'), t('Read a range together with the figure at its edge: how many of 100 ended inside, beside what it aims for.')].map(textContent => el('li', { textContent }))), page.inGuide('macro-horizon'), foot);
     fill(); const heard = view.tell(fill); off = () => { heard(); figure.dispose(); };
   });
 }
@@ -36,9 +36,9 @@ export function openHorizon(view: HorizonView, page: MacroPage, at: HTMLElement)
 /** How the outer range held, said from the record alone, so that it is true of whatever the record says. */
 export function heldSaid(r: HorizonRecord): string {
   const { as, to } = heldAs(r); switch (as) {
-    case 'held': return t('At every distance the outer range held about what it aims at.');
-    case 'near': return t('Up to {days} days on, the outer range held about what it aims at. Farther on it was too narrow: more prices ended outside than it leaves room for.', { days: to });
+    case 'held': return t('At every distance, the outer range held about what it aims for.');
+    case 'near': return t('Up to {days} days ahead, the outer range held about what it aims for. Further out, it was too narrow: more prices ended outside than it leaves room for.', { days: to });
     case 'never': return t('The outer range was too narrow at every distance: more prices ended outside than it leaves room for.');
-    default: return t('At some distances the outer range held about what it aims at, at others it was too narrow.');
+    default: return t('At some distances, the outer range held about what it aims for. At others, it was too narrow.');
   }
 }

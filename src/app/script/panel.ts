@@ -104,7 +104,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
     const st = statusOf(host, r);
     const box = el('input', { type: 'checkbox', checked: r.on, ariaLabel: t('On') });
     box.onchange = () => {
-      if (box.checked && running >= MAX_RUNNING) { say(t('{n} scripts are on, as many as run at once: switch one off first.', { n: MAX_RUNNING }), true); return; }
+      if (box.checked && running >= MAX_RUNNING) { say(t('Only {n} scripts can run at once. Switch one off first.', { n: MAX_RUNNING }), true); return; }
       if (box.checked) host.showScripts();
       keep(list.map(x => x.id === r.id ? { ...x, on: box.checked } : x), box.checked ? t('“{name}” is on.', { name: r.name }) : t('“{name}” is off.', { name: r.name }));
     };
@@ -123,7 +123,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
     const row = el('div', { class: 'layout-row script-row' },
       el('label', { class: 'script-on' }, box),
       button(r.name, () => { ui.editing = r.id; ui.draft = { name: r.name, source: r.source, options: { ...r.options }, place: r.place }; ui.message = null; redraw(); }, t('Open this script to change it')),
-      ...(ask ? [ask.button] : []), status, exportButton([r], scriptFileName(r), t('Take this script out, as a file or as text'), say), up, remove);
+      ...(ask ? [ask.button] : []), status, exportButton([r], scriptFileName(r), t('Export this script as a file or as text'), say), up, remove);
     // Pointed at (or one of its buttons given the keyboard), the row shows its script on the map behind the panel (ScriptPane `preview`).
     row.dataset.preview = `rec:${r.id}`;
     body.append(row);
@@ -160,11 +160,11 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
       if ('error' in read) { say(read.error === 'too-large' ? t('The file is too large to be scripts.') : read.error === 'newer' ? t('The file was written by a newer version of the page: update this page to read it.') : t('The file holds no script this page can read.'), true); return; }
       // An imported script is off until it is switched on: one from elsewhere should be read before it runs.
       const merged = addScripts(list, read.scripts.map(s => ({ ...s, on: false })), besides), n = merged.added;
-      const done = [...(n || !merged.same ? [tn(n, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.')] : []), ...(merged.same ? [tn(merged.same, '{n} is here already.', '{n} are here already.')] : []), ...(merged.skipped ? [t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_SCRIPTS })] : [])].join(' ');
+      const done = [...(n || !merged.same ? [tn(n, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.')] : []), ...(merged.same ? [tn(merged.same, '{n} is already here.', '{n} are already here.')] : []), ...(merged.skipped ? [t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_SCRIPTS })] : [])].join(' ');
       if (n) keep(merged.list, done); else say(done, true);
     }, () => say(t('The file holds no script this page can read.'), true));
   };
-  const exportAll = exportButton(list, 'liquiditymapperfast-scripts.json', t('Take all your scripts out, as one file or as text: to keep them, or to use them in another browser'), say, t('Export all'));
+  const exportAll = exportButton(list, 'liquiditymapperfast-scripts.json', t('Export all your scripts as one file or as text, to keep them or use them in another browser'), say, t('Export all'));
   exportAll.disabled = !list.length;
   body.append(heading(t('More')), el('div', { class: 'layout-tools' }, button(t('Import'), () => file.click(), t('Read scripts from a file: one written by Export, an indicator file or a workspace from another charting page, or a script as text')), exportAll, file));
   body.append(heading(t('Language')), ...reference().map(line => note(line)));
@@ -342,7 +342,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     tool(t('Save'), save, t('Keep the script and run it'), 'save'),
     tool(t('Copy for AI'), forAi, t('Copy the script, its errors and what it drew, with the language\'s rules, to paste into an AI assistant'), 'ai'),
     tool(t('Check'), check, t('Read the script without saving it, to see whether it reads'), 'check'),
-    exportButton([{ ...probe, name: cleanName(draft.name) ?? t('Script'), source: draft.source, options: { ...draft.options }, place: draft.place }], scriptFileName({ name: cleanName(draft.name) ?? 'script' }), t('Take this script out as it stands here, as a file or as text'), tell),
+    exportButton([{ ...probe, name: cleanName(draft.name) ?? t('Script'), source: draft.source, options: { ...draft.options }, place: draft.place }], scriptFileName({ name: cleanName(draft.name) ?? 'script' }), t('Export this script as it is now, as a file or as text'), tell),
     tool(t('Back'), close, t('Back to the list (what is not saved is dropped)'), 'back')));
 }
 

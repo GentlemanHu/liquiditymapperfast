@@ -16,20 +16,20 @@ import type { MacroPage } from './page.ts';
  * is seen on a day when nothing is lit too. It is kept with the view's other settings when the Studio applies.
  */
 const KIND: Readonly<Record<GaugeKind, { name(): string; says(): string }>> = {
-  window: { name: () => t('Meter'), says: () => t('A lit window as on a mixing desk: the tip of its needle runs from the lowest there has been, at the left, to the highest.') },
-  half: { name: () => t('Half dial'), says: () => t('A needle that goes up and over, as on a speedometer: upright, half of all days before stood lower.') },
-  lights: { name: () => t('Row of lights'), says: () => t('Eight lamps: the higher the reading stands, the more of them are on. Only at either end do they have colour.') },
-  scale: { name: () => t('Radio scale'), says: () => t('A hand that slides along a straight scale, as on an old radio.') },
-  number: { name: () => t('Number'), says: () => t('Of a hundred days before, how many stood lower; under it, a small scale.') },
-  year: { name: () => t('Last year'), says: () => t('The way it took through the last twelve months. The two dashed lines are where its highest and lowest twentieths begin.') },
+  window: { name: () => t('Meter'), says: () => t('A lit window, as on a mixing desk: the needle tip moves from the lowest so far on the left to the highest on the right.') },
+  half: { name: () => t('Half dial'), says: () => t('A needle in an arc, like a speedometer: straight up means half of all days before were lower.') },
+  lights: { name: () => t('Row of lamps'), says: () => t('Eight lamps: the higher the reading, the more light up. They only show colour at either end.') },
+  scale: { name: () => t('Radio scale'), says: () => t('A needle that slides along a straight scale, as on an old radio.') },
+  number: { name: () => t('Number'), says: () => t('How many out of a hundred days before were lower, with a small scale below.') },
+  year: { name: () => t('Past year'), says: () => t('How it moved over the last twelve months. The two dashed lines mark where its highest and lowest 5 % begin.') },
 };
 const LIGHT: Readonly<Record<GaugeLight, { name(): string; says(): string }>> = {
   amber: { name: () => t('Amber'), says: () => t('The warm light of an old meter.') }, green: { name: () => t('Green'), says: () => t('The green of a laboratory instrument.') }, cyan: { name: () => t('Cyan'), says: () => t('The cold blue of a hi-fi display.') },
-  theme: { name: () => t('Theme'), says: () => t('The colour your theme gives to what is chosen.') },
-  two: { name: () => tc('Two', 'two colours of light'), says: () => t('Two colours: amber where a reading says the price stands high, cyan where it says low, and neither where it says nothing of the price.') },
+  theme: { name: () => t('Theme'), says: () => t('The colour your theme uses for selected items.') },
+  two: { name: () => tc('Two', 'two colours of light'), says: () => t('Two colours: amber when a reading says the price is high, cyan when it says low, and neither when it says nothing about the price.') },
 };
 const FACE: Readonly<Record<GaugeFace, { name(): string; says(): string }>> = {
-  theme: { name: () => t('Theme'), says: () => t('The face has the theme’s own background.') }, paper: { name: () => t('Paper'), says: () => t('A paper face with brown print, on any theme.') }, black: { name: () => t('Black'), says: () => t('A black face with white print, on any theme.') },
+  theme: { name: () => t('Theme'), says: () => t('The face uses your theme’s background.') }, paper: { name: () => t('Paper'), says: () => t('A paper face with brown print, on any theme.') }, black: { name: () => t('Black'), says: () => t('A black face with white print, on any theme.') },
 };
 const BACK: Readonly<Record<GaugeBack, () => string>> = { 0: () => t('Off'), 7: () => t('1 week'), 28: () => t('4 weeks'), 365: () => t('1 year') };
 
@@ -53,7 +53,7 @@ export class MacroStudio implements StudioView {
 
   get bar(): HTMLElement { return this.page.bar.root; }
   get more(): StudioView['more'] {
-    return { label: t('Choose the instruments…'), applies: t('Apply & choose the instruments…'), tip: t('All the indicators there are, and which of them stand in the bar'), run: () => this.page.showCatalogue() };
+    return { label: t('Choose the indicators…'), applies: t('Apply & choose the indicators…'), tip: t('See all indicators and choose which ones appear in the bar'), run: () => this.page.showCatalogue() };
   }
   /** The look shown now: the one kept while the two are compared, else the one chosen with what is pointed at. */
   get look(): GaugeLook { return this.#comparing ? this.#kept : { ...this.#chosen, ...this.#tried }; }
@@ -70,11 +70,11 @@ export class MacroStudio implements StudioView {
     const lights = this.#lights = this.#row('light', tc('Light', 'the light of a gauge'), LIGHTS, l => LIGHT[l].name(), l => LIGHT[l].says(), (l, name) => { const b = el('button', { type: 'button' }, el('i', { class: 'mc-lamp', ariaHidden: 'true' }), el('span', { class: 'ls-seg-label', textContent: name })); b.dataset.light = l; return b; });
     const word = <V>(v: V, name: string): HTMLButtonElement => { const b = el('button', { type: 'button', textContent: name }); b.dataset.value = String(v); return b; };
     const faces = this.#faces = this.#row('face', tc('Face', 'the face of a gauge'), FACES, f => FACE[f].name(), f => FACE[f].says(), word);
-    const backs = this.#backs = this.#row('back', t('Faint mark'), BACKS, b => BACK[b](), b => b ? `${earlierName(b)}: ${t('a faint mark stays where the reading stood then, so you see which way it went.')}` : t('Only where the reading stands now.'), word);
-    const again = this.#again = el('button', { type: 'button', class: 'ls-glass-reset', textContent: t('As they come'), tip: t('Back to the lit window in amber'), hidden: true }); again.onclick = () => this.#choose(GAUGE_LOOK);
+    const backs = this.#backs = this.#row('back', t('Faint mark'), BACKS, b => BACK[b](), b => b ? `${earlierName(b)}: ${t('a faint mark shows where the reading was then, so you see which way it moved.')}` : t('Only where the reading is now.'), word);
+    const again = this.#again = el('button', { type: 'button', class: 'ls-glass-reset', textContent: t('Reset to default'), tip: t('Back to the lit window in amber'), hidden: true }); again.onclick = () => this.#choose(GAUGE_LOOK);
     kinds.root.querySelector('.ls-anat-head')!.append(again);
     const box = (cls: string, ...parts: HTMLElement[]): HTMLElement => el('section', { class: `ls-sec ls-surface-section ${cls}` }, ...parts), say = (textContent: string): HTMLElement => el('div', { class: 'ls-waves-desc', textContent });
-    const root = el('div', { class: 'mc-studio' }, box('mc-studio-kinds', kinds.root), box('', lights.root, say(t('A gauge lights when its reading is among its highest or lowest twentieth so far.'))), box('', faces.root), box('', backs.root));
+    const root = el('div', { class: 'mc-studio' }, box('mc-studio-kinds', kinds.root), box('', lights.root, say(t('A gauge lights up when its reading is in its highest or lowest 5 % of days so far.'))), box('', faces.root), box('', backs.root));
     this.#show(false); return root;
   }
 
@@ -99,7 +99,7 @@ export class MacroStudio implements StudioView {
       for (const [v, b] of row.keys) { const staged = this.#chosen[key] === v; b.classList.toggle('on', look[key] === v); b.dataset.staged = staged ? '1' : '0'; b.setAttribute('aria-pressed', String(staged)); }
     };
     this.page.tryLook(look); this.mini.turn();
-    set(this.#kinds, 'kind', KIND[look.kind].name()); set(this.#lights, 'light', LIGHT[look.light].name()); set(this.#faces, 'face', FACE[look.face].name()); set(this.#backs, 'back', look.kind === 'year' ? t('The line has it') : BACK[look.back]());
+    set(this.#kinds, 'kind', KIND[look.kind].name()); set(this.#lights, 'light', LIGHT[look.light].name()); set(this.#faces, 'face', FACE[look.face].name()); set(this.#backs, 'back', look.kind === 'year' ? t('Shown by the line') : BACK[look.back]());
     for (const [kind, b] of this.#kinds?.keys ?? []) b.querySelector('.mc-kind-pic')!.replaceChildren(shows({ ...look, kind }, 'card', 'high'));
     const inks = lampInks('two', this.page.palette); for (const [l, b] of this.#lights?.keys ?? []) { const lamp = b.querySelector<HTMLElement>('.mc-lamp')!; lamp.style.background = l === 'two' ? `linear-gradient(90deg, ${inks.high} 50%, ${inks.low} 50%)` : lampInks(l, this.page.palette).high; }
     // A year's line shows where the reading was by itself.
@@ -135,7 +135,7 @@ export class MiniMacro implements StudioMini {
   /** The gauges in the look on trial, turned to what they show. */
   turn(): void {
     const look = this.look(), of = (at: Specimen, words: string): HTMLElement => el('figure', { class: 'mc-one-of' }, shows(look, 'large', at) as unknown as Node, el('figcaption', { textContent: words })); this.#bar.sync();
-    this.#three.replaceChildren(of('low', t('among its lowest twentieth')), of('mid', t('in between')), of('high', t('among its highest twentieth')));
+    this.#three.replaceChildren(of('low', t('in its lowest 5 % of days')), of('mid', t('in between')), of('high', t('in its highest 5 % of days')));
     this.#foot.textContent = look.kind === 'year' ? t('The line: its last twelve months') : look.back ? t('The faint mark: {when}', { when: earlierName(look.back).toLocaleLowerCase() }) : ''; setHidden(this.#foot, !this.#foot.textContent);
   }
   focus(on: boolean): void { this.#bar.root.querySelector('.mc-inst')?.classList.toggle('ls-sim-focus', on); }

@@ -134,7 +134,7 @@ export interface Measure { readonly name: string; readonly ref: Float64Array }
 export class MacroChart {
   readonly root = el('div', { class: 'mc-chart' });
   readonly base = el('canvas', { class: 'mc-base' });
-  readonly over = el('canvas', { class: 'mc-over', tabIndex: 0, ariaLabel: t('The whole price history: drag to move, scroll or drag with the right button to zoom, double-click for all of it') });
+  readonly over = el('canvas', { class: 'mc-over', tabIndex: 0, ariaLabel: t('The whole price history: drag to move, scroll or drag with the right button to zoom, double-click to show all of it') });
   readonly view = new MacroView({ t0: 0, t1: 1, p0: 1, p1: 2 });
   days: Days = emptyDays();
   decimals = 2;

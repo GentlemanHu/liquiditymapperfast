@@ -10,7 +10,7 @@ import { SKIRON } from './skiron-chart.ts';
  * switch, then what the map says, a figure that shows it, how to read it and what it never says.
  */
 /** What it is, in one sentence: the button's tooltip and the panel's lead. */
-export const skironTip = (): string => t('Where forced buying and forced selling would land in the next 60 minutes, if any come: a map of shares by price, new every minute.');
+export const skironTip = (): string => t('Where forced buying and forced selling would land in the next 60 minutes, if any happen. A map of shares by price, updated every minute.');
 
 /** The moving figure, the Guide's own (play, pause, scrub; at its end with reduced motion), loaded with the Guide's words as the panel opens. */
 function figure(): HTMLElement {
@@ -26,14 +26,14 @@ function figure(): HTMLElement {
 const topic = (): Explanation => ({
   title: SKIRON, tip: skironTip(), body: [], guide: 'skiron',
   sections: [
-    { id: 'says', title: t('What the block says'), figure, text: [
-      t('Each bar is a step of a quarter of a percent in price; zoomed out, steps are joined. The longer a bar, the larger the share of the forced trades that would land there.'),
-      t('Forced buying is short positions being closed, next to the price axis. Forced selling is long positions being closed, to its left. The two shares at the top and at the foot make 100 % together.')] },
+    { id: 'says', title: t('What the block shows'), figure, text: [
+      t('Each bar covers a quarter of a per cent in price, and steps are joined when zoomed out. The longer a bar, the larger the share of forced trades that would land there.'),
+      t('Forced buying (short positions being closed) sits next to the price axis. Forced selling (long positions being closed) sits to its left. The two shares at the top and bottom add up to 100 %.')] },
     { id: 'read', title: t('How to read it'), text: [
-      t('Look for the price where a bar stands out, and at which side it is on. Then watch whether the price goes there: that is where a move would close positions by force.'),
-      t('With Skiron as the heat map, the maps written down at the start of each past hour stand behind the candles, with the liquidations that came after on top. Point at a step to compare the two.')] },
+      t('Look for a price where a bar stands out, and check which side it is on. Then watch whether the price reaches it: that is where a move would close positions by force.'),
+      t('With Skiron as the heatmap, the maps saved at the start of each past hour sit behind the candles, with the liquidations that followed on top. Point at a step to compare the two.')] },
     { id: 'never', title: t('What it never says'), text: [
-      t('Whether liquidations come at all, how large they would be, or where the price goes. In many hours few or none come, and the map simply expires.')] },
+      t('Whether liquidations happen at all, how large they would be, or where the price goes. In many hours few or none happen, and the map simply expires.')] },
   ],
 });
 
@@ -44,9 +44,9 @@ export function createSkironToggle(o: { on: () => boolean; always: () => boolean
   const keyLabel = `${t('Settings')}: ${SKIRON}`, key = el('button', { type: 'button', class: 'split-cfg', ariaLabel: keyLabel, tip: keyLabel });
   const root = el('span', { class: 'split skiron-split' }, main, key);
   let panel: Panel | null = null;
-  const always = (): string => t('Shown with Skiron\'s hourly maps: the block of the next hour goes with them.');
+  const always = (): string => t('Shown with Skiron\'s hourly maps: the next-hour block is included with them.');
   const build = (_tools: HTMLElement, body: HTMLElement): void => {
-    const row = switchRow(t('Show the next hour'), o.always() ? always() : t('The block right of the newest candle, over any heat map.'), o.on() || o.always(), on => { o.set(on); });
+    const row = switchRow(t('Show the next hour'), o.always() ? always() : t('The block to the right of the newest candle, over any heatmap.'), o.on() || o.always(), on => { o.set(on); });
     row.querySelector('input')!.disabled = o.always();
     body.append(row); explain(body, topic());
   };

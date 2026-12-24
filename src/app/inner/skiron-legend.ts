@@ -57,7 +57,7 @@ export function skironLegend(ctx: CanvasRenderingContext2D, o: SkironLegend): Le
       if (noted) { c.fillStyle = p.muted; c.fillText(note, x + ends + 8, mid + 4); }
     } };
   } else if (said?.state === 'loading' || said?.state === 'failed') {
-    const text = fitText(wide, said.state === 'loading' ? t('Loading the hourly maps…') : t('The hourly maps cannot be reached right now'), max);
+    const text = fitText(wide, said.state === 'loading' ? t('Loading the hourly maps…') : t('The hourly maps cannot be loaded right now'), max);
     scale = { w: wide(text), draw: (c, x, mid) => { c.fillStyle = p.muted; c.fillText(text, x, mid + 4); } };
   }
   ctx.font = font;

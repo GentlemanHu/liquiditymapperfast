@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import type { HandleAxis, Projection, Pt, Segment } from '../draw/geometry.ts';
 import { MAGNET_PX, RELEASE, wallRows, type MagnetMode, type SnapField, type SnapTarget } from '../draw/magnet.ts';
 import type { Anchor } from '../draw/model.ts';
@@ -66,7 +66,7 @@ export function catchOn(q: Pt, mode: Exclude<MagnetMode, 'off'>, touch: boolean,
   const target = (field: SnapField, at: number, p: number, title: string, more = '', rings: readonly Anchor[] = [], day: number | null = null): Omit<MacroTarget, 'key' | 'reach'> => ({ field, t: at, p, x: pr.x(at), y: pr.y(p), label: '', title, more, rings, day });
   const turnWords = (day: number, side: Turn['side'], p: number, large: boolean): Omit<MacroTarget, 'key' | 'reach'> => {
     const when = dayWords(noon(days, day)), stood = stoodFor(days, day, side), long = large || stood.days >= 20;
-    return target(large ? 'turn' : side, noon(days, day), p, `${side === 'high' ? t('High') : t('Low')} ${macroPrice(p)}`, long ? `${when} · ${stood.still ? tn(stood.days, 'stands since, {n} day', 'stands since, {n} days') : tn(stood.days, 'stood {n} day', 'stood {n} days')}` : when, [], day);
+    return target(large ? 'turn' : side, noon(days, day), p, `${side === 'high' ? t('High') : t('Low')} ${macroPrice(p)}`, long ? `${when} · ${stood.still ? tn(stood.days, 'has stood for {n} day', 'has stood for {n} days') : tn(stood.days, 'stood for {n} day', 'stood for {n} days')}` : when, [], day);
   };
   const seen = on.turns || (on.third && s.from) ? standing(s) : [];
 
@@ -85,7 +85,7 @@ export function catchOn(q: Pt, mode: Exclude<MagnetMode, 'off'>, touch: boolean,
     const great = (day: number, side: Turn['side']): boolean => seen.some(v => v.q.day === day && v.q.side === side);
     // A candle's high that is a turn is that turn, wherever over the candle the pointer is.
     offer(`turn|${hi}|high`, reach, near(days.h[hi]!), 0.12, () => turnWords(hi, 'high', days.h[hi]!, great(hi, 'high'))); offer(`turn|${lo}|low`, reach, near(days.l[lo]!), 0.12, () => turnWords(lo, 'low', days.l[lo]!, great(lo, 'low')));
-    offer(`open|${bar.a}`, reach * 0.8, near(days.o[bar.a]!), 0.3, () => target('open', noon(days, bar.a), days.o[bar.a]!, `${t('Open')} ${macroPrice(days.o[bar.a]!)}`, dayWords(noon(days, bar.a)), [], bar.a)); offer(`close|${bar.b}`, reach * 0.8, near(days.c[bar.b]!), 0.25, () => target('close', noon(days, bar.b), days.c[bar.b]!, `${t('Close')} ${macroPrice(days.c[bar.b]!)}`, dayWords(noon(days, bar.b)), [], bar.b));
+    offer(`open|${bar.a}`, reach * 0.8, near(days.o[bar.a]!), 0.3, () => target('open', noon(days, bar.a), days.o[bar.a]!, `${t('Open')} ${macroPrice(days.o[bar.a]!)}`, dayWords(noon(days, bar.a)), [], bar.a)); offer(`close|${bar.b}`, reach * 0.8, near(days.c[bar.b]!), 0.25, () => target('close', noon(days, bar.b), days.c[bar.b]!, `${tc('Close', 'the last price of a candle')} ${macroPrice(days.c[bar.b]!)}`, dayWords(noon(days, bar.b)), [], bar.b));
   }
   if (on.cost && s.cost) {
     // Never the coins' places on a day after the last one shown.
@@ -134,6 +134,6 @@ function through(q: Pt, from: Anchor, seen: readonly { q: Turn; x: number; y: nu
     // A line that would touch one turn right under the pointer is that turn's own catch.
     if (n === 1 && Math.hypot(v.x - q.x, v.y - q.y) < base * 1.5) continue;
     const least = on.reduce((m, w) => Math.min(m, w.q.day), Infinity);
-    offer(`third|${least}|${side}|${n}`, base * (0.55 + 0.25 * Math.min(4, n)), d, 0.34 - 0.06 * Math.min(4, n), () => target('line', pr.t(q.x), pr.p(y), macroPrice(pr.p(y)), n === 1 ? (side === 'high' ? t('Through the high of {day}', { day: dayWords(noon(days, v.q.day)) }) : t('Through the low of {day}', { day: dayWords(noon(days, v.q.day)) })) : side === 'high' ? tn(n, 'Along {n} more high', 'Along {n} more highs') : tn(n, 'Along {n} more low', 'Along {n} more lows'), on.map(w => ({ t: noon(days, w.q.day), p: w.q.p }))));
+    offer(`third|${least}|${side}|${n}`, base * (0.55 + 0.25 * Math.min(4, n)), d, 0.34 - 0.06 * Math.min(4, n), () => target('line', pr.t(q.x), pr.p(y), macroPrice(pr.p(y)), n === 1 ? (side === 'high' ? t('Through the high of {day}', { day: dayWords(noon(days, v.q.day)) }) : t('Through the low of {day}', { day: dayWords(noon(days, v.q.day)) })) : side === 'high' ? tn(n, 'Through {n} more high', 'Through {n} more highs') : tn(n, 'Through {n} more low', 'Through {n} more lows'), on.map(w => ({ t: noon(days, w.q.day), p: w.q.p }))));
   }
 }

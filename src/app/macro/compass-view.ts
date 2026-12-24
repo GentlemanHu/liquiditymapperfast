@@ -33,7 +33,7 @@ export interface Shown { readonly c: Compass; readonly day: number; readonly m: 
 
 /** The line over the price at which the reading is ×1: an indicator like the others to the legend, the axis and the hands that pull a line. */
 const BALANCE: Indicator = {
-  id: COMPASS, group: 'curves', over: true, chain: [], btc: true, name: () => t('Compass balance'), short: () => t('Balance'), asks: () => t('At which price is the reading ×1?'), how: () => '',
+  id: COMPASS, group: 'curves', over: true, chain: [], btc: true, name: () => t('Compass balance'), short: () => t('Balance'), asks: () => t('At what price is the reading ×1?'), how: () => '',
   since: { at: null, by: '', sure: 'none' }, color: ['#4a5263', '#c6cddb'], say: readingText, make: () => ({ lines: [], read: new Float64Array(0) }),
 };
 
@@ -121,19 +121,19 @@ export class CompassView implements StripArt {
     const { c } = s, zone = zoneName(zoneOf(s.m, c.file.levels)), read = readingText(s.m);
     if (s.supposed) {
       const later = s.days > Math.max(1, c.last - c.asOf), does = later ? null : closeDoes(c, s.price), names = (all: readonly Signal[]): string => all.map(signalName).join(', ');
-      return [{ text: later ? t('If it goes evenly to {price} by {day}', { price: macroPrice(s.price), day: dayWords(c.file.asOf + s.days * DAY) }) : t('If today closed at {price}', { price: macroPrice(s.price) }), quiet: true }, { text: read }, { text: zone },
-        ...(narrow || !does ? [] : does.gives.length ? [{ text: t('a new signal: {names}', { names: names(does.gives) }), quiet: true }] : does.frees.length ? [{ text: t('after it could come again: {names}', { names: names(does.frees) }), quiet: true }] : [])];
+      return [{ text: later ? t('If the price moves evenly to {price} by {day}', { price: macroPrice(s.price), day: dayWords(c.file.asOf + s.days * DAY) }) : t('If today closed at {price}', { price: macroPrice(s.price) }), quiet: true }, { text: read }, { text: zone },
+        ...(narrow || !does ? [] : does.gives.length ? [{ text: t('a new signal: {names}', { names: names(does.gives) }), quiet: true }] : does.frees.length ? [{ text: t('could appear again after this: {names}', { names: names(does.frees) }), quiet: true }] : [])];
     }
     const stay = stayOn(c, s.day)!, way = directionOn(c, s.day), held = narrow ? null : holdingOn(c, s.day), then = held ? { day: dayWords(c.days.from + held.day * DAY), price: macroPrice(c.days.c[held.day]!), change: changeText(s.price / c.days.c[held.day]! - 1) } : null;
-    return [{ text: `${t('Compass')} ${read}` }, { text: narrow ? zone : t('{zone}, day {n}', { zone, n: stay.days }) }, ...(way && !narrow ? [{ text: directionName(way), quiet: true }] : []), ...(then && held!.day < s.day ? [{ text: t('· signal {day} at {price}, {change} since', then), quiet: true }] : []), ...(s.day < c.curveSince && !narrow ? [{ text: t('worked out later: its curve was not public yet'), quiet: true }] : [])];
+    return [{ text: `${t('Compass')} ${read}` }, { text: narrow ? zone : t('{zone}, day {n}', { zone, n: stay.days }) }, ...(way && !narrow ? [{ text: directionName(way), quiet: true }] : []), ...(then && held!.day < s.day ? [{ text: t('· signal {day} at {price}, {change} since', then), quiet: true }] : []), ...(s.day < c.curveSince && !narrow ? [{ text: t('calculated later: the curve was not public yet'), quiet: true }] : [])];
   }
   /** The four rows beside the strip, as they stood after the day shown or would after a close tonight: the price a signal waits for, or since when it has held. */
   rows(s: Shown): DoorRow[] {
-    const { c } = s, { levels } = c.file, doors = doorsToday(c), past = !s.supposed && s.day <= c.asOf, tonight = !past && s.days <= Math.max(1, c.last - c.asOf), { by, given } = standingsOn(c, past ? s.day : c.asOf), does = s.supposed && tonight && !this.#row ? closeDoes(c, s.price) : null, beyond = (q: Signal, price: string): string => isLow(q) ? t('under {price}', { price }) : t('over {price}', { price });
+    const { c } = s, { levels } = c.file, doors = doorsToday(c), past = !s.supposed && s.day <= c.asOf, tonight = !past && s.days <= Math.max(1, c.last - c.asOf), { by, given } = standingsOn(c, past ? s.day : c.asOf), does = s.supposed && tonight && !this.#row ? closeDoes(c, s.price) : null, beyond = (q: Signal, price: string): string => isLow(q) ? t('below {price}', { price }) : t('above {price}', { price });
     return SIGNALS.map((signal, k): DoorRow => {
       const was = by[k]!, level = levels[DOOR[signal]]!, inside = isLow(signal) ? s.m <= level : s.m >= level, gives = does?.gives.includes(signal), frees = does?.frees.includes(signal);
       const standing: Standing = !does ? was : gives ? 'active' : was === 'ready' || frees ? 'ready' : inside ? was === 'resetting' ? 'inside' : was : 'resetting', day = given[k]! >= 0 ? nearDay(c.days.from + given[k]! * DAY, c.days.from + s.day * DAY) : '';
-      const text = gives ? t('new signal') : frees ? t('can come again') : standing === 'ready' ? beyond(signal, axisPrice((tonight ? doors.gives[k] : null) ?? s.edges[DOOR[signal]]!)) : !day ? '' : standing === 'active' ? t('since {day}', { day }) : t('last {day}', { day });
+      const text = gives ? t('new signal') : frees ? t('can appear again') : standing === 'ready' ? beyond(signal, axisPrice((tonight ? doors.gives[k] : null) ?? s.edges[DOOR[signal]]!)) : !day ? '' : standing === 'active' ? t('since {day}', { day }) : t('last {day}', { day });
       return { signal, name: signalName(signal), text, standing };
     });
   }
@@ -141,7 +141,7 @@ export class CompassView implements StripArt {
   sayAt(price: number): InfoLine[] {
     const c = this.drawn, at = c && this.#supposes(c) ? wayTo(c, 0, price)[0] : undefined; if (!c || !at) return [];
     const does = closeDoes(c, price), names = (all: readonly Signal[]): string => all.map(signalName).join(', ');
-    return [{ label: t('If today closed here'), text: `${t('Compass')} ${readingText(at.m)}, ${zoneName(zoneOf(at.m, c.file.levels))}`, rule: true }, ...(does.gives.length ? [{ text: t('It would be a new signal: {names}.', { names: names(does.gives) }), wrap: true }] : []), ...(does.frees.length ? [{ text: t('After it these signals could come again: {names}.', { names: names(does.frees) }), wrap: true }] : [])];
+    return [{ label: t('If today closed here'), text: `${t('Compass')} ${readingText(at.m)}, ${zoneName(zoneOf(at.m, c.file.levels))}`, rule: true }, ...(does.gives.length ? [{ text: t('It would be a new signal: {names}.', { names: names(does.gives) }), wrap: true }] : []), ...(does.frees.length ? [{ text: t('After this, these signals could appear again: {names}.', { names: names(does.frees) }), wrap: true }] : [])];
   }
   /** The pointer rests on a price of the axis: null when it leaves. */
   suppose(price: number | null): void { if (price === this.#price) return; this.#price = price; this.page.chart.invalidateOver(); }
@@ -158,7 +158,7 @@ export class CompassView implements StripArt {
   follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void {
     const c = this.drawn; if (!c) return; this.#strip = r; this.#see(q, r, c); const s = this.shown(); if (!s) return;
     const bay = bayOf(r, c.last); if (bay && (bay[0] >= r.plotW || !s.way || s.way.length < 2)) paintRows(ctx, r, c.file.levels, bay, this.rows(s), this.#row);
-    paintStripOver(ctx, r, c, { day: s.day, m: s.m, head: this.#head(s, r.narrow), way: s.way, supposed: s.supposed, still: this.#supposes(c) && !(bay && bay[0] < r.plotW) ? { way: this.#stillOf(c), text: t('if the price stood still') } : null });
+    paintStripOver(ctx, r, c, { day: s.day, m: s.m, head: this.#head(s, r.narrow), way: s.way, supposed: s.supposed, still: this.#supposes(c) && !(bay && bay[0] < r.plotW) ? { way: this.#stillOf(c), text: t('if the price stayed the same') } : null });
     const told = `${s.day}|${s.m}|${s.supposed}`; if (told !== this.#told) { this.#told = told; for (const f of [...this.#listeners]) f(); }
   }
   /** The line at the pointer's height, with what it reads there: over the days there are. */
@@ -181,15 +181,15 @@ export class CompassView implements StripArt {
   }
   #rowSays(c: Compass, s: Signal): InfoLine[] {
     const k = SIGNALS.indexOf(s), doors = doorsToday(c), low = isLow(s), { by, given } = standingsOn(c, c.asOf), day = given[k]!, gives = doors.gives[k] ?? null, again = doors.again[k] ?? null;
-    return [{ text: t('Signal: {name}', { name: signalName(s) }), bold: true }, ...(day >= 0 ? [{ label: t('Last given'), text: `${dayWords(c.days.from + day * DAY)}, ${macroPrice(c.days.c[day]!)}` }] : []),
-      ...(gives !== null ? [{ text: low ? t('It comes if today closes under {price}.', { price: macroPrice(gives) }) : t('It comes if today closes over {price}.', { price: macroPrice(gives) }), rule: true, wrap: true }] : again !== null ? [{ text: low ? t('It can come again once a day has closed over {price}.', { price: macroPrice(again) }) : t('It can come again once a day has closed under {price}.', { price: macroPrice(again) }), rule: true, wrap: true }] : by[k] === 'inside' ? [{ text: t('The reading is in its zone, but the signal was not let go of before.'), rule: true, wrap: true }] : []),
+    return [{ text: t('Signal: {name}', { name: signalName(s) }), bold: true }, ...(day >= 0 ? [{ label: t('Last appeared'), text: `${dayWords(c.days.from + day * DAY)}, ${macroPrice(c.days.c[day]!)}` }] : []),
+      ...(gives !== null ? [{ text: low ? t('It appears if today closes below {price}.', { price: macroPrice(gives) }) : t('It appears if today closes above {price}.', { price: macroPrice(gives) }), rule: true, wrap: true }] : again !== null ? [{ text: low ? t('It can appear again once a day has closed above {price}.', { price: macroPrice(again) }) : t('It can appear again once a day has closed below {price}.', { price: macroPrice(again) }), rule: true, wrap: true }] : by[k] === 'inside' ? [{ text: t('The reading is in its zone, but the signal has not reset yet.'), rule: true, wrap: true }] : []),
       { text: t('It marks the day the reading enters the zone, not the lowest or highest day.'), color: 'muted', wrap: true }];
   }
   /** What followed a signal, as the case it is. */
   #markSays(c: Compass, m: Compass['marks'][number]): InfoLine[] {
     const { days } = c, low = isLow(m.kind as Signal), f = followedBy(days, m.day, low);
     return [{ text: `${signalName(m.kind as Signal)} · ${dayWords(days.from + m.day * DAY)}`, bold: true }, { label: t('Close that day'), text: macroPrice(f.price) }, { label: f.over ? t('A year later') : t('Now'), text: changeText(f.change), rule: true },
-      ...(f.farDays > 0 ? [{ label: low ? t('Lowest close in between') : t('Highest close in between'), text: `${changeText(f.far)}, ${tn(f.farDays, '{n} day later', '{n} days later')}` }] : []), ...(m.known ? [] : [{ text: t('Worked out later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }])];
+      ...(f.farDays > 0 ? [{ label: low ? t('Lowest close in between') : t('Highest close in between'), text: `${changeText(f.far)}, ${tn(f.farDays, '{n} day later', '{n} days later')}` }] : []), ...(m.known ? [] : [{ text: t('Calculated later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }])];
   }
 
   // ---- over the plot (for the chart's guest, ahead-view.ts) -------------------------------------------------------------------------

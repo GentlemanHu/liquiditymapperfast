@@ -69,7 +69,7 @@ test('held to compare it shows what is kept, whatever is chosen or pointed at, a
 }));
 
 test('the line of a year needs no faint mark, and says so', () => withPage(() => {
-  const { key, row, studio } = open(), backs = row('back').parentElement!, mini = studio.mini.root as unknown as FakeElement; assert.equal(backs.classList.contains('idle'), false); key('kind', 'year').click(); assert.equal(backs.classList.contains('idle'), true); assert.equal(backs.querySelector('.ls-anat-val')!.textContent, 'The line has it');
+  const { key, row, studio } = open(), backs = row('back').parentElement!, mini = studio.mini.root as unknown as FakeElement; assert.equal(backs.classList.contains('idle'), false); key('kind', 'year').click(); assert.equal(backs.classList.contains('idle'), true); assert.equal(backs.querySelector('.ls-anat-val')!.textContent, 'Shown by the line');
   assert.equal(mini.querySelector('.mc-mini-card')!.querySelector('p')!.textContent, 'The line: its last twelve months'); key('kind', 'half').click(); key('back', '0').click(); assert.equal(mini.querySelector('.mc-mini-card')!.querySelector('p')!.hidden, true);
 }));
 

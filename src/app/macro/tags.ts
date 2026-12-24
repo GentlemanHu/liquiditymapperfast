@@ -23,8 +23,8 @@ export function wordsOf(tags: readonly Said[]): TagWords {
 /** The numbers of the picture in words. Whose highs and lows they are is said, for the indicator has its own. */
 export function tagsSaid(tags: readonly Said[], say: (v: number) => string): string {
   const w = wordsOf(tags), h = tags.filter(q => q.side === 'high').length, l = tags.length - h, out: string[] = [], range = (r: readonly [number, number]): string => { const from = say(r[0]), to = say(r[1]); return from === to ? from : t('{from} to {to}', { from, to }); };
-  if (w.highs) out.push(tn(h, 'On the price’s one great high it read {range}.', 'On the price’s {n} great highs it read {range}.', { range: range(w.highs) })); if (w.lows) out.push(w.highs ? tn(l, 'On the one great low {range}.', 'On the {n} great lows {range}.', { range: range(w.lows) }) : tn(l, 'On the price’s one great low it read {range}.', 'On the price’s {n} great lows it read {range}.', { range: range(w.lows) }));
+  if (w.highs) out.push(tn(h, 'At the price’s one great high, it read {range}.', 'At the price’s {n} great highs, it read {range}.', { range: range(w.highs) })); if (w.lows) out.push(w.highs ? tn(l, 'At the one great low, {range}.', 'At the {n} great lows, {range}.', { range: range(w.lows) }) : tn(l, 'At the price’s one great low, it read {range}.', 'At the price’s {n} great lows, it read {range}.', { range: range(w.lows) }));
   if (h > 1 && l > 1 && w.apart) out.push(t('The two never overlapped.'));
-  if (w.falling) out.push(tn(w.falling, 'The last {n} high read lower than the one before.', 'Each of the last {n} highs read lower than the one before.')); else if (w.rising) out.push(tn(w.rising, 'The last {n} high read higher than the one before.', 'Each of the last {n} highs read higher than the one before.'));
+  if (w.falling) out.push(tn(w.falling, '{n} high so far read lower than the one before.', 'Each of the last {n} highs read lower than the one before.')); else if (w.rising) out.push(tn(w.rising, '{n} high so far read higher than the one before.', 'Each of the last {n} highs read higher than the one before.'));
   return out.join(' ');
 }

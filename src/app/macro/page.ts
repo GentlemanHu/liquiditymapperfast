@@ -240,7 +240,7 @@ export class MacroPage {
     window.clearInterval(this.#timer); this.#timer = window.setInterval(() => { if (!document.hidden) void this.#freshen(); }, 60_000);
     window.setTimeout(() => { if (this.#shown) this.course.ahead(); }, 4000);
     this.#picked = false; await this.setCoin(isMacroCoin(coin) ? coin : 'BTC');
-    if (!isMacroCoin(coin)) toast(t('{coin} has no long price history here yet, so this is Bitcoin.', { coin }), { ms: 6000 });
+    if (!isMacroCoin(coin)) toast(t('{coin} has no long price history here yet, so Bitcoin is shown.', { coin }), { ms: 6000 });
   }
   barsMoved(): void { this.deps.barsMoved(); }
   /** Let go of what is open over the chart, before the live view comes back. */
@@ -494,7 +494,7 @@ export class MacroPage {
   /** The chart as it opens: every line and strip in its own place, the prices following the candles, the stretch of time it opens on. What is drawn and what is on stays. */
   reset(): void {
     const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide(own); this.#begin(520);
-    toast(t('Every line is back in its own place, and the chart is as it opens. Your drawings are as they were.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
+    toast(t('Every line is back in place, and the chart is back to how it opens. Your drawings are unchanged.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
   }
   /** Whether Undo would take back a move of a line or a strip, which it does where that came after the last drawing; and doing so. */
   canUnmove(drawn: readonly Drawing[]): boolean { return this.#moves.next(drawn) !== null; }
@@ -502,7 +502,7 @@ export class MacroPage {
   #multipleMenu(at: HTMLElement, id: string): void {
     const r = this.ready(id); if (!r) return;
     const now = r.made.read[knownDay(r.made.read, this.#cut.n - 1)]!, there = r.made.read[knownDay(r.made.read, this.day)]!, by = this.by(id), set = (k: number): void => this.#glide({ by: withMultiple(this.settings.state.by, id, k, this.home(id)) });
-    const items: MenuItem[] = [{ id: '1', label: t('×1: the line itself') }, { id: 'now', label: t('Through today’s price ({k})', { k: multipleText(now) }) }, ...(this.day !== this.#cut.n - 1 ? [{ id: 'there', label: t('Through the price of the day pointed at ({k})', { k: multipleText(there) }) }] : []), ...[0.5, 1.5, 2, 2.4, 3, 5, 8, 16, 32].map(k => ({ id: String(k), label: multipleText(k) }))];
+    const items: MenuItem[] = [{ id: '1', label: t('×1: the line itself') }, { id: 'now', label: t('Through today’s price ({k})', { k: multipleText(now) }) }, ...(this.day !== this.#cut.n - 1 ? [{ id: 'there', label: t('Through the price on the day you point at ({k})', { k: multipleText(there) }) }] : []), ...[0.5, 1.5, 2, 2.4, 3, 5, 8, 16, 32].map(k => ({ id: String(k), label: multipleText(k) }))];
     openMenu(at, items, String(by), { onPreview: () => {}, onSelect: c => set(c === 'now' ? Number(now.toPrecision(4)) : c === 'there' ? Number(there.toPrecision(4)) : Number(c)) }, 'left', { title: r.i.name() });
   }
   /** At the foot of one of the view's windows: the way to its chapter of the guide. */
@@ -512,20 +512,20 @@ export class MacroPage {
   #costMenu(at: HTMLElement): void {
     const set = (patch: Partial<MacroSettings>, again = true): void => { this.settings.set(patch); if (again) panel.render(build); };
     const build = (_tools: HTMLElement, body: HTMLElement): void => {
-      const s = this.settings.state, whose = segmented([['off', t('Off')], ['all', t('Every coin')], ['old', t('Still for five months')]], s.holders, v => set({ holders: v as MacroSettings['holders'] })); whose.classList.add('mc-whose'); body.append(whose,
-        rangeRow(t('Strength'), t('It steps back by itself while you draw'), { min: 0.15, max: 1, step: 0.05, value: s.tint, format: v => `${Math.round(v * 100)} %` }, v => set({ tint: v }, false)),
-        switchRow(t('The column at the right'), t('The coins by price on the day pointed at, and how many are in profit and at a loss'), s.ladder, on => set({ ladder: on }, false)), el('p', { class: 'panel-note', textContent: t('Where each coin there is last moved, by price: teal where it is in profit at that day’s close, purple where it is at a loss. The stronger the colour, the more coins.') }), this.inGuide('macro-cost'));
+      const s = this.settings.state, whose = segmented([['off', t('Off')], ['all', t('Every coin')], ['old', t('Not moved for five months')]], s.holders, v => set({ holders: v as MacroSettings['holders'] })); whose.classList.add('mc-whose'); body.append(whose,
+        rangeRow(t('Strength'), t('It fades automatically while you draw'), { min: 0.15, max: 1, step: 0.05, value: s.tint, format: v => `${Math.round(v * 100)} %` }, v => set({ tint: v }, false)),
+        switchRow(t('The column at the right'), t('Coins by price on the day you point at, and how many are in profit or at a loss'), s.ladder, on => set({ ladder: on }, false)), el('p', { class: 'panel-note', textContent: t('Where every existing coin last moved, by price: teal where it is in profit at that day’s close, purple where it is at a loss. The stronger the colour, the more coins.') }), this.inGuide('macro-cost'));
     };
     let first: [HTMLElement, HTMLElement] | null = null; const panel: Panel = openPanel(at, { title: t('Coins’ cost'), width: 340 }, (x, y) => { first = [x, y]; }); if (first) build(...first as [HTMLElement, HTMLElement]);
   }
   #marksMenu(at: HTMLElement): void {
     const s = this.settings.state, btc = this.#coin === 'BTC';
-    openMenu(at, [{ id: 'turns', label: t('Great highs and lows'), checked: s.turns }, ...(btc ? [{ id: 'halvings', label: t('Halvings'), checked: s.halvings }, { id: 'stay', label: t('What is left of each day’s coins'), checked: s.stay, tip: t('A disc on every day, as large as the coins that moved then and have not moved since: purple where they are at a loss now, teal in profit') }, { id: 'woke', label: t('Days old coins moved'), checked: s.woke, tip: t('A circle for each day on which many coins moved that had lain for five years or more. Press one to see where they had come from') }] : [])], '', {
+    openMenu(at, [{ id: 'turns', label: t('Great highs and lows'), checked: s.turns }, ...(btc ? [{ id: 'halvings', label: t('Halvings'), checked: s.halvings }, { id: 'stay', label: t('What is left of each day’s coins'), checked: s.stay, tip: t('A disc on each day, sized by how many coins moved then and have not moved since: purple if at a loss now, teal if in profit') }, { id: 'woke', label: t('Days when old coins moved'), checked: s.woke, tip: t('A circle on each day when many coins moved that had been still for five years or more. Press one to see where they came from') }] : [])], '', {
       onPreview: () => {}, onSelect: id => { const k = id as 'turns' | 'halvings' | 'woke' | 'stay'; this.settings.set({ [k]: !s[k] }); },
     }, 'left', { title: t('Marks') });
   }
   setOn(id: string, on: boolean): void { const s = this.settings.state; this.settings.set({ on: on ? [...s.on.filter(x => x !== id), id].slice(-MOST_ON) : s.on.filter(x => x !== id) }); }
-  setPin(id: string, on: boolean): void { const s = this.settings.state; if (on && s.pins.length >= MOST_PINS) { toast(tn(MOST_PINS, 'The bar holds {n} instrument.', 'The bar holds {n} instruments. Take one off first.')); return; } this.settings.set({ pins: on ? [...s.pins, id] : s.pins.filter(x => x !== id) }); }
+  setPin(id: string, on: boolean): void { const s = this.settings.state; if (on && s.pins.length >= MOST_PINS) { toast(tn(MOST_PINS, 'The bar holds {n} indicator. Remove one first.', 'The bar holds {n} indicators. Remove one first.')); return; } this.settings.set({ pins: on ? [...s.pins, id] : s.pins.filter(x => x !== id) }); }
 
   #opening = 0;
   /** The indicator whose line is under a point of the plot. */
@@ -547,13 +547,13 @@ export class MacroPage {
       if (chart.arcs) { chart.arcs = null; chart.invalidate(); } this.#survived.press(x, y); return;
     }
     if (chart.arcs?.day === hit.day) { chart.arcs = null; chart.invalidate(); return; }
-    const at = this.#days.from + hit.day * DAY, got = await originsOf(isoDay(at)); if (!got) { toast(t('Where those coins came from could not be loaded.')); return; }
+    const at = this.#days.from + hit.day * DAY, got = await originsOf(isoDay(at)); if (!got) { toast(t('Could not load where those coins came from.')); return; }
     // By the month they had last moved in, the largest forty: thousands of days would be a grey fan.
     const old = got.filter(q => at - q.from >= 5 * 365 * DAY), by = new Map<number, { sum: number; at: number }>();
     for (const q of old) { const m = Math.floor(q.from / (30 * DAY)), b = by.get(m) ?? { sum: 0, at: 0 }; b.sum += q.coins; b.at += q.coins * q.from; by.set(m, b); }
     const from = [...by.values()].map(b => ({ day: Math.max(0, dayAt(this.#days, b.at / b.sum)), coins: b.sum })).sort((a, b) => b.coins - a.coins).slice(0, 40);
     chart.arcs = { day: hit.day, from }; chart.invalidate();
-    const top = from[0]; if (top) toast(t('{day}: {n} coins moved that had lain for five years or more, most of them since {from}.', { day: dayWords(at), n: coinsText(old.reduce((s, q) => s + q.coins, 0)), from: dayWords(this.#days.from + top.day * DAY) }), { ms: 8000 });
+    const top = from[0]; if (top) toast(t('{day}: {n} coins moved that had been still for five years or more, most of them since {from}.', { day: dayWords(at), n: coinsText(old.reduce((s, q) => s + q.coins, 0)), from: dayWords(this.#days.from + top.day * DAY) }), { ms: 8000 });
   }
 
   /** The chart as a picture, with its legend, to save. */

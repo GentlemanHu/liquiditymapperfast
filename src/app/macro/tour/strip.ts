@@ -68,7 +68,7 @@ export class Strip {
   }
   /** `playing`: it goes on by itself, so the key in the middle pauses it. `lit`: the key that is the one to press. */
   state({ playing, lit, first, last, still, part, over }: StripState): void {
-    const want = playing ? 'pause' : 'play', tip = playing ? t('Pause the tour') : over ? t('Play it again') : t('Go on with the tour'); if (this.#play.dataset.is !== want) { this.#play.dataset.is = want; this.#play.innerHTML = icon(want); } if (this.#play.dataset.tip !== tip) { this.#play.setAttribute('aria-label', tip); this.#play.dataset.tip = tip; }
+    const want = playing ? 'pause' : 'play', tip = playing ? t('Pause the tour') : over ? t('Play it again') : t('Continue the tour'); if (this.#play.dataset.is !== want) { this.#play.dataset.is = want; this.#play.innerHTML = icon(want); } if (this.#play.dataset.tip !== tip) { this.#play.setAttribute('aria-label', tip); this.#play.dataset.tip = tip; }
     this.root.classList.toggle('part', part); setHidden(this.#guide, !part); setHidden(this.#back, part); setHidden(this.#next, part && last); setHidden(this.#play, still && !over); this.#back.disabled = first;
     this.#play.classList.toggle('asks', lit === 'play' && !still); this.#next.classList.toggle('asks', lit === 'next' || (lit === 'play' && still)); this.#guide.classList.toggle('asks', lit === 'guide');
   }

@@ -106,10 +106,10 @@ export class ArgusPanels {
   // ---- the panel ----
   #panel: Build = (tools, body) => {
     const { notice } = this.host, says = this.host.says(), list = this.host.known()?.list ?? null; if (!says) return; const again = (): void => { this.sync(); };
-    tools.append(this.#question()); body.append(this.#state(says), notice.row(again)); if (notice.on && !notice.reaches(this.host.sounds())) body.append(note(t('Sounds and Notify are both off now, so nothing would come.')));
+    tools.append(this.#question()); body.append(this.#state(says), notice.row(again)); if (notice.on && !notice.reaches(this.host.sounds())) body.append(note(t('Sounds and Notify are both off now, so nothing comes through.')));
     const stripe = this.host.stripeSwitch(); if (stripe) body.append(switchRow(stripe.name, stripe.tip, stripe.on, on => { stripe.set(on); })); body.append(...this.#news());
     if (!list) return; const shown = list.slice(-this.#rows).reverse(), rest = list.length - shown.length, [all, ...kinds] = counts(list), said = [...(list.length ? [] : [t('None so far.')]), ...(all ? [countWords(all)] : []), ...(list.length < ROWS ? [`${sinceWords(this.host.since())}.`] : [])].join(' ');
-    body.append(heading(t('Last warnings')), ...(said ? [note(said)] : []), ...(kinds.length ? [el('p', { class: 'panel-note ar-kinds' }, ...kinds.map(c => el('span', { textContent: kindCount({ ...c, kind: c.kind! }) })))] : []), ...(shown.length ? [this.#table(shown)] : []),
+    body.append(heading(t('Recent warnings')), ...(said ? [note(said)] : []), ...(kinds.length ? [el('p', { class: 'panel-note ar-kinds' }, ...kinds.map(c => el('span', { textContent: kindCount({ ...c, kind: c.kind! }) })))] : []), ...(shown.length ? [this.#table(shown)] : []),
       ...(rest ? [button(t('Show {n} earlier', { n: Math.min(rest, MORE) }), () => { this.#rows += MORE; this.sync(); }, '', 'ar-more')] : []));
   };
   /** What else it said, the newest first. */
@@ -132,7 +132,7 @@ export class ArgusPanels {
   #state(says: Says): HTMLElement {
     const ring = new ArgusRing(), now = typeof says === 'object' ? says : null; ring.turn(says);
     const lines = now?.running.length ? [...now.running.flatMap(w => [strong(kindName(w.kind)), small(untilWords(leftOf(w, this.host.at()), w.t + ARGUS_HOLDS))]), small(neverSays()), ...(now.overdue ? [small(clockWords({ ...now, running: [] }))] : [])]
-      : [strong(clockWords(says)), ...(says === 'replay' ? [small(t('The warnings below are those known at its moment.'))] : now?.overdue ? [small(t('Until it looks again, no new warning can come.'))] : [])];
+      : [strong(clockWords(says)), ...(says === 'replay' ? [small(t('Below are the warnings known at this moment of the replay.'))] : now?.overdue ? [small(t('No new warning can come until Argus checks again.'))] : [])];
     return el('div', { class: 'ar-state' }, ring.root, el('div', {}, ...lines));
   }
 
@@ -140,7 +140,7 @@ export class ArgusPanels {
   #card: Build = (_, body) => {
     const set = this.#set(), last = set[set.length - 1], list = this.host.known()?.list; if (!last || !list) return; const one = set.length === 1, at = this.host.at(), end = endOf(last, at);
     if (one) body.append(el('div', { class: 'ar-one' }, strong(kindName(last.kind)), small(clockYear(last.t)), this.#bars(last),
-      el('p', { class: 'ar-end' }, markIcon(formOf(set)), el('span', { textContent: endWords(end, this.#left(last)) })), ...(last.before === null && (end === 'runs' || end === 'soon') ? [small(t('Its figures come in a few minutes.'))] : [])));
+      el('p', { class: 'ar-end' }, markIcon(formOf(set)), el('span', { textContent: endWords(end, this.#left(last)) })), ...(last.before === null && (end === 'runs' || end === 'soon') ? [small(t('Its figures appear in a few minutes.'))] : [])));
     else body.append(el('div', { class: 'ar-one' }, strong(manyWords(set.length))), this.#table([...set].reverse()));
     const count = countFor(list, last.kind); body.append(...(one && count ? [note(countWords(count))] : []), note(neverSays()));
   };

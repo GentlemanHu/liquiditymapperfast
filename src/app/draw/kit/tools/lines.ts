@@ -3,7 +3,7 @@ import { pullOf, type Turn } from '../../../macro/turns.ts';
 import type { Ctx } from '../context.ts';
 import { nearOf } from '../stats.ts';
 import { levelsOf, shareOf, type Tool } from '../tool.ts';
-import { atEnd, changeText, dayWords, figure, lasted, money, multipleText, over, shareText, t, tn, YEAR, yearlyText } from '../words.ts';
+import { atEnd, changeText, dayWords, figure, lasted, money, multipleText, over, shareText, t, tc, tn, YEAR, yearlyText } from '../words.ts';
 
 /** On what share of the stretches as long as this one the price grew at least as fast (or fell, for a falling one). */
 export function paceRank(days: Days, len: number, growth: number): number {
@@ -38,28 +38,28 @@ export function roundPrices(p0: number, p1: number, steps: readonly number[]): n
 export const LINES: readonly Tool[] = [
   {
     id: 'pace', family: 'lines', points: 2, runs: true, look: { right: true }, tested: 'price', auto: 'swing', glyph: '<path d="M4 19 20 6"/><path d="M4 19h9" stroke-dasharray="2 2"/><path d="M10 19a7 7 0 0 0-1.6-4.2"/>',
-    name: () => t('Pace line'), says: () => t('A line that says its steepness as growth a year, which stays true however the chart is stretched, and how rare that pace is for this coin.'),
+    name: () => t('Pace line'), says: () => t('Measures a line’s steepness as yearly growth, so it stays the same however you stretch the chart. Also shows how rare that pace is for this coin.'),
     build(c) {
       const [a, b] = c.a as [typeof c.a[0], typeof c.a[0]], price = c.run(a!, b!, c.d.extendLeft, c.d.extendRight); if (!price) return;
       over(c, c.q[0]!, c.q[1]!, yearlyText(Math.log(b!.p / a!.p), b!.t - a!.t));
     },
     figures(c) {
-      const [a, b] = [c.a[0]!, c.a[1]!], len = Math.abs(b.t - a.t) / DAY, g = Math.log(b.p / a.p) * Math.sign(b.t - a.t || 1), out = [figure(t('Pace'), yearlyText(g, len * DAY)), figure(t('In all'), `${changeText(Math.exp(g) - 1)} · ${lasted(len)}`)];
+      const [a, b] = [c.a[0]!, c.a[1]!], len = Math.abs(b.t - a.t) / DAY, g = Math.log(b.p / a.p) * Math.sign(b.t - a.t || 1), out = [figure(t('Pace'), yearlyText(g, len * DAY)), figure(t('Total'), `${changeText(Math.exp(g) - 1)} · ${lasted(len)}`)];
       if (g > 0) out.push(figure(t('Doubles every'), lasted(Math.LN2 / g * len)));
-      if (c.days && len >= 1) out.push(figure(g >= 0 ? t('As fast or faster before') : t('Fell as fast or faster before'), t('{pct} of stretches this long', { pct: shareText(paceRank(c.days, len, g)) })));
+      if (c.days && len >= 1) out.push(figure(g >= 0 ? t('Rose as fast or faster before') : t('Fell as fast or faster before'), t('{pct} of stretches this long', { pct: shareText(paceRank(c.days, len, g)) })));
       return out;
     },
   },
   {
     id: 'cross', family: 'lines', points: 1, ruler: 'none', tested: 'price', auto: 'point', look: { width: 1, dashed: true }, glyph: '<path d="M3 12h18M12 3v18"/><circle cx="12" cy="12" r="1.8"/>',
-    name: () => t('Cross'), says: () => t('A price and a day at once.'),
+    name: () => tc('Cross', 'a drawing tool'), says: () => t('Marks a price and a day at once.'),
     build(c) {
       const [a] = c.a, q = c.q[0]!; c.level(a!.p, c.t0, c.t1); c.upright(a!.t, { mark: undefined }); c.text({ x: c.pr.w - 6, y: q.y - 9 }, money(a!.p), { align: 'right' }); c.text({ x: q.x + 5, y: c.pr.h - 12 }, dayWords(a!.t));
     },
   },
   {
     id: 'speed', family: 'lines', points: 2, look: { width: 1 }, tested: 'price', auto: 'swing', glyph: '<path d="M4 19 19 4M4 19 20 11M4 19l16-3"/><circle cx="4" cy="19" r="1.4"/>',
-    name: () => t('Speed lines'), says: () => t('From the start of a move through a third, half and two thirds of it: where the price goes when a move loses that much of its speed.'),
+    name: () => t('Speed lines'), says: () => t('Lines from a move’s start through a third, half and two thirds of it, showing the path if the move loses that much speed.'),
     opts: { at: { kind: 'levels', label: () => t('Shares of the move'), start: '0.333, 0.5, 0.667, 1' } },
     build(c) {
       const [a, b] = [c.a[0]!, c.a[1]!]; if (a.t === b.t) return;
@@ -68,7 +68,7 @@ export const LINES: readonly Tool[] = [
   },
   {
     id: 'crowded', family: 'lines', points: 2, ruler: 'none', tested: 'price', auto: 'range', look: { width: 1 }, glyph: '<path d="M3 7h18M3 17h18"/><path d="m4 13 3-6 3 6 3-6 3 6"/>',
-    name: () => t('Crowded prices'), says: () => t('Drag over a stretch: the prices where the market turned most often in it, thicker the more turns there were.'), steps: () => [t('Where the stretch starts'), t('Where it ends')],
+    name: () => t('Crowded prices'), says: () => t('Marks the prices where the market turned most often in a stretch you drag over, with thicker lines for more turns.'), steps: () => [t('Where the stretch starts'), t('Where it ends')],
     opts: { count: { kind: 'number', label: () => t('Prices'), start: 5, min: 1, max: 12, step: 1 } },
     build(c) {
       const from = Math.min(c.a[0]!.t, c.a[1]!.t), to = Math.max(c.a[0]!.t, c.a[1]!.t), x0 = c.pr.x(from), x1 = c.pr.x(to), all = levelsIn(c), top = Math.max(1, ...all.map(l => l.pull));
@@ -82,7 +82,7 @@ export const LINES: readonly Tool[] = [
   },
   {
     id: 'rounds', family: 'lines', points: 1, ruler: 'none', tested: 'price', auto: 'point', look: { width: 1, color: 'purple' }, glyph: '<path d="M3 6h18M3 12h18M3 18h18" stroke-dasharray="1.5 2.5"/><path d="M8 4v16" />',
-    name: () => t('Round prices'), says: () => t('Do people sell at $100,000 because it is round? Every round price from the day you pick, and how often the market turned at one.'), steps: () => [t('The day to start from')],
+    name: () => t('Round prices'), says: () => t('Does the market turn at $100,000 because it is round? Draws every round price from the day you pick and counts how often it turned at one.'), steps: () => [t('The day to start from')],
     opts: { steps: { kind: 'pick', label: () => t('Which'), start: '1 5', of: () => [['1', '1 · 10 · 100'], ['1 5', '1 · 5 · 10'], ['1 2 5', '1 · 2 · 5 · 10'], ['1 2 3 4 5 6 7 8 9', t('Every step')]] } },
     build(c) {
       const steps = c.opt('steps', '1 5').split(' ').map(Number), t0 = c.a[0]!.t, x = c.pr.x(t0), lo = c.pr.p(c.pr.h + 40), hi = c.pr.p(-40);
@@ -92,7 +92,7 @@ export const LINES: readonly Tool[] = [
   },
   {
     id: 'since', family: 'lines', points: 1, ruler: 'none', auto: 'point', look: { width: 1 }, glyph: '<path d="M5 3v18"/><path d="M5 12h15" stroke-dasharray="2 2"/><path d="m16 8 4 4-4 4"/>',
-    name: () => t('Since here'), says: () => t('From a day and price to today: how much, how long, the best and the worst on the way.'), steps: () => [t('Where to count from')],
+    name: () => t('Since here'), says: () => t('From a day and price to today: the change, time passed, and the best and worst on the way.'), steps: () => [t('Where to count from')],
     build(c) {
       const a = c.a[0]!, q = c.q[0]!, last = c.last; c.level(a.p, a.t, last, { mark: undefined, dash: [4, 3] }); if (!c.days) return;
       const d0 = c.day(a.t), n = c.days.n - 1, now = c.days.c[n]!, e = c.at(last, now); c.line([{ x: e.x, y: q.y }, e], { ink: now >= a.p ? 'good' : 'bad', w: 2 }); c.dot(q, 4);

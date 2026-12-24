@@ -20,7 +20,7 @@ export function figuresOf(d: Drawing, pr: Projection, env: KitEnv = kit.env): Fi
 
 export const book: KitBook = {
   known: id => toolOf(id) !== null,
-  name: d => entryFor(d)?.name() ?? t('A tool this page does not have'),
+  name: d => entryFor(d)?.name() ?? t('Tool not available on this page'),
   least: id => { const x = toolOf(id); return x ? least(x) : 1; },
   most: id => { const x = toolOf(id); return x ? most(x) : 1; },
   pen: id => toolOf(id)?.pen ?? false,

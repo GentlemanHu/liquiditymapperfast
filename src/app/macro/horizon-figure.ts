@@ -51,13 +51,13 @@ export class HorizonFigure {
   paint(): void {
     const c = this.#canvas, w = this.#width, k = pixelRatio(), wide = Math.round(w * k), high = Math.round(HEIGHT * k), p = this.palette(), { of } = widest(this.#fan); if (c.width !== wide) c.width = wide; if (c.height !== high) c.height = high; const g = c.getContext('2d'); if (!g) return;
     g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, HEIGHT); const aim = this.#record?.[of] ?? AIMS[of], many = paintDots(g, w, HEIGHT, this.#fan, this.#n, this.#inside, this.#marks, aim, p);
-    c.setAttribute('aria-label', `${t('A hundred example prices wander through the range from today on. Those outside it are hollow.')} ${daysOn(Math.max(1, Math.round(this.#n)))}: ${t('{n} of 100 inside', { n: many })}, ${t('aims at {n}', { n: Math.round(aim) })}.`);
+    c.setAttribute('aria-label', `${t('A hundred example prices wander through the range from today on. Those outside it are hollow.')} ${daysOn(Math.max(1, Math.round(this.#n)))}: ${t('{n} of 100 inside', { n: many })}, ${t('aims for {n}', { n: Math.round(aim) })}.`);
   }
 
   // ---- the record under it ---------------------------------------------------------------------------------------------------------
 
   #lay(): void {
-    const r = this.#record, aims = r ?? AIMS, head = (text: string, of: 'wide' | 'narrow'): HTMLElement => el('span', { role: 'columnheader' }, el('b', { textContent: text }), ` ${t('aims at {n}', { n: Math.round(aims[of]) })}`);
+    const r = this.#record, aims = r ?? AIMS, head = (text: string, of: 'wide' | 'narrow'): HTMLElement => el('span', { role: 'columnheader' }, el('b', { textContent: text }), ` ${t('aims for {n}', { n: Math.round(aims[of]) })}`);
     this.#rows = this.#marks.map(days => {
       const cells = (['wide', 'narrow'] as const).map(of => { const bar = el('i', {}), read = el('b', {}); bar.style.setProperty('--aim', String(aims[of])); return { of, bar, read, root: el('span', { role: 'cell', class: 'mc-held-cell' }, bar, read) }; });
       return { days, cells, said: '', root: el('div', { role: 'row' }, el('span', { role: 'rowheader', textContent: daysOn(days) }), ...cells.map(c => c.root)) };

@@ -1,4 +1,4 @@
-import { t, tn } from '../../i18n.ts';
+import { t, tc, tn } from '../../i18n.ts';
 import { changeText, coinsText, dayWords, lengthOf, macroPrice, multipleText, shareText } from '../../macro/dates.ts';
 import { DAY } from '../../macro/candles.ts';
 import type { Pt } from '../geometry.ts';
@@ -37,4 +37,4 @@ export function names(c: Ctx, letters: readonly string[], look: Look = {}): void
   });
 }
 export const figure = (label: string, text: string, lamp?: Figure['lamp']): Figure => lamp ? { label, text, lamp } : { label, text };
-export { t, tn };
+export { t, tc, tn };

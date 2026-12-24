@@ -52,15 +52,15 @@ export class MacroDraw {
   evidence: { of: Drawing; is: Evidence | null } | null = null;
   readonly #fly: ToolFly; readonly #card: DrawCard;
   readonly #families = new Map<Family, HTMLButtonElement>();
-  #all = el('button', { type: 'button', class: 'draw-icon mc-all', ariaLabel: t('All the tools'), tip: t('All the tools, with a search') });
+  #all = el('button', { type: 'button', class: 'draw-icon mc-all', ariaLabel: t('All the tools'), tip: t('All the tools, with search') });
   #magnet = el('button', { type: 'button', class: 'draw-icon draw-magnet' });
   #undo = iconButton('undo', t('Undo'), t('Undo (Ctrl+Z, ⌘Z on a Mac)')); #redo = iconButton('redo', t('Redo'), t('Redo (Ctrl+Shift+Z or Ctrl+Y)'));
   #list = el('button', { type: 'button', class: 'draw-icon draw-list-btn', tip: t('Your drawings on this coin') });
-  #away = iconButton('close', t('Close the drawing tools'), t('Close the drawing tools; the drawings stay on the chart'));
+  #away = iconButton('close', t('Close the drawing tools'), t('Close the drawing tools: the drawings stay on the chart'));
   #say = el('div', { class: 'draw-say mc-say', hidden: true, role: 'status' }); #sayText = el('span', {}); #sayGlyph = el('span', { class: 'mc-say-glyph' });
-  #done = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Done'), tip: t('Finish with the points there are (Enter)') });
-  #back = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Back'), tip: t('Take the last point back (Backspace)') });
-  #cancel = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Cancel'), tip: t('Put the tool away (Esc)') });
+  #done = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Done'), tip: t('Finish with the points placed (Enter)') });
+  #back = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Back'), tip: t('Undo the last point (Backspace)') });
+  #cancel = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Cancel'), tip: t('Stop using this tool (Esc)') });
   /** Out on a phone: asked for at each visit. */
   #phoneOut = false; #pointer: { q: Pt; touch: boolean } | null = null; #quiet = false; #judgeTimer = 0; #listOpen: { render(b: (tools: HTMLElement, body: HTMLElement) => void): void } | null = null;
 
@@ -159,7 +159,7 @@ export class MacroDraw {
   look(e: Entry | null): void {
     this.#shown = false;
     const v = this.page.chart.view, at = e && !this.draw.draft && this.page.days.n ? this.spots(e) ?? (e.family === 'measure' ? placeFor({ auto: 'swing', points: 2 }, this.env, v.t0, v.t1) : null) ?? sampleFor(e, this.page.chart.projection) : null;
-    this.preview = e && at ? { ...this.draw.made(e.kind, e.preset, at, 0), ...(e.family === 'notes' ? { text: t('Your words') } : {}) } : null; this.page.chart.invalidateOver();
+    this.preview = e && at ? { ...this.draw.made(e.kind, e.preset, at, 0), ...(e.family === 'notes' ? { text: t('Add text') } : {}) } : null; this.page.chart.invalidateOver();
   }
 
   /** A drawing shown and not made: what the tour draws, as clear as one that is there. Null takes it away. */
@@ -191,7 +191,7 @@ export class MacroDraw {
       const on = hand?.family === f; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('idle', draw.readOnly);
     }
     (this.#magnet.lastChild as HTMLElement).textContent = s.draw.magnet === 'off' ? tc('Off', 'under the magnet: at most 6 letters') : magnetWord(s.draw.magnet); this.#magnet.classList.toggle('on', s.draw.magnet !== 'off'); this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.draw.magnet) }));
-    this.#magnet.dataset.tip = t('Magnet: {mode}. A point you place goes to the turn, candle, line or price beside it, and says what it is. Hold Alt to place it freely. A right click opens what it catches.', { mode: magnetWord(s.draw.magnet) });
+    this.#magnet.dataset.tip = t('Magnet: {mode}. Each point snaps to the nearest turn, candle, line or price and shows what it is. Hold Alt to place points freely. Right-click to choose what it catches.', { mode: magnetWord(s.draw.magnet) });
     this.#undo.disabled = !page.canUnmove(draw.list()) && (!draw.canUndo || draw.readOnly); this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
     const step = draw.hint(touch), words = draw.message?.text ?? (step && touch && !draw.pen ? `${step.replace(/\.$/, '')} · ${t('hold to aim')}` : step), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
     if (hand && this.#sayGlyph.dataset.tool !== hand.id) { this.#sayGlyph.dataset.tool = hand.id; this.#sayGlyph.replaceChildren(pictureOf(hand.glyph)); } setHidden(this.#sayGlyph, !hand);
@@ -233,8 +233,8 @@ export class MacroDraw {
   #menu(e: MouseEvent): void {
     const { draw, page } = this, { chart } = page, box = chart.over.getBoundingClientRect(), q = { x: e.clientX - box.left, y: e.clientY - box.top }; if (draw.tool) { draw.cancel(); return; } if (chart.flat !== 0) return;
     draw.move(q, false, false); const d = draw.hover ? draw.get(draw.hover.id) : null, line = d ? null : page.movedLine(q.x, q.y), pr = chart.projection, at = pr.t(q.x), p = pr.p(q.y), day = Math.max(0, Math.min(page.allDays.n - 1, dayAt(page.allDays, at))), spot = el('span', { class: 'mc-spot' }); spot.style.left = `${q.x}px`; spot.style.top = `${q.y}px`; this.root.append(spot);
-    const items: MenuItem[] = d ? [{ id: 'open', label: t('Its card') }, { id: 'copy', label: t('A copy beside it') }, { id: 'text', label: t('Copy as text') }, { id: 'lock', label: d.locked ? t('Unlock') : t('Lock') }, { id: 'hide', label: t('Hide') }, { id: 'off', label: t('Delete'), disabled: d.locked }]
-      : [...(line ? [{ id: 'home', label: t('{name}: put it back in its own place', { name: line.name }) }] : []), { id: 'level', label: t('A level at {price}', { price: macroPrice(p) }) }, { id: 'day', label: t('A line on {day}', { day: dayWords(at) }) }, { id: 'back', label: t('Go back to {day}', { day: dayWords(page.allDays.from + day * DAY) }), disabled: day < 60 || day >= page.allDays.n - 1 }, { id: 'all', label: t('The whole history') }, { id: 'reset', label: t('Reset the chart'), tip: t('Every line and strip in its own place, the prices following the candles, the time in view as the chart opens. Your drawings stay.') }];
+    const items: MenuItem[] = d ? [{ id: 'open', label: t('Open card') }, { id: 'copy', label: t('Make a copy beside it') }, { id: 'text', label: t('Copy as text') }, { id: 'lock', label: d.locked ? t('Unlock') : t('Lock') }, { id: 'hide', label: t('Hide') }, { id: 'off', label: t('Delete'), disabled: d.locked }]
+      : [...(line ? [{ id: 'home', label: t('Put {name} back in its place', { name: line.name }) }] : []), { id: 'level', label: t('Add level at {price}', { price: macroPrice(p) }) }, { id: 'day', label: t('Add line on {day}', { day: dayWords(at) }) }, { id: 'back', label: t('Go back to {day}', { day: dayWords(page.allDays.from + day * DAY) }), disabled: day < 60 || day >= page.allDays.n - 1 }, { id: 'all', label: t('The whole history') }, { id: 'reset', label: t('Reset the chart'), tip: t('Returns every line and strip to its place, fits prices to the candles, and resets the time range to how the chart opens. Your drawings stay.') }];
     openMenu(spot, items, '', { onPreview: () => {}, onSelect: id => {
       if (d) { if (id === 'open') { draw.selected = d.id; this.sync(); chart.invalidate(); } else if (id === 'copy') draw.duplicate(d.id); else if (id === 'text') this.#card.copyText(d); else if (id === 'lock') draw.update(d.id, { locked: !d.locked }); else if (id === 'hide') draw.update(d.id, { hidden: true }); else draw.remove(d.id); }
       else if (id === 'level') draw.place('level', {}, [{ t: at, p }]); else if (id === 'day') draw.place('vline', {}, [{ t: at, p }]); else if (id === 'back') page.goBackTo(day); else if (id === 'home') page.sendHome(line!.id); else if (id === 'reset') page.reset(); else page.span('all');
@@ -250,13 +250,13 @@ export class MacroDraw {
   #listInto(tools: HTMLElement, body: HTMLElement): void {
     const { draw, page } = this, s = page.settings.state.draw, all = [...draw.list()].reverse(), set = (patch: Partial<typeof s>): void => page.settings.set({ draw: { ...page.settings.state.draw, ...patch } });
     const led = (label: string, tip: string, on: boolean, run: () => void): HTMLElement => { const b = el('button', { type: 'button', class: 'led-btn', textContent: label, tip }); b.dataset.state = on ? 'on' : 'off'; b.setAttribute('aria-pressed', String(on)); b.onclick = run; return b; };
-    tools.append(el('div', { class: 'mc-sheet-row' }, led(t('Shown'), t('Show the drawings, or hide them all'), s.shown, () => set({ shown: !s.shown })), led(t('Locked'), t('Nothing can be moved, changed or added'), s.locked, () => set({ locked: !s.locked })), led(t('Keep the tool'), t('The tool stays in hand after each drawing'), s.keep, () => set({ keep: !s.keep }))));
-    if (!all.length) { body.append(el('p', { class: 'panel-note', textContent: t('None yet. Rest the pointer on a tool in the rail to see it on the chart, and press to take it up.') })); return; }
+    tools.append(el('div', { class: 'mc-sheet-row' }, led(t('Shown'), t('Show or hide all drawings'), s.shown, () => set({ shown: !s.shown })), led(t('Locked'), t('Drawings cannot be moved, changed or added'), s.locked, () => set({ locked: !s.locked })), led(t('Keep the tool'), t('Keep the tool active after each drawing'), s.keep, () => set({ keep: !s.keep }))));
+    if (!all.length) { body.append(el('p', { class: 'panel-note', textContent: t('No drawings yet. Point to a drawing tool to preview it on the chart, and press to select it.') })); return; }
     const rows = all.map(d => {
-      const e = entryFor(d), name = el('button', { type: 'button', class: 'draw-list-name mc-list-name mc-flat', tip: t('Go to it') }, e ? pictureOf(e.glyph) : '', el('span', { textContent: e?.name() ?? t('A tool this page does not have') }), el('small', { textContent: d.text && d.kind !== 'kit' ? d.text : d.kind === 'level' ? macroPrice(d.points[0]!.p) : dayWords(Math.min(...d.points.map(q => q.t))) }));
+      const e = entryFor(d), name = el('button', { type: 'button', class: 'draw-list-name mc-list-name mc-flat', tip: t('Go to it') }, e ? pictureOf(e.glyph) : '', el('span', { textContent: e?.name() ?? t('Tool not available on this page') }), el('small', { textContent: d.text && d.kind !== 'kit' ? d.text : d.kind === 'level' ? macroPrice(d.points[0]!.p) : dayWords(Math.min(...d.points.map(q => q.t))) }));
       (name.firstElementChild as HTMLElement | null)?.style.setProperty('color', colorOf(d.style.color, page.palette)); name.onclick = () => draw.find(d.id);
       const key = (icon: 'eye' | 'eyeOff' | 'lock' | 'trash', label: string, on: boolean, run: () => void, off = false): HTMLButtonElement => { const b = iconButton(icon, label, label); b.classList.add('mc-flat'); b.classList.toggle('on', on); b.disabled = off; b.onclick = run; return b; };
-      const row = el('div', { class: `draw-list-row${d.hidden ? ' hidden-one' : ''}${d.id === draw.selected ? ' chosen' : ''}` }, name, key(d.hidden ? 'eyeOff' : 'eye', d.hidden ? t('Show') : t('Hide'), false, () => draw.update(d.id, { hidden: !d.hidden }), draw.readOnly), key('lock', d.locked ? t('Unlock') : t('Lock'), d.locked, () => draw.update(d.id, { locked: !d.locked }), draw.readOnly), key('trash', t('Delete'), false, () => draw.remove(d.id), d.locked || draw.readOnly));
+      const row = el('div', { class: `draw-list-row${d.hidden ? ' hidden-one' : ''}${d.id === draw.selected ? ' chosen' : ''}` }, name, key(d.hidden ? 'eyeOff' : 'eye', d.hidden ? tc('Show', 'a hidden drawing') : t('Hide'), false, () => draw.update(d.id, { hidden: !d.hidden }), draw.readOnly), key('lock', d.locked ? t('Unlock') : t('Lock'), d.locked, () => draw.update(d.id, { locked: !d.locked }), draw.readOnly), key('trash', t('Delete'), false, () => draw.remove(d.id), d.locked || draw.readOnly));
       row.onpointerenter = () => { draw.hover = { id: d.id, part: 'stroke' }; page.chart.invalidateOver(); }; row.onpointerleave = () => { draw.hover = null; page.chart.invalidateOver(); }; return row;
     });
     body.append(el('div', { class: 'draw-list' }, ...rows));

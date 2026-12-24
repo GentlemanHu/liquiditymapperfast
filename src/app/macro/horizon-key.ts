@@ -44,10 +44,10 @@ export class HorizonKey {
   #hide(): void { this.#under = false; this.#card?.hide(); }
   #say(): void {
     const { view } = this, { state, file } = view, box = this.button.getBoundingClientRect(), trust = file ? trustWords(file.trust) : '', lines: InfoLine[] = [{ text: t('Horizon'), bold: true }, { text: t('The range the price could move in over the next year.'), color: 'muted', wrap: true }];
-    if (file) lines.push({ label: t('From the close of'), text: dayWords(madeOn(file)), rule: true }, ...[view.late ? t('A newer one has not come yet: this is the last there is.') : '', trust].filter(Boolean).map((text): InfoLine => ({ text, wrap: true })));
-    else if (state === 'locked') lines.push({ text: t('Right of today on the chart, made anew after every daily close, with how often such ranges held.'), wrap: true, rule: true }, { text: t('Part of Plus. Press to see what Plus adds.'), color: 'muted', wrap: true });
+    if (file) lines.push({ label: t('From the close of'), text: dayWords(madeOn(file)), rule: true }, ...[view.late ? t('No newer one has arrived yet: this is the latest available.') : '', trust].filter(Boolean).map((text): InfoLine => ({ text, wrap: true })));
+    else if (state === 'locked') lines.push({ text: t('To the right of today on the chart, updated after every daily close, showing how often such ranges held.'), wrap: true, rule: true }, { text: t('Part of Plus. Press to see what Plus adds.'), color: 'muted', wrap: true });
     else lines.push({ text: stateWords(state), color: 'muted', rule: true, wrap: true });
-    if (state !== 'locked') lines.push({ text: t('Press to draw it. A right click opens all it says.'), color: 'muted', rule: true, wrap: true });
+    if (state !== 'locked') lines.push({ text: t('Press to draw it. Right-click to open its card.'), color: 'muted', rule: true, wrap: true });
     (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
 

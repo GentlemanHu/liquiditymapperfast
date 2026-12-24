@@ -32,14 +32,14 @@ export class Cards {
     if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) { const ever = everOf(r.made.read, day); lines.push(ever ? { text: ever === 'high' ? t('Higher than ever before') : t('Lower than ever before') } : { label: t('Higher than'), text: t('{share} of the days before', { share: shareText(Math.min(0.994, place)) }) }, ...this.#marks(id)); } }
     else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
     lines.push({ label: t('Published'), text: published(i) });
-    if (r && r.since > 0 && day < r.since) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights.'), color: 'muted', wrap: true });
-    lines.push({ text: t('Press to draw it. A right click opens its past and record.'), color: 'muted', rule: true, wrap: true });
+    if (r && r.since > 0 && day < r.since) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights up.'), color: 'muted', wrap: true });
+    lines.push({ text: t('Press to draw it. Right-click to open its past and record.'), color: 'muted', rule: true, wrap: true });
     (this.#hover ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
   /** What the faint mark on its gauge says, and what it means that it is lit. */
   #marks(id: string): InfoLine[] {
     const { back } = this.page.look, { state, end } = shownOf(this.page.reading(id)), was = back && state === 'known' ? this.page.reading(id, back) : null;
-    return [...(was && shownOf(was).state === 'known' ? [{ label: earlierName(back), text: shareText(was.place) }] : []), ...(state === 'known' && end ? [{ text: end === 'high' ? t('Lit: it is among its highest twentieth so far.') : t('Lit: it is among its lowest twentieth so far.'), wrap: true }] : [])];
+    return [...(was && shownOf(was).state === 'known' ? [{ label: earlierName(back), text: shareText(was.place) }] : []), ...(state === 'known' && end ? [{ text: end === 'high' ? t('Lit: it is in its highest 5 % so far.') : t('Lit: it is in its lowest 5 % so far.'), wrap: true }] : [])];
   }
   /** The card of the panel of lamps: the day, how many readings stand at an edge, and what to make of that. */
   sayAll(lines: readonly string[] | null, at: HTMLElement): void {
@@ -88,7 +88,7 @@ export class Cards {
         for (const i of mine) { const root = this.#card(i); grid.append(root); cards.push({ i, root, group: box }); seen.observe(root); }
         body.append(box);
       }
-      if (this.page.coin !== 'BTC') body.append(note(t('What the coins cost, who moves them and what miners earn is read from the chain, so far only Bitcoin’s.')));
+      if (this.page.coin !== 'BTC') body.append(note(t('What the coins cost, who moves them and what miners earn are read from the chain, and so far only from Bitcoin’s.')));
       body.append(this.page.inGuide('macro-dials'));
       find.oninput = () => { const q = find.value.trim().toLowerCase(); setHidden(lit, !!q); for (const c of cards) c.root.hidden = !!q && ![c.i.name(), c.i.short(), c.i.asks(), c.i.since.by, c.i.id].some(w => w.toLowerCase().includes(q)); for (const c of cards) c.group.hidden = ![...c.group.querySelectorAll<HTMLElement>('.mc-card')].some(n => !n.hidden); };
       if (matchMedia('(pointer: fine)').matches) window.setTimeout(() => find.focus({ preventScroll: true }), 0);
@@ -100,7 +100,7 @@ export class Cards {
     const { page } = this, day = page.day, all = INDICATORS.filter(i => hasFor(i, page.coin)).map(i => ({ i, lamp: lampOf(i, page.readingAt(i.id, day)) })), known = all.filter(x => x.lamp !== 'none').length;
     const said = `${day} ${known ? 1 : 0} ${all.filter(x => x.lamp === 'high' || x.lamp === 'low').map(x => x.i.id + x.lamp).join()}`; if (root.dataset.said === said) return; root.dataset.said = said;
     const row = (lamp: 'high' | 'low', word: string): Node[] => { const mine = all.filter(x => x.lamp === lamp); return [el('span', {}, word, el('b', { textContent: String(mine.length) })), el('div', {}, ...(mine.length ? mine.map(({ i }) => { const b = el('button', { type: 'button', class: 'mc-lit-name', textContent: i.short(), tip: i.name() }); b.onclick = () => this.open(i.id, b); return b; }) : [el('i', { textContent: t('none') })]))]; };
-    root.replaceChildren(el('h4', { textContent: t('What they call the price on {day}', { day: dayWords(page.allDays.from + day * DAY) }) }), ...(known ? [el('div', { class: 'mc-lit-rows' }, ...row('high', t('high')), ...row('low', t('low')))] : [el('p', { class: 'mc-asks', textContent: t('No indicator has a year of readings by then.') })]));
+    root.replaceChildren(el('h4', { textContent: t('What they say about the price on {day}', { day: dayWords(page.allDays.from + day * DAY) }) }), ...(known ? [el('div', { class: 'mc-lit-rows' }, ...row('high', t('high')), ...row('low', t('low')))] : [el('p', { class: 'mc-asks', textContent: t('No indicator has a year of readings by then.') })]));
   }
   #card(i: Indicator): HTMLElement {
     const s = this.page.settings.state, name = el('button', { type: 'button', class: 'mc-card-name mc-flat', textContent: i.name(), tip: t('Its past, how it is made and its record') });
@@ -175,11 +175,11 @@ export function recordOf(r: Ready, page: MacroPage): HTMLElement[] {
   for (const { side, cases } of all) {
     if (!cases.length) continue;
     const known = cases.filter(c => c.known), shown = cases.slice(-6);
-    const head = side === 'high' ? t('Among its highest twentieth so far') : t('Among its lowest twentieth so far');
+    const head = side === 'high' ? t('In its highest 5 % so far') : t('In its lowest 5 % so far');
     const count = r.since > 0 ? t('{known} of {n} since it was published', { known: known.length, n: cases.length }) : tn(cases.length, '{n} time', '{n} times');
-    out.push(el('p', { class: 'mc-case-head' }, el('b', { textContent: head }), el('span', { textContent: shown.length < cases.length ? t('{count}, the last {n} here', { count, n: shown.length }) : count })), el('table', { class: 'mc-cases' }, el('tbody', {}, ...shown.map(c => caseRow(c, days, page, r.since > 0 && !c.known)))));
+    out.push(el('p', { class: 'mc-case-head' }, el('b', { textContent: head }), el('span', { textContent: shown.length < cases.length ? t('{count}, the last {n} shown here', { count, n: shown.length }) : count })), el('table', { class: 'mc-cases' }, el('tbody', {}, ...shown.map(c => caseRow(c, days, page, r.since > 0 && !c.known)))));
   }
-  out.push(note(t('Each line is one stretch of days, not a rule: with so few of them, what followed says little about what will follow.'))); return out;
+  out.push(note(t('Each line is one stretch of days, not a rule. With so few of them, what followed says little about what comes next.'))); return out;
 }
 /** One case; `early` where it was before the day the rule was published, which only a rule with a date can say. */
 function caseRow(c: Case, days: Days, page: MacroPage, early: boolean): HTMLElement {
@@ -204,8 +204,8 @@ export function published(i: Indicator, short = false): string {
 export function publishedLong(i: Indicator): string {
   const { sure } = i.since;
   if (sure === 'old') return t('A rule older than Bitcoin itself: nothing on this chart was used to make it.');
-  if (sure === 'none') return `${published(i)}. ${t('Without one, nobody can say which part of its past it was made from, so none of it is marked here.')}`;
-  return `${sure === 'by' ? t('In print {when}', { when: published(i) }) : published(i)}. ${t('What is faint on the chart and dashed on its gauge was before that day: the rule was made knowing it.')}`;
+  if (sure === 'none') return `${published(i)}. ${t('Without a date, nobody can say which part of its past it was made from, so none of it is marked here.')}`;
+  return `${sure === 'by' ? t('Published {when}', { when: published(i) }) : published(i)}. ${t('What is faint on the chart and dashed on its gauge came before that day. The rule was made knowing that past.')}`;
 }
 
 /** A reading over all its days as a card of the catalogue shows it: solid from the day it was published, with the lines its author drew and the day shown. */

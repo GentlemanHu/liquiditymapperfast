@@ -101,5 +101,5 @@ export function paintDots(g: CanvasRenderingContext2D, w: number, h: number, fan
   // How many are inside, on a scale of one hundred with a mark at what the range aims at.
   const many = spots.length - spots.filter((_, i) => out(i)).length; g.textAlign = 'left'; g.font = `600 12px ${FONT}`; words(g, t('{n} of 100 inside', { n: many }), PAD, 12, ink.text, ink.bg);
   g.fillStyle = ink.bg; g.fillRect(PAD, 23, 100, 7); g.globalAlpha = 0.14; g.fillStyle = ink.text; g.fillRect(PAD, 23, 100, 7); g.globalAlpha = 0.8; g.fillRect(PAD, 23, many, 7); g.globalAlpha = 1; g.fillRect(PAD - 0.75 + aim, 20, 1.5, 13);
-  g.font = `10px ${FONT}`; g.textAlign = 'right'; words(g, t('aims at {n}', { n: Math.round(aim) }), PAD + 1 + aim, 40, ink.muted, ink.bg); g.restore(); return many;
+  g.font = `10px ${FONT}`; g.textAlign = 'right'; words(g, t('aims for {n}', { n: Math.round(aim) }), PAD + 1 + aim, 40, ink.muted, ink.bg); g.restore(); return many;
 }

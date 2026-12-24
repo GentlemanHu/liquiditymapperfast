@@ -40,14 +40,14 @@ export function macroParts(w: number, h: number): Readonly<Record<PartId, Part>>
 }
 export const partTitle = (id: PartId): string => ({ knob: () => tg('The view knob'), market: () => tg('Coin and time'), dials: () => tg('The gauges'), lamps: () => tg('The panel of lamps'), compass: () => t('The Compass'), tools: () => tg('The drawing tools'), chart: () => tg('The whole history'), coins: () => tg('What the coins cost') })[id]();
 export const partText = (id: PartId): string => ({
-  knob: () => tg('The view knob: Live is the last hours, Macro all of history. It points at one view at a time.'),
-  market: () => tg('Which coin, and how far back you see.'),
-  dials: () => tg('The gauges, one for each indicator you keep in the bar: to the left the reading is low, to the right high, against all the days before, and near either end the gauge lights up. A press draws the indicator.'),
-  lamps: () => tg('The panel of lamps, one for each indicator there is: lit at the top where it calls the price high, at the bottom where it calls it low. A press lists them all.'),
-  compass: () => tg('The Compass, for Plus members: how far the price is from a balance of its own.'),
-  tools: () => tg('The drawing tools, in families. Point at one, and the chart shows what it would draw.'),
-  chart: () => tg('Every day of the coin\'s life. Point at one, and the whole page goes there: watch the gauges, the lamps and the column at the right.'),
-  coins: () => tg('Every coin at the price it last moved at, on the day you point at: teal is in profit, purple at a loss.'),
+  knob: () => tg('The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.'),
+  market: () => tg('Which coin you see, and how far back.'),
+  dials: () => tg('The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.'),
+  lamps: () => tg('The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.'),
+  compass: () => tg('The Compass, for Plus members: how far the price is from its own balance.'),
+  tools: () => tg('The drawing tools, in families. Point at one to see what it would draw on the chart.'),
+  chart: () => tg('Every day of the coin\'s life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.'),
+  coins: () => tg('Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.'),
 })[id]();
 /** The order the parts come forward in when nobody points, and the turn the hand rests on meanwhile (null: it is not on the chart). */
 export const ORDER: readonly { readonly id: PartId; readonly turn: number | null }[] = [{ id: 'knob', turn: null }, { id: 'market', turn: null }, { id: 'chart', turn: 2 }, { id: 'dials', turn: 4 }, { id: 'lamps', turn: 5 }, { id: 'coins', turn: 5 }, { id: 'compass', turn: null }, { id: 'tools', turn: null }];

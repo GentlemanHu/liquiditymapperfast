@@ -1,4 +1,4 @@
-import { t } from '../i18n.ts';
+import { tc } from '../i18n.ts';
 import { el } from '../dom.ts';
 import { compactBar } from '../device.ts';
 
@@ -53,7 +53,7 @@ export function viewKnob<V extends string>(stops: readonly Stop<V>[], now: V, pi
   const turns = stopTurns(stops.length), layer = (cls: string, svg = ''): HTMLElement => { const n = el('i', { class: cls }); n.innerHTML = svg; return n; };
   const scale = layer('mc-kn-scale', printed(stops.length)), body = layer('mc-kn-turns', BODY), dial = el('span', { class: 'mc-kn', ariaHidden: 'true' }, scale, layer('mc-kn-seat'), body, layer('mc-kn-cap'));
   const marks = [...scale.querySelectorAll('.mc-kn-stop')], words = stops.map(s => { const name = el('b', { textContent: s.word }), w = el('span', { class: 'mc-stop', role: 'radio', ariaLabel: s.word, tip: s.tip }, name); name.dataset.word = s.word; return w; });
-  const root = el('div', { class: 'mc-views', role: 'radiogroup', ariaLabel: t('View') }, dial, ...words); root.style.setProperty('--stops', String(stops.length));
+  const root = el('div', { class: 'mc-views', role: 'radiogroup', ariaLabel: tc('View', 'Live or Macro') }, dial, ...words); root.style.setProperty('--stops', String(stops.length));
   let at = 0;
   const show = (k: number, line = turns[k]!): void => { root.style.setProperty('--line', `${line.toFixed(1)}deg`); root.style.setProperty('--lean', k < stops.length - 1 ? '7deg' : '-7deg'); root.style.setProperty('--knock', k ? '6deg' : '-6deg'); marks.forEach((m, i) => m.classList.toggle('on', i === k)); words.forEach((w, i) => w.classList.toggle('on', i === k)); };
   const set = (to: V, coming = false): void => {

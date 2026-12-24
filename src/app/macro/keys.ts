@@ -21,7 +21,7 @@ export const MACRO_KEYS: readonly MacroKey[] = [
   { key: 'f', label: () => t('Fold'), run: p => flip(p, 'fold') },
   { key: 'p', label: () => t('Replay'), run: p => p.toggleReplay() },
   { key: 'c', label: () => t('Coins’ cost'), run: p => flip(p, 'holders') },
-  { key: 'i', label: () => t('All the indicators'), run: p => p.showCatalogue() },
+  { key: 'i', label: () => t('All indicators'), run: p => p.showCatalogue() },
 ];
 
 /** Act on a key press; whether it was one of the view's. */

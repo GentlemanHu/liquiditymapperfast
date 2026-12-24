@@ -16,15 +16,15 @@ import { pixelRatio } from '../pixel-ratio.ts';
 const ROOM = { w: 336, h: 132 };
 
 export function magnetPanel(d: MacroDraw, at: HTMLElement): Panel {
-  const { page } = d, canvas = el('canvas', { class: 'mc-magnet-art', role: 'img', ariaLabel: t('The magnet on this coin’s last years: a pointer travels along the chart and is caught by the turns') }), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { page } = d, canvas = el('canvas', { class: 'mc-magnet-art', role: 'img', ariaLabel: t('The magnet on this coin’s recent years: the pointer moves along the chart and is caught by the turns') }), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let frame = 0, held: MacroTarget | null = null; const start = performance.now();
   const tick = (now: number): void => { if (!canvas.isConnected) { frame = 0; return; } held = paintArt(canvas, d, still ? 0.62 : ((now - start) / 14_000) % 1, held); if (!still) frame = requestAnimationFrame(tick); };
   const build = (_tools: HTMLElement, body: HTMLElement): void => {
     const s = page.settings.state, set = (patch: Partial<Catches>): void => { page.settings.set({ catches: { ...page.settings.state.catches, ...patch } }); panel.render(build); }, row = (k: keyof Catches, name: string, says: string): HTMLElement => switchRow(name, says, page.settings.state.catches[k], on => set({ [k]: on }));
     body.append(canvas, segmented(MAGNET_MODES.map(m => [m, magnetWord(m)] as [string, string]), s.draw.magnet, v => { page.settings.set({ draw: { ...page.settings.state.draw, magnet: v as MagnetMode } }); panel.render(build); }),
-      heading(t('What it catches')), row('turns', t('Highs and lows that mattered'), t('The taller a turn stands on the screen, the further it pulls')), ...(page.coin === 'BTC' ? [row('cost', t('Prices where many coins last moved'), t('The strong rows of the coins’ cost, while it is on the chart'))] : []),
-      row('third', t('A line through a third turn'), t('Once a line has its first point: the directions in which it meets another high or low')), row('drawings', t('Your drawings'), t('Their points, their lines and where two of them cross')), row('lines', t('The indicators’ lines'), t('Those drawn over the price')),
-      heading(t('New lines are straight in')), segmented([['growth', t('Growth')], ['dollars', t('Dollars')]], s.ruler, v => { page.settings.set({ ruler: v as 'growth' | 'dollars' }); panel.render(build); }), note(t('A line drawn on the logarithmic scale stays a line of steady growth on every chart, the live one too.')), page.inGuide('macro-tools'));
+      heading(t('What it catches')), row('turns', t('Highs and lows that mattered'), t('The taller a turn is on screen, the further it pulls')), ...(page.coin === 'BTC' ? [row('cost', t('Prices where many coins last moved'), t('The strong rows of Coins’ cost, when it is on the chart'))] : []),
+      row('third', t('A line through a third turn'), t('Once a line has its first point, angles that pass through another high or low')), row('drawings', t('Your drawings'), t('Their points, their lines and where two of them cross')), row('lines', t('Indicator lines'), t('Those drawn over the price')),
+      heading(t('New lines are straight in')), segmented([['growth', t('Growth')], ['dollars', t('Dollars')]], s.ruler, v => { page.settings.set({ ruler: v as 'growth' | 'dollars' }); panel.render(build); }), note(t('A line drawn on the logarithmic scale stays a line of steady growth on every chart, including the Live view.')), page.inGuide('macro-tools'));
     if (!frame) { if (still) requestAnimationFrame(tick); else frame = requestAnimationFrame(tick); }
   };
   let first: [HTMLElement, HTMLElement] | null = null; const panel: Panel = openPanel(at, { title: t('Magnet'), width: 368 }, (a, b) => { first = [a, b]; }); if (first) build(...first as [HTMLElement, HTMLElement]); d.beside(panel, at); return panel;

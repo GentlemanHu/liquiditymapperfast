@@ -78,12 +78,12 @@ export function features(day: (time: number) => string, phone = false): Features
   const trades = (): HTMLElement => section('px-f-trades', t('Trade history on the chart'), [el('p', { textContent: t('BTC\'s footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.') })], hosts.trades);
   // The Macro view's Compass (macro/compass-view.ts). Its picture is an example: nothing of the real one is in the page (demo/compass.ts).
   const compass = (): HTMLElement => section(COMPASS_SECTION, t('Compass'), [
-    el('p', { textContent: t('In the Macro view: how far Bitcoin\'s price is from a balance of its own, on every day since 2011, in seven zones from Deep value to Extreme risk.') }),
-    el('p', { textContent: t('Point at any price to see what it would read tonight, or on a day of the next two years. The Compass says where a price stands, never where it goes next.') })], hosts.compass);
+    el('p', { textContent: t('In the Macro view, it shows how far Bitcoin\'s price is from its own balance for every day since 2011, in seven zones from Deep value to Extreme risk.') }),
+    el('p', { textContent: t('Point at any price to see what it would read tonight, or on any day in the next two years. The Compass says where a price stands, never where it goes next.') })], hosts.compass);
   // Its other member's part, Horizon (macro/horizon-view.ts), where Plus opens it. The picture is an example too (demo/horizon.ts).
   const horizon = (): HTMLElement[] => !hosts.horizon ? [] : [section(HORIZON_SECTION, t('Horizon'), [
-    el('p', { textContent: t('In the Macro view: the range Bitcoin\'s price could move in over the next year, made anew after every daily close from what followed days like today in its own past.') }),
-    el('p', { textContent: t('Point at a day to read its range. On the fan stands its record: how many of 100 prices ended inside, beside the number it aims at. It is a range, never a target.') })], hosts.horizon)];
+    el('p', { textContent: t('In the Macro view: the range Bitcoin\'s price could move in over the next year. It is updated after every daily close from what followed days like today in Bitcoin\'s past.') }),
+    el('p', { textContent: t('Point at a day to read its range. The fan shows its record: how many of 100 prices ended inside, beside the number it aims for. It is a range, never a target.') })], hosts.horizon)];
   if (phone && tiers) return { hosts, setFirst, root: [
     section(PHONE_TITLE, t('Trader groups side by side'), [el('p', { textContent: t('Everyone, the +PnL and the −PnL traders beside each other on the Liq tab, two or all three. Each group on its own stays free.') }), el('p', { textContent: t('On the Liquidations map, Compare colours every level by the group that holds more of it: the +PnL traders, the −PnL traders, or mixed.') })], hosts.groups),
     section('px-f-history', t('The whole history'), [since], hosts.history), trades(), compass(), ...horizon(),

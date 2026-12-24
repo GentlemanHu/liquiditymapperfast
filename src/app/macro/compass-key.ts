@@ -51,20 +51,20 @@ export class CompassKey {
 
   #hide(): void { this.#under = false; this.#card?.hide(); }
   #say(): void {
-    const { view } = this, s = view.shown(), box = this.button.getBoundingClientRect(), lines: InfoLine[] = [{ text: t('Compass'), bold: true }, { text: t('How far the price is from its balance: at ×1 it is there, at ×0.5 it is half of it.'), color: 'muted', wrap: true }];
-    if (s) lines.push(...keyLines(s, this.look().back)); else if (view.state === 'locked') lines.push({ text: t('Seven zones, four signals, and what any price would read: tonight, or on a day of the next two years.'), wrap: true, rule: true }, { text: t('Part of Plus. Press to see what Plus adds.'), color: 'muted', wrap: true }); else lines.push({ text: stateWords(view), color: 'muted', rule: true, wrap: true });
-    if (view.state !== 'locked') lines.push({ text: t('Press to draw it. A right click opens all it says.'), color: 'muted', rule: true, wrap: true });
+    const { view } = this, s = view.shown(), box = this.button.getBoundingClientRect(), lines: InfoLine[] = [{ text: t('Compass'), bold: true }, { text: t('How far the price is from its balance: at ×1 it equals the balance, and at ×0.5 it is half.'), color: 'muted', wrap: true }];
+    if (s) lines.push(...keyLines(s, this.look().back)); else if (view.state === 'locked') lines.push({ text: t('Seven zones, four signals, and what any price would read tonight, or on any day in the next two years.'), wrap: true, rule: true }, { text: t('Part of Plus. Press to see what Plus adds.'), color: 'muted', wrap: true }); else lines.push({ text: stateWords(view), color: 'muted', rule: true, wrap: true });
+    if (view.state !== 'locked') lines.push({ text: t('Press to draw it. Right-click to open its card.'), color: 'muted', rule: true, wrap: true });
     (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
 }
 function keyLines(s: Shown, back: GaugeBack): InfoLine[] {
   const { c } = s, zone = zoneName(zoneOf(s.m, c.file.levels)), day = dayWords(c.days.from + s.day * DAY), stay = s.supposed ? null : stayOn(c, s.day), way = s.supposed ? null : directionOn(c, s.day), was = back && !s.supposed ? toldDay(c, s.day - back) : -1;
-  return [{ label: s.supposed ? t('Supposed') : day, text: `${readingText(s.m)} · ${zone}`, rule: true }, ...(was >= c.curveSince ? [{ label: earlierName(back), text: readingText(c.reading[was]!) }] : []), ...(stay ? [{ label: t('In that zone since'), text: dayWords(c.days.from + (s.day - stay.days + 1) * DAY) }] : []), ...(way ? [{ label: t('Direction'), text: directionName(way) }] : []), { label: t('Balance'), text: macroPrice(s.balance) }];
+  return [{ label: s.supposed ? t('If it closed there') : day, text: `${readingText(s.m)} · ${zone}`, rule: true }, ...(was >= c.curveSince ? [{ label: earlierName(back), text: readingText(c.reading[was]!) }] : []), ...(stay ? [{ label: t('In that zone since'), text: dayWords(c.days.from + (s.day - stay.days + 1) * DAY) }] : []), ...(way ? [{ label: t('Direction'), text: directionName(way) }] : []), { label: t('Balance'), text: macroPrice(s.balance) }];
 }
 /** Why there is no reading, for a member. */
 export function stateWords(view: CompassView): string {
   switch (view.state) {
-    case 'loading': return t('Loading it…'); case 'waiting': return t('It is being worked out right now and comes in a moment.'); case 'absent': return t('The service this page reads from has no Compass yet.');
-    default: return t('It could not be loaded. It is asked for again in a minute.');
+    case 'loading': return t('Loading…'); case 'waiting': return t('Calculating right now. Ready in a moment.'); case 'absent': return t('The service this page reads from has no Compass yet.');
+    default: return t('It could not be loaded. Trying again in a minute.');
   }
 }

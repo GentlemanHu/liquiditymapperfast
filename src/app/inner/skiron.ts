@@ -139,7 +139,7 @@ class Skiron implements SkironOnChart {
 
   key(theme: string): SkironKey {
     const { state, top } = this.#past.said, most = state === 'drawn' ? `≥ ${shareText(top)}` : '';
-    return { ramp: sidesRamp(paletteOf(theme)), most, tip: `${t('Left: forced selling. Right: forced buying. The darker a step, the larger its share of the hour\'s map.')}${most ? ` ${t('The darkest shade stands for {share} and more.', { share: shareText(top) })}` : ''}` };
+    return { ramp: sidesRamp(paletteOf(theme)), most, tip: `${t('Left: forced selling. Right: forced buying. The darker a step, the larger its share of the hour\'s map.')}${most ? ` ${t('The darkest shade stands for {share} or more.', { share: shareText(top) })}` : ''}` };
   }
 
   #legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {

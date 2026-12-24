@@ -14,14 +14,14 @@ export class Replay {
   on = false;
   readonly root = el('div', { class: 'replay-bar mc-replay', hidden: true });
   #play = el('button', { type: 'button', class: 'replay-play paused', ariaLabel: t('Play'), tip: t('Play') });
-  #slide = el('input', { type: 'range', class: 'mc-slide', min: '60', step: '1', ariaLabel: t('The day the view is cut at') });
+  #slide = el('input', { type: 'range', class: 'mc-slide', min: '60', step: '1', ariaLabel: t('The day where the view cuts off') });
   #speed = el('select', { ariaLabel: t('Speed') });
   #words = el('span', { class: 'replay-time' });
   #frame = 0; #last = 0; #at = 0;
 
   constructor(private page: MacroPage) {
     SPEEDS.forEach(([, label], i) => this.#speed.append(new Option(label(), String(i)))); this.#speed.value = '1';
-    const back = el('button', { type: 'button', textContent: '−1M', tip: t('A month back') }), on = el('button', { type: 'button', textContent: '+1M', tip: t('A month on') }), today = el('button', { type: 'button', textContent: t('Today'), tip: t('Back to all of it') });
+    const back = el('button', { type: 'button', textContent: '−1M', tip: t('A month back') }), on = el('button', { type: 'button', textContent: '+1M', tip: t('A month ahead') }), today = el('button', { type: 'button', textContent: t('Today'), tip: t('Back to full history') });
     this.root.append(this.#play, back, this.#slide, on, this.#words, this.#speed, today);
     this.#play.onclick = () => { if (this.#frame) this.#pause(); else this.#run(); };
     back.onclick = () => this.#step(-30); on.onclick = () => this.#step(30); today.onclick = () => this.stop();

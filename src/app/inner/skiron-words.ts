@@ -27,11 +27,11 @@ export interface SkironNow { readonly state: 'loading' | 'none' | 'lost' | 'read
 /** The line in the legend, the fullest first: the one that fits is drawn. The side with more of the map is named, with its share, which stands in that side's colour. */
 export interface LegendWords { readonly texts: readonly string[]; readonly share: string; readonly side: SkironSide | null }
 export function legendWords(s: SkironNow): LegendWords {
-  if (!s.map) return { texts: [`${SKIRON} · ${s.state === 'loading' ? t('Loading…') : s.state === 'lost' ? t('cannot be reached right now') : s.then ? t('no map was written down for this hour') : t('no map right now')}`], share: '', side: null };
+  if (!s.map) return { texts: [`${SKIRON} · ${s.state === 'loading' ? t('Loading…') : s.state === 'lost' ? t('cannot be reached right now') : s.then ? t('no map was saved for this hour') : t('no map right now')}`], share: '', side: null };
   const all = wholePercents(skironSides(s.map)), side: SkironSide = all.buy >= all.sell ? 'buy' : 'sell', share = `${all[side]} %`;
-  const come = side === 'buy' ? t('if liquidations come: {share} forced buying', { share }) : t('if liquidations come: {share} forced selling', { share });
+  const come = side === 'buy' ? t('if liquidations happen: {share} forced buying', { share }) : t('if liquidations happen: {share} forced selling', { share });
   const late = !s.then && skironAge(s.map, s.now) === 'late' ? t('late · map from {time}', { time: clock(s.map.t) }) : null;
-  const when = late ?? (s.then ? t('{span}, as written down then', { span: spanText(s.map) }) : spanText(s.map));
+  const when = late ?? (s.then ? t('{span}, as saved at the time', { span: spanText(s.map) }) : spanText(s.map));
   return { texts: [`${SKIRON} · ${when} · ${come}`, `${SKIRON} · ${late ?? come}`, `${SKIRON} · ${share} ${side === 'buy' ? t('forced buying') : t('forced selling')}`], share, side };
 }
 
@@ -41,7 +41,7 @@ export function blockCard(m: SkironMap, spot: SkironSpot, s: { readonly now: num
     { text: `${SKIRON} · ${s.then ? spanClock(m.t, m.t + SKIRON_HOLDS) : spanText(m)}`, bold: true },
     { label: t('Price'), text: priceText(spot) },
     ...(['buy', 'sell'] as const).map((side): InfoLine => ({ label: sideName(side), text: shareText(spot[side]), color: INK[side] })),
-    { text: t('Shares of the whole map, if liquidations come before {time}.', { time: clock(m.t + SKIRON_HOLDS) }), color: 'muted', wrap: true, rule: true },
+    { text: t('Shares of the whole map, if liquidations happen before {time}.', { time: clock(m.t + SKIRON_HOLDS) }), color: 'muted', wrap: true, rule: true },
   ];
   if (!s.then && skironAge(m, s.now) === 'late') lines.push({ text: t('late · map from {time}', { time: clock(m.t) }), color: 'muted' });
   return lines;
@@ -59,11 +59,11 @@ export function pastCard(m: SkironMap, spot: SkironSpot, landed: HourLanded, now
     lines.push({ text: sideName(side), color: INK[side], bold: true, ...(side === 'buy' ? { rule: true } : {}) });
     if (!sums || none) { lines.push({ text: map }); continue; }
     const all = sums.all[side], here = sums.here[side], said = { share: all > 0 ? shareText(here / all) : '', here: coinsText(here), all: coinsText(all) };
-    lines.push({ text: `${map} · ${all <= 0 ? t('none recorded') : landed.state === 'whole' && landed.running ? t('landed so far {share} ({here} of {all} BTC)', said) : t('landed {share} ({here} of {all} BTC)', said)}`, wrap: true });
+    lines.push({ text: `${map} · ${all <= 0 ? t('none recorded') : landed.state === 'whole' && landed.running ? t('landed {share} so far ({here} of {all} BTC)', said) : t('landed {share} ({here} of {all} BTC)', said)}`, wrap: true });
   }
-  const said = landed.state === 'loading' ? t('Loading…') : landed.state === 'holes' ? t('The recording is incomplete here: no comparison') : none ? t('No liquidations recorded this hour') : t('Shares of all forced buying and of all forced selling of that hour, each on its own.');
+  const said = landed.state === 'loading' ? t('Loading…') : landed.state === 'holes' ? t('The recording is incomplete here: no comparison') : none ? t('No liquidations recorded this hour') : t('Shown separately as shares of all forced buying and all forced selling in that hour.');
   lines.push({ text: said, color: 'muted', wrap: true, rule: true });
   return lines;
 }
 /** The card of an hour that has no map. */
-export const gapCard = (hour: number, now: number): InfoLine[] => [{ text: `${SKIRON} · ${spanClock(hour, hour + SKIRON_HOLDS, now)}`, bold: true }, { text: t('No map was written down for this hour.'), color: 'muted', wrap: true }];
+export const gapCard = (hour: number, now: number): InfoLine[] => [{ text: `${SKIRON} · ${spanClock(hour, hour + SKIRON_HOLDS, now)}`, bold: true }, { text: t('No map was saved for this hour.'), color: 'muted', wrap: true }];

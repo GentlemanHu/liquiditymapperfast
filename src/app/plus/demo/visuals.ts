@@ -590,7 +590,7 @@ const PICTURES = {
   positions: { h: 192, cls: 'pd-vis pd-hl pd-po', name: () => t('PnL positions: a dot for each position still open when its day ended, at entry price and opening time along the price, and per 6 hours the positions seen and those still open'), draw: positionsPicture },
   trades: { h: 208, cls: 'pd-vis pd-hl pd-tr', name: () => t('Trade history on the chart: BTC footprint, volume, delta, large trades and liquidations extended back to November 2026 with Plus'), draw: tradesPicture },
   compass: { h: 211, cls: 'pd-vis pd-cp', name: () => t('The Compass: seven zones from Deep value to Extreme risk, an example line through them, and a gauge that says where a day or a price stands'), draw: compassPicture },
-  horizon: { h: 211, cls: 'pd-vis pd-cp', name: () => t('Horizon: an example price up to today, the outer and the inner range of the year ahead, and ten example ways through them, of which eight end inside the outer range'), draw: horizonPicture },
+  horizon: { h: 211, cls: 'pd-vis pd-cp', name: () => t('Horizon: an example price up to today, the outer and inner ranges for the year ahead, and ten example paths through them, eight of which end inside the outer range'), draw: horizonPicture },
   heal: { h: 222, cls: 'pd-vis pd-hl', name: () => t('Self-healing local history: downtime gap in heatmap, CVD flow, orders and local SQLite database filled automatically by Plus'), draw: healPicture },
 } as const;
 

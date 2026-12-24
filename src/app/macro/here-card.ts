@@ -38,12 +38,12 @@ export class HereCard {
     const seen = closesAt(days, at.p), cost = page.coin === 'BTC' ? page.cost : null, holders = page.settings.state.holders, who = holders === 'old' ? 'old' : 'all', end = days.from + days.n * DAY;
     const lines: InfoLine[] = [{ text: `${macroPrice(at.p)} · ${t('{change} from the last close', { change: changeText(at.p / close - 1) })}`, bold: true }];
     if (cost) { const w = weightAt(cost, 0, 0, end, at.p); if (w.all) lines.push({ label: t('Coins in profit at this price'), text: shareText(w.under / w.all) }); }
-    lines.push({ label: t('Days that closed under it'), text: shareText(seen.under) }, { label: t('First day that closed above it'), text: seen.first < 0 ? t('none') : dayWords(days.from + seen.first * DAY) });
+    lines.push({ label: t('Days that closed below it'), text: shareText(seen.under) }, { label: t('First day that closed above it'), text: seen.first < 0 ? t('none') : dayWords(days.from + seen.first * DAY) });
     lines.push(...page.compass.sayAt(at.p)); let lit: OnDay[] = [];
     if (cost && holders !== 'off') {
       const [a, b] = rowsIn(cost, v.pOf(at.y + 1.5, ph), v.pOf(at.y - 1.5, ph)), w = weightAt(cost, a, b, end, at.p, who), key = `${a}|${b}|${days.n}|${who}|${!!this.#left}`, tr = this.trace();
       const lo = macroPrice(cost.price(a - 0.5)), hi = macroPrice(cost.price(b + 0.5));
-      lines.push({ text: w.here > 0.5 ? t('{n} coins last moved between {lo} and {hi}, {share} of all.', { n: coinsText(w.here), lo, hi, share: shareText(w.here / w.all) }) : t('No coin last moved between {lo} and {hi}.', { lo, hi }), rule: true, wrap: true });
+      lines.push({ text: w.here > 0.5 ? t('{n} coins last moved between {lo} and {hi}, {share} of all coins.', { n: coinsText(w.here), lo, hi, share: shareText(w.here / w.all) }) : t('No coins last moved between {lo} and {hi}.', { lo, hi }), rule: true, wrap: true });
       if (tr && w.here > 0.5) {
         lit = tr.days(a, b); if (who === 'old') lit = lit.filter(q => q.day <= days.n - LONG); const top = mostOf(lit);
         if (top) { const about = `${Math.max(5, Math.round(top.share * 20) * 5)} %`, day = (i: number): string => dayWords(days.from + i * DAY); lines.push({ text: top.from === top.to ? t('About {share} of them on {day}.', { share: about, day: day(top.from) }) : t('About {share} of them from {from} to {to}.', { share: about, from: day(top.from), to: day(top.to) }), color: 'muted', wrap: true }); }

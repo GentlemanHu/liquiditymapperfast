@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { LANDSCAPE_MAX_HEIGHT, compactBar, isHandset } from '../device.ts';
 import { glyph } from '../draw/bar.ts';
@@ -75,7 +75,7 @@ export function lampOf(i: Indicator, r: Reading | null): Lamp {
  * lights at one edge.
  */
 class LampPanel {
-  readonly root = el('button', { type: 'button', class: 'mc-lamps', ariaLabel: t('All the indicators') });
+  readonly root = el('button', { type: 'button', class: 'mc-lamps', ariaLabel: t('All indicators') });
   #canvas = el('canvas', {}); #under = false; #rows: Indicator[][] = []; #w = 0; #h = 48;
   constructor(private host: BarHost) {
     this.root.append(this.#canvas); this.root.onclick = () => { host.sayAll(null, this.root); host.catalogue(this.root); };
@@ -119,8 +119,8 @@ class LampPanel {
   }
   #says(): string[] {
     const n = { high: 0, low: 0, rare: 0, calm: 0, none: 0 }; for (const row of this.#rows) for (const i of row) n[lampOf(i, this.host.reading(i.id))]++;
-    const known = n.high + n.low + n.rare + n.calm; if (!known) return [t('Loading their past…')];
-    return [t('{n} indicators on {day}', { n: known, day: this.host.dayWords() }), tn(n.high, '{n} says the price stands high: among its highest twentieth so far', '{n} say the price stands high: among their highest twentieth so far'), tn(n.low, '{n} says it stands low: among its lowest twentieth so far', '{n} say it stands low: among their lowest twentieth so far'), tn(n.rare, '{n} is rare without saying either', '{n} are rare without saying either'), t('Many of them are made from the same prices, so they are not as many opinions. Press to see them all.')];
+    const known = n.high + n.low + n.rare + n.calm; if (!known) return [t('Loading their history…')];
+    return [t('{n} indicators on {day}', { n: known, day: this.host.dayWords() }), tn(n.high, '{n} says the price is high: in its highest twentieth of days so far', '{n} say the price is high: in their highest 5 % of days so far'), tn(n.low, '{n} says it is low: in its lowest twentieth of days so far', '{n} say it is low: in their lowest 5 % of days so far'), tn(n.rare, '{n} shows a rare reading, not high or low', '{n} show a rare reading, not high or low'), t('Many use the same prices, so they are not all separate opinions. Press to see them all.')];
   }
 }
 const width = (row: readonly Indicator[]): number => row.length * 4 - 1 + 3 * (new Set(row.map(i => i.group)).size - 1);
@@ -156,7 +156,7 @@ export class MacroBar {
   #split(main: HTMLButtonElement, name: string, open: (at: HTMLElement) => void): HTMLElement { const label = `${t('Settings')}: ${name}`, cfg = el('button', { type: 'button', class: 'split-cfg', ariaLabel: label, tip: label }); cfg.onclick = () => open(cfg); return el('span', { class: 'split' }, main, cfg); }
   #spanKeys(): HTMLElement {
     const h = this.host, key = (to: SpanChoice, label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.span(to)); this.#spans.set(to, b); return b; };
-    return el('div', { class: 'seg' }, key('all', t('All'), t('The whole history')), key(8, t('8Y'), t('The last eight years')), key(4, t('4Y'), t('The last four years')), key(1, t('1Y'), t('The last year')));
+    return el('div', { class: 'seg' }, key('all', tc('All', 'the whole history'), t('The whole history')), key(8, t('8Y'), t('The last eight years')), key(4, t('4Y'), t('The last four years')), key(1, t('1Y'), t('The last year')));
   }
   #instrument(id: string): HTMLButtonElement {
     const i = indicator(id)!, dial = gauge(this.#look, 'key', leansOf(id)), b = el('button', { type: 'button', class: 'led-btn mc-inst', ariaLabel: `${i.name()}. ${i.asks()}` }, el('span', { textContent: i.short() }), dial as unknown as Node);
@@ -173,12 +173,12 @@ export class MacroBar {
   /** The keys that switch what the chart shows, the same in both bars. */
   #switches(): void {
     const h = this.host;
-    this.#log = this.#key(t('Log'), t('Equal steps up the chart are equal growth; off, they are equal dollars'), () => h.set({ scale: h.state().scale === 'log' ? 'linear' : 'log' }), 'led-btn');
-    this.#fold = this.#key(t('Fold'), t('Lay the four-year stretches of the history over one another'), () => h.set({ fold: h.state().fold ? '' : 'halving' }), 'led-btn');
+    this.#log = this.#key(t('Log'), t('Equal steps up the chart show equal growth. When off, they show equal dollars'), () => h.set({ scale: h.state().scale === 'log' ? 'linear' : 'log' }), 'led-btn');
+    this.#fold = this.#key(t('Fold'), t('Lay the cycles over one another to compare them at the same age'), () => h.set({ fold: h.state().fold ? '' : 'halving' }), 'led-btn');
     this.#replay = this.#key(t('Replay'), t('Go back to any day and see only what was known then: the chart, the coins’ cost and every gauge'), () => h.toggleReplay(), 'led-btn');
-    this.#cost = this.#key(t('Coins’ cost'), t('Where the coins there are last moved, by price, behind the candles and in the column at the right'), () => h.set({ holders: h.state().holders === 'off' ? 'all' : 'off' }), 'led-btn');
-    this.#draw = this.#key(t('Draw'), t('The drawing tools, down the left side'), () => h.toggleDraw(), 'led-btn');
-    this.#magnet = this.#key(t('Magnet'), t('A point you draw goes to the high, low or line it is near: to the very day, even on monthly candles'), () => { const d = h.state().draw; h.set({ draw: { ...d, magnet: d.magnet === 'off' ? 'weak' : 'off' } }); }, 'led-btn');
+    this.#cost = this.#key(t('Coins’ cost'), t('Where every existing coin last moved, by price, behind the candles and in the column at the right'), () => h.set({ holders: h.state().holders === 'off' ? 'all' : 'off' }), 'led-btn');
+    this.#draw = this.#key(t('Draw'), t('The drawing tools on the left side'), () => h.toggleDraw(), 'led-btn');
+    this.#magnet = this.#key(t('Magnet'), t('A point you draw snaps to a nearby high, low or line, to the exact day, even on monthly candles'), () => { const d = h.state().draw; h.set({ draw: { ...d, magnet: d.magnet === 'off' ? 'weak' : 'off' } }); }, 'led-btn');
   }
 
   #build(): void {
@@ -191,8 +191,8 @@ export class MacroBar {
     const decks: HTMLElement[] = [
       viewDeck(h.knob()),
       deck('market', t('Market'), [el('div', { class: 'seg' }, ...coins.slice(0, 5))], [el('div', { class: 'seg' }, ...coins.slice(5))]),
-      deck('time', t('Time'), [el('div', { class: 'seg' }, grain('auto', t('Auto'), t('Candles of the length that suits the zoom: months, weeks, then days')), grain('day', t('D'), t('A candle a day')), grain('week', t('W'), t('A candle a week, from Monday')), grain('month', t('M'), t('A candle a month')))], [this.#spanKeys()]),
-      deck('chart', t('Chart'), [this.#log!, this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at)), this.#key(t('Marks'), t('The great highs and lows by name, the halvings, and the days old coins moved'), b => h.marksMenu(b))], [this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), at => h.costMenu(at))] : [])]),
+      deck('time', t('Time'), [el('div', { class: 'seg' }, grain('auto', t('Auto'), t('Candle length adjusts to the zoom: months, weeks, then days')), grain('day', t('D'), t('A candle a day')), grain('week', t('W'), t('A candle a week, starting Monday')), grain('month', t('M'), t('A candle a month')))], [this.#spanKeys()]),
+      deck('chart', t('Chart'), [this.#log!, this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at)), this.#key(t('Marks'), t('Great highs and lows by name, halvings, and days when old coins moved'), b => h.marksMenu(b))], [this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), at => h.costMenu(at))] : [])]),
       deck('draw', t('Drawing'), [this.#draw!], [this.#split(this.#magnet!, t('Magnet'), at => h.magnetMenu(at))]),
     ];
     for (const g of GROUPS) {
@@ -203,7 +203,7 @@ export class MacroBar {
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
     const horizon = h.horizon?.(); horizon?.turn(); this.#far = horizon ? deck('horizon', t('Horizon'), [el('span', { class: 'split' }, horizon.button, horizon.more)]) : null; if (this.#far) decks.push(this.#far);
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
-      el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#guide = this.#key(t('Guide'), t('What the Macro view shows and how to use it, with its tour'), () => h.guide())),
+      el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#guide = this.#key(t('Guide'), t('What the Macro view shows, how to use it, and the tour'), () => h.guide())),
       el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#key(t('Course'), t('Test what many people believe about Bitcoin, right on this chart'), () => h.course(), 'tour-btn'))));
     this.root.replaceChildren(...decks);
   }
@@ -231,9 +231,9 @@ export class MacroBar {
     openPanel(at, { title: t('Macro view'), width: 340, align: 'right' }, (_tools, body) => {
       body.append(heading(t('Chart')), row(this.#log!, this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), a => h.costMenu(a))] : []), this.#key(t('Marks'), '', b => h.marksMenu(b)), ...(h.horizon?.()?.row(closePanel) ?? [])),
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
-        heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')], ...(h.valueFold() ? [['value', t('Value')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
+        heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Highs')], ['low', t('Lows')], ...(h.valueFold() ? [['value', tc('Value', 'a zone of the Compass')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(t('Yours')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
+        heading(tc('Yours', 'what you make here')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Picture'), '', () => h.picture()), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
     });
   }
 

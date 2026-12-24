@@ -1,4 +1,4 @@
-import { t } from '../../i18n.ts';
+import { t, tc } from '../../i18n.ts';
 import type { Handle, Projection } from '../geometry.ts';
 import type { Anchor, DrawColor, Drawing } from '../model.ts';
 import type { Ctx } from './context.ts';
@@ -11,12 +11,12 @@ import type { KitEnv } from './hook.ts';
  */
 export type Family = 'lines' | 'channels' | 'forks' | 'fib' | 'gann' | 'waves' | 'patterns' | 'cycles' | 'project' | 'measure' | 'volume' | 'forms' | 'notes';
 export const FAMILIES: readonly Family[] = ['lines', 'channels', 'forks', 'fib', 'gann', 'waves', 'patterns', 'cycles', 'project', 'measure', 'volume', 'forms', 'notes'];
-export const familyName = (f: Family): string => ({ lines: t('Lines'), channels: t('Channels'), forks: t('Pitchforks'), fib: t('Fibonacci'), gann: t('Gann'), waves: t('Waves'), patterns: t('Patterns'), cycles: t('Cycles'), project: t('What if'), measure: t('Measure'), volume: t('Volume'), forms: t('Shapes'), notes: t('Notes') })[f];
+export const familyName = (f: Family): string => ({ lines: t('Lines'), channels: t('Channels'), forks: t('Pitchforks'), fib: t('Fibonacci'), gann: t('Gann'), waves: tc('Waves', 'drawing tools'), patterns: t('Patterns'), cycles: t('Cycles'), project: t('What if'), measure: t('Measure'), volume: t('Volume'), forms: t('Shapes'), notes: tc('Notes', 'drawing tools') })[f];
 export const familySays = (f: Family): string => ({
-  lines: t('Lines through turns, with every touch counted'), channels: t('Two lines the price stayed between, or was made to'), forks: t('Three turns and the middle line between them'),
-  fib: t('Shares of a move, next to where this coin’s own moves turned'), gann: t('Price and time in the same steps'), waves: t('Counts of a move, with their rules as lamps'), patterns: t('Shapes with names, and what became of them'),
-  cycles: t('Lengths of time that come again, or seem to'), project: t('Where the price has gone from places like this'), measure: t('How far, how long, and how often before'), volume: t('Where the money changed hands'),
-  forms: t('To mark a place'), notes: t('To say something about it'),
+  lines: t('Lines through turns, with every touch counted'), channels: t('Two lines with the price between them'), forks: t('Three turns and the middle line between them'),
+  fib: t('Shares of a move, next to where this coin’s own moves turned'), gann: t('Price and time in the same steps'), waves: t('Counts of a move, with rules shown as lamps'), patterns: t('Named shapes, and what happened next'),
+  cycles: t('Time spans that repeat, or seem to'), project: t('Where the price has gone from places like this'), measure: t('How far, how long, and how often before'), volume: t('Where trading took place'),
+  forms: t('To mark a place'), notes: t('To add notes to the chart'),
 })[f];
 
 /** A row of a tool's card: what it is, what it comes to, and a lamp where it is a rule: kept, broken, or nearly. */

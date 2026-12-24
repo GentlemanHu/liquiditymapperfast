@@ -67,7 +67,7 @@ test('every caption is short enough to be read while something moves, on every c
 test('of today only this is said: how deep the great falls went, and how deep this one has been', () => {
   const said = new Map(MACRO_COINS.map(coin => { const f = factsOf(coin, held(coin)); return [coin, { f, words: depthWords(f) }]; })), btc = said.get('BTC')!;
   assert.deepEqual(btc.f.depths.falls.map(q => [day(held('BTC'), q.high), (100 * q.depth).toFixed(0)]), [['2011-06-08', '93'], ['2013-11-30', '87'], ['2017-12-17', '84'], ['2021-11-10', '78']]); assert.equal(btc.f.depths.deeper, 4); assert.ok(btc.f.depths.milder);
-  assert.match(btc.words, /^4 great falls .* Both are true; neither says what comes next\.$/); assert.match(said.get('LINK')!.words, /^1 great fall .* already gone deeper\. One is no rule/); assert.match(said.get('ETH')!.words, /^2 great falls .* So few are no rule/); assert.equal(said.get('DOGE')!.f.depths.falls.length, 0);
+  assert.match(btc.words, /^4 great falls .* Both are true\. Neither says what comes next\.$/); assert.match(said.get('LINK')!.words, /^1 great fall .* already gone deeper\. One fall proves nothing/); assert.match(said.get('ETH')!.words, /^2 great falls .* So few falls prove nothing/); assert.equal(said.get('DOGE')!.f.depths.falls.length, 0);
   for (const [coin, { f, words }] of said) {
     const { falls, depth, deeper, low } = f.depths; if (f.under >= FALLING) assert.ok(depth >= f.under - 1e-9 && low > f.high, coin); for (const q of falls) assert.ok(f.under < FALLING || q.depth >= f.under, `${coin}: only falls that came this far down`); assert.equal(deeper, falls.filter(q => q.depth > depth).length);
     // Days spent at a depth would read as odds: the price falls fast and recovers slowly.

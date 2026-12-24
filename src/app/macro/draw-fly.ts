@@ -42,11 +42,11 @@ export class ToolFly {
   #tell(e: Entry | null): void {
     const f = this.#family; if (!e) { this.#says.replaceChildren(el('span', { textContent: f ? familySays(f) : '' })); return; }
     const n = e.tool ? e.tool.points : e.kind === 'position' || e.kind === 'channel' ? 3 : e.kind === 'trend' || e.kind === 'zone' ? 2 : 1, points = typeof n === 'number' ? n : n[0], quick = quickOf(e.id);
-    this.#says.replaceChildren(el('span', { textContent: e.says() }), el('small', { textContent: [e.tool?.pen ? t('Drawn with the button held') : `${points}${typeof n === 'number' ? '' : '+'} ${points === 1 && typeof n === 'number' ? t('point') : t('points')}`, quick].filter(Boolean).join(' · ') }));
+    this.#says.replaceChildren(el('span', { textContent: e.says() }), el('small', { textContent: [e.tool?.pen ? t('Hold and drag to draw') : `${points}${typeof n === 'number' ? '' : '+'} ${points === 1 && typeof n === 'number' ? t('point') : t('points')}`, quick].filter(Boolean).join(' · ') }));
   }
   #row(e: Entry, done: () => void, words: boolean): HTMLElement {
     const d = this.d, take = el('button', { type: 'button', class: 'mc-tool-take mc-flat' }, pictureOf(e.glyph), el('span', {}, el('span', { textContent: e.name() }), ...(words ? [el('small', { textContent: e.says() })] : [])));
-    const put = el('button', { type: 'button', class: 'mc-tool-put mc-flat', ariaLabel: `${t('Place it for me')}: ${e.name()}`, tip: t('Place it for me, on the turns in view') }); put.append(pictureOf(WAND)); setHidden(put, d.spots(e) === null);
+    const put = el('button', { type: 'button', class: 'mc-tool-put mc-flat', ariaLabel: `${t('Place it for me')}: ${e.name()}`, tip: t('Place it automatically on the turns in view') }); put.append(pictureOf(WAND)); setHidden(put, d.spots(e) === null);
     const row = el('div', { class: 'mc-tool' }, take, put); this.#rows.set(e.id, row);
     row.onpointerenter = p => { if (p.pointerType === 'touch') return; d.look(e); this.#tell(e); };
     take.onfocus = () => { if (take.matches(':focus-visible')) { d.look(e); this.#tell(e); } };
@@ -55,9 +55,9 @@ export class ToolFly {
 
   /** Every tool there is, by family, with a search. */
   catalogue(at: HTMLElement): void {
-    this.close(); const d = this.d, cards: { e: Entry; card: HTMLElement; text: string }[] = [], groups: { node: HTMLElement; of: HTMLElement[] }[] = [], none = el('p', { class: 'panel-note', textContent: t('No tool goes by that name.'), hidden: true });
+    this.close(); const d = this.d, cards: { e: Entry; card: HTMLElement; text: string }[] = [], groups: { node: HTMLElement; of: HTMLElement[] }[] = [], none = el('p', { class: 'panel-note', textContent: t('No tool matches that name.'), hidden: true });
     const panel = openPanel(at, { title: t('All the drawing tools'), width: 900, align: 'left', resizable: 'hlm-macro-tools', onClose: () => d.look(null) }, (tools, body) => {
-      const find = el('input', { type: 'search', class: 'mc-find', placeholder: t('Find a tool by any name it goes by'), ariaLabel: t('Find a tool') });
+      const find = el('input', { type: 'search', class: 'mc-find', placeholder: t('Find a tool by any of its names'), ariaLabel: t('Find a tool') });
       find.oninput = () => { const words = find.value.toLowerCase().split(/\s+/).filter(Boolean); let any = false; for (const c of cards) { const on = words.every(w => c.text.includes(w)); setHidden(c.card, !on); any ||= on; } for (const g of groups) setHidden(g.node, g.of.every(c => c.hidden)); setHidden(none, any); };
       find.onkeydown = e => { if (e.key === 'Enter') cards.find(c => !c.card.hidden)?.card.querySelector<HTMLButtonElement>('.mc-tool-take')?.click(); };
       tools.append(find);

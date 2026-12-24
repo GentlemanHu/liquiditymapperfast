@@ -59,7 +59,7 @@ test('it is on the chart while a pass opens it: the hook, the third heat map and
 test('the block keeps its place while its first map is on the way, shows it, and gives the place back where there is none', async () => {
   await onPage(async p => {
     p.start(); const chart = p.heat.skiron!; p.feeds.skiron.want(); assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 }, 'loading'); assert.equal(p.legend(), 'Skiron · Loading…'); await settled();
-    assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 }); assert.deepEqual(chart.block('liquidation', true), { w: 36, gap: 4 }, 'a phone\'s, over any heat map'); assert.match(p.legend(), /^Skiron · .* · if liquidations come: /);
+    assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 }); assert.deepEqual(chart.block('liquidation', true), { w: 36, gap: 4 }, 'a phone\'s, over any heat map'); assert.match(p.legend(), /^Skiron · .* · if liquidations happen: /);
     p.s.now = T + HOUR - 1; assert.ok(chart.block('liquidity', false), 'late, but its hour is not over'); p.s.now = T + HOUR; p.s.gone = true; assert.equal(chart.block('liquidity', false), null, 'its hour is over'); assert.equal(p.legend(), 'Skiron · no map right now');
   });
 });
@@ -114,9 +114,9 @@ test('a frame costs no reading of the pass: what the feeds said holds a quarter 
 
 test('in replay the block shows the map written down for that hour, and rests where that hour has none', async () => {
   await onPage(async p => {
-    p.start(); const chart = p.heat.skiron!; p.s.now = T + 5 * HOUR; startReplay(T - HOUR + 10 * 60_000); pauseReplay(); assert.ok(chart.block('liquidity', false), 'its day is on the way'); await settled(); assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 }); assert.ok(!p.s.asked.includes('skiron.json'), 'not the map of the real hour'); assert.match(p.legend(), /as written down then · if liquidations come: /);
+    p.start(); const chart = p.heat.skiron!; p.s.now = T + 5 * HOUR; startReplay(T - HOUR + 10 * 60_000); pauseReplay(); assert.ok(chart.block('liquidity', false), 'its day is on the way'); await settled(); assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 }); assert.ok(!p.s.asked.includes('skiron.json'), 'not the map of the real hour'); assert.match(p.legend(), /as saved at the time · if liquidations happen: /);
     const c = ctx(); chart.paintBlock(c, { x0: 900, x1: 972, pw: 972, ph: 600, under: null, view: { t0: T - DAY, t1: T, p0: 48_000, p1: 52_000 } as Parameters<SkironOnChart['paintBlock']>[1]['view'], board: new LabelBoard() }); assert.ok(c.said.includes('That hour') && !c.said.includes('Next hour')); assert.ok(!c.said.join(' ').includes('late'));
-    stopReplay(); startReplay(T - 3 * HOUR + 10 * 60_000); pauseReplay(); assert.equal(chart.block('liquidity', false), null); assert.equal(p.legend(), 'Skiron · no map was written down for this hour');
+    stopReplay(); startReplay(T - 3 * HOUR + 10 * 60_000); pauseReplay(); assert.equal(chart.block('liquidity', false), null); assert.equal(p.legend(), 'Skiron · no map was saved for this hour');
   });
 });
 
@@ -134,7 +134,7 @@ test('pointing: a bar of the block, a step of a past hour and an hour without a 
   await onPage(async p => {
     p.start(); const chart = p.heat.skiron!, view = { t0: T - DAY, t1: T + HOUR, p0: 48_000, p1: 52_000 } as Parameters<SkironOnChart['paintBlock']>[1]['view'], size = { view, pw: 972, ph: 600 }; chart.block('liquidity', false); await settled(); chart.paintBlock(ctx(), { x0: 900, x1: 972, pw: 972, ph: 600, under: null, view, board: new LabelBoard() });
     const ahead = chart.ahead(50_600, (52_000 - 50_600) / 4_000 * 600)!; assert.match(ahead.lines[0]!.text!, /^Skiron · /); assert.ok(ahead.lines.some(l => l.label === 'Forced buying')); p.feeds.maps.want(['2026-12-21', '2026-12-22']); await settled();
-    assert.ok(chart.past(T - 2 * HOUR + 1, 50_600, size)!.lines.some(l => /^Map /.test(l.text ?? ''))); assert.ok(chart.past(T - 3 * HOUR + 1, 50_600, size)!.lines.some(l => l.text === 'No map was written down for this hour.')); assert.equal(chart.past(p.s.now + 1, 50_600, size), null);
+    assert.ok(chart.past(T - 2 * HOUR + 1, 50_600, size)!.lines.some(l => /^Map /.test(l.text ?? ''))); assert.ok(chart.past(T - 3 * HOUR + 1, 50_600, size)!.lines.some(l => l.text === 'No map was saved for this hour.')); assert.equal(chart.past(p.s.now + 1, 50_600, size), null);
   });
 });
 
@@ -170,7 +170,7 @@ test('all that stands at the plot\'s right end is told where the block begins, a
 
 test('the map\'s menu, its first line and a Range say of the hourly maps what they are', () => {
   const place = (over: Partial<MenuPlace> = {}): MenuPlace => ({ where: 'plot', mode: 'menu', replay: false, card: true, alert: null, tpo: null, ...over }), tip = (over: Partial<MenuPlace>): string => cellMenuItems(place(over)).find(x => x.id === 'details')!.tip!;
-  assert.match(tip({ skiron: true }), /^This price and hour in detail, pinned: the map's share of each side here, and in a past hour what landed$/); assert.ok(!/depth|exchanges/.test(tip({ skiron: true })));
+  assert.match(tip({ skiron: true }), /^Pin details for this price and hour: each side's share on the map here, and what landed in a past hour$/); assert.ok(!/depth|exchanges/.test(tip({ skiron: true })));
   assert.match(depthStartLines(() => 1, D0, D0 + HOUR, 900, 'skiron').join(' '), /^Hourly maps from /); assert.match(depthStartLines(() => 1, D0, D0 + HOUR, 900).join(' '), /^Depth recorded from /);
   const box = (over: Partial<RangeInput>): string[] => rangeLines({ sel: { t0: T, t1: T + HOUR, p0: 49_000, p1: 51_000 }, answer: null, price: null, resting: [], books: 3, liquidations: [], marks: [], trades: [], kind: 'both', ...over } as unknown as RangeInput).map(l => l.key);
   const book = box({ layer: 'liquidity' }), maps = box({ layer: 'skiron' }); assert.ok(maps.length < book.length, 'no resting orders: the map draws none'); assert.deepEqual(maps, book.filter(k => maps.includes(k)), 'and nothing it does not know');

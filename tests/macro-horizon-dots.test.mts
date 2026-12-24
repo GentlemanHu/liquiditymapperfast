@@ -47,14 +47,14 @@ test('the days have the names people call them by', () => { assert.deepEqual([1,
 
 test('it says how many are inside against what the range aims at, and its words never lie on one another', () => {
   for (const w of [240, 360, 446, 700]) for (const n of [0, 1, 20, 33, 100, 190, 240, 365]) {
-    const { g, texts, dots } = surface(), many = paintDots(g, w, 190, LEAN, n, held, [20, 100, 365], record.wide, ink), said = (s: string): boolean => texts.some(q => q.text === s); assert.equal(many, Math.round(held(n).wide), `${n}`); assert.ok(said(`${many} of 100 inside`) && said('aims at 90')); assert.equal(dots.length, 100);
+    const { g, texts, dots } = surface(), many = paintDots(g, w, 190, LEAN, n, held, [20, 100, 365], record.wide, ink), said = (s: string): boolean => texts.some(q => q.text === s); assert.equal(many, Math.round(held(n).wide), `${n}`); assert.ok(said(`${many} of 100 inside`) && said('aims for 90')); assert.equal(dots.length, 100);
     assert.ok(dots.every(d => d.x > 0 && d.x < w && d.y > 0 && d.y < 190 - 15), `all in the picture at ${w} px on day ${n}`); assert.ok(texts.every(q => q.left >= -1 && q.right <= w + 1), `${w} px, day ${n}: ${JSON.stringify(texts.filter(q => q.left < -1 || q.right > w + 1))}`);
     const foot = texts.filter(q => q.y > 175); for (const a of foot) for (const b of foot) if (a !== b) assert.ok(a.right <= b.left || b.right <= a.left, `${a.text} on ${b.text} at ${w} px`); assert.ok(n === 0 ? said('Today') : said(daysOn(n)));
   }
 });
 test('with little to go on the inner range stands alone, and it is what they are counted in', () => {
   for (const n of [1, 100, 365]) {
-    const { g, texts, dots } = surface(), many = paintDots(g, 446, 190, THIN, n, held, [100], record.narrow, ink); assert.ok(!texts.some(q => q.text === 'Outer range') && texts.some(q => q.text === 'Inner range')); assert.equal(many, Math.round(held(n).narrow)); assert.ok(texts.some(q => q.text === 'aims at 60'));
+    const { g, texts, dots } = surface(), many = paintDots(g, 446, 190, THIN, n, held, [100], record.narrow, ink); assert.ok(!texts.some(q => q.text === 'Outer range') && texts.some(q => q.text === 'Inner range')); assert.equal(many, Math.round(held(n).narrow)); assert.ok(texts.some(q => q.text === 'aims for 60'));
     assert.ok(dots.every(d => d.x > 0 && d.x < 446 && d.y > 0 && d.y < 190 - 15), `those far outside it are in the picture too on day ${n}`);
   }
 });
@@ -64,6 +64,6 @@ test('the pointer finds its parts', () => {
 });
 test('the guide’s picture shows the same hundred at every width, and says what each part is', () => {
   const scene = SCENES['macro-horizon'], th = { bg: '#fff', panel: '#fff', text: '#000', muted: '#777', line: '#ddd', bid: '#00f', ask: '#f60', ui: '#26f', plus: '#83f', dark: false, lut: new Uint8Array(1024) };
-  for (const w of [280, 420, 760]) for (const u of [0, 0.1, 0.45, 0.8, 1]) { const { g, texts, dots } = surface(); scene.draw(g, w, scene.height, u, th, null); assert.equal(dots.length, 100); assert.ok(texts.some(q => q.text === 'aims at 80')); if (u > 0) assert.ok(texts.some(q => q.text === '80 of 100 inside'), `${w} px at ${u}`); }
+  for (const w of [280, 420, 760]) for (const u of [0, 0.1, 0.45, 0.8, 1]) { const { g, texts, dots } = surface(); scene.draw(g, w, scene.height, u, th, null); assert.equal(dots.length, 100); assert.ok(texts.some(q => q.text === 'aims for 80')); if (u > 0) assert.ok(texts.some(q => q.text === '80 of 100 inside'), `${w} px at ${u}`); }
   const at = (x: number, y: number): string => scene.describe!(700, scene.height, x, y) ?? ''; assert.match(at(40, 60), /^How many/); assert.match(at(500, 160), /^The inner range/); assert.match(at(500, 110), /^The outer range/); assert.match(at(500, 58), /^Outside/); assert.equal(at(500, 286), '');
 });

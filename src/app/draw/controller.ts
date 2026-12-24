@@ -311,7 +311,7 @@ export class DrawController {
     const n = this.draft?.points.length ?? 0;
     if (kind === 'kit') {
       const words = kit.book?.step(this.preset.tool ?? '', n, touch) ?? '', { least, most } = this; if (this.pen || most === 1) return words;
-      return most === least ? `${n + 1}/${most} · ${words}` : n >= least ? `${words} · ${t('the last one twice ends it')}` : `${n + 1} · ${words}`;
+      return most === least ? `${n + 1}/${most} · ${words}` : n >= least ? `${words} · ${t('press the last point twice to end')}` : `${n + 1} · ${words}`;
     }
     if (n === 0) {
       if (kind === 'level') return touch ? t('Tap where the level goes.') : t('Click where the level goes.');

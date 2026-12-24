@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { compactBar } from '../device.ts';
 import { copyText } from '../clipboard.ts';
@@ -60,8 +60,8 @@ export class DrawCard {
   #count(x: Drawing, e: Evidence): HTMLElement[] {
     const v = verdictOf(e), top = Math.max(e.at, e.high, 3) * 1.12, share = (n: number): string => `${(100 * n / top).toFixed(1)}%`, track = el('div', { class: `mc-track ${v}` }, el('i', { class: 'mc-chance' }), el('i', { class: 'mc-hit' }), el('b', { textContent: String(e.at) }), el('small', { textContent: t('by chance {a}–{b}', { a: e.low, b: e.high }) }));
     track.style.setProperty('--at', share(e.at)); track.style.setProperty('--low', share(Math.max(0, e.low - 0.25))); track.style.setProperty('--high', share(e.high + 0.25)); track.style.setProperty('--mid', share((e.low + e.high) / 2));
-    const said = e.kind === 'price' ? tn(e.turns, 'Met {at} of the {n} turn since', 'Met {at} of the {n} turns since', { at: e.at }) : tn(e.of, '{at} of its {n} day since fell on a turn', '{at} of its {n} days since fell on a turn', { at: e.at });
-    const judged = { more: t('more than the same drawing put elsewhere'), same: t('no more than the same drawing put elsewhere'), less: t('fewer than the same drawing put elsewhere'), few: t('too few to tell') }[v];
+    const said = e.kind === 'price' ? tn(e.turns, 'Touched {at} of {n} turn since', 'Touched {at} of {n} turns since', { at: e.at }) : tn(e.of, 'Of its {n} day since, {at} fell on a turn', 'Of its {n} days since, {at} fell on a turn', { at: e.at });
+    const judged = { more: t('more than the same drawing placed elsewhere'), same: t('no more than the same drawing placed elsewhere'), less: t('fewer than the same drawing placed elsewhere'), few: t('too few to tell') }[v];
     const out = [track, el('p', { class: 'mc-luck-said' }, el('i', { class: `mc-lamp ${v === 'more' ? 'ok' : v === 'less' ? 'no' : 'near'}` }), el('span', { textContent: `${said}: ${judged}.` }))];
     // What came after it was drawn is the only part nobody knew when drawing it.
     const days = this.d.page.days, made = dayAt(days, x.created) + 1; if (made > e.from && made < days.n - 1 && x.created > days.from) { const since = this.d.env.turns.filter(q => q.day >= made && q.size >= 0.1).length, hit = e.hits.filter(q => q.day >= made).length; if (since) out.push(el('p', { class: 'mc-luck-since', textContent: tn(since, 'Since you drew it on {day}: {hit} of {n} turn', 'Since you drew it on {day}: {hit} of {n} turns', { day: dayWords(x.created), hit }) })); }
@@ -72,10 +72,10 @@ export class DrawCard {
 
   #build(first: Drawing): void {
     const { draw, page } = this.d, id = first.id, e = entryFor(first), tool = toolOf(first.tool), set = (patch: Partial<Drawing>): void => draw.update(id, patch), now = (): Drawing | null => draw.get(id), off = (x: Drawing): boolean => x.locked || draw.readOnly;
-    const pic = e ? pictureOf(e.glyph) : pictureOf(CLOSE), name = el('b', { textContent: e?.name() ?? t('A tool this page does not have') }), about = el('p', { class: 'mc-dcard-says', textContent: e?.says() ?? '', hidden: true });
+    const pic = e ? pictureOf(e.glyph) : pictureOf(CLOSE), name = el('b', { textContent: e?.name() ?? t('Tool not available on this page') }), about = el('p', { class: 'mc-dcard-says', textContent: e?.says() ?? '', hidden: true });
     const help = el('button', { type: 'button', class: 'help', textContent: '?', ariaLabel: t('What this shows'), tip: t('What this shows') }); help.onclick = () => { setHidden(about, !about.hidden); help.classList.toggle('open', !about.hidden); };
-    const fold = el('button', { type: 'button', class: 'draw-icon mc-fold-key', ariaLabel: t('Fold'), tip: t('Only its name, or all of it') }); fold.append(pictureOf(MORE)); fold.onclick = () => { this.#folded = !this.#folded; this.sync(); };
-    const close = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Close'), tip: t('Let go of it (Esc)') }); close.append(pictureOf(CLOSE)); close.onclick = () => { draw.selected = null; this.d.sync(); page.chart.invalidate(); };
+    const fold = el('button', { type: 'button', class: 'draw-icon mc-fold-key', ariaLabel: tc('Fold', 'a card'), tip: t('Show only the name, or all of it') }); fold.append(pictureOf(MORE)); fold.onclick = () => { this.#folded = !this.#folded; this.sync(); };
+    const close = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Close'), tip: t('Close card (Esc)') }); close.append(pictureOf(CLOSE)); close.onclick = () => { draw.selected = null; this.d.sync(); page.chart.invalidate(); };
     this.#sync.push(x => { pic.style.color = colorOf(x.style.color, page.palette); });
     const toggle = (icon: GlyphName, label: string, tip: string, read: (x: Drawing) => boolean, write: (x: Drawing, on: boolean) => Partial<Drawing>, lockable = true): HTMLButtonElement => { const b = iconButton(icon, label, tip); b.onclick = () => { const x = now(); if (x) set(write(x, !read(x))); }; this.#sync.push(x => { b.classList.toggle('on', read(x)); b.setAttribute('aria-pressed', String(read(x))); b.disabled = lockable ? off(x) : draw.readOnly; }); return b; };
 
@@ -85,19 +85,19 @@ export class DrawCard {
     const look: HTMLElement[] = [];
     if (first.kind === 'position') { const flip = iconButton('flip', t('Flip'), t('Turn it the other way: a long becomes a short, its stop and target as far from the entry on the other side')); flip.onclick = () => draw.flip(id); this.#sync.push(x => { flip.disabled = off(x); }); look.push(flip); }
     else { look.push(colors, widths, toggle('dashed', t('Dashed'), t('A dashed line'), x => x.style.dashed, (x, on) => ({ style: { ...x.style, dashed: on } }))); const lines = first.kind === 'trend' || first.kind === 'channel' || tool?.runs;
-      if (first.kind === 'level' || lines) look.push(toggle('left', t('Extend left'), t('Run it on to the left edge of the chart'), x => x.extendLeft, (_x, on) => ({ extendLeft: on }))); if (lines || first.kind === 'zone') look.push(toggle('right', t('Extend right'), t('Run it on to the right edge of the chart'), x => x.extendRight, (_x, on) => ({ extendRight: on }))); }
+      if (first.kind === 'level' || lines) look.push(toggle('left', t('Extend left'), t('Extend to the left edge of the chart'), x => x.extendLeft, (_x, on) => ({ extendLeft: on }))); if (lines || first.kind === 'zone') look.push(toggle('right', t('Extend right'), t('Extend to the right edge of the chart'), x => x.extendRight, (_x, on) => ({ extendRight: on }))); }
     if (first.kind === 'note') look.push(toggle('leader', t('Leader'), t('A line from the note to the point it is about'), x => x.leader, (_x, on) => ({ leader: on })));
 
-    const words = first.kind === 'note' || (tool?.family === 'notes' && !['arrow', 'price'].includes(tool.id)), text = words ? el('textarea', { class: 'draw-text mc-words', rows: 2, maxLength: MAX_TEXT, placeholder: t('Your words'), ariaLabel: t('Your words') }) : el('input', { type: 'text', class: 'draw-text', maxLength: MAX_TEXT, placeholder: t('Label'), ariaLabel: t('Label') });
+    const words = first.kind === 'note' || (tool?.family === 'notes' && !['arrow', 'price'].includes(tool.id)), text = words ? el('textarea', { class: 'draw-text mc-words', rows: 2, maxLength: MAX_TEXT, placeholder: t('Add text'), ariaLabel: t('Add text') }) : el('input', { type: 'text', class: 'draw-text', maxLength: MAX_TEXT, placeholder: t('Label'), ariaLabel: t('Label') });
     const keep = (): void => { const x = now(); if (x && x.text !== text.value) set({ text: text.value }); }; text.onchange = keep; text.oninput = () => { if (words) keep(); };
     text.onkeydown = (k: KeyboardEvent) => { if (k.key === 'Enter' && !(words && k.shiftKey)) { k.preventDefault(); keep(); text.blur(); } else if (k.key === 'Escape') { text.value = now()?.text ?? ''; text.blur(); } k.stopPropagation(); };
     this.#sync.push(x => { if (document.activeElement !== text) text.value = x.text; text.disabled = off(x); });
 
     const keys: HTMLElement[] = [];
-    if (canAlert(first.kind)) keys.push(toggle('bell', t('Alert'), t('A bell when the price reaches it: it rings in the Live view, once'), x => x.alert, (x, on) => on ? { alert: true, alertOnce: true, ...(alertEnded(x, Date.now()) ? { extendRight: true } : {}) } : { alert: false }));
-    const copy = iconButton('copy', t('Copy'), t('A copy beside it')), asText = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Copy as text'), tip: t('Copy as text (Ctrl+C): paste it on any chart here, or keep it anywhere') }), away = iconButton('trash', t('Delete'), t('Delete it (Delete key)'), 'draw-icon danger'); asText.append(pictureOf(TEXT));
+    if (canAlert(first.kind)) keys.push(toggle('bell', t('Alert'), t('Rings a bell when the price reaches it, once, in the Live view'), x => x.alert, (x, on) => on ? { alert: true, alertOnce: true, ...(alertEnded(x, Date.now()) ? { extendRight: true } : {}) } : { alert: false }));
+    const copy = iconButton('copy', t('Copy'), t('Make a copy beside it')), asText = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Copy as text'), tip: t('Copy as text (Ctrl+C): paste it on any chart here, or save it anywhere') }), away = iconButton('trash', t('Delete'), t('Delete it (Delete key)'), 'draw-icon danger'); asText.append(pictureOf(TEXT));
     copy.onclick = () => draw.duplicate(id); asText.onclick = () => { const x = now(); if (x) this.copyText(x); }; away.onclick = () => draw.remove(id); this.#sync.push(x => { copy.disabled = draw.readOnly; away.disabled = off(x); });
-    keys.push(toggle('lock', t('Lock'), t('It cannot be moved, changed or deleted until it is unlocked'), x => x.locked, (_x, on) => ({ locked: on }), false), copy, asText, toggle('eye', t('Hide'), t('Hide it: the list of your drawings brings it back'), () => false, () => ({ hidden: true }), false), away);
+    keys.push(toggle('lock', t('Lock'), t('When locked, it cannot be moved, changed or deleted'), x => x.locked, (_x, on) => ({ locked: on }), false), copy, asText, toggle('eye', t('Hide'), t('Hide it: show it again from your drawings list'), () => false, () => ({ hidden: true }), false), away);
     this.#luck.replaceChildren(); this.#figures.replaceChildren();
     this.root.append(el('div', { class: 'mc-dcard-head' }, el('span', { class: 'mc-dcard-pic' }, pic), name, help, fold, close), el('div', { class: 'mc-dcard-body' }, about, ...(words ? [text] : []), this.#luck, this.#figures, ...(opts ? [opts] : []), el('div', { class: 'draw-controls' }, ...look), el('div', { class: 'draw-controls' }, ...(words ? [] : [text]), ...keys)));
   }
@@ -105,12 +105,12 @@ export class DrawCard {
     const { draw } = this.d, label = o.label(), row = (field: HTMLElement): HTMLElement => el('label', { class: 'mc-opt' }, el('span', { textContent: label }), field), off = (x: Drawing): boolean => x.locked || draw.readOnly;
     if (o.kind === 'switch') { const b = el('button', { type: 'button', class: 'led-btn', textContent: label }); b.onclick = () => write(!(read()[k] ?? o.start)); this.#sync.push(x => { const on = Boolean(x.opts?.[k] ?? o.start); b.dataset.state = on ? 'on' : 'off'; b.setAttribute('aria-pressed', String(on)); b.disabled = off(x); }); return b; }
     if (o.kind === 'pick') { const s = el('select', { ariaLabel: label }); for (const [v, name] of o.of()) s.append(new Option(name, v)); s.onchange = () => write(s.value); this.#sync.push(x => { s.value = String(x.opts?.[k] ?? o.start); s.disabled = off(x); }); return row(s); }
-    const f = o.kind === 'number' ? el('input', { type: 'number', min: String(o.min), max: String(o.max), step: String(o.step), ariaLabel: label }) : el('input', { type: 'text', class: 'mc-levels', maxLength: 200, ariaLabel: label, tip: t('Apart by commas; add your own') });
+    const f = o.kind === 'number' ? el('input', { type: 'number', min: String(o.min), max: String(o.max), step: String(o.step), ariaLabel: label }) : el('input', { type: 'text', class: 'mc-levels', maxLength: 200, ariaLabel: label, tip: t('Separated by commas: add your own') });
     f.onchange = () => { if (o.kind === 'number') { const v = Number(f.value); if (Number.isFinite(v)) write(Math.max(o.min, Math.min(o.max, Math.round(v / o.step) * o.step))); } else write(f.value); }; f.onkeydown = e => { if (e.key === 'Enter') f.blur(); e.stopPropagation(); };
     this.#sync.push(x => { if (document.activeElement !== f) f.value = String(x.opts?.[k] ?? o.start); f.disabled = off(x); }); return row(f);
   }
   /** One drawing as the text a file of drawings holds: pasted on any chart here it is drawn again. */
-  copyText(x: Drawing): void { const coins = { [this.d.page.coin]: [x] }; void copyText(exportText({ version: versionOf(coins), coins })).then(ok => toast(ok ? t('Copied. Paste it on any chart here with Ctrl+V.') : t('The browser would not let it be copied.'))); }
+  copyText(x: Drawing): void { const coins = { [this.d.page.coin]: [x] }; void copyText(exportText({ version: versionOf(coins), coins })).then(ok => toast(ok ? t('Copied. Paste it on any chart here with Ctrl+V.') : t('The browser blocked copying.'))); }
 
   // ---- where it stands -------------------------------------------------------------------------------------------------------------
 

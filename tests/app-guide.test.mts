@@ -193,7 +193,7 @@ test('the Compass\'s figure draws at every width and moment, names the zone its 
     assert.equal(texts.filter(x => x.text === said).length, 2, `${said} at ${u}: among the zones and under the gauge`); assert.ok(texts.some(x => x.text === 'Today')); assert.ok(texts.every(x => x.size >= 8));
   }
   const at = (x: number, y: number): string => scene.describe!(600, scene.height, x, y) ?? '';
-  assert.match(at(60, 260), /^Under its balance/); assert.match(at(60, 70), /^Over its balance/); assert.match(at(60, 165), /^Near its balance/); assert.match(at(380, 165), /a day to come/); assert.match(at(500, 150), /^The gauge/); assert.equal(at(2, 100), '');
+  assert.match(at(60, 260), /^Below its balance/); assert.match(at(60, 70), /^Above its balance/); assert.match(at(60, 165), /^Near its balance/); assert.match(at(380, 165), /a future day/); assert.match(at(500, 150), /^The gauge/); assert.equal(at(2, 100), '');
 });
 
 test('the Plus self-healing figure draws cleanly across widths, themes and animation phases and describes each region', () => {

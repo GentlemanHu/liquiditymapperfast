@@ -1,4 +1,4 @@
-import { t, tn } from '../../i18n.ts';
+import { t, tc, tn } from '../../i18n.ts';
 import { el, setHidden } from '../../dom.ts';
 import { lastWord, type Asked, type Draft } from './controls.ts';
 import { ORDER, PARTS, place, type ChapterId } from './order.ts';
@@ -72,7 +72,7 @@ export class Panel {
       ...(begun ? [] : para('mc-course-lead', t('Each chapter starts with a sentence many people believe and follows where it leads until the chart disagrees. You answer right on the chart, and what you pick decides the next question. There are no grades.'))),
       ...PARTS.flatMap(p => [el('h3', { class: 'mc-course-part', textContent: p.name() }), el('ol', { class: 'mc-course-list' }, ...p.of.map(line))]),
       ...para('mc-course-small', begun ? t('Your answers are saved only in this browser.') : t('A chapter takes about five minutes. Start with any of them, and pause whenever you like. Your answers are saved only in this browser.')), ...(begun ? [forget] : []),
-    ], { less: any && !next ? [t('Leave'), () => this.host.leave()] : play.done.hindsight ? [t('Your sentences'), () => this.host.last()] : null, go: next ? [!begun ? t('Start') : t('Continue with chapter {n}', { n: place(next) }), () => this.host.open(next)] : [t('Your sentences'), () => this.host.last()] });
+    ], { less: any && !next ? [t('Leave'), () => this.host.leave()] : play.done.hindsight ? [t('Your sentences'), () => this.host.last()] : null, go: next ? [!begun ? tc('Start', 'the course') : t('Continue with chapter {n}', { n: place(next) }), () => this.host.open(next)] : [t('Your sentences'), () => this.host.last()] });
     this.#go.focus({ preventScroll: true });
   }
   /** Which chapter this is: 3 of 14. */

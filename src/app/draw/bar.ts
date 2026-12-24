@@ -84,7 +84,7 @@ const toolTip = (k: DrawKind): string => ({
   note: t('Note: a few words pinned to a point, to remember why.'),
   fib: t('Fib retracement: the levels between two swings, at 23.6, 38.2, 50, 61.8 and 78.6 percent of the move.'),
   channel: t('Parallel channel: a line between two points and its parallel through a third.'),
-  kit: t('Made with a tool of the Macro view.'),
+  kit: t('Made with a tool in the Macro view.'),
   position: t('Long / short position: an entry, a stop and a target over a stretch of time, with how far each is and the risk/reward. A stop below the entry makes it a long, above it a short.'),
 })[k];
 export const magnetWord = (m: MagnetMode): string => ({ off: t('Off'), weak: t('Weak'), strong: t('Strong') })[m];

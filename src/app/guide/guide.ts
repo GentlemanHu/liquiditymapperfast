@@ -70,7 +70,7 @@ function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: n
 
 function renderSection(section: Section, index: number, figures: { dispose(): void }[], show: (section: string, part: SceneId, path: string) => void, go: (to: 'tour' | 'course') => void): HTMLElement {
   const root = el('section', { class: 'guide-section', id: `guide-${section.id}` }), tours = macroTour();
-  const key = (part: SceneId | undefined, path: string): Node[] => !part || !tours?.can(part) ? [] : [document.createTextNode(' '), el('button', { type: 'button', class: 'guide-show', textContent: t('Show me'), tip: t('Played on the page itself. A key there brings you back to this line.'), onclick: () => show(section.id, part, path) })];
+  const key = (part: SceneId | undefined, path: string): Node[] => !part || !tours?.can(part) ? [] : [document.createTextNode(' '), el('button', { type: 'button', class: 'guide-show', textContent: t('Show me'), tip: t('Plays on the page itself. A button there brings you back to this line.'), onclick: () => show(section.id, part, path) })];
   const way = (to: 'tour' | 'course' | undefined): Node[] => !to || !tours ? [] : [el('button', { type: 'button', class: to === 'tour' ? 'guide-tour' : 'guide-go', textContent: to === 'tour' ? t('Take the tour') : t('Take the course'), onclick: () => go(to) })];
   root.append(el('h2', {}, el('span', { class: 'num' }), tg(section.title)));
   section.blocks.forEach((block, b) => root.append(renderBlock(block, figures, item => blockPath(index, b, item), key, way)));
@@ -100,7 +100,7 @@ export async function openGuide(section?: string, at?: string): Promise<void> {
   const tourButton = el('button', { type: 'button', class: 'guide-tour', textContent: t('Take the tour'), onclick: () => { close(); takeTour(); } });
   const sub = el('span', { class: 'sub' }), head = el('header', { class: 'guide-head' }, el('div', {}, el('h1', { textContent: t('Guide') }), sub), tourButton, closeButton);
   const which = (id: Book, word: string, tip: string): HTMLButtonElement => { const b = el('button', { type: 'button', textContent: word, tip, onclick: () => { turnTo(id); scroller.scrollTop = tops[id]; spy(); } }); b.dataset.book = id; return b; };
-  const bookKeys = el('div', { class: 'seg plain guide-books', role: 'group', ariaLabel: t('The guide to which view') }, which('live', t('Live'), t('The guide to the Live view')), which('macro', t('Macro'), t('The guide to the Macro view')));
+  const bookKeys = el('div', { class: 'seg plain guide-books', role: 'group', ariaLabel: t('Guide for Live or Macro') }, which('live', t('Live'), t('The guide to the Live view')), which('macro', t('Macro'), t('The guide to the Macro view')));
   const toc = el('nav', { class: 'guide-toc', ariaLabel: t('Contents') });
   const select = el('select', { class: 'guide-jump', ariaLabel: t('Jump to a section') });
   const scroller = el('div', { class: 'guide-scroll', tabIndex: -1 }), article = el('article', { class: 'guide-article' });

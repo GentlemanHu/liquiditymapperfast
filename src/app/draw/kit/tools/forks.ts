@@ -32,7 +32,7 @@ function kept(c: Ctx): { form: ForkForm; n: number }[] {
 export const FORKS: readonly Tool[] = [
   {
     id: 'fork', family: 'forks', points: 3, look: { width: 1 }, tested: 'price', auto: 'turns', steps: () => [t('The first turn'), t('The second turn'), t('The third turn')], glyph: '<path d="M3 19 21 8M10 8l11-6M13 19l8-5"/><path d="m10 8 3 11"/>',
-    name: () => t('Pitchfork'), says: () => t('Three turns; the middle line runs between the last two and the tines through them. Ours draws all four forms from the same points and says which one the market kept to since.'),
+    name: () => t('Pitchfork'), says: () => t('From three turns, the middle line runs between the last two and the outer lines pass through them. Draws all four forms from the same points and shows which one matched the market since.'),
     opts: { form: { kind: 'pick', label: () => t('Form'), start: 'andrews', of: () => FORMS.map(f => [f, formName(f)] as const) }, levels: { kind: 'levels', label: () => t('Lines on each side'), start: '0.5, 1' } },
     build(c) {
       const [a, b, x] = c.a; if (!x) { if (a && b) c.line([c.q[0]!, c.q[1]!]); return; } const f = forkOf(c, formOf(c)); if (!f || !a || !b) { c.line(c.q); return; }
@@ -42,12 +42,12 @@ export const FORKS: readonly Tool[] = [
     },
     figures(c) {
       const f = forkOf(c, formOf(c)); if (!f) return []; const all = kept(c), best = Math.max(0, ...all.map(x => x.n));
-      return [figure(t('Middle line'), yearlyText(Math.log(f.line(0)(f.from.t + 86_400_000 * 100) / f.line(0)(f.from.t)), 86_400_000 * 100)), ...all.map(x => figure(formName(x.form), tn(x.n, '{n} turn met since', '{n} turns met since'), x.n === best && best > 0 ? 'ok' : undefined))];
+      return [figure(t('Middle line'), yearlyText(Math.log(f.line(0)(f.from.t + 86_400_000 * 100) / f.line(0)(f.from.t)), 86_400_000 * 100)), ...all.map(x => figure(formName(x.form), tn(x.n, '{n} turn touched since', '{n} turns touched since'), x.n === best && best > 0 ? 'ok' : undefined))];
     },
   },
   {
     id: 'forkfan', family: 'forks', points: 3, look: { width: 1 }, tested: 'price', auto: 'turns', steps: () => [t('The first turn'), t('The second turn'), t('The third turn')], glyph: '<path d="M3 20 20 3M3 20 21 9M3 20l18-5"/><path d="m17 4 3 12"/>',
-    name: () => t('Pitchfan'), says: () => t('From the first turn through the shares of the line between the next two.'), opts: { levels: { kind: 'levels', label: () => t('Shares'), start: '0, 0.25, 0.5, 0.75, 1' } },
+    name: () => t('Pitchfan'), says: () => t('Lines from the first turn through shares of the line between the next two.'), opts: { levels: { kind: 'levels', label: () => t('Shares'), start: '0, 0.25, 0.5, 0.75, 1' } },
     build(c) {
       const [a, b, x] = c.a; if (!a || !b) return; if (!x) { c.line([c.q[0]!, c.q[1]!]); return; } c.line([c.q[1]!, c.q[2]!], { w: 1, alpha: 0.7 });
       for (const v of levelsOf(c.opt('levels', '0, 0.25, 0.5, 0.75, 1'))) { const at = { t: b.t + (x.t - b.t) * v, p: c.mix(b.p, x.p, v) }; if (at.t <= a.t) continue; const p = c.through(a, at); c.curve(p, a.t, c.t1, v === 0.5 ? { w: 1.6 } : {}); atEnd(c, p, c.t1, shareOf(v)); }

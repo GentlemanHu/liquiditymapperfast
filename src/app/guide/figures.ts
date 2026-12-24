@@ -1,7 +1,7 @@
 import { buildLut } from '../heatmap/lut.ts';
 import { el } from '../dom.ts';
 import { isCoarse } from '../device.ts';
-import { t } from '../i18n.ts';
+import { t, tc } from '../i18n.ts';
 import { anchorDay } from '../format.ts';
 import { laneColorsFor } from '../cvd/colors.ts';
 import { argusScene } from '../inner/argus-figure.ts';
@@ -1536,9 +1536,9 @@ const scales: Scene = {
 
 /** Argus's made-up hours (inner/argus-figure.ts); their words stand here, where the packs' list is read from. */
 const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCandle }, () => ({
-  calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the next hour is likely to move more. Its clock starts.'),
-  rises: tg('The price may rise.'), rose: tg('It moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
-  stays: tg('Some hours stay calm all the same.'), stayed: tg('It moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
+  calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the price is likely to move more next hour. Its clock starts.'),
+  rises: tg('The price may rise.'), rose: tg('The price moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
+  stays: tg('Some hours stay calm all the same.'), stayed: tg('The price moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
   moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
 }));
 /** Its stripe in the bottom bar (inner/argus-stripe-figure.ts). */
@@ -1618,13 +1618,13 @@ const macroCompass: Scene = {
     }
     // The gauge: at the left end the lowest zone, at the right the highest, the needle where the line, or the price asked about, stands.
     zoneGauge(g, cx - gw / 2, gy, gw, gh, q, th); const name = zoneName(here), room = w - 8 - x1 - 6; note(g, name, cx, gy + gh + 16, th, 'center', th.text, fitSize(g, name, room, 13, 650), 650);
-    strip(g, w, th, u, COMPASS_MS, [[0, tg('Each day has a reading: how far the price is from its balance.')], [ENDS * 0.4, tg('A mark shows the day it came into one of the outer zones.')], [ENDS, tg('The gauge shows the day you point at. This is today.')], [ASKS, tg('Point at a price to come: the gauge says what it would read.')]]);
+    strip(g, w, th, u, COMPASS_MS, [[0, tg('Each day has a reading: how far the price is from its balance.')], [ENDS * 0.4, tg('A mark shows the day it entered one of the outer zones.')], [ENDS, tg('The gauge shows the day you point at. This is today.')], [ASKS, tg('Point at a future price to see what the gauge would read.')]]);
   },
   describe(w, h, x, y) {
     const { x0, x1, now, top, foot, cx, gy, gw, gh } = compassLayout(w, h);
-    if (Math.abs(x - cx) < gw / 2 + 4 && y > gy - 6 && y < gy + gh + 26) return tg('The gauge says the zone of a day, or of the price you point at.');
-    if (x < x0 || x > x1 || y < top || y > foot) return null; if (x > now) return tg('A price on a day to come, and the way there.');
-    const z = zoneAt((foot - y) / (foot - top)); return z < 3 ? tg('Under its balance: the lower, the further.') : z > 3 ? tg('Over its balance: the higher, the further.') : tg('Near its balance.');
+    if (Math.abs(x - cx) < gw / 2 + 4 && y > gy - 6 && y < gy + gh + 26) return tg('The gauge shows the zone for a day, or for the price you point at.');
+    if (x < x0 || x > x1 || y < top || y > foot) return null; if (x > now) return tg('A price on a future day, and the path there.');
+    const z = zoneAt((foot - y) / (foot - top)); return z < 3 ? tg('Below its balance: the lower, the further.') : z > 3 ? tg('Above its balance: the higher, the further.') : tg('Near its balance.');
   },
 };
 
@@ -1636,12 +1636,12 @@ const macroHorizon: Scene = {
   duration: HORIZON_MS, rest: 0.9, height: 290,
   draw(g, w, h, u, th) {
     g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.save(); g.translate(8, STRIP); paintDots(g, w - 16, h - STRIP - 4, EXAMPLE, dayAt(u / ARRIVED, [30, 90, 182]), () => AIMS, [90, 182, 365], AIMS.wide, th); g.restore();
-    strip(g, w, th, u, HORIZON_MS, [[0, tg('A hundred prices set out from today, each its own way.')], [0.3, tg('A full dot is inside the outer range, a hollow one outside.')], [ARRIVED, tg('After a year: this range aims to hold 80 of the 100.')]]);
+    strip(g, w, th, u, HORIZON_MS, [[0, tg('A hundred prices start from today, each on its own path.')], [0.3, tg('A filled dot is inside the outer range, a hollow one outside.')], [ARRIVED, tg('After a year: this range aims to hold 80 of the 100.')]]);
   },
   describe(w, h, x, y) {
     switch (partIn(x - 8, y - STRIP, w - 16, h - STRIP - 4, EXAMPLE)) {
-      case 'count': return tg('How many of the hundred are inside on that day. The mark is what the range aims at.'); case 'narrow': return tg('The inner range aims to hold 50 of 100. The dotted line is the middle.');
-      case 'wide': return tg('The outer range aims to hold 80 of 100, the inner one included.'); case 'out': return tg('Outside both ranges.'); default: return null;
+      case 'count': return tg('How many of the hundred are inside on that day. The mark is what the range aims for.'); case 'narrow': return tg('The inner range aims to hold 50 of 100. The dotted line is the middle.');
+      case 'wide': return tg('The outer range aims to hold 80 of 100, including the inner one.'); case 'out': return tg('Outside both ranges.'); default: return null;
     }
   },
 };
@@ -1667,7 +1667,7 @@ const macroAnatomy: Scene = {
       note(g, t('Live'), p.x + 28, cy - 8, th, 'left', th.muted, fitSize(g, t('Live'), p.w - 30, 10)); note(g, t('Macro'), p.x + 28, cy + 8, th, 'left', th.text, fitSize(g, t('Macro'), p.w - 30, 10, 700), 700);
     }
     { const p = at.market, keys = p.w > 60 ? [['BTC', 1], ['ETH', 0], ['SOL', 0], ['All', 1], ['4Y', 0], ['1Y', 0]] as const : [['BTC', 1], ['All', 1]] as const, across = p.w > 60 ? 3 : 1, kw = (p.w - 6) / across, kh = (p.h - 6) / 2;
-      keys.forEach(([word, lit], i) => { const kx = p.x + 3 + i % across * kw, ky = p.y + 3 + Math.floor(i / across) * kh, said = word === 'All' ? t('All') : word; g.fillStyle = lit ? th.ui : th.line; g.globalAlpha = lit ? 0.22 : 0.6; g.fillRect(kx + 1, ky + 1, kw - 2, kh - 2); g.globalAlpha = 1; note(g, said, kx + kw / 2, ky + kh / 2 + 0.5, th, 'center', lit ? th.text : th.muted, fitSize(g, said, kw - 4, 9.5, lit ? 700 : 400), lit ? 700 : 400); }); }
+      keys.forEach(([word, lit], i) => { const kx = p.x + 3 + i % across * kw, ky = p.y + 3 + Math.floor(i / across) * kh, said = word === 'All' ? tc('All', 'the whole history') : word; g.fillStyle = lit ? th.ui : th.line; g.globalAlpha = lit ? 0.22 : 0.6; g.fillRect(kx + 1, ky + 1, kw - 2, kh - 2); g.globalAlpha = 1; note(g, said, kx + kw / 2, ky + kh / 2 + 0.5, th, 'center', lit ? th.text : th.muted, fitSize(g, said, kw - 4, 9.5, lit ? 700 : 400), lit ? 700 : 400); }); }
     { const p = at.dials, n = Math.max(2, Math.min(PLACES.length, Math.floor((p.w - 4) / 36))), dw = (p.w - 4) / n, gw = Math.min(34, dw - 6), gh = Math.round(gw * 0.64); for (let i = 0; i < n; i++) { const q = PLACES[Math.floor(i / n * PLACES.length)]!; placeGauge(g, p.x + 2 + (i + 0.5) * dw - gw / 2, p.y + (p.h - gh) / 2, gw, gh, q[day]!, q[Math.max(0, day - 3)]!, th); } }
     { const p = at.lamps, n = PLACES.length, lw = (p.w - 12) / n, amber = lampInks('amber', th).high; PLACES.forEach((q, i) => { const v = q[day]!; for (const [row, lit] of [[0, v >= HIGH], [1, v <= LOW]] as const) { g.fillStyle = lit ? amber : th.muted; g.globalAlpha = lit ? 1 : Number.isFinite(v) ? 0.32 : 0.14; g.fillRect(p.x + 6 + i * lw, p.y + (row ? p.h - 17 : 8), Math.max(2, lw - 1.5), 9); } }); g.globalAlpha = 1; }
     { const p = at.compass, gw = p.w - 8, gh = Math.round(gw * 0.52), read = clamp(0.5 + (price - LIFE.slice(Math.max(0, day - 90), day + 1).reduce((a, b) => a + b, 0) / Math.min(91, day + 1) - 0.33) * 0.75, 0.03, 0.97); zoneGauge(g, p.x + 4, p.y + (p.h - gh) / 2, gw, gh, read, th); }
@@ -1692,10 +1692,10 @@ const macroAnatomy: Scene = {
 
 /** Skiron's made-up hours (inner/skiron-figure.ts); their words stand here, where the packs' list is read from. */
 const skiron: Scene = skironScene({ smooth, note, strip, fitSize }, () => ({
-  map: tg('A map for the next hour: where forced trades would land, if any come.'),
-  falls: tg('The price falls. Long positions are closed by force, where the bars were long.'),
-  quiet: tg('A new map. In this hour none come, and the map simply expires.'),
-  kept: tg('Past hours keep their map behind the candles, with what landed on top.'),
+  map: tg('A map for the next hour: where forced trades would land, if any happen.'),
+  falls: tg('The price falls. Long positions are closed by force where the bars stood out.'),
+  quiet: tg('A new map. No forced trades happen this hour, and the map expires.'),
+  kept: tg('Past hours keep their maps behind the candles, with what landed on top.'),
 }));
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, 'argus-stripe': argusStripe, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,

@@ -66,8 +66,8 @@ export class AllKey {
     if (now) {
       lines.push({ label: host.dayWords(now.day), text: t('{n} of 100', { n: hundred(now.read) }), rule: true }, { text: votesSaid(now.votes), wrap: true }); if (Number.isFinite(now.place)) lines.push({ label: t('Higher than'), text: t('{share} of the days before', { share: shareText(now.place) }) });
       if (was) lines.push({ label: earlierName(back), text: hundred(was.read) }); const { state, end } = shownOf({ place: now.place, early: now.early, ready: true });
-      if (state === 'known' && end) lines.push({ text: end === 'high' ? t('Lit: it is among its highest twentieth so far.') : t('Lit: it is among its lowest twentieth so far.'), wrap: true }); if (now.early) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights.'), color: 'muted', wrap: true });
+      if (state === 'known' && end) lines.push({ text: end === 'high' ? t('Lit: it is in its highest 5 % so far.') : t('Lit: it is in its lowest 5 % so far.'), wrap: true }); if (now.early) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights up.'), color: 'muted', wrap: true });
     } else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
-    lines.push({ text: t('Press to draw it. A right click shows how it is made.'), color: 'muted', rule: true, wrap: true }); (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
+    lines.push({ text: t('Press to draw it. Right-click to see how it is made.'), color: 'muted', rule: true, wrap: true }); (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
 }

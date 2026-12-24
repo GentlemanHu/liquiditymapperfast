@@ -71,8 +71,8 @@ export function spanOn(q: Together, day: number): { readonly low: Family; readon
 export const TOGETHER = 'together';
 export const ALL_SIGNALS: Indicator = {
   id: TOGETHER, group: 'price', over: false, chain: [...new Set(VOTERS.flatMap(i => i.chain))], btc: true,
-  name: () => t('All signals'), short: () => t('All signals'), asks: () => t('How high does the price stand by all the signals together?'),
-  how: () => t('Each signal says where it stands among all its own days so far: 0 is the lowest it has ever been, 100 the highest. They are averaged within their family, then the four families with each other, so the ten signals made from the price alone count no more than the two about miners. Nothing was fitted to the past: no weights, no limits.'),
+  name: () => t('All signals'), short: () => t('All signals'), asks: () => t('How high does the price stand across all signals together?'),
+  how: () => t('Each signal shows where it stands among all its own days so far: 0 is the lowest it has ever been, and 100 is the highest. Signals are averaged within each group, then the four groups are averaged together, so the ten signals made from the price alone count no more than the two about miners. Nothing was fitted to the past: no weights, no limits.'),
   since: { at: Date.UTC(2026, 11, 23), by: 'LiquidityMapperFast', sure: 'day' }, color: ['#1c2430', '#eef2f8'], marks: [0.5], say: hundred, make: () => ({ lines: [], read: new Float64Array(0) }),
 };
 /** A share as a whole number of a hundred: the scale of this reading, which has no other unit. */

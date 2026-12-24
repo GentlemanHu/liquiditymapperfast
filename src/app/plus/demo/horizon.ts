@@ -45,5 +45,5 @@ export function horizonPicture(s: SVGSVGElement): void {
     const a = y(range), b = y(-range); add(count, 'path', { d: `M${at - 3},${f1(a)}h3V${f1(b)}h-3`, class: 'pd-zspan' });
     text(count, `${ended(range)}/${ENDS_AT.length}`, { x: at + 3, y: f1(range === INNER ? mid + 3.2 : a + 9), class: 'pd-zcount' });
   }
-  text(s, t('Ten example ways on: {outer} end inside the outer range, {inner} inside the inner one', { outer: ended(OUTER), inner: ended(INNER) }), { x: x0, y: 206, class: 'pd-hl-foot' });
+  text(s, t('Ten example paths ahead: {outer} end inside the outer range, {inner} inside the inner one', { outer: ended(OUTER), inner: ended(INNER) }), { x: x0, y: 206, class: 'pd-hl-foot' });
 }
