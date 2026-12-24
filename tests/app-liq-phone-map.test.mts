@@ -3,6 +3,7 @@
 // one draws something of its own on the map.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { LIQ_SPLITS, readLiqLevels, type LiqLevelSettings } from '../src/app/liq-url.ts';
 import { liveSplit, liveView, viewKey } from '../src/app/liq-view.ts';
 import { liveShare, splitLanes } from '../src/app/liq-split.ts';
@@ -108,4 +109,6 @@ test('the view at the live edge leaves a compact map\'s three lanes the width a 
     assert.equal(liveShare(lanes, w, false), Math.max(0.08, Math.min(0.25, lanes * 44 / w)), `${lanes} lanes, ${w} px`);
     assert.ok(liveShare(lanes, w, true) >= liveShare(lanes, w, false) && liveShare(lanes, w, true) <= 1 / 3);
   }
+  // A compact map leaves room for the lanes it draws (its column's groups, where the lanes were switched off beside it); a wide one counts as it did.
+  assert.match(fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), /groups = \(COMPACT && !lanesApart\(s, true\) \? shownGroups\(drawn\) : laneGroupsOf\(drawn\)\)\.length/);
 });

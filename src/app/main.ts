@@ -37,7 +37,7 @@ import { installClassicSelects, installTouchSelects } from './touch-select.ts';
 import { lazy, preload } from './lazy.ts';
 import { watchBuild } from './update-check.ts';
 import { ScreenWake } from './wake.ts';
-import { HeatPane, TIME_H, gutter, gutterAt, leftGutter } from './panes/heat-pane.ts';
+import { HeatPane, TIME_H, gutter, leftGutter, weighedGutterAt } from './panes/heat-pane.ts';
 import { positionSpot } from './panes/go-to.ts';
 import { LadderPane } from './panes/ladder-pane.ts';
 import { CvdPane } from './panes/cvd-pane.ts';
@@ -644,7 +644,7 @@ async function main(): Promise<void> {
   cvd.trades.liquidations = () => hub.liquidations;
   cvd.trades.ensureLiquidations = (from, to, minUsd) => hub.ensureLiquidations({ t0: from, t1: to, p0: 0, p1: 0 }, minUsd);
   // A desktop folds its side columns to their edge tabs when the map would be left too little plot (layouts/dock-model.ts `chooseFold`).
-  arrange.plotAt = paneW => paneW - gutterAt(paneW, store.state);
+  arrange.plotAt = paneW => paneW - weighedGutterAt(paneW, store.state);
   // A pane of the map's column maximized over it (TradingView's, Karl 2026-11-17): a double click on the pane, its button, the map's button in
   // the corner or the Z key; again, or another pane opened or closed, gives the column back. Not while a tool that clicks on the panes is armed.
   arrange.mapAxisH = TIME_H;

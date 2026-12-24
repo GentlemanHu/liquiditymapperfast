@@ -484,6 +484,15 @@ export function gutterAt(paneW: number, state: AppState): number {
   return rest + liqW;
 }
 /**
+ * What a map pane `paneW` wide is weighed with where a computer's window decides which panels fold (`chooseFold`): `gutterAt`, and on a compact map
+ * the strips its liquidation column had until 2026-12-23. That room is the lanes' now, not a reason to leave a panel open: a window that folded one
+ * for the wide map with its column still does.
+ */
+export function weighedGutterAt(paneW: number, state: AppState): number {
+  const n = paneW < COMPACT_PANE && liqColumnShown(state) ? liveSplit(state.liqLevels)?.cols.length ?? 1 : 0;
+  return gutterAt(paneW, state) + (n > 1 ? n * (n > 3 ? 10 : 12) : n * PROFILE_STRIP_W);
+}
+/**
  * The side of the book the map's hover names at a cell: the one holding more there, or none for a cell that holds nothing (right of the
  * live edge, a gap in the recording, beyond the prices recorded), which read "Bid $0" even above the price (Karl, 2026-11-01).
  */
@@ -1626,7 +1635,7 @@ export class HeatPane {
   #lanesAsked(state: AppState): number {
     const s = state.liqLevels;
     if (!s.on || currentCoin().coin !== 'BTC') return 1;
-    const drawn = lockedChoice(s, compareLocked()), groups = (lanesApart(s, COMPACT) ? laneGroupsOf(drawn) : shownGroups(drawn)).length;
+    const drawn = lockedChoice(s, compareLocked()), groups = (COMPACT && !lanesApart(s, true) ? shownGroups(drawn) : laneGroupsOf(drawn)).length;
     return plusOn() ? Math.max(1, groups) : 1;
   }
   #lanesSeen = 0;
