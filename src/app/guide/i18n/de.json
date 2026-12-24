@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "Eine Karte für die nächste Stunde: wo Zwangstrades eintreten würden, falls es welche gibt.",
  "The price falls. Long positions are closed by force where the bars stood out.": "Der Preis fällt. Dort, wo die Balken herausragten, werden Long-Positionen zwangsweise geschlossen.",
  "A new map. No forced trades happen this hour, and the map expires.": "Eine neue Karte. In dieser Stunde gibt es keine Zwangstrades, und die Karte verfällt.",
- "Past hours keep their maps behind the candles, with what landed on top.": "Vergangene Stunden behalten ihre Karten hinter den Kerzen, darüber, was eingetreten ist."
+ "Past hours keep their maps behind the candles, with what landed on top.": "Vergangene Stunden behalten ihre Karten hinter den Kerzen, darüber, was eingetreten ist.",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "**Klick des Ansichtsreglers** im selben Bereich gibt dem runden Drehregler ein leises Klicken, wenn du ihn von einer Ansicht zur nächsten drehst. Er ist aus, bis du ihn einschaltest, und erklingt auch dann, wenn die anderen Töne aus sind.",
+ "The view knob": "Der Ansichtsregler",
+ "Coin and time": "Coin und Zeitraum",
+ "The gauges": "Die Anzeigen",
+ "The panel of lamps": "Das Lampenfeld",
+ "The whole history": "Die ganze Historie",
+ "What the coins cost": "Was die Coins gekostet haben",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "Der Ansichtsregler: Live zeigt die letzten Stunden, Macro die ganze Historie. Er zeigt jeweils auf eine Ansicht.",
+ "Which coin you see, and how far back.": "Welchen Coin du siehst und wie weit zurück.",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "Die Anzeigen, eine für jeden Indikator, den du in der Leiste hast. Links heißt tief und rechts heißt hoch, verglichen mit allen Tagen davor. Nahe beiden Enden leuchtet die Anzeige. Drücke eine Anzeige, um ihren Indikator einzuzeichnen.",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "Das Lampenfeld, eine Lampe für jeden Indikator. Eine Lampe leuchtet oben, wenn sie den Preis für hoch hält, und unten, wenn sie ihn für tief hält. Drücke auf das Feld, um alle aufzulisten.",
+ "The Compass, for Plus members: how far the price is from its own balance.": "Der Kompass, für Plus-Mitglieder: wie weit der Preis von seinem eigenen Gleichgewicht entfernt ist.",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "Die Zeichenwerkzeuge, nach Gruppen geordnet. Zeige auf eines, um zu sehen, was es im Chart zeichnen würde.",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "Jeder Tag im Leben des Coins. Zeige auf einen Tag, und die ganze Seite wechselt dorthin: Beobachte die Anzeigen, die Lampen und die Spalte rechts.",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "Jeder Coin bei dem Preis, zu dem er zuletzt bewegt wurde, an dem Tag, auf den du zeigst: Türkis ist im Gewinn, Violett im Verlust."
 }

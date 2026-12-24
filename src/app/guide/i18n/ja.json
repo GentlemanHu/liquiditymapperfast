@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "次の1時間のマップ：清算が起きた場合に強制取引が発生する所。",
  "The price falls. Long positions are closed by force where the bars stood out.": "価格が下がります。バーが目立っていた所で、ロングポジションが強制決済されます。",
  "A new map. No forced trades happen this hour, and the map expires.": "新しいマップ。この時間は強制取引が起きず、マップは期限切れになります。",
- "Past hours keep their maps behind the candles, with what landed on top.": "過去の時間のマップはローソク足の後ろに残り、実際に発生した清算が上に重なります。"
+ "Past hours keep their maps behind the candles, with what landed on top.": "過去の時間のマップはローソク足の後ろに残り、実際に発生した清算が上に重なります。",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "同じパネルの**ビューノブのクリック音**をオンにすると、丸いノブを回してビューを切り替えるたびに控えめなクリック音が鳴ります。初期状態ではオフになっており、他のサウンドがオフでも鳴ります。",
+ "The view knob": "ビューノブ",
+ "Coin and time": "コインと期間",
+ "The gauges": "ゲージ",
+ "The panel of lamps": "ランプパネル",
+ "The whole history": "全履歴",
+ "What the coins cost": "コインのコスト",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "ビューノブ：「ライブ」は直近の数時間を、「マクロ」は全履歴を表示します。一度に1つのビューを指します。",
+ "Which coin you see, and how far back.": "表示するコインと、どこまでさかのぼるかを選べます。",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "ゲージ：バーに置いている指標ごとに1つあります。過去すべての日と比べて、左は低く、右は高いことを示します。両端の近くでゲージが点灯します。ゲージを押すと、その指標がチャートに描かれます。",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "ランプパネル：指標ごとに1つのランプがあります。価格が高いと判断すると上で、低いと判断すると下でランプが点灯します。パネルを押すとすべて一覧表示されます。",
+ "The Compass, for Plus members: how far the price is from its own balance.": "コンパス（Plusメンバー向け）：価格が本来のバランスからどれだけ離れているかを示します。",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "描画ツール：種類ごとにまとまっています。1つにカーソルを合わせると、チャートに何が描かれるかが見えます。",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "このコインが誕生してからのすべての日です。ある日にカーソルを合わせると、ページ全体がその日に移ります。ゲージ、ランプ、右側の列を見てください。",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "カーソルを合わせた日の時点で、すべてのコインが最後に動いた価格に並んでいます。ターコイズは利益、紫は損失です。"
 }

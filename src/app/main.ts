@@ -848,7 +848,7 @@ async function main(): Promise<void> {
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
   toolbar.onVenuesApplied = () => { void hub.refreshMarkets(); window.setTimeout(() => void hub.refreshMarkets(), 15_000); };
-  const sounds = new Sounds(store); toolbar.attachSounds(sounds); sounds.start(); cvd.trades.sounds = sounds;
+  const sounds = new Sounds(store); toolbar.attachSounds(sounds); sounds.start(); cvd.trades.sounds = sounds; views.feel = () => sounds.knob;
   // Sounds the panels may make about what happens in them (flow bursts, walls, the balance, the depth, candle closes); the bursts are also marked on the flow column.
   // The depth sound's baseline (hours of minute columns, read as the page opens) waits for the map's first columns, or 15 s where the map draws
   // none (a phone's Tape): read beside them, its hours held the server and the page's connections and the map came seconds later.

@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "Um mapa da próxima hora: onde as negociações forçadas cairiam, se houver alguma.",
  "The price falls. Long positions are closed by force where the bars stood out.": "O preço cai. Posições long são fechadas à força onde as barras se destacavam.",
  "A new map. No forced trades happen this hour, and the map expires.": "Um mapa novo. Nenhuma negociação forçada nesta hora, e o mapa expira.",
- "Past hours keep their maps behind the candles, with what landed on top.": "As horas passadas guardam seus mapas atrás das velas, com o que caiu por cima."
+ "Past hours keep their maps behind the candles, with what landed on top.": "As horas passadas guardam seus mapas atrás das velas, com o que caiu por cima.",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "**Clique do botão de vista**, no mesmo painel, dá ao botão giratório um clique suave quando você muda de uma vista para outra. Fica desligado até você ativá-lo e toca mesmo com os outros sons desligados.",
+ "The view knob": "O botão de vista",
+ "Coin and time": "Moeda e período",
+ "The gauges": "Os medidores",
+ "The panel of lamps": "O painel de luzes",
+ "The whole history": "Todo o histórico",
+ "What the coins cost": "Quanto custaram as moedas",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "O botão de vista: Ao vivo mostra as últimas horas, Macro mostra todo o histórico. Ele aponta para uma vista de cada vez.",
+ "Which coin you see, and how far back.": "Qual moeda você vê e até onde volta no tempo.",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "Os medidores, um para cada indicador que você mantém na barra. Esquerda quer dizer baixo e direita quer dizer alto, em comparação com todos os dias anteriores. Perto das duas pontas, o medidor acende. Pressione um medidor para desenhar seu indicador.",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "O painel de luzes, uma para cada indicador. Uma luz acende em cima quando considera o preço alto, e embaixo quando o considera baixo. Pressione o painel para listar todos.",
+ "The Compass, for Plus members: how far the price is from its own balance.": "A Bússola, para membros Plus: o quanto o preço está longe do próprio equilíbrio.",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "As ferramentas de desenho, agrupadas por família. Aponte para uma para ver o que ela desenharia no gráfico.",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "Cada dia da vida da moeda. Aponte para um e a página inteira vai até ele: veja os medidores, as luzes e a coluna à direita.",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "Cada moeda no preço em que se moveu pela última vez, no dia para o qual você aponta: turquesa está no lucro, roxo está no prejuízo."
 }

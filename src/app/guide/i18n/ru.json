@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "Карта на следующий час: где пришлись бы принудительные сделки, если они будут.",
  "The price falls. Long positions are closed by force where the bars stood out.": "Цена падает. Лонги принудительно закрываются там, где столбики выделялись.",
  "A new map. No forced trades happen this hour, and the map expires.": "Новая карта. За этот час принудительных сделок нет, и срок карты истекает.",
- "Past hours keep their maps behind the candles, with what landed on top.": "Прошедшие часы хранят свои карты за свечами, а поверх — то, что пришлось на самом деле."
+ "Past hours keep their maps behind the candles, with what landed on top.": "Прошедшие часы хранят свои карты за свечами, а поверх — то, что пришлось на самом деле.",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "**Щелчок регулятора видов** в той же панели добавляет круглому регулятору мягкий щелчок при переключении с одного вида на другой. Он выключен, пока вы его не включите, и звучит, даже если остальные звуки выключены.",
+ "The view knob": "Регулятор видов",
+ "Coin and time": "Монета и период",
+ "The gauges": "Приборы",
+ "The panel of lamps": "Панель лампочек",
+ "The whole history": "Вся история",
+ "What the coins cost": "Во что обошлись монеты",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "Регулятор видов: «Вживую» показывает последние часы, а «Макро» показывает всю историю. В каждый момент он указывает на один вид.",
+ "Which coin you see, and how far back.": "Какую монету вы видите и насколько далеко в прошлое.",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "Приборы, по одному на каждый индикатор, который вы держите в строке. Слева значит низко, а справа значит высоко по сравнению со всеми прежними днями. У обоих краёв прибор загорается. Нажмите на прибор, чтобы нарисовать его индикатор.",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "Панель лампочек, по одной на каждый индикатор. Лампочка загорается сверху, когда считает цену высокой, и снизу, когда считает её низкой. Нажмите на панель, чтобы увидеть весь список.",
+ "The Compass, for Plus members: how far the price is from its own balance.": "Компас, для участников Plus: насколько далеко цена ушла от своего равновесия.",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "Инструменты рисования, собранные по группам. Наведите на любой, чтобы увидеть, что он нарисует на графике.",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "Каждый день жизни монеты. Наведите на любой день, и вся страница перейдёт к нему: смотрите на приборы, лампочки и столбец справа.",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "В день, на который вы наводите, каждая монета показана по цене своего последнего движения: бирюзовый в прибыли, а фиолетовый в убытке."
 }

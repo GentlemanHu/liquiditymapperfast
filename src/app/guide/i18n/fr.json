@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "Une carte pour l'heure suivante : où tomberaient les trades forcés, s'il y en a.",
  "The price falls. Long positions are closed by force where the bars stood out.": "Le prix baisse. Des positions long sont fermées de force là où les barres ressortaient.",
  "A new map. No forced trades happen this hour, and the map expires.": "Une nouvelle carte. Aucun trade forcé cette heure-ci, et la carte expire.",
- "Past hours keep their maps behind the candles, with what landed on top.": "Les heures passées gardent leurs cartes derrière les bougies, avec par-dessus ce qui est tombé."
+ "Past hours keep their maps behind the candles, with what landed on top.": "Les heures passées gardent leurs cartes derrière les bougies, avec par-dessus ce qui est tombé.",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "**Clic du bouton de vue**, dans le même panneau, donne au bouton rotatif un clic doux quand vous passez d'une vue à une autre. Il est désactivé tant que vous ne l'activez pas, et joue même lorsque les autres sons sont coupés.",
+ "The view knob": "Le bouton de vue",
+ "Coin and time": "Crypto et période",
+ "The gauges": "Les jauges",
+ "The panel of lamps": "Le panneau de voyants",
+ "The whole history": "Tout l’historique",
+ "What the coins cost": "Ce qu’ont coûté les bitcoins",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "Le bouton de vue : En direct affiche les dernières heures, Macro tout l’historique. Il pointe vers une seule vue à la fois.",
+ "Which coin you see, and how far back.": "La crypto que vous voyez, et jusqu’où remonter.",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "Les jauges, une pour chaque indicateur que vous gardez dans la barre. À gauche, c’est bas ; à droite, c’est haut, par rapport à tous les jours précédents. Près des deux extrémités, la jauge s’allume. Appuyez sur une jauge pour tracer son indicateur.",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "Le panneau de voyants, un pour chaque indicateur. Un voyant s’allume en haut quand il juge le prix haut, et en bas quand il le juge bas. Appuyez sur le panneau pour tous les lister.",
+ "The Compass, for Plus members: how far the price is from its own balance.": "La Boussole, pour les membres Plus : à quelle distance le prix se trouve de son propre équilibre.",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "Les outils de dessin, regroupés par famille. Pointez sur l’un d’eux pour voir ce qu’il tracerait sur le graphique.",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "Chaque jour de la vie de la crypto. Pointez sur l’un d’eux et toute la page se place sur ce jour : regardez les jauges, les voyants et la colonne de droite.",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "Chaque unité au prix où elle a bougé pour la dernière fois, le jour que vous pointez : le turquoise est en gain, le violet en perte."
 }

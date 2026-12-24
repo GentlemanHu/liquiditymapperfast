@@ -44,6 +44,7 @@ export function blockCard(m: SkironMap, spot: SkironSpot, s: { readonly now: num
     ...(['buy', 'sell'] as const).map((side): InfoLine => ({ label: sideName(side), text: shareText(spot[side]), color: INK[side] })),
     { text: t('Shares of the whole map, if liquidations happen before {time}.', { time: clock(m.t + SKIRON_HOLDS) }), color: 'muted', wrap: true, rule: true },
   ];
+  if (!s.then && skironAge(m, s.now) === 'fresh') lines.push({ text: t('Updated every minute.'), color: 'muted', wrap: true });
   if (!s.then && skironAge(m, s.now) === 'late') lines.push({ text: t('late · map from {time}', { time: clock(m.t) }), color: 'muted' });
   return lines;
 }

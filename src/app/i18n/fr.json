@@ -398,7 +398,6 @@
  "Waiting for a click: browsers keep sound locked until you click or press a key on the page": "En attente d'un clic : les navigateurs gardent le son verrouillé tant que vous n'avez pas cliqué ou appuyé sur une touche sur la page",
  "Sounds are on": "Les sons sont activés",
  "Play sounds": "Jouer les sons",
- "Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.": "Interrupteur général. Rien ne joue tant qu'il est désactivé ; les boutons Test ci-dessous fonctionnent quand même, pour entendre ce que vous obtiendriez.",
  "Master volume. Sounds are also compressed, so several at once never clip.": "Volume général. Les sons sont aussi compressés, donc plusieurs à la fois ne saturent jamais.",
  "Trades from": "Trades de",
  "Which markets can make a sound. Spot and perpetual follow the market type of each venue.": "Quels marchés peuvent produire un son. Spot et perpétuels suivent le type de marché de chaque plateforme.",
@@ -8095,8 +8094,6 @@
   "many": "il y a {n} jours",
   "other": "il y a {n} jours"
  },
- "Big BTC move likely": "gros remous BTC probables",
- "Big move likely": "remous probables",
  "offline": "hors ligne",
  "Argus alerts in the bottom bar": "Messages d’Argus dans la barre du bas",
  "Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.": "Affiche le dernier message. Le Studio de design, sous Personnaliser, propose d’autres types de bandeau.",
@@ -9119,5 +9116,14 @@
  "Buys at": "Achète à",
  "Sells at": "Vend à",
  "If this trader cancels, the step is gone.": "Si ce trader annule, la marche disparaît.",
- "If this trader cancels, most of the step is gone.": "Si ce trader annule, l’essentiel de la marche disparaît."
+ "If this trader cancels, most of the step is gone.": "Si ce trader annule, l’essentiel de la marche disparaît.",
+ "BTC move likely bigger than last hour": "BTC devrait bouger plus que l'heure passée",
+ "BTC move likely bigger than usual": "BTC devrait bouger plus que d'habitude",
+ "Bigger BTC move likely": "BTC devrait bouger plus",
+ "Bigger move likely": "Devrait bouger plus",
+ "Updated every minute.": "Mise à jour chaque minute.",
+ "View knob click": "Clic du bouton de vue",
+ "A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.": "Un clic court et doux quand vous tournez le bouton d'une vue à une autre, comme sur un vrai. Il joue même si les autres sons sont coupés et suit le volume ci-dessus. Aucune page web ne peut connaître le volume de votre appareil, le clic reste donc discret même au maximum.",
+ "Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.": "Interrupteur général pour les sons du marché. Aucun ne joue tant qu'il est désactivé ; les boutons Test ci-dessous fonctionnent quand même, pour entendre ce que vous obtiendriez.",
+ "Volume [of sound]": "Volume"
 }

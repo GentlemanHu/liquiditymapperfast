@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "下一小时的地图：如果发生强制成交，会落在哪里。",
  "The price falls. Long positions are closed by force where the bars stood out.": "价格下跌。在柱突出的位置，多单被强制平仓。",
  "A new map. No forced trades happen this hour, and the map expires.": "一张新地图。这一小时没有发生强制成交，地图过期。",
- "Past hours keep their maps behind the candles, with what landed on top.": "过去的小时把各自的地图留在 K 线后面，实际落下的强平叠在上面。"
+ "Past hours keep their maps behind the candles, with what landed on top.": "过去的小时把各自的地图留在 K 线后面，实际落下的强平叠在上面。",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "同一面板中的**视图旋钮咔嗒声**，会在你转动圆形旋钮切换视图时发出轻柔的咔嗒声。它默认关闭，需要你手动开启，且在其他声音关闭时也能响起。",
+ "The view knob": "视图旋钮",
+ "Coin and time": "币种与时间",
+ "The gauges": "仪表",
+ "The panel of lamps": "指示灯面板",
+ "The whole history": "完整历史",
+ "What the coins cost": "这些币的成本",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "视图旋钮：“实时”显示最近几小时，“宏观”显示完整历史。它每次只指向一个视图。",
+ "Which coin you see, and how far back.": "你看到的是哪个币种，以及回看多久。",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "仪表：你在栏里保留的每个指标各对应一个。与此前所有日子相比，靠左表示偏低，靠右表示偏高。接近两端时，仪表会亮起。点击仪表即可画出对应指标。",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "指示灯面板：每个指标对应一盏灯。当指标认为价格高时，灯在上方亮起；认为价格低时，在下方亮起。点击面板即可列出全部指标。",
+ "The Compass, for Plus members: how far the price is from its own balance.": "罗盘，面向 Plus 会员：显示价格离自身平衡有多远。",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "绘图工具，按类别分组。指向其中一个，即可查看它会在图表上画出什么。",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "这个币种诞生以来的每一天。指向任意一天，整个页面都会切换到那一天：看看仪表、指示灯和右侧那一列。",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "在你指向的那一天，每一枚币最后一次移动时的价格：蓝绿色表示盈利，紫色表示亏损。"
 }

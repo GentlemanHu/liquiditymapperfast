@@ -400,7 +400,6 @@
  "Waiting for a click: browsers keep sound locked until you click or press a key on the page": "Ожидание нажатия: браузеры держат звук заблокированным, пока вы не нажмёте на странице или не нажмёте клавишу",
  "Sounds are on": "Звуки включены",
  "Play sounds": "Воспроизводить звуки",
- "Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.": "Главный выключатель. Пока он выключен, ничего не играет; кнопки «Тест» ниже всё равно работают, чтобы вы услышали, что получите.",
  "Master volume. Sounds are also compressed, so several at once never clip.": "Общая громкость. Звуки ещё и сжимаются, поэтому несколько одновременно никогда не искажаются.",
  "Trades from": "Сделки с",
  "Which markets can make a sound. Spot and perpetual follow the market type of each venue.": "Какие рынки могут издавать звук. Споты и перпетуалы следуют типу рынка каждой биржи.",
@@ -8256,8 +8255,6 @@
   "many": "{n} дней назад",
   "other": "{n} дня назад"
  },
- "Big BTC move likely": "вероятен рывок BTC",
- "Big move likely": "вероятен рывок",
  "offline": "офлайн",
  "Argus alerts in the bottom bar": "Оповещения Argus в нижней строке",
  "Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.": "Показывает последнее оповещение. Другие виды полоски есть в Студии дизайна, в разделе «Настройка».",
@@ -9281,5 +9278,14 @@
  "Buys at": "Покупает по",
  "Sells at": "Продаёт по",
  "If this trader cancels, the step is gone.": "Если трейдер отменит ордер, ступень исчезнет.",
- "If this trader cancels, most of the step is gone.": "Если трейдер отменит ордер, большая часть ступени исчезнет."
+ "If this trader cancels, most of the step is gone.": "Если трейдер отменит ордер, большая часть ступени исчезнет.",
+ "BTC move likely bigger than last hour": "Вероятен ход BTC больше прошлого часа",
+ "BTC move likely bigger than usual": "Вероятен ход BTC больше обычного",
+ "Bigger BTC move likely": "Вероятен больший ход BTC",
+ "Bigger move likely": "Вероятен ход больше",
+ "Updated every minute.": "Обновляется каждую минуту.",
+ "View knob click": "Щелчок регулятора видов",
+ "A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.": "Короткий мягкий щелчок, когда вы поворачиваете регулятор с одного вида на другой, как у настоящего. Звучит, даже если остальные звуки выключены, и зависит от громкости выше. Ни одна веб-страница не знает, насколько громко настроено ваше устройство, поэтому щелчок остаётся тихим даже на полной громкости.",
+ "Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.": "Главный выключатель звуков рынка. Пока он выключен, ни один из них не играет; кнопки «Тест» ниже всё равно работают, чтобы вы услышали, что получите.",
+ "Volume [of sound]": "Громкость"
 }

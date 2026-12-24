@@ -390,7 +390,6 @@
  "Waiting for a click: browsers keep sound locked until you click or press a key on the page": "클릭 대기 중: 페이지를 클릭하거나 키를 누를 때까지 브라우저가 소리를 잠가 둡니다",
  "Sounds are on": "소리가 켜져 있습니다",
  "Play sounds": "소리 재생",
- "Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.": "마스터 스위치. 꺼져 있는 동안은 아무것도 재생되지 않습니다. 아래의 테스트 버튼은 그래도 동작하므로 어떤 소리가 날지 들어볼 수 있습니다.",
  "Master volume. Sounds are also compressed, so several at once never clip.": "마스터 볼륨. 소리는 압축도 되므로 여러 개가 동시에 울려도 깨지지 않습니다.",
  "Trades from": "체결 출처",
  "Which markets can make a sound. Spot and perpetual follow the market type of each venue.": "어떤 시장이 소리를 낼 수 있는지. 현물과 무기한은 각 거래소의 시장 유형을 따릅니다.",
@@ -7515,8 +7514,6 @@
  "{n} h ago": "{n}시간 전",
  "last alert {n} days ago": "마지막 알림 {n}일 전",
  "{n} days ago": "{n}일 전",
- "Big BTC move likely": "BTC 큰 움직임 가능성",
- "Big move likely": "큰 움직임 가능성",
  "offline": "오프라인",
  "Argus alerts in the bottom bar": "하단 표시줄에 Argus 알림",
  "Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.": "최신 알림을 표시합니다. 디자인 스튜디오의 사용자 지정에서 다른 종류의 띠를 고를 수 있습니다.",
@@ -8495,5 +8492,14 @@
  "Buys at": "매수 가격",
  "Sells at": "매도 가격",
  "If this trader cancels, the step is gone.": "이 트레이더가 취소하면 계단이 사라집니다.",
- "If this trader cancels, most of the step is gone.": "이 트레이더가 취소하면 계단의 대부분이 사라집니다."
+ "If this trader cancels, most of the step is gone.": "이 트레이더가 취소하면 계단의 대부분이 사라집니다.",
+ "BTC move likely bigger than last hour": "BTC, 지난 1시간보다 더 크게 움직일 듯",
+ "BTC move likely bigger than usual": "BTC, 평소보다 더 크게 움직일 듯",
+ "Bigger BTC move likely": "BTC 더 크게 움직일 듯",
+ "Bigger move likely": "더 크게 움직일 듯",
+ "Updated every minute.": "매분 업데이트됩니다.",
+ "View knob click": "보기 노브 클릭음",
+ "A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.": "노브를 돌려 다른 보기로 바꿀 때 실제 노브처럼 짧고 부드러운 클릭음이 납니다. 다른 소리가 꺼져 있어도 울리며 위의 볼륨을 따릅니다. 웹페이지에서는 기기 음량이 얼마나 큰지 알 수 없으므로 볼륨을 최대로 올려도 소리는 부드럽게 유지됩니다.",
+ "Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.": "시장 소리의 마스터 스위치. 꺼져 있는 동안은 시장 소리가 재생되지 않습니다. 아래의 테스트 버튼은 그래도 동작하므로 어떤 소리가 날지 들어볼 수 있습니다.",
+ "Volume [of sound]": "볼륨"
 }

@@ -390,7 +390,6 @@
  "Waiting for a click: browsers keep sound locked until you click or press a key on the page": "等待点击：在你点击页面或按键之前，浏览器会锁定声音",
  "Sounds are on": "声音已开启",
  "Play sounds": "播放声音",
- "Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.": "总开关。关闭时不会播放任何声音；下方的“试听”按钮仍然可用，让你听到会得到什么。",
  "Master volume. Sounds are also compressed, so several at once never clip.": "主音量。声音还经过压缩，所以多个同时响起也不会爆音。",
  "Trades from": "成交来自",
  "Which markets can make a sound. Spot and perpetual follow the market type of each venue.": "哪些市场可以发出声音。现货和永续沿用每个交易所的市场类型。",
@@ -7515,8 +7514,6 @@
  "{n} h ago": "{n} 小时前",
  "last alert {n} days ago": "上次提醒 {n} 天前",
  "{n} days ago": "{n} 天前",
- "Big BTC move likely": "BTC 很可能大幅波动",
- "Big move likely": "很可能大幅波动",
  "offline": "离线",
  "Argus alerts in the bottom bar": "底部栏显示 Argus 提醒",
  "Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.": "显示最新提醒。设计工作室的“自定义”里有其他样式的灯带。",
@@ -8495,5 +8492,14 @@
  "Buys at": "买入价位",
  "Sells at": "卖出价位",
  "If this trader cancels, the step is gone.": "这位交易者撤单后，该台阶就会消失。",
- "If this trader cancels, most of the step is gone.": "这位交易者撤单后，该台阶大部分会消失。"
+ "If this trader cancels, most of the step is gone.": "这位交易者撤单后，该台阶大部分会消失。",
+ "BTC move likely bigger than last hour": "BTC 波动很可能大于上一小时",
+ "BTC move likely bigger than usual": "BTC 波动很可能大于平时",
+ "Bigger BTC move likely": "BTC 波动很可能更大",
+ "Bigger move likely": "波动很可能更大",
+ "Updated every minute.": "每分钟更新。",
+ "View knob click": "视图旋钮咔嗒声",
+ "A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.": "转动旋钮切换视图时发出短促轻柔的咔嗒声，就像真旋钮一样。即使其他声音已关闭也会响起，并跟随上方的音量调节。网页无法得知你设备的音量设得多高，因此即便把页面音量调到最大，咔嗒声也保持轻柔。",
+ "Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.": "市场声音的总开关。关闭时不会播放任何市场声音；下方的“试听”按钮仍然可用，让你听到会得到什么。",
+ "Volume [of sound]": "音量"
 }

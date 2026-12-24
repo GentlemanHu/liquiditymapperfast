@@ -390,7 +390,6 @@
  "Waiting for a click: browsers keep sound locked until you click or press a key on the page": "クリック待ち：ページをクリックするかキーを押すまで、ブラウザーは音をロックしたままにします",
  "Sounds are on": "サウンドはオンです",
  "Play sounds": "サウンドを再生",
- "Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.": "マスタースイッチ。オフの間は何も鳴りません。下の「試聴」ボタンはそれでも使え、どんな音になるかを確認できます。",
  "Master volume. Sounds are also compressed, so several at once never clip.": "マスター音量。サウンドは圧縮もされるため、いくつ同時に鳴っても音割れしません。",
  "Trades from": "約定元",
  "Which markets can make a sound. Spot and perpetual follow the market type of each venue.": "どの市場が音を鳴らせるか。現物と無期限は、各取引所の市場タイプに従います。",
@@ -7515,8 +7514,6 @@
  "{n} h ago": "{n}時間前",
  "last alert {n} days ago": "前回のアラートは{n}日前",
  "{n} days ago": "{n}日前",
- "Big BTC move likely": "BTCは大きく動く公算",
- "Big move likely": "大きく動く公算",
  "offline": "オフライン",
  "Argus alerts in the bottom bar": "下部バーの Argus アラート",
  "Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.": "最新のアラートを表示します。デザインスタジオの「カスタマイズ」で、帯の種類を選べます。",
@@ -8495,5 +8492,14 @@
  "Buys at": "買い価格",
  "Sells at": "売り価格",
  "If this trader cancels, the step is gone.": "このトレーダーが取り消すと、段差は消えます。",
- "If this trader cancels, most of the step is gone.": "このトレーダーが取り消すと、段差の大半が消えます。"
+ "If this trader cancels, most of the step is gone.": "このトレーダーが取り消すと、段差の大半が消えます。",
+ "BTC move likely bigger than last hour": "BTCは直近1時間より大きく動く公算",
+ "BTC move likely bigger than usual": "BTCは普段より大きく動く公算",
+ "Bigger BTC move likely": "BTCはより大きく動く公算",
+ "Bigger move likely": "より大きく動く公算",
+ "Updated every minute.": "毎分更新されます。",
+ "View knob click": "ビューノブのクリック音",
+ "A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.": "ノブを回してビューを切り替えるとき、本物のような短く控えめなクリック音が鳴ります。他のサウンドがオフでも鳴り、上の音量に連動します。ウェブページからはお使いの端末の音量が分からないため、音量を最大にしても控えめに保たれます。",
+ "Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.": "市場サウンドのマスタースイッチ。オフの間はどれも鳴りません。下の「試聴」ボタンはそれでも使え、どんな音になるかを確認できます。",
+ "Volume [of sound]": "音量"
 }

@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "Sonraki saatin haritası: olursa, zorunlu işlemlerin nerede gerçekleşeceği.",
  "The price falls. Long positions are closed by force where the bars stood out.": "Fiyat düşer. Çubukların öne çıktığı yerde long pozisyonlar zorla kapatılır.",
  "A new map. No forced trades happen this hour, and the map expires.": "Yeni bir harita. Bu saat hiç zorunlu işlem olmaz ve harita süresini doldurur.",
- "Past hours keep their maps behind the candles, with what landed on top.": "Geçmiş saatlerin haritaları mumların arkasında kalır; gerçekleşen tasfiyeler üstünde görünür."
+ "Past hours keep their maps behind the candles, with what landed on top.": "Geçmiş saatlerin haritaları mumların arkasında kalır; gerçekleşen tasfiyeler üstünde görünür.",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "Aynı paneldeki **Görünüm düğmesi tık sesi**, yuvarlak döner düğmeyi bir görünümden diğerine çevirirken ona yumuşak bir tık sesi verir. Siz açana kadar kapalıdır ve diğer sesler kapalıyken bile çalar.",
+ "The view knob": "Görünüm düğmesi",
+ "Coin and time": "Coin ve zaman",
+ "The gauges": "Kadranlar",
+ "The panel of lamps": "Lamba paneli",
+ "The whole history": "Tüm geçmiş",
+ "What the coins cost": "Coinler kaça mal oldu",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "Görünüm düğmesi: Canlı son saatleri, Macro tüm geçmişi gösterir. Aynı anda tek bir görünümü işaret eder.",
+ "Which coin you see, and how far back.": "Hangi coin'i gördüğünüz ve ne kadar geriye baktığınız.",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "Kadranlar: çubukta tuttuğunuz her gösterge için bir tane. Önceki tüm günlerle kıyaslandığında sol düşük, sağ yüksek demektir. İki uca yaklaşınca kadran yanar. Göstergesini çizmek için bir kadrana basın.",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "Lamba paneli: her gösterge için bir lamba. Bir lamba fiyatı yüksek bulduğunda üstte, düşük bulduğunda altta yanar. Hepsini listelemek için panele basın.",
+ "The Compass, for Plus members: how far the price is from its own balance.": "Pusula, Plus üyeleri için: fiyatın kendi dengesinden ne kadar uzak olduğunu gösterir.",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "Çizim araçları, gruplar halinde. Grafikte ne çizeceğini görmek için birinin üzerine gelin.",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "Coin'in hayatındaki her gün. Bir günün üzerine gelin, tüm sayfa o güne geçsin: kadranlara, lambalara ve sağdaki sütuna bakın.",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "Üzerine geldiğiniz günde her coin en son hareket ettiği fiyatta yer alır: turkuaz kârda, mor zarardadır."
 }

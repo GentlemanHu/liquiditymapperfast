@@ -652,7 +652,6 @@
  "Waiting for a click: browsers keep sound locked until you click or press a key on the page": "Очікування кліка: браузери блокують звук, доки ви не клацнете чи не натиснете клавішу на сторінці",
  "Sounds are on": "Звуки ввімкнено",
  "Play sounds": "Відтворювати звуки",
- "Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.": "Головний перемикач. Поки він вимкнений, нічого не звучить; кнопки «Перевірити» нижче все одно працюють, тож ви можете почути, що отримаєте.",
  "Master volume. Sounds are also compressed, so several at once never clip.": "Загальна гучність. Звуки також стискаються, тож кілька одночасно ніколи не спотворюються.",
  "Trades from": "Угоди з",
  "Which markets can make a sound. Spot and perpetual follow the market type of each venue.": "Які ринки можуть видавати звук. Спот і перпетуали визначаються типом ринку кожної біржі.",
@@ -8251,8 +8250,6 @@
   "many": "{n} днів тому",
   "other": "{n} дня тому"
  },
- "Big BTC move likely": "BTC: ймовірний ривок",
- "Big move likely": "Ймовірний ривок",
  "offline": "офлайн",
  "Argus alerts in the bottom bar": "Сповіщення Argus на нижній панелі",
  "Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.": "Показує останнє сповіщення. Інші види смужки є у Студії дизайну, у розділі «Налаштування».",
@@ -9261,5 +9258,14 @@
  "Buys at": "Купує за",
  "Sells at": "Продає за",
  "If this trader cancels, the step is gone.": "Якщо трейдер скасує ордер, сходинка зникне.",
- "If this trader cancels, most of the step is gone.": "Якщо трейдер скасує ордер, більша частина сходинки зникне."
+ "If this trader cancels, most of the step is gone.": "Якщо трейдер скасує ордер, більша частина сходинки зникне.",
+ "BTC move likely bigger than last hour": "Ймовірний рух BTC більший за минулу год.",
+ "BTC move likely bigger than usual": "Ймовірний рух BTC більший за звичайний",
+ "Bigger BTC move likely": "Ймовірний більший рух BTC",
+ "Bigger move likely": "Мабуть, більший рух",
+ "Updated every minute.": "Оновлюється щохвилини.",
+ "View knob click": "Клацання ручки виглядів",
+ "A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.": "Коротке м'яке клацання, коли ви повертаєте ручку з одного вигляду на інший, як у справжньої. Воно звучить, навіть коли інші звуки вимкнені, і залежить від гучності вище. Жодна вебсторінка не знає, як гучно налаштовано ваш пристрій, тому клацання лишається тихим навіть на повній гучності.",
+ "Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.": "Головний перемикач звуків ринку. Поки він вимкнений, жоден із них не звучить; кнопки «Перевірити» нижче все одно працюють, тож ви можете почути, що отримаєте.",
+ "Volume [of sound]": "Гучність"
 }

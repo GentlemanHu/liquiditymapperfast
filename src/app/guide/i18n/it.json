@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "Una mappa per la prossima ora: dove cadrebbero gli scambi forzati, se ce ne sono.",
  "The price falls. Long positions are closed by force where the bars stood out.": "Il prezzo scende. Le posizioni long vengono chiuse per forza dove le barre spiccavano.",
  "A new map. No forced trades happen this hour, and the map expires.": "Una nuova mappa. In quest'ora non ci sono scambi forzati, e la mappa scade.",
- "Past hours keep their maps behind the candles, with what landed on top.": "Le ore passate conservano le loro mappe dietro le candele, con sopra ciò che è stato liquidato."
+ "Past hours keep their maps behind the candles, with what landed on top.": "Le ore passate conservano le loro mappe dietro le candele, con sopra ciò che è stato liquidato.",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "**Clic della manopola delle viste**, nello stesso pannello, aggiunge un clic leggero alla manopola rotonda quando passi da una vista all'altra. È spento finché non lo attivi e suona anche con gli altri suoni spenti.",
+ "The view knob": "La manopola delle viste",
+ "Coin and time": "Moneta e periodo",
+ "The gauges": "I quadranti",
+ "The panel of lamps": "Il pannello delle spie",
+ "The whole history": "Tutto lo storico",
+ "What the coins cost": "Quanto sono costate le coin",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "La manopola delle viste: Live mostra le ultime ore, Macro mostra tutto lo storico. Punta su una vista alla volta.",
+ "Which coin you see, and how far back.": "Quale moneta vedi e quanto indietro nel tempo.",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "I quadranti, uno per ogni indicatore che tieni nella barra. A sinistra vuol dire basso e a destra vuol dire alto, rispetto a tutti i giorni precedenti. Vicino a uno dei due estremi, il quadrante si accende. Premi un quadrante per disegnare il suo indicatore.",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "Il pannello delle spie, una per ogni indicatore. Una spia si accende in alto quando considera il prezzo alto e in basso quando lo considera basso. Premilo per elencarli tutti.",
+ "The Compass, for Plus members: how far the price is from its own balance.": "La Bussola, per i membri Plus: quanto il prezzo è lontano dal proprio equilibrio.",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "Gli strumenti di disegno, divisi per famiglie. Punta su uno per vedere cosa disegnerebbe sul grafico.",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "Ogni giorno della vita della moneta. Punta su uno e tutta la pagina si sposta su quel giorno: guarda i quadranti, le spie e la colonna a destra.",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "Ogni moneta al prezzo a cui si è mossa l’ultima volta, nel giorno su cui punti: il turchese è in profitto, il viola è in perdita."
 }

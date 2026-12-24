@@ -31,7 +31,8 @@ test('without a map the legend says why, in plain words', () => {
 
 test('a bar of the next hour: its prices, each side\'s share of the whole map, and until when, if any happen', () => {
   const bars = skironBars(map), lines = text(blockCard(map, barSpot(bars[1]!), { now, then: false }));
-  assert.equal(lines[0], `Skiron · ${clock(T)} to ${clock(T + HOUR)}`); assert.deepEqual(lines.slice(1), ['Price: 49,492 – 49,990', 'Forced buying: 2.0 %', 'Forced selling: 6.0 %', `Shares of the whole map, if liquidations happen before ${clock(T + HOUR)}.`]);
+  assert.equal(lines[0], `Skiron · ${clock(T)} to ${clock(T + HOUR)}`); assert.deepEqual(lines.slice(1), ['Price: 49,492 – 49,990', 'Forced buying: 2.0 %', 'Forced selling: 6.0 %', `Shares of the whole map, if liquidations happen before ${clock(T + HOUR)}.`, 'Updated every minute.']);
+  for (const [at, then] of [[T + 5 * 60_000, false], [now, true]] as const) assert.ok(!said(blockCard(map, barSpot(bars[1]!), { now: at, then })).includes('every minute'), 'not of a late map, nor of a saved one');
   const buy = blockCard(map, barSpot(bars[2]!), { now, then: false }).find(l => l.label === 'Forced buying')!; assert.equal(buy.color, 'below', 'the theme\'s buy colour, as the box names it');
   assert.ok(text(blockCard(map, barSpot(bars[2]!), { now: T + 5 * 60_000, then: false })).includes(`late · map from ${clock(T)}`)); assert.ok(!said(blockCard(map, barSpot(bars[2]!), { now: T + 5 * 60_000, then: true })).includes('late'));
   assert.deepEqual(text(blockCard(map, pastSpot(map, 'above'), { now, then: false })).slice(1, 4), ['Price: above 51,000', 'Forced buying: 2.0 %', 'Forced selling: 0 %']);

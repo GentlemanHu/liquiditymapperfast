@@ -396,7 +396,6 @@
  "Waiting for a click: browsers keep sound locked until you click or press a key on the page": "Tıklama bekleniyor: tarayıcılar, sayfada tıklayana veya bir tuşa basana kadar sesi kilitli tutar",
  "Sounds are on": "Sesler açık",
  "Play sounds": "Sesleri çal",
- "Master switch. Nothing plays while this is off; the Test buttons below still do, so you can hear what you would get.": "Ana anahtar. Kapalıyken hiçbir şey çalmaz; aşağıdaki Dene düğmeleri yine de çalışır, böylece alacağınız sesi duyabilirsiniz.",
  "Master volume. Sounds are also compressed, so several at once never clip.": "Ana ses seviyesi. Sesler ayrıca sıkıştırılır, bu yüzden aynı anda birkaçı asla bozulmaz.",
  "Trades from": "İşlemlerin kaynağı",
  "Which markets can make a sound. Spot and perpetual follow the market type of each venue.": "Hangi piyasalar ses çıkarabilir. Spot ve süresiz vadeli, her borsanın piyasa türünü izler.",
@@ -7805,8 +7804,6 @@
  "{n} h ago": "{n} sa önce",
  "last alert {n} days ago": "son haber {n} gün önce",
  "{n} days ago": "{n} gün önce",
- "Big BTC move likely": "BTC: sert hamle olası",
- "Big move likely": "Sert hamle olası",
  "offline": "çevrimdışı",
  "Argus alerts in the bottom bar": "Alt çubukta Argus haberleri",
  "Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.": "Son haberi gösterir. Tasarım Stüdyosu'nda, Özelleştir altında başka şerit türleri var.",
@@ -8800,5 +8797,14 @@
  "Buys at": "Alış fiyatı",
  "Sells at": "Satış fiyatı",
  "If this trader cancels, the step is gone.": "Bu trader iptal ederse basamak kaybolur.",
- "If this trader cancels, most of the step is gone.": "Bu trader iptal ederse basamağın çoğu kaybolur."
+ "If this trader cancels, most of the step is gone.": "Bu trader iptal ederse basamağın çoğu kaybolur.",
+ "BTC move likely bigger than last hour": "BTC: son saatten daha sert hamle olası",
+ "BTC move likely bigger than usual": "BTC: normalden daha sert hamle olası",
+ "Bigger BTC move likely": "BTC: daha sert hamle olası",
+ "Bigger move likely": "Daha sert hamle olası",
+ "Updated every minute.": "Her dakika güncellenir.",
+ "View knob click": "Görünüm düğmesi tık sesi",
+ "A short, soft click as you turn the knob between views, like a real one. Plays even when other sounds are off, and follows the volume above. No web page can tell how loud your device is set, so it stays soft even at full volume.": "Düğmeyi bir görünümden diğerine çevirirken, gerçek bir düğmedeki gibi kısa ve yumuşak bir tık sesi. Diğer sesler kapalıyken bile çalar ve yukarıdaki ses seviyesini izler. Hiçbir web sayfası cihazınızın sesinin ne kadar açık olduğunu bilemez; bu yüzden tam seste bile tık sesi yumuşak kalır.",
+ "Master switch for market sounds. They stay silent while this is off; the Test buttons below still work, so you can hear what you would get.": "Piyasa sesleri için ana anahtar. Kapalıyken bunların hiçbiri çalmaz; aşağıdaki Dene düğmeleri yine de çalışır, böylece alacağınız sesi duyabilirsiniz.",
+ "Volume [of sound]": "Ses seviyesi"
 }

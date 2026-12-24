@@ -872,5 +872,20 @@
  "A map for the next hour: where forced trades would land, if any happen.": "다음 한 시간의 지도: 강제 거래가 일어난다면 떨어질 곳입니다.",
  "The price falls. Long positions are closed by force where the bars stood out.": "가격이 내려갑니다. 막대가 두드러지던 곳에서 롱 포지션이 강제로 청산됩니다.",
  "A new map. No forced trades happen this hour, and the map expires.": "새 지도입니다. 이번 시간에는 강제 거래가 없고 지도는 만료됩니다.",
- "Past hours keep their maps behind the candles, with what landed on top.": "지난 시간들은 지도가 캔들 뒤에 남고, 실제 일어난 청산이 그 위에 놓입니다."
+ "Past hours keep their maps behind the candles, with what landed on top.": "지난 시간들은 지도가 캔들 뒤에 남고, 실제 일어난 청산이 그 위에 놓입니다.",
+ "**View knob click**, in the same panel, gives the round knob a soft click as you turn it between views. It is off until you switch it on, and plays even when other sounds are off.": "같은 패널의 **보기 노브 클릭음**을 켜면 둥근 노브를 돌려 다른 보기로 바꿀 때 부드러운 클릭음이 납니다. 직접 켜기 전까지는 꺼져 있으며, 다른 소리가 꺼져 있어도 울립니다.",
+ "The view knob": "보기 노브",
+ "Coin and time": "코인과 기간",
+ "The gauges": "게이지",
+ "The panel of lamps": "램프 패널",
+ "The whole history": "전체 기록",
+ "What the coins cost": "코인의 원가",
+ "The view knob: Live shows the last hours, Macro shows all of history. It points to one view at a time.": "보기 노브: 실시간은 최근 몇 시간을, 매크로는 전체 기록을 보여 줍니다. 한 번에 하나의 보기를 가리킵니다.",
+ "Which coin you see, and how far back.": "어떤 코인을 보는지, 얼마나 과거까지 보는지 보여 줍니다.",
+ "The gauges, one for each indicator you keep in the bar. Left means low and right means high, compared with all days before. Near either end, the gauge lights up. Press a gauge to draw its indicator.": "게이지: 바에 넣어 둔 지표마다 하나씩 있습니다. 이전의 모든 날과 비교해 왼쪽은 낮고 오른쪽은 높다는 뜻입니다. 양 끝 근처에서 게이지가 켜집니다. 게이지를 누르면 그 지표가 차트에 그려집니다.",
+ "The panel of lamps, one for each indicator. A lamp lights at the top when it calls the price high, and at the bottom when it calls it low. Press it to list them all.": "램프 패널: 지표마다 램프가 하나씩 있습니다. 가격이 높다고 판단하면 위쪽에서, 낮다고 판단하면 아래쪽에서 램프가 켜집니다. 패널을 누르면 전체 목록이 표시됩니다.",
+ "The Compass, for Plus members: how far the price is from its own balance.": "나침반(Plus 회원 전용): 가격이 본래의 균형에서 얼마나 떨어져 있는지 보여 줍니다.",
+ "The drawing tools, in families. Point at one to see what it would draw on the chart.": "드로잉 도구: 종류별로 묶여 있습니다. 하나를 가리키면 차트에 무엇이 그려질지 볼 수 있습니다.",
+ "Every day of the coin's life. Point at one and the whole page moves to it: watch the gauges, the lamps and the column at the right.": "코인이 시작된 이후의 모든 날입니다. 하루를 가리키면 페이지 전체가 그날로 이동합니다. 게이지와 램프, 오른쪽 열을 보세요.",
+ "Every coin at the price where it last moved, on the day you point at: teal is in profit, purple is at a loss.": "가리킨 날을 기준으로, 모든 코인이 마지막으로 움직인 가격에 놓여 있습니다. 청록색은 수익, 보라색은 손실입니다."
 }
