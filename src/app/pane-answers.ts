@@ -81,7 +81,7 @@ export function tableReading(heads: readonly string[], rows: readonly (readonly 
  */
 export function depthAnswer(below: number, above: number, levels: boolean): Pick<Answer, 'lead' | 'rest'> {
   const r = leading(below, above), [low, high]: [Tone, Tone] = levels ? ['ask', 'bid'] : ['bid', 'ask'], a = { value: figure(below) }, b = { value: figure(above) };
-  const rest: Piece[] = [{ text: levels ? t('Longs {value}', a) : t('Bids {value}', a) }, { text: levels ? t('Shorts {value}', b) : t('Asks {value}', b) }];
+  const rest: Piece[] = [{ text: levels ? t('Longs {value}', a) : t('Bids {value}', a), less: a.value, lessTone: low }, { text: levels ? t('Shorts {value}', b) : t('Asks {value}', b), less: b.value, lessTone: high }];
   if (!r || !r.lead) return { lead: evenly(), rest };
   const below1 = r.lead > 0, times = { ratio: r.text };
   const text = levels ? below1 ? t('Longs {ratio} the shorts', times) : t('Shorts {ratio} the longs', times) : below1 ? t('Bids {ratio} the asks', times) : t('Asks {ratio} the bids', times);

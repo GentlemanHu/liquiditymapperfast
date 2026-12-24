@@ -21,7 +21,7 @@ import type { Pt } from '../touch.ts';
 import { addTune } from '../pane-tune.ts';
 import { PaneHead, byDefault, leverOf, rowOf, type Piece, type Reading, type Row } from '../pane-head.ts';
 import { shareAnswer, shareWidest, tableReading } from '../pane-answers.ts';
-import { isPhone } from '../device.ts';
+import { isPhone, layoutMode } from '../device.ts';
 import { FADED_ALPHA, FADED_MARK_ALPHA, boxedRows, frontLast, hiddenAmong, hoverLine, lineLook, linesCount, showAllLines, toggleLine } from './line-isolate.ts';
 import { LineMenu } from './line-menu.ts';
 import { HOLD_PERIODS, LS_BUDGET_MS, LS_ROUND_MS, LS_SOON_MS, lsDrawnIn, placeEnds, lsFollowDelay, lsLanded, lsMessage, lsPeriods, lsReach, lsWindow, populationText, stepEnd, type LsHeld } from './ls-window.ts';
@@ -474,7 +474,7 @@ export class LsPane extends TimePane {
         ];
       },
       reading: () => this.#reading?.() ?? null,
-      widest: () => this.#can.netOn ? [`${t('Difference')} +12.0%`] : shareWidest(),
+      widest: () => [...shareWidest(), ...(this.#can.net ? [`${t('Difference')} +12.0%`] : [])], narrow: () => [...shareWidest(), 'Δ +12.0%'],
     });
   }
   /** What can be chosen changed (another coin, a pass, the lines drawn): the row and an open drawer follow. */
@@ -863,8 +863,9 @@ export class LsPane extends TimePane {
       else {
         // In plain ink (an exposure is neither a buy nor a sell) and by the bar's own name: it is measured against both groups' positions together, each
         // figure under it against that group's own, so "longer by" would be wrong, and may even name the wrong group where one is much the larger.
-        const lead: Piece = { text: `${t('Difference')} ${netPct(read.value)}` };
-        const own = (g: NetGroup, key: string): Piece[] => g.own === null ? [] : [{ text: `${hlName(key)} ${netPct(g.own)}` }], lean = netLean(read, live);
+        const lead: Piece = { text: `${t('Difference')} ${netPct(read.value)}`, less: `Δ ${netPct(read.value)}` };
+        // A pair: both of them, or neither (`less`).
+        const own = (g: NetGroup, key: string): Piece[] => g.own === null ? [] : [`${hlName(key)} ${netPct(g.own)}`].map(text => ({ text, less: text })), lean = netLean(read, live);
         this.#reading = () => tableReading(['', ...heads.slice(1)], netTableRows(read, fixed, p), `${when} · ${netAverageName(barMs, read.partial)}`, undefined, lean ? [netSentence(lean)] : []);
         this.#phone.say({ lead, rest: [...own(read.pos, 'pos'), ...own(read.neg, 'neg')], at: older ? when : null, scope: `${venueLabel(HL)} · ${live ? t('Live labels') : t('Fixed groups')}` });
       }
@@ -1007,9 +1008,11 @@ export class LsPane extends TimePane {
       if (!lead) { this.#reading = null; this.#phone.nothing(hover ? when : null); }
       else {
         this.#reading = () => tableReading(['', t('Longs'), t('Shorts'), '×'], rows, when);
-        const venues = shownOn.length + (hlOnly.length && !shownOn.some(s => keyOf(s.id) === 'hyperliquid') ? 1 : 0), who = LS_WHO()[state.lsMetric];
-        this.#phone.say({ lead, rest: [{ text: tn(venues, '{n} venue', '{n} venues') }], at: older ? when : null, scope: ids.length ? who : venueLabel(HL),
-          caveat: !this.#loading && read < readable.length ? t('{n} of {m} venues', { n: read, m: readable.length }) : null });
+        // Counted alike in both lines: the venues whose reading is in the answer, Hyperliquid's groups being one. Sideways the caveat stands in this line itself.
+        const extra = hlOnly.length && !series.some(s => keyOf(s.id) === 'hyperliquid') ? 1 : 0, venues = shownOn.filter(s => lsAt(s.points, time, s.periodMs)).length + extra, who = LS_WHO()[state.lsMetric];
+        const short = !this.#loading && read < readable.length;
+        this.#phone.say({ lead, rest: short && layoutMode() === 'phone-landscape' ? [] : [{ text: tn(venues, '{n} venue', '{n} venues') }], at: older ? when : null, scope: ids.length ? who : venueLabel(HL),
+          caveat: short ? t('{n} of {m} venues', { n: read + extra, m: readable.length + extra }) : null });
       }
     }
     // Eight bands' figures do not fit a header (they were cut at its end): it names them, and the table and the popup read them.

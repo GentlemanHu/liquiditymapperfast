@@ -29,7 +29,7 @@ import { t } from './i18n.ts';
 /** A side's colour: `bid` buys, `ask` sells; `muted` for a word beside a figure. */
 export type Tone = 'bid' | 'ask' | 'muted' | 'warn' | '';
 /** A piece of a line: its words, and their colour. A later piece of line 2 leaves whole where there is no room for it. */
-export interface Piece { text: string; tone?: Tone; /** A line's own colour (a member of the Long/Short chart). */ color?: string; /** Line 1 in fewer words, where the row is too narrow for the choices beside the whole of it. */ less?: string }
+export interface Piece { text: string; tone?: Tone; /** A line's own colour (a member of the Long/Short chart). */ color?: string; /** The same in fewer words: line 1's where the row is too narrow for the choices beside the whole of it, line 2's where not all of the line has room. */ less?: string; /** What colour says in line 2's fewer words, instead of the word left out. */ lessTone?: Tone }
 
 /** What a pane reads now: said at every drawing, written only where it changed. */
 export interface Answer {
@@ -82,7 +82,8 @@ export interface HeadSpec {
   help: HelpId | (() => HelpId);
   /** The figures behind the answer. A pane without them has no reading: its answer is a line, not a key. */
   reading?(): Reading | null;
-  /** The longest answers this pane gives, so that the slot is as wide as it can be beside every one of them. */
+  /** The longest answers this pane gives in ANY of its views, so that the slot is as wide as it can be beside every one of them, and its keys never
+   * move under the finger that presses them. */
   widest?(): readonly string[];
   /** The same in fewer words (`Piece.less`): used where the choices would otherwise fold into a list. */
   narrow?(): readonly string[];
@@ -576,8 +577,11 @@ export class PaneHead {
     }
     if (lineKey !== this.#restKey) {
       this.#restKey = lineKey;
-      const n = fitPieces(line.map(p => widthOf(p.text, 11, 500, this.face)), 8, this.#room - 3);
-      this.#rest.replaceChildren(...line.slice(0, n).map(p => el('span', { textContent: p.text, class: p.tone ?? '' })));
+      const fits = (of: readonly Piece[]): number => fitPieces(of.map(p => widthOf(p.text, 11, 500, this.face)), 8, this.#room - 3);
+      // Two figures that are a pair stay one: the bare figures in their sides' colours before one of them would leave alone, and then both leave.
+      let shown = line, n = fits(line);
+      if (line.slice(n).some(p => p.less)) { shown = line.map(p => p.less ? { text: p.less, tone: p.lessTone ?? p.tone ?? '' } : p); n = fits(shown); if (line.slice(n).some(p => p.less)) n = Math.min(n, line.findIndex(p => p.less)); }
+      this.#rest.replaceChildren(...shown.slice(0, n).map(p => el('span', { textContent: p.text, class: p.tone ?? '' })));
     }
     const opens = this.#said.opens !== false;
     if (this.answer instanceof HTMLButtonElement && this.answer.classList.contains('shut') === opens) this.answer.classList.toggle('shut', !opens);

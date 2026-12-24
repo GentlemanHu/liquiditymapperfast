@@ -812,7 +812,7 @@ export class DepthPane extends TimePane {
         ];
       },
       reading: () => this.#reading?.() ?? null,
-      widest: () => depthWidest(liq() && curveOf(this.setup.view()) !== 'takes'), narrow: () => depthNarrow(liq() && curveOf(this.setup.view()) !== 'takes'),
+      widest: () => liqLevelsUrl() ? [...depthWidest(false), ...depthWidest(true)] : depthWidest(false), narrow: () => liqLevelsUrl() ? [...depthNarrow(false), ...depthNarrow(true)] : depthNarrow(false),
     });
   }
   #lensKey: HTMLButtonElement | null = null;

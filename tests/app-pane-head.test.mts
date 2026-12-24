@@ -62,6 +62,7 @@ test('the book\'s bids are buys; a forced long is a sale and a forced short a pu
   assert.equal(depthAnswer(100, 200, true).lead.tone, 'bid');
   assert.equal(depthAnswer(200, 100, false).lead.less, 'Bids 2.00×', 'the same in fewer words for a narrow row');
   assert.deepEqual(depthAnswer(100, 100.5, true).lead, evenly());
+  assert.deepEqual(depthAnswer(200, 100, true).rest!.map(p => p.lessTone), ['ask', 'bid'], 'and without the words the colours say the same');
 });
 
 test('the long shares are one range; on both sides of a half no side leads', () => {
