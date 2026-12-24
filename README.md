@@ -151,7 +151,7 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **What the coins cost their holders** (BTC): the coins drawn behind the candles by the price at which each last moved, with a column that says how many coins are in profit at any price on any day.
 - **57 indicators with gauges**: price against its own past, holders' cost, who is moving coins, miners, and long-run curves. Each reading is placed among all the days before it and made from the past alone, and whatever lies before the day a rule was published is drawn as hindsight.
 - **All signals together**: 33 of those indicators vote in one reading, four groups with one vote each, with a heat map that has a row for every signal.
-- **Replay, Fold, and a drawing toolbox**: cut the whole page at any past day and run history on from there, lay the four-year stretches over one another, and draw with channels, pitchforks, Fibonacci, Gann, waves, and forecasts that also lie on the live chart. A two-minute tour and a seven-chapter course come with it.
+- **Replay, Fold, and a drawing toolbox**: cut the whole page at any past day and run history on from there, lay the four-year stretches over one another, and draw with channels, pitchforks, Fibonacci, Gann, waves, and forecasts that also lie on the live chart. A two-minute tour comes with it, and a course that puts common beliefs about Bitcoin to the test on the real chart.
 - **The Compass** (*Plus*, BTC): how far the price stands from a balance of its own, in seven zones.
 
 ### Alerts, Personalization & Mobile
