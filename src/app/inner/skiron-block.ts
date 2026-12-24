@@ -1,22 +1,26 @@
 import { clock } from '../format.ts';
 import { t, tc } from '../i18n.ts';
 import type { LabelBoard } from '../labels.ts';
-import { HEAD_ALPHA, HEAD_PITCH, TOOLS_TOP, bodyFont, firstLine, nameFont, rowNameSize, rowNameTop } from '../map-top.ts';
+import { HEAD_ALPHA, HEAD_PITCH, TOOLS_TOP, bodyFont, firstLine, nameFont, rowNameSize } from '../map-top.ts';
 import { wrapText } from '../text-fit.ts';
 import { cautionInk, textOn, type Palette } from '../theme.ts';
 import type { SkironMap } from './files.ts';
+import { SKIRON } from './skiron-chart.ts';
 import { shareText, skironAge, skironBars, skironJoin, skironSides, wholePercents, type SkironBar, type SkironSide } from './skiron-map.ts';
+import { paintSkironMark } from './skiron-mark.ts';
 
 /**
  * The block of the next hour, right of the newest candle: a bar for each price step of Skiron's map, growing from the price axis' side to the left,
- * forced buying always next to the axis and forced selling after it, scaled to the longest one in view. Its head says forced buying's share and its
- * foot forced selling's, so the two are read against each other before any bar is. It draws in the frame the chart draws anyway (heat-pane.ts
+ * forced buying always next to the axis and forced selling after it, scaled to the longest one in view. Its head says whose map it is, of which hour,
+ * and forced buying's share; its foot forced selling's, so the two are read against each other before any bar is. It draws in the frame the chart draws anyway (heat-pane.ts
  * `skiron`). The laying out is plain functions, tests/inner-skiron-block.test.mts.
  */
 /** Its width, and the gap before its hairline; a phone's, whose map is a third as wide, is half that. */
 export const BLOCK_W = 72, BLOCK_W_PHONE = 36, BLOCK_GAP = 6, BLOCK_GAP_PHONE = 4;
 /** Bars hold words where a step is this high; one of them can come out 2 px lower, a pixel for the gap and one for the rounding. */
 const WORDS_H = 12;
+/** Skiron's mark at its head (px), and the room before its name. */
+const MARK = 13, MARK_GAP = 3;
 
 export interface BlockBar { readonly y0: number; readonly y1: number; readonly buy: number; readonly sell: number; readonly of: SkironBar }
 /** `on`: it stands on its own bar, in ink that reads there; else left of the bars, in the side's colour. */
@@ -68,7 +72,7 @@ export interface BlockFrame {
   readonly under: number | null; readonly frame: string | undefined;
   readonly yOf: (price: number) => number; readonly palette: Palette; readonly board: LabelBoard;
 }
-interface Words { text: string; font: string; ink: string; y: number }
+interface Words { text: string; font: string; ink: string; y: number; in?: number }
 
 export class SkironBlock {
   #bars: { map: SkironMap; join: number; bars: SkironBar[] } | null = null;
@@ -92,10 +96,13 @@ export class SkironBlock {
     // The head: its name on the tools' row, then forced buying's share; the foot: forced selling's.
     const size = rowNameSize(true), left = x0 + (narrow ? 5 : 6), room = w - (narrow ? 6 : 9), sides = map ? wholePercents(skironSides(map)) : null, head: Words[] = [], foot: Words[] = [];
     let y = o.under ?? firstLine(o.frame);
-    if (!narrow) {
-      const name = wrapText(measureIn(nameFont(size)), o.name, room, 2);
-      name.forEach((text, i) => { head.push({ text, font: nameFont(size), ink: p.text, y: o.under !== null ? y + i * HEAD_PITCH : name.length > 1 ? TOOLS_TOP + 1 + i * HEAD_PITCH : rowNameTop(o.frame, size) }); });
-      if (o.under !== null) y += name.length * HEAD_PITCH + 1;
+    // Whose map it is, by its mark and its name, then of which hour; a phone's has room for the mark alone. Beside the tools it stands on their row.
+    const top = o.under ?? TOOLS_TOP + (narrow ? 6 : 1), signed = narrow || measureIn(nameFont(size))(SKIRON) + MARK + MARK_GAP <= room;
+    if (narrow) y = Math.max(o.under === null ? y : 0, top + MARK + 3);
+    else {
+      head.push({ text: SKIRON, font: nameFont(size), ink: p.text, y: top, in: signed ? MARK + MARK_GAP : 0 });
+      const hour = wrapText(measureIn(bodyFont(size)), o.name, room, 2); hour.forEach((text, i) => { head.push({ text, font: bodyFont(size), ink: p.text, y: top + 1 + (i + 1) * HEAD_PITCH }); });
+      y = Math.max(o.under === null ? y : 0, top + 2 + (hour.length + 1) * HEAD_PITCH);
     }
     const share = (side: SkironSide): { text: string; font: string; ink: string }[] => [{ text: `${sides![side]} %`, font: nameFont(narrow ? 10 : 12), ink: side === 'buy' ? p.bid : p.ask },
       ...(roomy ? wrapText(measureIn(bodyFont(10)), side === 'buy' ? t('forced buying') : t('forced selling'), room, 2).map(text => ({ text, font: bodyFont(10), ink: p.muted })) : [])];
@@ -136,9 +143,10 @@ export class SkironBlock {
     ctx.globalAlpha = HEAD_ALPHA; ctx.fillStyle = p.bg; ctx.fillRect(x0 + 1, 0, w - 1, headEnd); if (foot.length) ctx.fillRect(x0 + 1, footStart, w - 1, ph - footStart);
     ctx.globalAlpha = 1; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
     for (const line of [...head, ...foot]) {
-      ctx.font = line.font; ctx.fillStyle = line.ink; ctx.fillText(line.text, left, line.y);
-      o.board.claim({ x0: left, x1: left + ctx.measureText(line.text).width, y0: line.y - 1, y1: line.y + 11 });
+      const x = left + (line.in ?? 0); ctx.font = line.font; ctx.fillStyle = line.ink; ctx.fillText(line.text, x, line.y);
+      o.board.claim({ x0: left, x1: x + ctx.measureText(line.text).width, y0: line.y - 1, y1: line.y + 11 });
     }
+    if (signed) paintSkironMark(ctx, left + MARK / 2 - 0.5, top + size / 2 - 0.5, MARK, p);
     ctx.restore();
   }
 

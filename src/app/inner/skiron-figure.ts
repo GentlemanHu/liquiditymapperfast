@@ -1,6 +1,8 @@
 import { t } from '../i18n.ts';
 import type { Scene, Theme } from '../guide/figures.ts';
+import { SKIRON } from './skiron-chart.ts';
 import { tintOf } from './skiron-map.ts';
+import { paintSkironMark } from './skiron-mark.ts';
 
 /**
  * Skiron's moving figure (guide/figures.ts, shown in its panel and on its Guide page): three made-up maps and the two hours between them. In the first
@@ -70,7 +72,7 @@ export function skironScene(k: FigureKit, words: () => FigureWords): Scene {
     map.sell.forEach((sell, r) => { const buy = map.buy[r]!, high = row(r) - row(r + 1) - 1; g.fillStyle = th.bid; g.fillRect(x1 - buy * long, row(r + 1), buy * long, high); g.fillStyle = th.ask; g.fillRect(x1 - (buy + sell) * long, row(r + 1), sell * long, high); });
     g.globalAlpha = 1; g.restore();
     const buy = map.buy.reduce((a, b) => a + b, 0), all = buy + map.sell.reduce((a, b) => a + b, 0), share = Math.round(buy / all * 100), name = t('Next hour');
-    k.note(g, name, left + 6, top + 9, th, 'left', th.text, k.fitSize(g, name, block - 10, 11, 600), 600); k.note(g, `${share} %`, left + 6, top + 22, th, 'left', th.bid, 11, 700); k.note(g, `${100 - share} %`, left + 6, foot - 9, th, 'left', th.ask, 11, 700);
+    paintSkironMark(g, left + 12, top + 9, 13, th); k.note(g, SKIRON, left + 21, top + 9, th, 'left', th.text, k.fitSize(g, SKIRON, block - 25, 11, 600), 600); k.note(g, name, left + 6, top + 22, th, 'left', th.text, k.fitSize(g, name, block - 10, 11)); k.note(g, `${share} %`, left + 6, top + 35, th, 'left', th.bid, 11, 700); k.note(g, `${100 - share} %`, left + 6, foot - 9, th, 'left', th.ask, 11, 700);
     g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, x1 - x0 - 1, tall - 1);
     for (let i = -2; i < 3; i++) if (x(12 * i) > x0 + 14 && x(12 * i) < now + 1) k.note(g, `${FIRST + i}:00`, x(12 * i), foot + 10, th, 'center', th.muted, 10.5);
     const said = words(); k.strip(g, w, th, u, MS, [[0, said.map], [START, said.falls], [(FELL + NEXT) / 2, said.quiet], [CALM + 0.02, said.kept]]);
