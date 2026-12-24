@@ -4,7 +4,8 @@ import { largestPrints, type Print, type PrintStore } from '../../shared/prints.
 import type { FlowMinuteRow, FlowStore } from '../../shared/flow.ts';
 import { fullerColumn, fullerFlowMinute, fullerFootprintMinute } from '../../shared/recording-merge.ts';
 import { hoursOf, peakOf, type AbsorptionGroup, type AbsorptionMinute, type AbsorptionStore } from '../../shared/absorption.ts';
-import type { CoverageRow, CoverageStore } from '../../shared/coverage.ts';
+import { union, type CoverageRow, type CoverageStore } from '../../shared/coverage.ts';
+import { clipStretch } from '../../shared/history-hour.ts';
 import { largestLiquidations, liquidationKey, type Liquidation, type LiquidationStore } from '../../shared/liquidations.ts';
 import type { EngineHolds, LateRows, OiReading, OiStore } from '../../shared/engine.ts';
 import { clipCoverage, holdsTrades, ownsTime, planAbsorption, planCoverage, planFootprint, recordedFrom, tradeImport, type HistoryRows } from './history-import.ts';
@@ -535,10 +536,12 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     return [inst, hours] as const;
   }));
   /**
-   * The hours read in this import, those of them whose file held footprint minutes, where each market's record begins in them
-   * (`recordedFrom`), and the service's stretches waiting to join the page's coverage.
+   * The hours read in this visit, those of them whose file held footprint minutes, where each market's record begins in them
+   * (`recordedFrom`), and the service's stretches waiting to join the page's coverage. `tradesRead`: over what the hours' trades were taken
+   * (`HistoryRows.read`). An hour read while it was under way was taken up to that minute, and a file read later names its stretch over the
+   * whole of it: without this, what a page slept through would count as recorded before it was read, and be passed over as held.
    */
-  const hoursRead = new Set<number>(), footprintHours = new Set<number>(), recordStart = new Map<string, number>(), pendingCover: CoverageRow[] = [];
+  const hoursRead = new Set<number>(), footprintHours = new Set<number>(), recordStart = new Map<string, number>(), pendingCover: CoverageRow[] = [], tradesRead: { from: number; to: number }[] = [];
   const footprintAt = new Map<string, number>();
   footprintRows.forEach((row, i) => footprintAt.set(`${row.inst}|${row.t}`, i));
   // Persistent index maps across imported hours so cold-start history import stays O(H) instead of rebuilding Maps over up to 16k rows per hour.
@@ -589,8 +592,11 @@ export async function openRecordings(name: string, since: number, canWrite: () =
    */
   const joinRows = (rows: HistoryRows, engine: EngineHolds | null): LateRows => {
     const incoming = engine ? { ...rows, footprint: onEngineStep(rows.footprint, engine) } : rows;
+    // A minute recorded whole since the page opened stays as it is: a page that slept reads its hour again, the minutes it was awake for too.
+    const others = <T extends { t: number }>(list: readonly T[], idOf: (row: T) => string): T[] => engine ? list.filter(row => !engine.recordedMinute(idOf(row), row.t)) : [...list];
+    const lateFootprint = others(incoming.footprint, row => row.inst), lateAbsorption = others(incoming.absorptionMinutes, m => m.id);
     // Flow: second by second, the fuller copy (as two tabs' copies of a minute are merged).
-    const newFlow: FlowMinuteRow[] = engine ? incoming.flow : [];
+    const newFlow: FlowMinuteRow[] = engine ? others(incoming.flow, row => row.inst) : [];
     if (!engine) {
       for (const row of incoming.flow) {
         const key = `${row.inst}|${row.t}`, i = flowAt.get(key), merged = fullerFlowMinute(i === undefined ? undefined : flowRows[i], row);
@@ -599,7 +605,8 @@ export async function openRecordings(name: string, since: number, canWrite: () =
         newFlow.push(merged);
       }
     }
-    if (incoming.flow.length) flow.save(incoming.flow, since);
+    const keptFlow = engine ? newFlow : incoming.flow;
+    if (keptFlow.length) flow.save(keptFlow, since);
     // Liquidations and open-interest readings the page does not hold (a liquidation is known by the venue's own facts).
     const newLiquidations: LiquidationRow[] = [];
     for (const row of incoming.liquidations) {
@@ -634,7 +641,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     // Footprint minutes on its step, the fuller copy, except a minute this page recorded whole and already held when it opened
     // (`planFootprint`).
     const newFootprint = engine
-      ? planFootprint(trade, incoming.footprint, () => undefined, key => { const at = key.lastIndexOf('|'); return engine.holdsFootprint(key.slice(0, at), Number(key.slice(at + 1))); })
+      ? planFootprint(trade, lateFootprint, () => undefined, key => { const at = key.lastIndexOf('|'); return engine.holdsFootprint(key.slice(0, at), Number(key.slice(at + 1))); })
       : planFootprint(trade, incoming.footprint, key => { const i = footprintAt.get(key); return i === undefined ? undefined : footprintRows[i]; }, key => footprintAtOpen.has(key));
     if (!engine) for (const row of newFootprint) {
       const key = `${row.inst}|${row.t}`, i = footprintAt.get(key);
@@ -643,7 +650,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     if (newFootprint.length) footprint.save(newFootprint, since);
     // Absorption minutes where this page did not record the whole minute, with their groups (`planAbsorption`). The page's own groups of
     // such a minute, found in a part of it, go first: no group is counted twice.
-    const absorbed = planAbsorption(trade, incoming.absorptionMinutes, incoming.absorption);
+    const absorbed = planAbsorption(trade, lateAbsorption, incoming.absorption);
     if (absorbed.size) {
       // What the recorder opens with (the last two hours) is changed the same way; the older part is laid over the store (`overlay`).
       if (!engine) {
@@ -677,6 +684,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     // The service's stretches of trade coverage join the page's own where its footprint minutes were taken (`planCoverage`), only over the
     // hours read in this import (`clipCoverage`). A stretch is written again as it grows (its start is its key): the longest copy stays.
     if (incoming.hour !== null) { hoursRead.add(incoming.hour); if (incoming.footprint.length) footprintHours.add(incoming.hour); }
+    if (incoming.hour !== null && incoming.footprint.length) tradesRead.push({ from: Math.max(incoming.hour, incoming.read?.from ?? incoming.hour), to: Math.min(incoming.hour + HOUR, incoming.read?.to ?? Infinity) });
     for (const [inst, t] of recordedFrom(incoming, trade.steps)) recordStart.set(inst, Math.min(t, recordStart.get(inst) ?? Infinity));
     pendingCover.push(...planCoverage(trade, incoming));
     // An hour counts when its own file held footprint minutes and the page has the hour after it too (a minute's rows can be written into the
@@ -685,7 +693,8 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     const known = new Set([...hoursRead, ...importedHours()]), now = Date.now();
     const holds = (hour: number, inst: string): boolean => footprintHours.has(hour) && (known.has(hour + HOUR) || hour + 2 * HOUR > now || heldHours.get(inst)?.has(hour + HOUR) === true);
     const newCover: CoverRow[] = [];
-    for (const row of clipCoverage(pendingCover, holds, inst => recordStart.get(inst))) {
+    const taken = union(tradesRead, -Infinity, Infinity);
+    for (const row of clipCoverage(pendingCover, holds, inst => recordStart.get(inst)).flatMap(whole => taken.flatMap(([from, to]) => clipStretch(whole, from, to) ?? []))) {
       const key = `${row.inst}|${row.metric}|${row.from}`, i = coverAt.get(key);
       if (i !== undefined && coverRows[i]!.to >= row.to) continue;
       const stored: CoverRow = { ...row, t: row.to };

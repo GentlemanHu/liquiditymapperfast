@@ -21,6 +21,8 @@ export interface HistoryRows {
   footprint: FootprintMinuteRow[]; absorption: AbsorptionGroup[]; absorptionMinutes: AbsorptionMinute[];
   /** The hour of the file they came from (null: none). */
   hour: number | null;
+  /** Over which of its trades were taken (`within`; not said: the whole hour): no more of the hour counts as recorded by them. */
+  read?: { from: number; to: number };
 }
 export const noRows = (): HistoryRows => ({ flow: [], liquidations: [], oi: [], prints: [], coverage: [], footprint: [], absorption: [], absorptionMinutes: [], hour: null });
 const finite = (...v: number[]): boolean => v.every(Number.isFinite);
@@ -545,14 +547,17 @@ export function clipCoverage(rows: readonly CoverageRow[], holds: (hour: number,
   return out;
 }
 
-/** The rows of [since, before): the minute under way is the page's own (its trades arrive live), and a stretch of coverage is cut at it. */
-export function within(rows: HistoryRows, since: number, before: number): HistoryRows {
+/**
+ * The rows of [since, before): the minute under way is the page's own (its trades arrive live), and a stretch of coverage is cut at it.
+ * `tradesFrom`: where the footprint minutes and large trades begin that the file was decoded with (`decodeHour`).
+ */
+export function within(rows: HistoryRows, since: number, before: number, tradesFrom = -Infinity): HistoryRows {
   const inside = (t: number): boolean => t >= since && t < before;
   return {
     flow: rows.flow.filter(r => inside(r.t)), liquidations: rows.liquidations.filter(r => inside(r.t)), oi: rows.oi.filter(r => inside(r.t)), prints: rows.prints.filter(r => inside(r.t)),
     footprint: rows.footprint.filter(r => inside(r.t)), absorptionMinutes: rows.absorptionMinutes.filter(r => inside(r.t)),
     absorption: rows.absorption.filter(r => inside(Math.floor(r.t0 / COLUMN_MS) * COLUMN_MS)), hour: rows.hour,
-    coverage: rows.coverage.flatMap(r => clipStretch(r, since, before) ?? []),
+    coverage: rows.coverage.flatMap(r => clipStretch(r, since, before) ?? []), read: { from: Math.max(since, tradesFrom), to: before },
   };
 }
 

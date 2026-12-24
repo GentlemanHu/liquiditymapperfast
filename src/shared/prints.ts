@@ -208,6 +208,9 @@ export class PrintStream {
     return committed.length;
   }
 
+  /** How many prints it holds in memory. */
+  get rowsHeld(): number { return this.#recent.length; }
+
   /**
    * Prints recorded elsewhere that came in while this stream runs, in its store already (`DepthRecorder.adopt`): their sums are added, and
    * those of the stretch memory answers for (from its oldest print on) join it. None is handed on as new. How many it took.

@@ -237,7 +237,7 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
     const worker = async (_: unknown, index: number): Promise<void> => {
       for (let turn = await next(index); turn; turn = await next(index)) {
         const { hour, tries } = turn;
-        let file: ReturnType<typeof decodeHour> = null, cache = '', status = 0;
+        let file: ReturnType<typeof decodeHour> = null, cache = '', status = 0, tradesFrom = -Infinity;
         reading++;
         try {
           const read = await readHour(hour);
@@ -248,7 +248,7 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
           // that fit, and every older one is taken light (trades with a hole in the middle would be half a history; the newest minutes are
           // the ones kept whole). A flow-only pass skips heavy records unread and drops columns and other rows at once.
           const cut = flowOnly ? { from: Infinity, work: 0 } : !bounded ? { from: -Infinity, work: 0 } : light || !buffer ? { from: Infinity, work: 0 } : tradesCut(buffer, Math.max(since, hour), before, work - spent);
-          file = buffer ? decodeHour(buffer, cut.from) : null;
+          file = buffer ? decodeHour(buffer, tradesFrom = cut.from) : null;
           buffer = null;
           if (file?.hour !== hour) file = null;
           if (file && flowOnly) file = { hour: file.hour, columns: [], rows: flowRowsOnly(file.rows) };
@@ -271,7 +271,7 @@ export function importHistory({ url, held, add, addRows, since, now, budgetMs = 
             for (const c of take) { held.samples.set(`${c.inst}|${c.column.t}`, c.column.n); if (!held.steps.has(c.inst)) held.steps.set(c.inst, c.step); }
             done.columns += add(take);
           }
-          if (addRows) { await nextTask(); done.rows += await addRows(within(file.rows, since, before)); }
+          if (addRows) { await nextTask(); done.rows += await addRows(within(file.rows, since, before, tradesFrom)); }
           done.hours++;
           // A sealed hour (the service answers it `immutable`; an hour still open, or a copy of it a cache kept, is not) will not change:
           // it is not read again (`Held.imported`). A flow-only pass leaves every hour unsealed so a later full read still takes it whole.

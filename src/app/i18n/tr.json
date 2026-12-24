@@ -599,7 +599,7 @@
  "Appearance": "Görünüm",
  "Theme": "Tema",
  "Keep screen on": "Ekranı açık tut",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "Bu sayfa açıkken ekranın kapanmasını engeller. Uykuya geçen bir ekran kaydı durdurur ve haritada o yerde bir boşluk kalır.",
+ "Stops the screen turning off while this page is open. A screen that sleeps stops the recording; when you come back, the page reads what it missed, unless History is off.": "Bu sayfa açıkken ekranın kapanmasını engeller. Uykuya geçen bir ekran kaydı durdurur; geri döndüğünüzde, Geçmiş kapalı değilse sayfa kaçırdığı kısmı okur.",
  "perpetual": "süresiz vadeli",
  "spot": "spot",
  "perp": "perp",

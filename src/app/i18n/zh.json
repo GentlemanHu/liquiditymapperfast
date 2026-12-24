@@ -589,7 +589,7 @@
  "Appearance": "外观",
  "Theme": "主题",
  "Keep screen on": "保持屏幕常亮",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "在此页面打开期间阻止屏幕关闭。屏幕休眠会中断录制，地图上就会出现一段空白。",
+ "Stops the screen turning off while this page is open. A screen that sleeps stops the recording; when you come back, the page reads what it missed, unless History is off.": "在此页面打开期间阻止屏幕关闭。屏幕休眠会中断录制；你回来时，只要“历史”没有关闭，页面就会读取错过的部分。",
  "perpetual": "永续",
  "spot": "现货",
  "perp": "永续",

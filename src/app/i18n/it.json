@@ -603,7 +603,7 @@
  "Appearance": "Aspetto",
  "Theme": "Tema",
  "Keep screen on": "Tieni lo schermo acceso",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "Impedisce allo schermo di spegnersi mentre questa pagina è aperta. Uno schermo che va in stand-by interrompe la registrazione, e la mappa ha poi un vuoto dove era.",
+ "Stops the screen turning off while this page is open. A screen that sleeps stops the recording; when you come back, the page reads what it missed, unless History is off.": "Impedisce allo schermo di spegnersi mentre questa pagina è aperta. Uno schermo che va in stand-by interrompe la registrazione; quando torni, la pagina legge ciò che ha perso, a meno che Cronologia sia disattivata.",
  "perpetual": "perpetuo",
  "spot": "spot",
  "perp": "perp",

@@ -607,7 +607,7 @@
  "Appearance": "Оформление",
  "Theme": "Тема",
  "Keep screen on": "Не гасить экран",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "Не даёт экрану выключаться, пока эта страница открыта. Засыпающий экран останавливает запись, и на карте появляется разрыв.",
+ "Stops the screen turning off while this page is open. A screen that sleeps stops the recording; when you come back, the page reads what it missed, unless History is off.": "Не даёт экрану выключаться, пока эта страница открыта. Засыпающий экран останавливает запись; когда вы вернётесь, страница прочитает пропущенное, если «История» не выключена.",
  "perpetual": "перпетуал",
  "spot": "спот",
  "perp": "перп",

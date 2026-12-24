@@ -589,7 +589,7 @@
  "Appearance": "화면 모양",
  "Theme": "테마",
  "Keep screen on": "화면 켜 두기",
- "Stops the screen turning off while this page is open. A screen that sleeps stops the recording, and the map then has a gap where it was.": "이 페이지가 열려 있는 동안 화면이 꺼지지 않게 합니다. 화면이 잠들면 기록이 멈추고, 지도에는 그만큼 빈 구간이 생깁니다.",
+ "Stops the screen turning off while this page is open. A screen that sleeps stops the recording; when you come back, the page reads what it missed, unless History is off.": "이 페이지가 열려 있는 동안 화면이 꺼지지 않게 합니다. 화면이 잠들면 기록이 멈춥니다. 돌아오면 설정의 '기록'이 꺼져 있지 않은 한 페이지가 놓친 구간을 읽어 옵니다.",
  "perpetual": "무기한",
  "spot": "현물",
  "perp": "무기한",
