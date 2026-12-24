@@ -581,7 +581,8 @@ html[data-layout="phone-landscape"] .pane.sizes .pane-head .readout { order: 1; 
 /* The handle between the map and the pane: a sheet-style pill that drags to resize. */
 .dock-grip { display: none; }
 html[data-layout^="phone"] main:not([data-tab="map"]) > .dock-grip { display: grid; place-items: center; order: 1; flex: 0 0 20px; position: relative; z-index: 6; background: var(--panel); border-top: 1px solid var(--line); touch-action: none; cursor: row-resize; }
-.dock-grip::before { content: ""; position: absolute; inset: -12px 0; }
+/* Its reach is over the map alone: under it stand the pane's keys (pane-head.ts), which it lay over with 12 px of theirs. */
+.dock-grip::before { content: ""; position: absolute; inset: -14px 0 0; }
 .dock-grip i { width: 40px; height: 4px; background: color-mix(in srgb, var(--text) 26%, transparent); transition: background .12s, width .12s; }
 .dock-grip.active i { background: var(--ui); width: 56px; }
 
@@ -591,6 +592,9 @@ html[data-layout^="phone"] .dock { display: flex; background: var(--panel); bord
 .dock-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 5px 2px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 1.1; }
 .dock-tab[hidden] { display: none; }
 .dock-tab svg { width: 22px; height: 22px; flex: none; }
+/* More wears the icon and the name of its tab that is open (dock.ts `#wearMore`), its own three dots small at the corner. */
+.dock-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.dock-face > svg.dock-dots { position: absolute; left: calc(50% + 12px); top: -3px; width: 13px; height: 13px; }
 .dock-tab.on { background: transparent; color: var(--text); }
 .dock-tab.on svg { color: var(--ui); }
 /* The mark under the open tab slides to the one chosen (dock.ts `ink`): the top of its button upright, its edge on the rail. */
@@ -938,7 +942,7 @@ html[data-layout="phone-landscape"] main:not([data-tab="map"]) .pane.heat { grid
 html[data-layout="phone-landscape"] main:not([data-tab="map"]) > .dock-grip { display: grid; grid-column: 2; grid-row: 1; flex: none; border-top: 0; border-left: 1px solid var(--line); cursor: col-resize; }
 html[data-layout="phone-landscape"] .dock-grip i { width: 4px; height: 40px; }
 html[data-layout="phone-landscape"] .dock-grip.active i { width: 4px; height: 56px; }
-html[data-layout="phone-landscape"] .dock-grip::before { inset: 0 -12px; }
+html[data-layout="phone-landscape"] .dock-grip::before { inset: 0 0 0 -14px; }
 html[data-layout="phone-landscape"] main[data-tab="book"] .pane.ladder:not([hidden]),
 html[data-layout="phone-landscape"] main[data-tab="depth"] .pane.depth:not([hidden]),
 html[data-layout="phone-landscape"] main[data-tab="oi"] .pane.oi:not([hidden]),

@@ -3,6 +3,7 @@ import { layoutMode, onLayoutMode, type LayoutMode } from './device.ts';
 import type { AppState } from './store.ts';
 import { t } from './i18n.ts';
 import type { MorePane } from './pane-on.ts';
+import { plateShows, usePlate } from './pane-head.ts';
 
 /**
  * The phone's tab bar. Most tabs keep the map on screen and pick which one other pane sits beside it (below in portrait, to the right
@@ -12,7 +13,8 @@ import type { MorePane } from './pane-on.ts';
  * The bar's tabs are the four anyone needs and **More** (Karl, 2026-12-23), a tray over the bar with the others: Depth, OI, Delta, L/S, Stats and the
  * Tape, open in two taps. They were off until switched on in Settings, which took four or five and was how nobody found them. Switched on there, a
  * pane has a tab of its own as it always had, and is not under More; any other tab exists only while its pane is switched on.
- * A handle between the map and the pane resizes it, and the size is remembered per tab and orientation. A tab with no share in the
+ * A handle between the map and the pane resizes it, and the size is remembered per tab and orientation. Held upright it is the pane's plate too
+ * (pane-head.ts): the name at its left, what is counted at its right; and a drag on the pane's answer resizes as the handle does. A tab with no share in the
  * orientation (`DEFAULT_SHARE`) has no map beside it: it fills the area, so it has no handle. The Tape and the Flow view fill it both
  * ways, and so do the Book and Liq held upright (twice the price rows for the Book, Karl 2026-10-26); held sideways they stay beside the
  * map.
@@ -127,14 +129,18 @@ export const clampSize = (px: number, available: number, axis: Axis): number => 
 
 export class Dock {
   readonly root = el('nav', { class: 'dock', role: 'tablist', ariaLabel: t('Panels') });
-  /** The handle between the map and the pane; `<main>` holds it so the stylesheet can place it between them. */
-  readonly grip = el('div', { class: 'dock-grip', role: 'separator', ariaLabel: t('Resize the panel'), tip: t('Drag to resize the panel. Double-tap to reset it.') }, el('i'));
+  /** The handle between the map and the pane; `<main>` holds it so the stylesheet can place it between them. Its words are the open pane's (pane-head.ts). */
+  readonly #name = el('b', { class: 'ph-name' });
+  readonly #scope = el('span', { class: 'ph-scope' });
+  readonly grip = el('div', { class: 'dock-grip', role: 'separator', ariaLabel: t('Resize the panel'), tip: t('Drag to resize the panel. Double-tap to reset it.') }, this.#name, el('i'), this.#scope);
   /** The mark under the open tab (the top of its button upright, its edge on the rail): it slides to the tab chosen instead of jumping. */
   readonly ink = el('i', { class: 'dock-ink', ariaHidden: 'true' });
   /** More: the tray of the tabs the bar has no button for, over the bar (beside the rail held sideways), and what dims the page behind it. */
   readonly tray = el('div', { class: 'dock-tray', role: 'group', ariaLabel: t('More'), hidden: true });
   readonly veil = el('div', { class: 'dock-veil', hidden: true });
   #more = el('button', { type: 'button', class: 'dock-tab dock-more', ariaHasPopup: 'true', ariaExpanded: 'false', tip: t('More views: depth, open interest, delta, long/short, statistics and the tape.'), onclick: () => this.#openMore(this.tray.hidden) });
+  /** What More wears: its three dots, or the icon and the name of its tab that is open, the dots small beside them. */
+  #moreFace = el('span', { class: 'dock-face' });
   #tiles = new Map<DockTab, HTMLButtonElement>();
   /** The tabs with a button of their own in the bar, as last told (`sync`). */
   #own: ReadonlySet<DockTab> = new Set();
@@ -160,9 +166,10 @@ export class Dock {
       tile.append(el('span', {}, el('b', { textContent: spec.more.name }), el('small', { textContent: spec.more.what })));
       this.#tiles.set(spec.id, tile); this.tray.append(tile);
     }
-    this.#more.insertAdjacentHTML('afterbegin', MORE_ICON); this.#more.append(el('span', { textContent: t('More') }));
+    this.#more.append(this.#moreFace); this.#wearMore(null);
     this.root.append(this.#more, this.ink);
     main.append(this.grip);
+    usePlate({ name: this.#name, scope: this.#scope, grip: this.grip, drag: (event, from) => this.#drag(event, from) });
     this.#bindGrip(); this.#bindMore();
     onLayoutMode(() => { this.#openMore(false); this.#size(); this.#moveInk(false); });
     // The bar's own size changes with the window, the tabs shown and the language (a longer word), and the mark follows the button it is under.
@@ -183,6 +190,16 @@ export class Dock {
     for (const [id, tile] of this.#tiles) tile.hidden = !more.has(id);
     this.#more.hidden = !more.size;
     this.#apply(resolveTab(this.#wanted ?? DEFAULT_TAB, show));
+  }
+
+  /** More says which of its tabs is open: that tab's icon and name in place of its own, its three dots kept above them. */
+  #wearMore(tab: DockTab | null): void {
+    const spec = DOCK_TABS.find(s => s.id === tab), key = spec?.id ?? '';
+    if (this.#moreFace.dataset.tab === key) return;
+    this.#moreFace.dataset.tab = key;
+    this.#moreFace.innerHTML = spec ? `${spec.icon}${MORE_ICON.replace('<svg ', '<svg class="dock-dots" ')}` : MORE_ICON;
+    this.#moreFace.append(el('span', { textContent: spec?.label ?? t('More') }));
+    this.#more.ariaLabel = spec?.more ? `${t('More')}: ${spec.more.name}` : t('More');
   }
 
   /** Open More's tray, or put it away. It stands on the bar's edge: over it upright, beside the rail held sideways. */
@@ -227,11 +244,11 @@ export class Dock {
   #apply(tab: DockTab): void {
     for (const [id, button] of this.#buttons) { const on = id === tab; button.classList.toggle('on', on); button.setAttribute('aria-selected', String(on)); }
     for (const [id, tile] of this.#tiles) { const on = id === tab; tile.classList.toggle('on', on); tile.setAttribute('aria-pressed', String(on)); }
-    this.#more.classList.toggle('on', this.#fromMore(tab));
+    this.#more.classList.toggle('on', this.#fromMore(tab)); this.#wearMore(this.#fromMore(tab) ? tab : null);
     this.main.dataset.tab = tab;
     this.#size();
     const changed = tab !== this.#tab;
-    this.#tab = tab; this.#moveInk(changed);
+    this.#tab = tab; this.#moveInk(changed); plateShows(tab);
     if (changed) this.onChange(tab);
   }
 
@@ -272,20 +289,21 @@ export class Dock {
       const now = event.timeStamp;
       if (now - lastTap < 350) { delete this.#sizes[this.#key()]; this.#persist(); this.#size(); lastTap = 0; return; }
       lastTap = now;
-      this.grip.setPointerCapture(event.pointerId); this.grip.classList.add('active');
-      const axis = this.#axis(), rect = this.main.getBoundingClientRect();
-      const move = (e: PointerEvent): void => {
-        const available = axis === 'portrait' ? rect.height : rect.width;
-        const px = axis === 'portrait' ? rect.bottom - e.clientY : rect.right - e.clientX;
-        this.#sizes[this.#key()] = clampSize(px - GRIP / 2, available, axis); this.#size();
-      };
-      const done = (): void => {
-        this.grip.classList.remove('active');
-        this.grip.removeEventListener('pointermove', move); this.grip.removeEventListener('pointerup', done); this.grip.removeEventListener('pointercancel', done);
-        this.#persist();
-      };
-      this.grip.addEventListener('pointermove', move); this.grip.addEventListener('pointerup', done); this.grip.addEventListener('pointercancel', done);
+      this.#drag(event, this.grip);
     });
+  }
+  /** Follow a finger that resizes from `from` (the handle, or a pane's answer): the pane's edge keeps its distance from it, so nothing jumps under it. */
+  #drag(event: PointerEvent, from: HTMLElement): void {
+    from.setPointerCapture(event.pointerId); this.grip.classList.add('active');
+    const axis = this.#axis(), rect = this.main.getBoundingClientRect(), grip = this.grip.getBoundingClientRect(), upright = axis === 'portrait';
+    const off = upright ? event.clientY - grip.top : event.clientX - grip.left, available = upright ? rect.height : rect.width;
+    const move = (e: PointerEvent): void => { this.#sizes[this.#key()] = clampSize((upright ? rect.bottom - e.clientY : rect.right - e.clientX) + off - GRIP, available, axis); this.#size(); };
+    const done = (): void => {
+      this.grip.classList.remove('active');
+      from.removeEventListener('pointermove', move); from.removeEventListener('pointerup', done); from.removeEventListener('pointercancel', done);
+      this.#persist();
+    };
+    from.addEventListener('pointermove', move); from.addEventListener('pointerup', done); from.addEventListener('pointercancel', done);
   }
   #persist(): void { try { window.localStorage.setItem(SIZE_KEY, JSON.stringify(this.#sizes)); } catch { /* storage unavailable */ } }
 }

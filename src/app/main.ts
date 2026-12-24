@@ -150,6 +150,7 @@ import { ViewSwitch, asksForMacro } from './macro/switch.ts';
 import './chrome/panels.css';
 import './chrome/dialogs.css';
 import './chrome/panes.css';
+import './pane-head.css';
 import './chrome/studio.css';
 import './chrome/studio-preview.css';
 import { onNicknames } from './trader-names.ts';
