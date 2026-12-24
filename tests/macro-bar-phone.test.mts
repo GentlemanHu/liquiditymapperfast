@@ -1,5 +1,6 @@
 // The coin on a phone's bar: the phone's own list, unseen, over the live view's coin key, which says the coin that is shown.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { FakeElement, FakePage } from './fake-dom.mts';
 import { startDevice } from '../src/app/device.ts';
@@ -70,4 +71,9 @@ test('the order on a phone keeps every pin, once, the others as they were', () =
 test('a phone opens on the last eight years where there are more; a tablet, a computer and a young coin on all there is', () => {
   const year = 365.25; assert.equal(opensOn(16 * year, true), 8); assert.equal(opensOn(9 * year, true), 8); assert.equal(opensOn(6 * year, true), 'all'); assert.equal(opensOn(8 * year, true), 'all', 'the same view, so the key for all of it is the one lit');
   assert.equal(opensOn(16 * year, false), 'all'); assert.equal(opensOn(0, true), 'all');
+});
+
+test('the knob ends where the view opens: the way in from Live is no other door', () => {
+  const turn = readFileSync('src/app/macro/switch.ts', 'utf8'), enter = turn.slice(turn.indexOf('async #enter('), turn.indexOf('async #leave('));
+  assert.match(enter, /page\.begin\(MS\)/); assert.doesNotMatch(enter, /chart\.(go|fit|last)\(/, 'a stretch of its own would pass over the one a phone opens on');
 });

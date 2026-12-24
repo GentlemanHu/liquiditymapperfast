@@ -255,7 +255,7 @@ export class MacroPage {
     const file = await loadPrices(coin); if (this.#coin !== coin) return;
     if (!file) { toast(t('The price history of {coin} could not be loaded.', { coin })); return; }
     this.#file = file; this.chart.decimals = file.decimals; this.#fresh = false; this.#setDays(file.days);
-    this.#begin(0);
+    this.begin(0);
     this.#want(); this.#restLater(1800);
     void newerDays(coin, file.days).then(newer => { if (this.#coin === coin) { this.#fresh = true; this.#setDays(newer); } });
   }
@@ -454,8 +454,8 @@ export class MacroPage {
 
   // ---- gestures and choices --------------------------------------------------------------------------------------------------------
 
-  /** The stretch of time the view opens on (bar.ts). */
-  #begin(ms: number): void { this.span(opensOn(this.#cut.n, isHandset()), ms); }
+  /** The stretch of time the view opens on (bar.ts): on a coin's first look, after the knob is turned (switch.ts), and when everything is sent home. */
+  begin(ms: number): void { this.span(opensOn(this.#cut.n, isHandset()), ms); }
   span(to: SpanChoice, ms = 520): void { if (to === 'all') this.chart.fit(ms); else this.chart.last(to, ms); }
   spanNow(): SpanChoice | null {
     const v = this.chart.view, w = this.chart.whole, span = v.t1 - v.t0, near = (a: number, b: number): boolean => Math.abs(a - b) < span * 0.03;
@@ -493,7 +493,7 @@ export class MacroPage {
   get moved(): boolean { return !this.chart.auto || this.chart.lines.some(l => !l.ghost && l.by !== l.home) || this.chart.strips.some(s => s.id in this.settings.state.tall); }
   /** The chart as it opens: every line and strip in its own place, the prices following the candles, the stretch of time it opens on. What is drawn and what is on stays. */
   reset(): void {
-    const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide(own); this.#begin(520);
+    const was = this.#places, own: Moved = { by: {}, tall: {} }, sent = !samePlaces(was, own), { t0, t1, p0, p1 } = this.chart.view, { auto } = this.chart; this.#glide(own); this.begin(520);
     toast(t('Every line is back in place, and the chart is back to how it opens. Your drawings are unchanged.'), { action: { label: t('Undo'), run: () => { if (sent) this.#moves.back(this.drawing.draw.list()); this.#glide(was, true); const v = this.chart.view; this.chart.go(t0, t1, 0); v.p0 = p0; v.p1 = p1; this.chart.auto = auto; this.chart.invalidate(); this.#say(); } } });
   }
   /** Whether Undo would take back a move of a line or a strip, which it does where that came after the last drawing; and doing so. */

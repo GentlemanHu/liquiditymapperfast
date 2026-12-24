@@ -90,7 +90,7 @@ export class ViewSwitch {
     if (!moves) { await ready; void page.tour.landed(); return; }
     // The live view stays on top while the history loads (a moment, the first time), then shrinks into it.
     await Promise.race([ready, new Promise(done => window.setTimeout(done, 2500))]); if (page.chart.days.n && !this.#wish) this.#turn('macro');
-    if (page.chart.days.n && !page.folded) { const whole = page.chart.whole, start = over(page, from); page.chart.view.t0 = start.t0; page.chart.view.t1 = start.t1; page.chart.go(whole.t0, whole.t1, MS); await this.#move(page, from); }
+    if (page.chart.days.n && !page.folded) { const start = over(page, from); page.chart.view.t0 = start.t0; page.chart.view.t1 = start.t1; page.begin(MS); await this.#move(page, from); }
     this.#settle(); void page.tour.landed();
   }
   /** True where the page itself opens again, on another coin. */
