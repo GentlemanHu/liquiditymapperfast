@@ -197,7 +197,7 @@ export class Truth {
   /** The ten days from 2012 to 2023 on which the most silence ended for every coin there was; whether the price stood lower thirty days after a day, and on how many of a hundred days of those years. */
   get loudest(): readonly number[] { return this.#keep('loudest', () => this.#counted().sort((a, b) => this.ended(b) / this.coins(b) - this.ended(a) / this.coins(a)).slice(0, 10).sort((a, b) => a - b)); }
   lowerLater(day: number): boolean { return this.close(day + 30) < this.close(day); }
-  get lowerAfter(): number { return this.#keep('lower after', () => { const all = this.#counted(); return 100 * all.filter(i => this.lowerLater(i)).length / all.length; }); }
+  get lowerAfter(): number { return this.#keep('lowerAfter', () => { const all = this.#counted(); return 100 * all.filter(i => this.lowerLater(i)).length / all.length; }); }
   #counted(): number[] { const from = this.at('2012-01-01'); return Array.from({ length: this.at(COUNTED) - 30 - from + 1 }, (_, i) => from + i); }
   /** The same date ten years before a day; and the average sticker of the coins that have moved since then, on every day from the start of 2023 on. */
   tenBefore(day: number): number { const d = new Date(this.time(day)); return Math.round((Date.UTC(d.getUTCFullYear() - 10, d.getUTCMonth(), d.getUTCDate()) - this.days.from) / DAY); }
