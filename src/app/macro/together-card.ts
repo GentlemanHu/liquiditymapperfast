@@ -4,7 +4,7 @@ import { isCoarse } from '../device.ts';
 import { heading, note, openPanel } from '../ui.ts';
 import { OFF_BY, RUNS_ON, TOO_ROUGH, UNTOLD } from './ahead.ts';
 import { DAY } from './candles.ts';
-import { GreatDays, publishedLong, recordOf, toggle } from './cards.ts';
+import { PastPicture, publishedLong, recordOf, standsWords, toggle } from './cards.ts';
 import { INDICATORS, groupName, indicator, leansOf } from './catalog.ts';
 import { dayWords, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
@@ -41,7 +41,7 @@ class Recipe {
   #words(): void {
     const i = indicator(this.#near), r = i ? this.page.ready(i.id) : null; this.said.disabled = !r; if (!i || !r) { this.said.textContent = isCoarse() ? t('Each mark is one signal. Touch it for its name.') : t('Each mark is one signal. Point at it for its name.'); return; }
     const day = knownDay(r.made.read, this.page.day), v = r.made.read[day]!, place = r.place[day]!;
-    this.said.replaceChildren(el('b', { textContent: i.name() }), ` ${Number.isFinite(v) ? i.say(v) : '–'}${Number.isFinite(place) ? `, ${t('higher than {share} of the days before', { share: shareText(place) })}` : ''}${leansOf(i.id) < 0 ? ` (${t('high means the price is low, so it is turned round')})` : ''}`);
+    this.said.replaceChildren(el('b', { textContent: i.name() }), ` ${Number.isFinite(v) ? i.say(v) : '–'}${Number.isFinite(place) ? `, ${standsWords(r, day)}` : ''}${leansOf(i.id) < 0 ? ` (${t('high means the price is low, so it is turned round')})` : ''}`);
   }
   turn(): void {
     const { page } = this, now = page.allOn(), inks = heatInks(page.palette); this.root.classList.toggle('none', !now); if (!now) return;
@@ -57,19 +57,19 @@ class Recipe {
 
 /** The pop-up of all signals: the recipe, where the reading has been, how much the four agree, and what it is worth. */
 export function openAll(page: MacroPage, at: HTMLElement): void {
-  let off = (): void => {}, wait = 0; page.want(TOGETHER);
-  openPanel(at, { title: ALL_SIGNALS.name(), width: 480, align: 'left', stays: true, onClose: () => { off(); window.clearInterval(wait); } }, (_tools, body) => {
-    const recipe = new Recipe(page), dial = new AllDial('card'), said = el('p', { class: 'mc-said' }), words = el('span', {}), spark = el('canvas', { class: 'mc-spark big' }), great = new GreatDays(page, spark), agree = note(''), record = el('div', { class: 'mc-record' }); let seen = '';
+  let off = (): void => {}, wait = 0; const past = new PastPicture(page); page.want(TOGETHER);
+  openPanel(at, { title: ALL_SIGNALS.name(), width: 480, align: 'left', stays: true, onClose: () => { off(); window.clearInterval(wait); past.close(); } }, (_tools, body) => {
+    const recipe = new Recipe(page), dial = new AllDial('card'), said = el('p', { class: 'mc-said' }), words = el('span', {}), agree = note(''), record = el('div', { class: 'mc-record' }); let seen = '';
     said.append(el('span', { class: 'mc-said-dial' }, dial.root as unknown as Node), words); const votes = { neither: 0, curve: 0, twice: 0, votes: 0 }; for (const i of INDICATORS) votes[voteOf(i)]++;
     const fill = (): boolean => {
       const r = page.make(TOGETHER), now = page.allOn(), { look } = page, key = `${r ? page.days.n : 0}|${now?.day}|${now?.read}|${look.face}|${look.light}|${look.back}|${page.palette.label}`; if (key === seen) return !!r; const first = !seen.startsWith(String(page.days.n)); seen = key;
       recipe.turn(); dial.turn(look, now, look.back ? page.allOn(look.back) : null); if (!r) { words.textContent = t('Loading its past…'); return false; }
       if (!now) { words.textContent = t('On this day not all four had a year behind them.'); agree.textContent = ''; return true; }
-      words.replaceChildren(el('b', { textContent: t('{n} of 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${t('higher than {share} of the days before', { share: shareText(now.place) })}` : ''}`);
+      words.replaceChildren(el('b', { textContent: t('{n} of 100', { n: hundred(now.read) }) }), ` ${dayWords(page.allDays.from + now.day * DAY)}${Number.isFinite(now.place) ? ` · ${standsWords(r, now.day)}` : ''}`);
       const span = spanOn(page.votes!, now.day)!; agree.textContent = `${t('On this day the four lie between {low} ({lowName}) and {high} ({highName}), closer together than on {share} of the days before.', { low: hundred(span.from), lowName: groupName(span.low), high: hundred(span.to), highName: groupName(span.high), share: shareText(span.closer) })} ${t('Four votes are hardly more than one opinion, though: all of them are made with the same price, and they mostly rise and fall together.')}`;
-      great.fill(r, now.day); if (first) record.replaceChildren(...recordOf(r, page)); return true;
+      past.fill(r, now.day); if (first) record.replaceChildren(...recordOf(r, page)); return true;
     };
-    body.append(el('p', { class: 'mc-asks', textContent: ALL_SIGNALS.asks() }), recipe.root, recipe.said, said, el('div', { class: 'mc-choices' }, toggle(t('Draw it'), page.settings.state.on.includes(TOGETHER), on => page.setOn(TOGETHER, on))), note(t('Drawn, it has a row for each of its {n} signals under it, in the colour of the scale’s top where the price stood high by that signal and of its foot where it stood low. A row is thin until the day its signal was published, for nobody could read it before. Point at a row, and the price above turns to its colours.', { n: VOTERS.length })), spark, great.root, heading(t('How much they agree')), agree, heading(t('How it is made')), note(ALL_SIGNALS.how()),
+    body.append(el('p', { class: 'mc-asks', textContent: ALL_SIGNALS.asks() }), recipe.root, recipe.said, said, past.root, el('div', { class: 'mc-choices' }, toggle(t('Draw it'), page.settings.state.on.includes(TOGETHER), on => page.setOn(TOGETHER, on))), note(t('Drawn, it has a row for each of its {n} signals under it, in the colour of the scale’s top where the price stood high by that signal and of its foot where it stood low. A row is thin until the day its signal was published, for nobody could read it before. Point at a row, and the price above turns to its colours.', { n: VOTERS.length })), heading(t('How much they agree')), agree, heading(t('How it is made')), note(ALL_SIGNALS.how()),
       note(`${t('{n} of the {all} indicators have a vote.', { n: VOTERS.length, all: INDICATORS.length })} ${tn(votes.curve, '{n} curve has none: it was fitted to the past it would judge.', 'The {n} curves have none: they were fitted to the past they would judge.')} ${t('{twice} are another one under a second name, and {neither} say nothing of the price by themselves.', { twice: votes.twice, neither: votes.neither })}`),
       heading(t('What if')), note(t('Point right of today, at a price on the chart, and every row runs on until that day, as if the price went there in equal steps; the reading and its gauge go with them. Point there in the strip instead: in the line at the top the height is a reading, and the chart shows its price; on a row it is the nearest price at which that signal would be among its lowest or its highest. Press to keep it, and pull its ring.')),
       note(`${t('This was tried on the days of 2014 to 2023, given the price that came. After {days} days the reading of all was within {half} points half of the time and within {most} nine times of ten; after {later} days within {half2} and {most2}.', { days: OFF_BY.days[0], half: OFF_BY.half[0], most: OFF_BY.most[0], later: OFF_BY.days[1], half2: OFF_BY.half[1], most2: OFF_BY.most[1] })} ${t('{n} of the {all} rows run on. {untold} follow from what people do with their coins, and no price tells that; {rough} came out too far off to be shown by themselves.', { n: RUNS_ON.size, all: VOTERS.length, untold: UNTOLD.size, rough: TOO_ROUGH.size })}`),

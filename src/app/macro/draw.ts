@@ -245,7 +245,7 @@ export class MacroDraw {
 
   openList(at: HTMLElement): void {
     this.#fly.close();
-    const panel = openPanel(at, { title: t('Drawings on {coin}', { coin: this.page.coin }), width: 340, stays: true, onClose: () => { this.#listOpen = null; this.draw.hover = null; this.page.chart.invalidateOver(); } }, (tools, body) => this.#listInto(tools, body)); this.#listOpen = panel; this.beside(panel, at);
+    const panel = openPanel(at, { title: t('Drawings on {coin}', { coin: this.page.coin }), width: 390, stays: true, onClose: () => { this.#listOpen = null; this.draw.hover = null; this.page.chart.invalidateOver(); } }, (tools, body) => this.#listInto(tools, body)); this.#listOpen = panel; this.beside(panel, at);
   }
   #listInto(tools: HTMLElement, body: HTMLElement): void {
     const { draw, page } = this, s = page.settings.state.draw, all = [...draw.list()].reverse(), set = (patch: Partial<typeof s>): void => page.settings.set({ draw: { ...page.settings.state.draw, ...patch } });
