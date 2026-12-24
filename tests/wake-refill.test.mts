@@ -26,11 +26,25 @@ const turn = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
 
 /** The service's answers at `now`, as it writes them: a minute is in its hour's file a while after it has ended, and the file is sealed once the next hour has begun. */
 const LAG = 20_000;
-function answered(files: readonly HourOf[], now: number, url: string) {
+/**
+ * The open hour's part written over [from, to): what a minute sums up is written 8 s after its end, a trade at once, and the stretches of
+ * coverage stand in every part.
+ */
+function partOf(file: HourOf, from: number, to: number, before: number): ArrayBuffer {
+  const minute = (t: number): boolean => t < before && t + MIN + 8_000 >= from && t + MIN + 8_000 < to, trade = (t: number): boolean => t < before && t >= from && t < to, { rows } = file;
+  return hourFile(file.hour, file.columns.filter(c => minute(c.column.t)), {
+    ...within(rows, START - HOUR, before), flow: rows.flow.filter(r => minute(r.t)), oi: rows.oi.filter(r => minute(r.t)), footprint: rows.footprint.filter(r => minute(r.t)), absorptionMinutes: rows.absorptionMinutes.filter(r => minute(r.t)),
+    absorption: rows.absorption.filter(r => minute(Math.floor(r.t0 / MIN) * MIN)), prints: rows.prints.filter(r => trade(r.t)), liquidations: rows.liquidations.filter(r => trade(r.t)),
+  });
+}
+/** `cuts`: when the open hour's pieces are cut, from its start (none served when not said). */
+function answered(files: readonly HourOf[], now: number, url: string, cuts: readonly number[] = []) {
   const written = Math.floor((now - LAG) / MIN) * MIN, openHour = Math.floor(written / HOUR) * HOUR;
-  const say = (status: number, body: { json?: unknown; buffer?: ArrayBuffer; cache?: string }) => ({ ok: status === 200, status, headers: { get: (n: string) => n === 'cache-control' ? body.cache ?? null : null }, json: async () => body.json ?? null, arrayBuffer: async () => body.buffer ?? new ArrayBuffer(0) });
-  if (url.endsWith('/latest.json')) return say(200, { json: { v: 1, coin: 'BTC', first: START, last: openHour - HOUR, open: openHour, steps: Object.fromEntries(IDS.map(id => [id, STEP])), trades: IDS } satisfies HistoryLatest });
-  const hour = Number(url.slice(url.lastIndexOf('/') + 1, -4)), file = files.find(f => f.hour === hour);
+  const say = (status: number, body: { json?: unknown; buffer?: ArrayBuffer; cache?: string }) => ({ ok: status === 200, status, headers: { get: (n: string) => n === 'cache-control' ? body.cache ?? null : n === 'content-length' ? String(body.buffer?.byteLength ?? 0) : null }, json: async () => body.json ?? null, arrayBuffer: async () => body.buffer ?? new ArrayBuffer(0) });
+  const ready = cuts.map(cut => openHour + cut).filter(cut => cut <= now - LAG);
+  if (url.endsWith('/latest.json')) return say(200, { json: { v: 1, coin: 'BTC', first: START, last: openHour - HOUR, open: openHour, steps: Object.fromEntries(IDS.map(id => [id, STEP])), trades: IDS, ...(ready.length ? { pieces: { v: 1, ms: 600_000, n: ready.length } } : {}) } satisfies HistoryLatest });
+  const name = Number(url.slice(url.lastIndexOf('/') + 1, -4)), hour = Math.floor(name / HOUR) * HOUR, file = files.find(f => f.hour === hour), k = Math.floor((name - hour) / 600_000);
+  if (file && name > hour) return hour !== openHour || k > ready.length ? say(404, {}) : say(200, { buffer: name % 600_000 ? partOf(file, ready[k - 1]!, Infinity, written) : partOf(file, ready[k - 2] ?? -Infinity, ready[k - 1]!, written) });
   if (!file || hour > openHour) return say(404, {});
   return say(200, { buffer: hourFile(hour, file.columns.filter(c => c.column.t < written), within(file.rows, START - HOUR, written)), cache: hour < openHour ? 'public, max-age=31536000, immutable' : 'max-age=30' });
 }
@@ -41,6 +55,10 @@ interface Night {
   share?: number; hours?: number;
   /** The recordings it opened with reach up to here (its opening, when not said). */
   readTo?: number;
+  /** When it opened (`OPENED`, when not said), and whether it reads what the service had not written then (`Refill.opened`). */
+  opened?: number; closes?: boolean;
+  /** The open hour's pieces (`answered`). */
+  cuts?: readonly number[];
   /** How long an answer takes, and whether the line is down at a time. */
   takes?: number; down?: (now: number) => boolean;
   /** How far apart the loop's passes are outside the stretches slept (a hidden page's timers). */
@@ -53,9 +71,9 @@ interface Night {
   hold?: Promise<unknown>; last?: () => Promise<unknown>; venueHistory?: EngineOptions['historyFetch'];
 }
 /** A page opened at `OPENED` with the day before it, asleep over each of `sleeps`, looked at at `end`. */
-async function night(sleeps: readonly Stretch[], end: number, { files = service, share = Infinity, hours = DAY_HOURS, takes = 0, down = () => false, beat = () => 1_000, attached = OPENED + 3_000, readTo = OPENED, then = [], hold, last, venueHistory }: Night = {}) {
+async function night(sleeps: readonly Stretch[], end: number, { files = service, share = Infinity, hours = DAY_HOURS, takes = 0, down = () => false, beat = () => 1_000, opened = OPENED, closes = false, cuts, attached = opened + 3_000, readTo = opened, then = [], hold, last, venueHistory }: Night = {}) {
   const realNow = Date.now, globals = globalThis as { indexedDB?: unknown; IDBKeyRange?: unknown }, realDb = globals.indexedDB, realRange = globals.IDBKeyRange, info = console.info;
-  const clock = { now: OPENED }, db = database(), asked: string[] = [], words: [number, number][] = [], timers: { at: number; run: () => void }[] = [];
+  const clock = { now: opened }, db = database(), asked: string[] = [], words: [number, number][] = [], timers: { at: number; run: () => void }[] = [];
   let beside = 0, most = 0;
   const wait = (ms: number): Promise<void> => new Promise(resolve => timers.push({ at: clock.now + ms, run: resolve }));
   Object.assign(globalThis, { indexedDB: db.indexedDB, IDBKeyRange: keyRange }); console.info = () => {}; Date.now = () => clock.now;
@@ -69,16 +87,18 @@ async function night(sleeps: readonly Stretch[], end: number, { files = service,
       fetcher: async url => {
         if (down(clock.now)) throw new Error('offline');
         const manifest = url.endsWith('/latest.json');
-        asked.push(manifest ? 'latest' : new Date(Number(url.slice(url.lastIndexOf('/') + 1, -4))).toISOString().slice(11, 13));
+        const name = Number(url.slice(url.lastIndexOf('/') + 1, -4)), in10 = Math.floor(name % HOUR / 600_000);
+        asked.push(manifest ? 'latest' : new Date(name).toISOString().slice(11, 13) + (name % HOUR === 0 ? '' : name % 600_000 ? ` after ${in10}` : ` piece ${in10}`));
         if (manifest) most = Math.max(most, ++beside);
         if (takes) await wait(takes);
         await hold;
         if (manifest) beside--;
-        return answered(files, clock.now, url);
+        return answered(files, clock.now, url, cuts);
       },
     });
     let busy = false, handed = false;
     const watch = (): void => { busy = true; void refill.idle.then(() => { busy = false; }); };
+    if (closes) { refill.opened(opened); watch(); }
     engine.onMissed = (from, to) => { const taken = refill.missed(from, to); watch(); return taken; };
     /** Until what is being read waits for the clock, or nothing is read. */
     const settle = async (): Promise<void> => { while (handed && busy && !timers.length) await turn(); };
@@ -245,6 +265,68 @@ test('an order the service wrote into the hour after its own is kept when its ow
   assert.ok(moved[0]!.t >= START + HOUR - MIN, 'an order of the hour\'s last minute');
   eleven!.rows.prints.unshift(...moved);
   await agree(await night([[clockTime(10, 50, 7), clockTime(11, 12, 24)]], end, { files }), end, 'written an hour later');
+});
+
+test('a page that never slept reads the minutes the service had not written as it opened, once, and only the newest part of the hour', async () => {
+  const end = clockTime(10, 28), whole = await stayed(end), cuts = [10 * MIN + 5_000];
+  const opened = OPENED + 40_000, short = { opened, readTo: OPENED - MIN, cuts };
+  // Without it the minute it opened in stays short, and the one before empty.
+  const left = await night([], end, short);
+  assert.notEqual(difference(left.said.footprint, whole.said.footprint, true), null, 'what the test is about');
+  assert.deepEqual(left.asked, []);
+  for (const share of [Infinity, 1_000_000]) {
+    const page = await night([], end, { ...short, share, closes: true });
+    await agree(page, end, `a share of ${share}`);
+    assert.deepEqual(page.asked, ['latest', '10 after 1'], 'one question for the newest part');
+    assert.ok(page.words.length > 0, 'the page is told');
+  }
+  // A venue sends its last trades again as the page connects, a piece of a large order among them: each stands once.
+  const again: Night['then'] = [[OPENED + 1_000, ({ venues }) => { traded({ venues }, OPENED - 3_000); venues[1]!.trade({ tradeId: 'again', side: 'sell', price: 60_220, amount: 0.45, t: OPENED - 7_500 }); }]];
+  await agree(await night([], end, { readTo: OPENED - 2 * MIN, cuts, then: again, closes: true }), end, 'trades sent again');
+});
+
+test('the newest part of the hour is read back to where it holds all of the opening\'s minutes, however late a piece was cut', async () => {
+  const end = clockTime(10, 28), short = { opened: OPENED + 40_000, readTo: OPENED - MIN, closes: true };
+  for (const [name, cuts, asked] of [
+    ['cut as the page opened', [10 * MIN + 5_000, 20 * MIN + 35_000], ['latest', '10 after 2', '10 piece 2']],
+    ['a quiet coin, its first piece cut late', [20 * MIN + 30_000], ['latest', '10 after 1', '10 piece 1']],
+    ['no piece yet: the hour so far', [], ['latest', '10']],
+  ] as const) {
+    const page = await night([], end, { ...short, cuts });
+    await agree(page, end, name);
+    assert.deepEqual(page.asked, asked, name);
+  }
+  // Cut in the first seconds of the oldest minute wanted, before the sums of the minute before it are written: a trade of those seconds is in the piece.
+  const early = service.find(f => f.hour === START)!.rows.prints.find(p => p.t > START + 12 * MIN && p.t % MIN < 6_000)!, minute = early.t - early.t % MIN;
+  const page = await night([], end, { opened: minute + 2 * MIN + 40_000, readTo: minute, cuts: [early.t + 1_000 - START], closes: true });
+  assert.deepEqual(page.asked, ['latest', '10 after 1', '10 piece 1']);
+  assert.equal(difference(page.said.prints, (await stayed(end)).said.prints, true), null, 'every large trade of that minute');
+});
+
+test('the opening\'s minutes cost no whole hour, and nothing where no recordings are kept', async () => {
+  // Opened as an hour begins: of the hour before, over since, nothing is asked again.
+  const first = await night([], clockTime(11, 6), { opened: clockTime(11, 0, 20), readTo: clockTime(10, 59), closes: true });
+  assert.deepEqual(first.asked, ['latest', '11']);
+  // Opened as one ends: the minute it opened in is over with its hour.
+  assert.deepEqual((await night([], clockTime(11, 6), { opened: clockTime(10, 59, 20), closes: true })).asked, []);
+  // A service that names no pieces late in an hour (begun again inside it) would send all of it.
+  const files = structuredClone(service), ten = files.find(f => f.hour === START)!;
+  for (let i = 0; i < 20_000; i++) ten.rows.prints.push({ t: START + i, id: 'binance:BTCUSDT', side: 'buy', price: 60_000 + i, usd: 30_000 });
+  const large = await night([], clockTime(10, 28), { files, readTo: OPENED - MIN, closes: true });
+  assert.deepEqual([large.asked, large.words], [['latest', '10'], []], 'left as soon as its size is known');
+  let asked = 0;
+  const none = new Refill({ engine: { refilledTo: () => {} } as unknown as Engine, late: null as unknown as LateHours, kept: () => null, url: 'https://h.test/v1/btc', hours: DAY_HOURS, retentionMs: DAY, share: Infinity, ready: Promise.resolve(), fetcher: async () => { asked++; throw new Error('asked'); } });
+  none.opened(OPENED); await none.idle;
+  assert.equal(asked, 0);
+});
+
+test('a page that sleeps before the opening\'s minutes are read gets them with what it slept through', async () => {
+  const end = clockTime(10, 48);
+  const page = await night([[clockTime(10, 21, 5), clockTime(10, 38, 14)]], end, { opened: OPENED + 40_000, readTo: OPENED - MIN, cuts: [10 * MIN + 5_000, 20 * MIN + 5_000, 30 * MIN + 5_000], closes: true });
+  await agree(page, end, 'asleep half a minute after it opened');
+  assert.equal(page.most, 1);
+  // Opened in an hour's last minute, asleep from the next hour's first seconds on.
+  await agree(await night([[clockTime(11, 0, 10), clockTime(11, 6, 14)]], clockTime(11, 15), { opened: clockTime(10, 59, 20), readTo: clockTime(10, 58), closes: true }), clockTime(11, 15), 'asleep across the hour');
 });
 
 test('a phone takes the trades it missed within its share, the newest first, and the map, the flow and the rest whole; it reads no further back than its hours', async () => {

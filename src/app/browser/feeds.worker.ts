@@ -131,11 +131,12 @@ async function init(selected: string[] | null, known: string[] | null, persist: 
   if (keeps && history && historyHours > 0) {
     refill = new Refill({
       engine: next, late, kept: () => recordings, url: history, hours: historyHours, retentionMs: BROWSER_RETENTION_MS, share: historyWork(memory), ready: firstImportDone,
-      read: hour => flowHoursRead.add(hour),
+      read: (hour, whole) => { if (whole) flowHoursRead.add(hour); },
       done: (from, since) => extendFlowAgain(from, since, historyHours),
       found: (steps, info) => { if (info && !tilesTold) { late.found(info, Object.keys(steps).length > 0); } },
     });
     next.onMissed = (from, to) => refill!.missed(from, to);
+    refill.opened(Date.now());
   }
   next.select(restoreSelection(selected, known, venues) ?? venues.filter(v => v.recommended).map(v => v.id));
   next.start();

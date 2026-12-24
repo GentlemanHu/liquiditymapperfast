@@ -14,6 +14,9 @@ import { HOUR_MS, heldOf, holdsTrades, importHistory, type ImportOptions, type I
  *
  * The engine notices the stretch (`Engine.beat`, `onMissed`), and the hours it touches are read as those that come in late after an opening
  * are (late-hours.ts), judged by what the running engine holds. One reading at a time: stretches missed meanwhile are read after it, together.
+ *
+ * An opening has a hole of its own, a sleep or not: the service writes a minute after it has ended, so it had neither the minute the page
+ * opened in nor, often, the one before. They are read the way a wake's last minutes are (`opened`).
  */
 
 export interface RefillOptions {
@@ -48,6 +51,13 @@ const PUBLISHED_MS = 35_000;
 const LAST_READS = 4;
 /** The last minutes read again: those the service may not have had as the first reading began. */
 const LAST_MINUTES = 3;
+/**
+ * After an opening they are read later, once a minute's sums are in for certain (written up to 25 s after it, and a copy on the way can be a
+ * minute old): asked for at `PUBLISHED_MS` they came in two readings (measured 2026-12-24), and every opening pays for them, 300 to 800 KB
+ * measured, more in a busy hour (a piece of ten minutes was over a megabyte that day). At most this many readings, failed ones again after these pauses. Until its first piece is cut the hour comes
+ * whole (half a megabyte after five busy minutes); a whole hour larger than this is left (bytes as sent; the pieces have no such limit).
+ */
+const OPENING_PUBLISHED_MS = 95_000, OPENING_READS = 2, OPENING_RETRY_MS: readonly number[] = [1_000, 4_000], OPENING_BYTES = 1_000_000;
 /** A book's minute of this many samples counts as held, as at the opening (`hoursToRead`). */
 const HELD_SAMPLES = 6;
 
@@ -61,6 +71,8 @@ export class Refill {
   readonly #now: () => number; readonly #wait: (ms: number) => Promise<void>;
   /** The stretches missed and not read yet. */
   #owed: Stretch[] = [];
+  /** The opening whose last minutes are still to be read. */
+  #opened: number | null = null;
   #running: Promise<void> | null = null;
   /** The footprint rows and large trades all of them have brought past the device's share (`refillWork`), and the minute the last reading went up to. */
   #beyond = 0; #reached = 0;
@@ -76,14 +88,25 @@ export class Refill {
   /** The engine heard nothing over [from, to) (`Engine.onMissed`): read once nothing else is being read. */
   missed(from: number, to: number): boolean { this.#owed.push({ from, to }); this.again(); return true; }
   /** The page is looked at again: what could not be read before is asked for once more. */
-  again(): void { if (this.#owed.length) this.#running ??= this.#run().finally(() => { this.#running = null; }); }
+  again(): void { if (this.#owed.length || this.#opened !== null) this.#running ??= this.#run().finally(() => { this.#running = null; }); }
+  /** The page opened at `at`: the minutes the service had not written then are read once, when it has them. */
+  opened(at: number): void { this.#opened = at; this.again(); }
   /** Settles once nothing is being read. */
   get idle(): Promise<void> { return this.#running ?? Promise.resolve(); }
 
   async #run(): Promise<void> {
     await this.#o.ready;
-    const kept = this.#o.kept();
+    const kept = this.#o.kept(), opened = this.#opened;
+    this.#opened = null;
     try {
+      if (kept && opened !== null) {
+        const start = minuteOf(opened) - (LAST_MINUTES - 1) * COLUMN_MS;
+        // The minute the feeds came in is the first they could not hold whole. Asleep before it was read: it is read with what was missed.
+        this.#reached = minuteOf(this.#o.engine.listeningSince ?? this.#now());
+        if (!this.#owed.length) await this.#last(kept, start, true).catch((error: unknown) => { console.warn('recorded history: the minutes the page opened in could not be read:', error); });
+        this.#o.late.say();
+        if (this.#owed.length) this.#owed.unshift({ from: start, to: opened });
+      }
       while (kept && this.#owed.length) {
         const stretches = this.#owed.splice(0);
         let left: Stretch[] = stretches, failed = true;
@@ -117,34 +140,45 @@ export class Refill {
     const minutes = Math.round(wanted.reduce((ms, s) => ms + s.to - s.from, 0) / COLUMN_MS);
     if (failed) console.warn(`recorded history: ${minutes} minutes the page missed could not all be read, asked for again later`);
     else console.info(`recorded history: ${minutes} minutes the page missed read from ${total.hours} hours${total.over ? `, ${total.over} of them without all of their trades, past what this device holds` : ''}`);
-    // The minutes the service had not written yet, and the one the page woke in: once the feeds have been back for a whole minute.
-    const start = Math.max(since, this.#reached - LAST_MINUTES * COLUMN_MS);
-    for (let i = 0; !failed && i < LAST_READS; i++) {
-      const now = this.#now(), at = Math.max(minuteOf(now), this.#reached + COLUMN_MS) + PUBLISHED_MS;
-      if (at > now) await this.#wait(at - now);
-      // Asleep again meanwhile: these minutes are read with what it missed now.
-      engine.beat();
-      if (this.#owed.length) return { left: [{ from: start, to: this.#now() }], failed: false };
-      const last = await this.#pass(kept, start, [{ from: start, to: this.#now() }], true), listening = engine.listeningSince;
-      if (last.error || last.failed) { left = [{ from: start, to: this.#reached }]; failed = true; }
-      if (listening !== null && listening < this.#reached && !this.#lacks(start, this.#reached, last.over > 0)) break;
-    }
+    if (!failed) ({ left, failed } = await this.#last(kept, Math.max(since, this.#reached - LAST_MINUTES * COLUMN_MS)));
     late.say();
     return { left, failed };
   }
 
   /**
-   * The hours the page lacks from `since` to now, those `stretches` touch whatever else it holds of them. `last`: a few minutes only, those the
-   * page would have recorded itself had its feeds been back at once; they do not wait for room in the device's share.
+   * The minutes from `start` on that the service had not written yet, and the one the page woke or opened in: once the feeds have been back for
+   * a whole minute. After an `opening` only of the hour under way: the one before is a whole file.
    */
-  async #pass(kept: Recordings, since: number, stretches: readonly Stretch[], last = false): Promise<ImportTotals & { error?: string }> {
+  async #last(kept: Recordings, start: number, opening = false): Promise<{ left: Stretch[]; failed: boolean }> {
+    const { engine } = this.#o;
+    for (let i = 0; i < (opening ? OPENING_READS : LAST_READS); i++) {
+      const now = this.#now(), at = Math.max(minuteOf(now), this.#reached + COLUMN_MS) + (opening ? OPENING_PUBLISHED_MS : PUBLISHED_MS);
+      if (at > now) await this.#wait(at - now);
+      // Asleep again meanwhile: these minutes are read with what it missed now.
+      engine.beat();
+      if (this.#owed.length) return { left: [{ from: start, to: this.#now() }], failed: false };
+      const from = opening ? Math.max(start, hourOf(this.#now())) : start;
+      if (opening && from > (engine.listeningSince ?? Infinity)) break;
+      const last = await this.#pass(kept, from, [{ from, to: this.#now() }], opening ? 'opening' : 'wake'), listening = engine.listeningSince;
+      if (last.error || last.failed) return { left: [{ from: start, to: this.#reached }], failed: true };
+      if (listening !== null && listening < this.#reached && !this.#lacks(from, this.#reached, last.over > 0)) break;
+    }
+    return { left: [], failed: false };
+  }
+
+  /**
+   * The hours the page lacks from `since` to now, those `stretches` touch whatever else it holds of them. `last`: a few minutes only, those the
+   * page would have recorded itself had its feeds been there at once; they do not wait for room in the device's share.
+   */
+  async #pass(kept: Recordings, since: number, stretches: readonly Stretch[], last?: 'wake' | 'opening'): Promise<ImportTotals & { error?: string }> {
     const { engine, late, url, share } = this.#o, now = this.#now(), epoch = kept.writeEpoch(), again = new Set<number>();
     this.#reached = minuteOf(now);
     for (const s of stretches) for (let h = hourOf(Math.max(s.from, since)); h < s.to; h += HOUR_MS) again.add(h);
     const { columns, coverage } = engine.heldFrom(since), held = engine.workHeld;
     const done = await importHistory({
       url, since, now, held: heldOf(columns, coverage, kept.importedHours(), again), work: refillWork(share, held, last ? 0 : this.#beyond),
-      budgetMs: 0, latestMs: 10_000, retryMs: this.#o.retryMs ?? RETRY_MS, fetcher: this.#o.fetcher ?? fresh,
+      budgetMs: 0, latestMs: 10_000, retryMs: this.#o.retryMs ?? (last === 'opening' ? OPENING_RETRY_MS : RETRY_MS), fetcher: this.#o.fetcher ?? fresh,
+      ...(last === 'opening' ? { newest: OPENING_BYTES } : {}),
       add: taken => { for (const c of taken) this.#books.add(c.inst); return late.addColumns(kept, taken); },
       addRows: async rows => {
         for (const row of rows.coverage) this.#trades.add(row.inst);

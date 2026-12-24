@@ -225,6 +225,19 @@ export function joinParts(parts: readonly ArrayBuffer[], hour: number): ArrayBuf
 }
 
 /**
+ * Whether these last parts of the open hour, joined, hold all that was written of the minutes from `since` on: a flow minute two before it
+ * stands in them, which was written before `since` began. A piece's name does not say it: a quiet coin's is cut later than it is named.
+ */
+export function reachesBack(joined: ArrayBuffer, since: number): boolean {
+  const view = new DataView(joined);
+  for (let at = 16, end = at; at + 4 <= joined.byteLength; at = end) {
+    end = at + 4 + view.getUint32(at, true);
+    if (view.getUint8(at + 4) === 2 && stampOf(view, at, end) <= since - 2 * COLUMN_MS) return true;
+  }
+  return false;
+}
+
+/**
  * A record of another kind (rows.rs): 2 a flow minute, 3 a liquidation, 4 and 10 an open-interest reading, 5 a large trade, 6 a stretch of
  * trade coverage, 7 and 11 a footprint minute, 8 an absorption candidate group, 9 an absorption minute, into `rows` when it is whole and sane;
  * a kind this page does not know is passed over. An open-interest reading is kept on one side of every contract and marked so: kind 10 is
