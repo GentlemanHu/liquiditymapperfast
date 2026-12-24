@@ -42,11 +42,12 @@ class Argus implements MarksHost, PanelHost {
     if (this.#file?.warnings !== held?.warnings) this.env.heat.invalidate(); return this.#file;
   }
   says(): Says | null {
-    const { feeds } = this.env; if (!feeds.open) return null; const file = this.#read(); if (replaying()) return 'replay';
+    const { feeds } = this.env, file = this.#read(); if (!feeds.open) return null; if (replaying()) return 'replay';
     return file ? argusNow(file, this.at()) : feeds.argus.state === 'absent' || feeds.argus.state === 'failed' ? 'missing' : 'loading';
   }
+  /** Of the file as `refresh` last found it, which is told of every change: the marks ask with every frame, and reading the pass each time took longer than drawing them. */
   known(): Known | null {
-    const file = this.env.feeds.open ? this.#read() : null, at = this.at(), k = this.#known; if (!file) return null;
+    const file = this.#file, at = this.at(), k = this.#known; if (!file) return null;
     return k && k.all === file.warnings && k.from <= at && at < k.until ? k : this.#known = knownAt(file, at);
   }
 
