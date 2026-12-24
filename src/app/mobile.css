@@ -350,7 +350,7 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:di
 .sheet .seg.toggles button.on { background: color-mix(in srgb, var(--ui) 15%, var(--panel)); border-color: var(--ui); color: var(--text); text-shadow: .45px 0 0 currentColor; }
 .sheet .seg.toggles button.on::before { content: ""; position: absolute; left: 6px; top: 50%; width: 12px; height: 12px; margin-top: -6px; background: var(--ui); -webkit-mask: var(--mark-check) center / contain no-repeat; mask: var(--mark-check) center / contain no-repeat; }
 .sheet .seg:is(.scope, .zone-seg) { display: flex; width: 100%; }
-.sheet .seg:is(.scope, .zone-seg) button { flex: 1 1 0; border-radius: 0; margin-left: -1px; } .sheet .seg.map-layer button { padding-inline: 4px; }
+.sheet .seg:is(.scope, .zone-seg) button { flex: 1 1 0; border-radius: 0; margin-left: -1px; } .sheet .seg.map-layer button { padding-inline: 4px; } .sheet .seg.zone-seg button { white-space: nowrap; padding-inline: 6px; }
 .sheet .seg:is(.scope, .zone-seg) button:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; } .sheet .seg:is(.scope, .zone-seg) button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
 .sheet .scale { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .sheet .legend { height: 20px; }
