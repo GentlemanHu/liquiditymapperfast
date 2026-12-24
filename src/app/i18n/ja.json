@@ -8434,5 +8434,8 @@
  "{n} of 100 [a reading from 0 to 100]": "{n}/100",
  "{n} of 100 [prices inside a range]": "100中 {n}",
  "closed [the price closed]": "引けで",
- "It works": "有効だ"
+ "It works": "有効だ",
+ "A hundred dots": "100個の点",
+ "Drag across the dots": "点の上をドラッグ",
+ "Drag across the dots, or click one": "点の上をドラッグするかクリック"
 }

@@ -63,8 +63,8 @@ const ROWS = 5, COLS = 20;
 function coins(k: Of<'coins'>, h: Host): Asked {
   const lost = k.locked?.tone === 'loss' ? k.locked.n : 0, won = k.locked?.tone === 'profit' ? k.locked.n : 0, lo = lost, hi = k.most ?? 100 - won; let n: number | null = null;
   const says = k.of?.says ?? ((n: number): string => t('{n} of 100 at a loss', { n })), told = k.of?.is ?? ((n: number): string => t('{n} at a loss', { n }));
-  const dots = Array.from({ length: ROWS * COLS }, () => el('i')), grid = el('div', { class: `mc-coins${k.of ? ' plain' : ''}`, tabIndex: 0, role: 'slider', ariaLabel: k.of ? t('Coins, of 100') : t('Coins at a loss, of 100') }, ...dots), rail = el('div', { class: 'mc-coins-rail' });
-  const { root: steps, value } = stepper(t('One coin less'), t('One coin more'), by => set((n ?? Math.round((lo + hi) / 2)) + by));
+  const dots = Array.from({ length: ROWS * COLS }, () => el('i')), grid = el('div', { class: `mc-coins${k.of ? ' plain' : ''}`, tabIndex: 0, role: 'slider', ariaLabel: k.of?.dots ? t('A hundred dots') : k.of ? t('Coins, of 100') : t('Coins at a loss, of 100') }, ...dots), rail = el('div', { class: 'mc-coins-rail' });
+  const { root: steps, value } = stepper(k.of?.dots ? t('One less') : t('One coin less'), k.of?.dots ? t('One more') : t('One coin more'), by => set((n ?? Math.round((lo + hi) / 2)) + by));
   const paint = (loss: number | null, guess: number | null): void => dots.forEach((d, i) => { const held = i < lost || i >= 100 - won, is = `${loss === null ? (i < lost ? 'loss' : held ? 'profit' : '') : i < loss ? 'loss' : 'profit'}${held ? ' held' : ''}`, cls = guess !== null && i >= Math.min(guess, loss!) && i < Math.max(guess, loss!) ? `${is} off` : is; if (d.className !== cls) d.className = cls; });
   const flags = (...of: readonly { at: number; words: string; cls?: string }[]): void => rail.replaceChildren(...of.map(q => { const f = el('span', { class: `mc-coins-flag ${q.cls ?? ''}`, textContent: q.words }); f.style.setProperty('--at', String(clamp(Math.ceil(q.at / ROWS), 0, COLS) / COLS)); return f; }));
   const set = (to: number): void => {
@@ -73,7 +73,7 @@ function coins(k: Of<'coins'>, h: Host): Asked {
   const at = (e: PointerEvent): number => { const b = grid.getBoundingClientRect(), col = Math.floor((e.clientX - b.left) / b.width * COLS), row = clamp(Math.floor((e.clientY - b.top) / b.height * ROWS), 0, ROWS - 1); return col < 0 ? 0 : col >= COLS ? 100 : col * ROWS + row + 1; };
   let held = false; grid.onpointerdown = e => { if (e.button > 0) return; held = true; try { grid.setPointerCapture(e.pointerId); } catch { /* gone already */ } set(at(e)); }; grid.onpointermove = e => { if (held) set(at(e)); }; grid.onpointerup = grid.onpointercancel = () => { held = false; };
   grid.onkeydown = e => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key]; if (by === undefined && e.key !== 'Home' && e.key !== 'End') return; e.preventDefault(); set(e.key === 'Home' ? lo : e.key === 'End' ? hi : (n ?? (by! > 0 ? lo : hi)) + by! * (e.shiftKey ? ROWS : 1)); };
-  grid.ariaValueMin = String(lo); grid.ariaValueMax = String(hi); value.textContent = isCoarse() ? t('Drag across the coins') : t('Drag across the coins, or click one'); value.classList.add('asks'); paint(null, null); h.draft(null); if (k.mark) flags({ at: k.mark.at, words: `${k.mark.words}: ${k.mark.at}` });
+  grid.ariaValueMin = String(lo); grid.ariaValueMax = String(hi); value.textContent = k.of?.dots ? isCoarse() ? t('Drag across the dots') : t('Drag across the dots, or click one') : isCoarse() ? t('Drag across the coins') : t('Drag across the coins, or click one'); value.classList.add('asks'); paint(null, null); h.draft(null); if (k.mark) flags({ at: k.mark.at, words: `${k.mark.words}: ${k.mark.at}` });
   const root = el('div', { class: 'mc-course-coins' }, grid, rail, steps);
   return {
     root, first: grid, end: () => {}, show: (a, v) => {

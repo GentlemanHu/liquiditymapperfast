@@ -9200,5 +9200,8 @@
  "{n} of 100 [a reading from 0 to 100]": "{n} зі 100",
  "{n} of 100 [prices inside a range]": "{n} зі 100",
  "closed [the price closed]": "закривалася",
- "It works": "Воно працює"
+ "It works": "Воно працює",
+ "A hundred dots": "Сто точок",
+ "Drag across the dots": "Проведіть по точках",
+ "Drag across the dots, or click one": "Проведіть по точках або клацніть одну"
 }

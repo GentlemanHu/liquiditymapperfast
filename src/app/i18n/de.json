@@ -8904,5 +8904,8 @@
  "{n} of 100 [a reading from 0 to 100]": "{n} von 100",
  "{n} of 100 [prices inside a range]": "{n} von 100",
  "closed [the price closed]": "per Schlusskurs",
- "It works": "Sie funktioniert"
+ "It works": "Sie funktioniert",
+ "A hundred dots": "Hundert Punkte",
+ "Drag across the dots": "Zieh über die Punkte",
+ "Drag across the dots, or click one": "Zieh über die Punkte oder klick einen an"
 }

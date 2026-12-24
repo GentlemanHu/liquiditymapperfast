@@ -94,7 +94,7 @@ export const chapter: Chapter = {
     weigh: {
       lead: () => t('Each day a coin lies still, it gathers a day of silence. A move ends that silence: after 14 years, more than 5,000 days end at once. A coin that moved only yesterday ends a single day.'),
       ask: c => t('Put together all the days of silence that ended on {day}. How many of 100 came from those {coins} coins?', { day: day(c.T, at(c, WOKE)), coins: many(COINS) }),
-      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 days', { n }), is: n => t('{n} days', { n }) } }), scene: c => sceneOf(c, '2025-06-01', '2025-07-31', '2025-07-31', [flag(c, WOKE)]),
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 days', { n }), is: n => t('{n} days', { n }), dots: true } }), scene: c => sceneOf(c, '2025-06-01', '2025-07-31', '2025-07-31', [flag(c, WOKE)]),
       judge(a, c) {
         const i = at(c, WOKE), n = Math.round(100 * COINS * (i - at(c, SINCE[1])) / c.T.ended(i)), w = { n }, shown = { next: 'safe', truth: n, look: summer(c) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('The share was {n} of 100. Most other coins moving that day had lain still only briefly, so they hardly count on such a loud day.', w) };
@@ -137,7 +137,7 @@ export const chapter: Chapter = {
     life: {
       lead: () => t('Now take all days together, loud or quiet. Since 2009, each coin has gathered one day of silence for every day it lay still.'),
       ask: () => t('Looking at all those days of silence, how many of 100 have ended in a move?'),
-      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 days ended', { n }), is: n => t('{n} days ended', { n }) } }), scene: c => sceneOf(c, '2011-01-01', TODAY, TODAY, []),
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 days ended', { n }), is: n => t('{n} days ended', { n }), dots: true } }), scene: c => sceneOf(c, '2011-01-01', TODAY, TODAY, []),
       judge(a, c) {
         const n = Math.round(100 * c.T.of('liveliness')[c.T.x]!), w = { n, r: 100 - n }, shown = { next: 'when', truth: n, look: sceneOf(c, '2011-01-01', TODAY, TODAY, [share(c)]) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('It comes to {n} of 100, so most silence ends one day. The strip traces how that share changed over the years.', w) };

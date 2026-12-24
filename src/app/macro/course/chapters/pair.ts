@@ -99,7 +99,7 @@ export const chapter: Chapter = {
     many: {
       lead: c => t('Back to the field. Every point is a pair of lengths, {all} in total.', { all: count(c.T.pairs) }),
       ask: () => t('How many of 100 pairs match yours, ringing at all three highs and staying silent in between?'),
-      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 pairs', { n }), is: n => t('{n} pairs', { n }) } }), scene: c => field(c, 'none'),
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 pairs', { n }), is: n => t('{n} pairs', { n }), dots: true } }), scene: c => field(c, 'none'),
       judge(a, c) {
         const n = fits(c.T), w = { n, k: count(c.T.field.length) }, shown = { next: 'next', truth: n, look: field(c, 'fits') };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('Every lit point has that clean record. That’s {n} of 100, or {k} signals, with yours as one of them.', w) };
@@ -110,7 +110,7 @@ export const chapter: Chapter = {
     next: {
       lead: c => t('Up to the end of 2018, all {k} signals shared that clean record. The next great high came on {day}.', { day: day(c.T, at(c, LATER[0])), k: count(c.T.field.length) }),
       ask: () => t('How many of 100 signals rang within two weeks of that high?'),
-      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 signals', { n }), is: n => t('{n} rang', { n }) } }), scene: c => sceneOf(c, '2018-06-01', '2021-07-20', '2021-07-20', [flag(c, LATER[0])]),
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 signals', { n }), is: n => t('{n} rang', { n }), dots: true } }), scene: c => sceneOf(c, '2018-06-01', '2021-07-20', '2021-07-20', [flag(c, LATER[0])]),
       judge(a, c) {
         const n = rang(c.T), w = { n, r: 100 - n }, shown = { next: 'higher', truth: n, look: field(c, 'next') };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: join(t('Out of 100, {n} rang. Up to 2018, nothing separated them from the other {r}.', w), own(c)) }; if (a.n === 0) return { tag: 'none', ...shown, say: join(t('Some did ring, {n} of 100. Up to 2018, their record looked just like the rest.', w), own(c)) };
@@ -121,7 +121,7 @@ export const chapter: Chapter = {
     higher: {
       lead: c => t('Seven months after that, on {day}, the price closed even higher, at {p}.', { day: day(c.T, at(c, LATER[1])), p: price(c, LATER[1]) }),
       ask: () => t('How many of 100 signals rang within two weeks of that day?'),
-      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 signals', { n }), is: n => t('{n} rang', { n }) } }), scene: c => sceneOf(c, SINCE, '2022-06-30', LATER[1], [flag(c, LATER[0], short(c.T, at(c, LATER[0]))), flag(c, LATER[1])]),
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 signals', { n }), is: n => t('{n} rang', { n }), dots: true } }), scene: c => sceneOf(c, SINCE, '2022-06-30', LATER[1], [flag(c, LATER[0], short(c.T, at(c, LATER[0]))), flag(c, LATER[1])]),
       judge(a, c) {
         const w = { k: count(c.T.field.length), f: pct(1 - c.T.close(at(c, AFTER)) / c.T.close(at(c, LATER[1]))) }, shown = { next: 'why', truth: 0, look: later(c) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('Not one rang. The highest close of those years passed in silence, and within about a year the price fell by {f} %.', w) };

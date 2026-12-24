@@ -8434,5 +8434,8 @@
  "{n} of 100 [a reading from 0 to 100]": "{n}/100",
  "{n} of 100 [prices inside a range]": "100개 중 {n}개",
  "closed [the price closed]": "종가로",
- "It works": "통한다"
+ "It works": "통한다",
+ "A hundred dots": "점 100개",
+ "Drag across the dots": "점 위로 드래그하세요",
+ "Drag across the dots, or click one": "점 위로 드래그하거나 하나를 클릭하세요"
 }

@@ -9098,5 +9098,8 @@
  "{n} of 100 [a reading from 0 to 100]": "{n} su 100",
  "{n} of 100 [prices inside a range]": "{n} su 100",
  "closed [the price closed]": "chiuso",
- "It works": "Funziona"
+ "It works": "Funziona",
+ "A hundred dots": "Cento punti",
+ "Drag across the dots": "Trascina sui punti",
+ "Drag across the dots, or click one": "Trascina sui punti, o clicca su uno"
 }

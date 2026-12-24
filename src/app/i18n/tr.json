@@ -8739,5 +8739,8 @@
  "{n} of 100 [a reading from 0 to 100]": "100 üzerinden {n}",
  "{n} of 100 [prices inside a range]": "100'de {n}",
  "closed [the price closed]": "kapanmadı",
- "It works": "İşe yarıyor"
+ "It works": "İşe yarıyor",
+ "A hundred dots": "Yüz nokta",
+ "Drag across the dots": "Noktaların üzerinde sürükleyin",
+ "Drag across the dots, or click one": "Noktaların üzerinde sürükleyin ya da birine tıklayın"
 }

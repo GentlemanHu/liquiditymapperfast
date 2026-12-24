@@ -9058,5 +9058,8 @@
  "{n} of 100 [a reading from 0 to 100]": "{n} sur 100",
  "{n} of 100 [prices inside a range]": "{n} sur 100",
  "closed [the price closed]": "clôturé",
- "It works": "Elle marche"
+ "It works": "Elle marche",
+ "A hundred dots": "Cent points",
+ "Drag across the dots": "Faites glisser sur les points",
+ "Drag across the dots, or click one": "Faites glisser sur les points, ou cliquez-en un"
 }

@@ -76,7 +76,7 @@ export const chapter: Chapter = {
     ever: {
       lead: c => t('Still, the price was higher a year after each of the first three halvings: {a}, {b} and {c} times as high.', { a: yearOn(c, 0), b: yearOn(c, 1), c: yearOn(c, 2) }),
       ask: () => t('Compare that with any day from June 2011 to the end of 2022. For how many of 100 such days was the price higher a year later?'),
-      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 days', { n }), is: n => t('{n} of 100', { n }) } }), scene: afterThree,
+      control: () => ({ do: 'coins', of: { says: n => t('{n} of 100 days', { n }), is: n => t('{n} of 100', { n }), dots: true } }), scene: afterThree,
       judge(a, c) {
         const n = Math.round(ever(c)), w = { n, m: 100 - n }, shown = { next: 'guess', truth: n, look: allDays(c, [...lines(c, 0, 2), ...later(c)]) };
         if (a.kind !== 'count') return { tag: 'dk', ...shown, say: t('The answer is {n} of 100. In those years, a higher price a year later was usual, halving or not, so three out of three means less than it seems.', w) };
