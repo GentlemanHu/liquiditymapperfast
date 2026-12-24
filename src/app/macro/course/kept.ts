@@ -13,7 +13,7 @@ export const OLD_KEY = 'hlm-macro-course-v1';
 const OLD: readonly ChapterId[] = ['loss', 'worst', 'half', 'fewer', 'wall', 'lamps', 'hindsight'];
 type Raw = Record<string, unknown>;
 const object = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v), number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v), text = (v: unknown): v is string => typeof v === 'string';
-const COUNTS = ['fall', 'hands', 'g1', 'limit', 'bell', 'sure1', 'sure2', 'sure3', 'witnesses', 'half', 'trust'] as const, DAYS = ['called', 'coin', 'moved'] as const, YES = ['old', 'near', 'knew'] as const, EDGES = ['first', 'second', 'five', 'now'] as const, PRICES = ['line1', 'line2'] as const, WHOLE = ['short', 'long', 'looked'] as const;
+const COUNTS = ['fall', 'hands', 'g1', 'limit', 'bell', 'sure1', 'sure2', 'sure3', 'witnesses', 'half', 'trust'] as const, DAYS = ['called', 'coin', 'moved'] as const, YES = ['old', 'near', 'knew'] as const, EDGES = ['first', 'second', 'five', 'now'] as const, PRICES = ['line1', 'line2', 'costs'] as const, WHOLE = ['short', 'long', 'looked'] as const;
 const MEASURES: readonly Measure[] = ['number', 'sticker', 'high'], CARDS: readonly CardId[] = ['loss', 'sticker', 'high', 'recent', 'long', 'taken', 'lamps', 'bell'];
 
 /** `days`: how many days there are; a day beyond them is not one. */

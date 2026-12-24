@@ -207,5 +207,5 @@ export const chapter: Chapter = {
   },
   own: () => t('Old coins are moving, mostly when the price climbs. Who moves them and why isn’t on the chain.'),
   names: () => t('Others call silence that ends “coin days destroyed” and the share on the strip “liveliness”. Coins untouched for five months are said to belong to “long-term holders”. Reserve Risk, RHODL and Cointime set counts like these against the price.'),
-  on: () => t('By itself, one count says little. What happens when 28 signals all say the same thing on the same day?'),
+  on: () => t('Every coin was new once, and new ones still come every day. What does it cost to make one, and does that hold up the price?'),
 };

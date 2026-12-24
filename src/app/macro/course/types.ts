@@ -28,6 +28,8 @@ export interface Memory {
   line1?: number; line2?: number;
   /** The two lengths their own signal is made of, how many pairs they looked at to find it, and how sure they were of it, in per cent (pair). */
   short?: number; long?: number; looked?: number; trust?: number;
+  /** What they think it cost to make a coin on the high of 2025, in dollars (cost). */
+  costs?: number;
   /** The day of their own coin (loss). */
   coin?: number;
   /** Of a hundred coins, how many have to change hands for a price to count for all (worth). */
@@ -80,7 +82,7 @@ export type Mark =
    */
   | { readonly k: 'bars'; readonly of: readonly (readonly [day: number, value: number])[]; readonly says: (v: number) => string; readonly tone?: Tone; readonly words?: string; /** The one that is meant, or those that are: the others step back. */ readonly at?: number; readonly on?: (day: number) => boolean; readonly span?: number; readonly parts?: readonly Stretch[] }
   /** A reading of its own through all days, under the price: the numbers of its scale beside it, and lines across it that have a name. */
-  | { readonly k: 'gauge'; readonly id: string; readonly words: string; readonly of: ArrayLike<number>; readonly lo: number; readonly hi: number; readonly log?: boolean; readonly ticks: readonly number[]; readonly says: (v: number) => string; /** How it is told of the day under the hand. */ readonly reads: (v: number) => string; readonly lines?: readonly { readonly at: number; readonly words: string }[]; /** The last day shown, where it isn't the price's. */ readonly upto?: number }
+  | { readonly k: 'gauge'; readonly id: string; readonly words: string; readonly of: ArrayLike<number>; readonly lo: number; readonly hi: number; readonly log?: boolean; readonly ticks: readonly number[]; readonly says: (v: number) => string; /** How it is told of the day under the hand. */ readonly reads: (v: number) => string; readonly lines?: readonly { readonly at: number; readonly words: string }[]; /** The last day shown, where it isn't the price's. */ readonly upto?: number; /** Another reading on the same scale, with a name of its own. */ readonly second?: { readonly of: ArrayLike<number>; readonly words: string; readonly reads: (v: number) => string }; /** Days that are flagged on the price, and get a point on this line too. */ readonly points?: readonly number[] }
   /** A line through prices of its own, day by day, which may run on where no day has closed yet. Its words stand at its end. */
   | { readonly k: 'curve'; readonly id: string; readonly of: ArrayLike<number>; readonly from: number; readonly to: number; readonly words?: string; readonly tone?: Tone; readonly dashed?: boolean }
   /** Days from their lowest price to their highest, with a tick where each closed. */
@@ -115,6 +117,8 @@ export interface Scene {
   readonly made?: { readonly closes: readonly number[]; readonly words: string };
   /** Ten made-up coins instead of the chart, each as high as the price on its sticker, and the price the last one went for; `told`: with what they come to by the one and by the other. */
   readonly ten?: { readonly stickers: readonly number[]; readonly last: number; readonly told?: boolean };
+  /** Ten made-up machines instead of the chart, each a bar as high as what a coin costs its owner, the dearest last; so many of them are switched off, from the last one on. Across them the price, or what a coin is to cost. */
+  readonly miners?: { readonly costs: readonly number[]; readonly off: number; readonly price?: number; readonly goal?: number };
   /** A price made up for a question that climbs by the same share every day, so many times a year, and the average of its last few days beside twice that of its last many. */
   readonly climb?: { readonly times: number; readonly short: number; readonly long: number };
   /** Every pair of two lengths as a point on a field instead of the chart, and which of them are lit: those that rang at the three great highs alone, or of these the ones that rang at the next one too. */

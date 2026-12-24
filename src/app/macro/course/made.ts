@@ -1,5 +1,6 @@
-import { t } from '../../i18n.ts';
+import { t, tc } from '../../i18n.ts';
 import { FOOT_H, type GuestRoom } from '../chart.ts';
+import { axisPrice } from '../dates.ts';
 import { caption, chime, disc, fill, ink, ring, words as plate, type Room } from './marks.ts';
 import { change, times as fold, usd } from './say.ts';
 import { LONG, SHORT } from './truth.ts';
@@ -33,6 +34,24 @@ export function paintTen(r: Room, box: GuestRoom, { stickers, last, told }: NonN
   });
   g.strokeStyle = p.ui; g.lineWidth = 1.8; g.beginPath(); g.moveTo(0, Math.round(y(last)) + 0.5); g.lineTo(box.w, Math.round(y(last)) + 0.5); g.stroke(); caption(r, t('the last price: {price}', { price: dollars(last) }), 10, y(last) - 11, { tone: 'accent' });
   caption(r, t('ten made-up coins and their stickers'), 10, 16, { muted: true }); if (told) { caption(r, t('at the last price: {sum}', { sum: dollars(last * stickers.length) }), 10, 36, { tone: 'accent' }); caption(r, t('by their stickers: {sum}', { sum: dollars(sum) }), 10, 53); } g.restore();
+}
+
+/**
+ * Ten machines that share the new coins, each a bar as high as what a coin costs its owner, the dearest last, and the price across them, or what a coin is to cost. With every
+ * one that is switched off the others get more coins for the same power, so their bars come down; where each of them began stays as an outline. `off` may lie between two numbers.
+ */
+export function paintMiners(r: Room, box: GuestRoom, { costs, price, goal }: NonNullable<Scene['miners']>, off: number): void {
+  const { g, p } = r, wide = box.axisX + box.axisW, all = costs.length, left = all - off, line = price ?? goal, most = Math.max(line ?? 0, ...costs), top = Math.max(74, box.h * 0.2), foot = box.h - 26, y = (v: number): number => foot - (foot - top) * v / most, each = box.w * 0.94 / all, x = (i: number): number => box.w * 0.03 + each * (i + 0.5), bar = Math.min(46, each * 0.68), brief = (v: number): string => axisPrice(each < 38 ? Math.round(v / 1e3) * 1e3 : v);
+  g.save(); g.fillStyle = p.bg; g.fillRect(0, 0, wide, box.h + FOOT_H + 4); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); for (let v = 0; v <= most; v += 20_000) { g.moveTo(0, Math.round(y(v)) + 0.5); g.lineTo(box.w, Math.round(y(v)) + 0.5); } g.moveTo(box.axisX + 0.5, 0); g.lineTo(box.axisX + 0.5, box.h); g.stroke();
+  g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (let v = 0; v <= most; v += 20_000) g.fillText(axisPrice(v), box.axisX + 6, y(v));
+  costs.forEach((own, i) => {
+    const runs = Math.max(0, Math.min(1, left - i)), now = own * left / all, x0 = x(i) - bar / 2; if (off > 0) { g.globalAlpha = 0.75; g.strokeStyle = p.muted; g.lineWidth = 1.2; g.setLineDash([3, 3]); g.strokeRect(x0 + 0.6, y(own) + 0.6, bar - 1.2, foot - y(own) - 0.6); g.setLineDash([]); }
+    // What a coin costs over its price is a loss, and wears the colour of one.
+    if (runs > 0) { g.globalAlpha = 0.5 * runs; g.fillStyle = p.muted; g.fillRect(x0, y(now), bar, foot - y(now)); if (price !== undefined && now > price) { g.globalAlpha = 0.9 * runs; g.fillStyle = fill(p, 'loss'); g.fillRect(x0, y(now), bar, y(price) - y(now)); } }
+    g.globalAlpha = 1; caption(r, runs > 0.5 ? brief(now) : tc('off', 'a machine'), x(i), foot + 13, { align: 'center', muted: runs <= 0.5 });
+  });
+  if (line !== undefined) { g.strokeStyle = p.ui; g.lineWidth = 1.8; g.setLineDash(price === undefined ? [6, 5] : []); g.beginPath(); g.moveTo(0, Math.round(y(line)) + 0.5); g.lineTo(box.w, Math.round(y(line)) + 0.5); g.stroke(); g.setLineDash([]); plate(r, price === undefined ? t('half as much: {price}', { price: usd(line) }) : t('the price: {price}', { price: usd(line) }), 10, y(line), { tone: 'accent', off: 7, sides: ['up', 'down'], key: 'line' }); }
+  caption(r, t('ten made-up machines, and what a coin costs each'), 10, 16, { muted: true }); caption(r, t('{n} of 10 running', { n: Math.ceil(left - 0.5) }), 10, 36); g.restore();
 }
 
 /**
