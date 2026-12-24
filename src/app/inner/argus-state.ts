@@ -9,6 +9,15 @@ const MINUTE = 60_000;
 export const OVERDUE_MS = 20 * MINUTE;
 
 /**
+ * Where in the width of the chart a place is brought to, from 0 to 1: its middle, or, where the panel it was chosen in stands over that, the middle of the wider
+ * part beside it.
+ */
+export function besidePanel(plot: { readonly x: number; readonly w: number }, panel: { readonly left: number; readonly right: number } | null): number {
+  const middle = plot.x + plot.w / 2, near = 24; if (!panel || middle < panel.left - near || middle > panel.right + near) return 0.5;
+  const before = panel.left - plot.x, after = plot.x + plot.w - panel.right; return Math.max(before, after) < 2 * near ? 0.5 : (before > after ? before / 2 : plot.w - after / 2) / plot.w;
+}
+
+/**
  * The time by the clock the warnings are written with. On a device whose own clock is wrong no warning may show that is over, nor one with more than its hour
  * left: `skew` is what the pass knows of that clock (the service's less this one's). And it is never earlier than Argus's last look, counted on from
  * there by the device's steady clock, which nobody sets.

@@ -35,7 +35,7 @@ export function legendWords(says: Says): string {
 }
 /** How long an hour still has, and when it ends. */
 export const untilWords = (left: number, until: number): string => t('{n} min left, until {time}', { n: left, time: clock(until) });
-const lookedWords = (checked: number): string => t('Argus last looked at {time}', { time: lookedAt(checked) });
+export const lookedWords = (checked: number): string => t('Argus last looked at {time}', { time: lookedAt(checked) });
 /** What its clock says when it is pointed at, and to a screen reader. */
 export function clockWords(says: Says): string {
   if (says === 'loading') return t('Loading…'); if (says === 'missing') return t('Argus cannot be reached right now.'); if (says === 'replay') return t('Argus rests during a replay.');

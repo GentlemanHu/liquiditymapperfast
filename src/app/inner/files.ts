@@ -66,3 +66,28 @@ export function readArgus(raw: unknown): ArgusFile | null {
   }
   return { since: o.since, checked: o.checked, warnings: warnings.sort((a, b) => a.t - b.t) };
 }
+
+/**
+ * What else Argus has said lately, in short. `kind`: what it was about; `side`: which way, where that is plain, and else null; `coin`: whose, where it was about
+ * one; `change`: how far the price went over the `span` minutes before it (a fraction), where that was said.
+ */
+export const NEWS_KINDS = ['flow-spot', 'flow-perp', 'liquidations', 'alts-volume', 'steady', 'book', 'holds', 'large', 'alts', 'leads', 'lags', 'interest', 'market', 'absorbed'] as const;
+export type NewsKind = typeof NEWS_KINDS[number];
+export interface ArgusNews { readonly t: number; readonly kind: NewsKind; readonly side: 'up' | 'down' | null; readonly coin: string | null; readonly change: number | null; readonly span: number | null }
+/** `since` and `checked` as in the list of its warnings; `news`: the oldest first. */
+export interface NewsFile { readonly since: number; readonly checked: number; readonly news: readonly ArgusNews[] }
+
+/** The kinds that say something of one coin: without its name there is nothing to say. */
+const OF_COIN: readonly NewsKind[] = ['holds', 'leads', 'lags'];
+const COIN_NAME = /^[\p{L}\p{N}]{1,20}$/u;
+export function readArgusNews(raw: unknown): NewsFile | null {
+  const o = obj(raw); if (!o || o.v !== 1 || !num(o.since) || !num(o.checked) || !Array.isArray(o.news) || o.news.length > 5_000) return null;
+  const news: ArgusNews[] = [];
+  for (const raw of o.news) {
+    const n = obj(raw); if (!n || !num(n.t)) return null;
+    // As with the warnings: a kind this page does not know yet is left out. A change without its span says nothing.
+    const kind = NEWS_KINDS.find(k => k === n.kind), coin = typeof n.coin === 'string' && COIN_NAME.test(n.coin) ? n.coin : null, said = num(n.change) && Math.abs(n.change) < 100 && num(n.span) && n.span >= 1;
+    if (kind && (coin !== null || !OF_COIN.includes(kind))) news.push({ t: n.t, kind, side: n.side === 'up' || n.side === 'down' ? n.side : null, coin, change: said ? n.change as number : null, span: said ? n.span as number : null });
+  }
+  return { since: o.since, checked: o.checked, news: news.sort((a, b) => a.t - b.t) };
+}
