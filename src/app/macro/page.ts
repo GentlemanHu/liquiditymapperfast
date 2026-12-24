@@ -64,6 +64,8 @@ export interface MacroDeps {
   /** A bar has come or gone at once: the glass drawn over it is to follow with the next frame. */
   barsMoved(): void;
 }
+/** A source as a price file names it, in the reader's language: an exchange's name stays, the two that say something are translated. */
+const sourceName = (name: string): string => name === 'On-chain estimate' ? t('On-chain estimate') : name === 'Binance, BTC pair' ? t('Binance (BTC pair)') : name;
 /** An indicator made for the days on the chart: its lines and reading, where each day's reading stood, and the day it was published. */
 export interface Ready { readonly i: Indicator; readonly made: Made; readonly place: Float64Array; readonly since: number }
 
@@ -398,8 +400,8 @@ export class MacroPage {
   }
   #sources(short: boolean): string {
     const parts = this.#file?.parts ?? []; if (!parts.length) return '';
-    if (short) return [...new Set(parts.map(p => p.name).reverse()), ...(this.#coin === 'BTC' ? ['Bitview'] : [])].join(' · ');
-    const price = t('Prices: {names}', { names: [...new Set(parts.map(p => p.name).reverse())].join(', ') });
+    if (short) return [...new Set(parts.map(p => sourceName(p.name)).reverse()), ...(this.#coin === 'BTC' ? ['Bitview'] : [])].join(' · ');
+    const price = t('Prices: {names}', { names: [...new Set(parts.map(p => sourceName(p.name)).reverse())].join(', ') });
     return this.#coin === 'BTC' ? `${price} · ${t('On-chain figures: Bitview (bitview.space)')}` : price;
   }
 

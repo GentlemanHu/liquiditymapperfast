@@ -5,7 +5,7 @@ import { SIZE_EDGES } from '../../shared/footprint.ts';
 import { scaledUsd, sizeScale } from '../coin.ts';
 import { overFromBoxes } from '../sizes.ts';
 import type { StatOptions } from '../stat-options.ts';
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import type { InfoLine } from '../infobox.ts';
 import { oiDeltaByTime } from '../oi-change.ts';
 import { windowsOf } from '../keylevels/levels.ts';
@@ -792,7 +792,7 @@ export function statCellLines(cell: StatCell): InfoLine[] {
 export function viewCellLines(label: string, cell: ViewCell | null, title: string, candles: number): InfoLine[] {
   return [
     { text: label, bold: true },
-    { label: t('In view'), text: t('{n} candles', { n: candles }) },
+    { label: t('In view'), text: tn(candles, '{n} candle', '{n} candles') },
     { label: t('Value'), text: cell?.value ?? '–', color: cell?.tone ?? 'text', bold: true },
     ...(cell ? [{ text: cell.how, wrap: true }] : [{ text: t('Nothing to sum or compare for these candles.'), wrap: true }]),
     { text: title, color: 'muted' as const, wrap: true, rule: true },

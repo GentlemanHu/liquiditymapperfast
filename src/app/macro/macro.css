@@ -270,6 +270,8 @@ html[data-bar="compact"] .panel .mc-lit-name { min-height: 36px; padding: 4px 12
 .macro .mc-stage > .mc-rail.draw-rail[hidden] { display: none; }
 .macro .mc-rail.draw-rail .draw-icon { position: relative; flex: 1 1 30px; box-sizing: border-box; width: 100%; min-width: 0; height: auto; min-height: 21px; max-height: 32px; padding: 0; }
 .macro .mc-rail.draw-rail .draw-icon.draw-magnet { flex-basis: 38px; min-height: 30px; max-height: 38px; }
+/* The longest words for Weak and Strong (Сильный) are as wide as the column. */
+.macro .mc-rail .draw-magnet-mode { letter-spacing: -.03em; }
 .macro .mc-rail.draw-rail .draw-icon.draw-list-btn { flex-basis: 34px; max-height: 36px; }
 .macro .mc-rail .draw-glyph { width: 18px; height: 18px; stroke-width: 1.6; }
 /* The corner that says there are more tools behind this one. */

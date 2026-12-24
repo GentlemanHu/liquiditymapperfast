@@ -1,4 +1,4 @@
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { openMenu } from '../menu.ts';
 import { deviceLength, pixelRatio, sharpens } from '../pixel-ratio.ts';
@@ -69,7 +69,7 @@ export class FoldChart {
     for (const v of priceTicks(room.p0, room.p1, low - above, 'log')) { const at = Math.round(y(v)) + 0.5; g.strokeStyle = p.line; g.globalAlpha = v === 1 ? 1 : 0.6; g.beginPath(); g.moveTo(0, at); g.lineTo(pw, at); g.stroke(); g.globalAlpha = 1; g.fillStyle = v === 1 ? p.text : p.muted; g.textAlign = 'left'; g.fillText(multipleText(v), pw + 6, at); }
     // As many months from one line to the next as its words need.
     const months = [6, 12, 24].find(m => x(m * 30.4375) >= 62) ?? 48;
-    g.textAlign = 'center'; for (let m = 0; m * 30.4375 <= span; m += months) { const at = Math.round(x(m * 30.4375)) + 0.5; g.strokeStyle = p.line; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(at, above); g.lineTo(at, ph); g.stroke(); g.globalAlpha = 1; g.fillStyle = p.muted; if (m) g.fillText(m % 12 ? t('{n} months', { n: m }) : m === 12 ? t('1 year') : t('{n} years', { n: m / 12 }), at, h - FOOT / 2); }
+    g.textAlign = 'center'; for (let m = 0; m * 30.4375 <= span; m += months) { const at = Math.round(x(m * 30.4375)) + 0.5; g.strokeStyle = p.line; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(at, above); g.lineTo(at, ph); g.stroke(); g.globalAlpha = 1; g.fillStyle = p.muted; if (m) g.fillText(m % 12 ? tn(m, '{n} month', '{n} months') : tn(m / 12, '{n} year', '{n} years'), at, h - FOOT / 2); }
     const labels: { y: number; text: string; color: string; x: number }[] = [];
     pieces.forEach((q, i) => {
       const last = q === now; g.strokeStyle = this.#color(i); g.lineWidth = last ? 2.6 : 1.4; g.globalAlpha = last ? 1 : 0.85; g.lineJoin = 'round'; g.beginPath(); const step = Math.max(1, Math.floor(q.n / (pw * 1.5)));

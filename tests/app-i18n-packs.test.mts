@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { LANGUAGES, type Entry } from '../src/app/i18n.ts';
-import { appRoot, keysInSource, sources, template } from '../scripts/i18n-keys.mts';
+import { appRoot, keysInSource, plainTexts, sources, template } from '../scripts/i18n-keys.mts';
 import { INDICATORS } from '../src/app/macro/catalog.ts';
 
 const packsDir = path.join(appRoot, 'i18n');
@@ -80,6 +80,11 @@ test('a count that changes the wording has the forms its language needs', () => 
       for (const form of needed) assert.ok(typeof entry[form] === 'string', `${code}: "${key}" lacks the "${form}" form`);
     }
   }
+});
+
+test('a text asked for as it stands is one plain text in every pack, not a count\'s forms (t() would show it in English)', () => {
+  const plain = plainTexts();
+  for (const [code, pack] of packs()) assert.deepEqual([...plain].filter(key => typeof pack[key] === 'object'), [], `${code}: give these to tn(), or one text in the pack`);
 });
 
 /** ---- text the page shows that is not going through t() ---------------------------------------------------------------------------- */
