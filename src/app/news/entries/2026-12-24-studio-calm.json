@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-studio-calm",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "The Design Studio (the Appearance button) keeps the page behind it soft when Waves is on Solid too, so the page no longer jumps back into sight as you switch between Solid and Glass. The wave from the Studio's border now runs only once, when you open it.",
+  "de": "Das Design-Studio (Taste Darstellung) hält die Seite dahinter nun auch bei Wellen auf „Deckend“ weichgezeichnet. So springt sie beim Wechsel zwischen „Deckend“ und „Glas“ nicht mehr ins Bild. Die Welle vom Rand des Studios läuft nur noch einmal, beim Öffnen.",
+  "es": "El Estudio de diseño (botón Apariencia) mantiene difuminada la página de detrás también con Ondas en «Sólido», así que ya no reaparece de golpe al cambiar entre «Sólido» y «Cristal». La onda que sale del borde del Estudio aparece ahora una sola vez, al abrirlo.",
+  "fr": "Le Studio de design (bouton Apparence) garde la page derrière lui floue même quand Ondes est sur « Opaque » : elle ne réapparaît plus d'un coup quand vous passez de « Opaque » à « Verre ». L'onde qui part du bord du Studio ne passe plus qu'une fois, à l'ouverture.",
+  "it": "Lo Studio di design (pulsante Aspetto) tiene sfocata la pagina dietro anche con Onde su «Solido», così non ricompare più di colpo passando tra «Solido» e «Vetro». L'onda dal bordo dello Studio ora passa una sola volta, all'apertura.",
+  "ja": "デザインスタジオ（「外観」ボタン）では、ウェーブが「ソリッド」のときも背後のページがぼかされたままになり、「ソリッド」と「ガラス」を切り替えてもページが急にはっきり見えることがなくなりました。スタジオの縁から広がる波は、開いたときの一度だけになりました。",
+  "ko": "디자인 스튜디오(화면 모양 버튼)는 이제 파동이 '불투명'일 때도 뒤쪽 페이지를 흐리게 유지하므로, '불투명'와 '유리'를 오갈 때 페이지가 갑자기 드러나지 않습니다. 스튜디오 테두리에서 퍼지는 물결은 이제 열 때 한 번만 나타납니다.",
+  "pt": "O Estúdio de design (botão Aparência) mantém a página atrás dele desfocada também com Ondas em “Sólido”, então ela não reaparece mais de repente ao alternar entre “Sólido” e “Vidro”. A onda que sai da borda do Estúdio agora passa uma única vez, ao abri-lo.",
+  "ru": "Студия дизайна (кнопка «Оформление») теперь оставляет страницу за собой размытой и тогда, когда для Волн выбрано «Сплошной», поэтому при переключении между «Сплошной» и «Стекло» страница больше не появляется резко. Волна от края Студии теперь проходит только один раз, при открытии.",
+  "tr": "Tasarım Stüdyosu (Görünüm düğmesi), Dalgalar “Mat” iken de arkasındaki sayfayı bulanık tutuyor; böylece “Mat” ile “Cam” arasında geçerken sayfa artık birden belirmiyor. Stüdyo'nun kenarından yayılan dalga artık yalnızca bir kez, açılışta geçiyor.",
+  "uk": "Студія дизайну (кнопка «Оформлення») тепер лишає сторінку за собою розмитою й тоді, коли для Хвиль вибрано «Суцільний», тож під час перемикання між «Суцільний» і «Скло» сторінка більше не з'являється різко. Хвиля від краю Студії тепер проходить лише один раз, під час відкриття.",
+  "zh": "设计工作室（“外观”按钮）现在在波纹设为“实体”时也会让其后的页面保持模糊，在“实体”与“玻璃”之间切换时，页面不再突然变清晰。从工作室边缘扩散的波纹现在只在打开时出现一次。"
+ }
+}

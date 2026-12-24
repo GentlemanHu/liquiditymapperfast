@@ -22,9 +22,9 @@ import { createPreviewWaves, previewGlassParams, type PreviewGlassRect } from '.
 import { closeLookStudio, glassSwatchVars, isLookStudioOpen, openLookStudio } from '../src/app/look-studio.ts';
 import type { StudioPart, StudioPartTell, StudioTell, StudioView } from '../src/app/look-view.ts';
 import { stripePart } from '../src/app/inner/stripe/studio.ts';
-import { TAKE_MS, createStudioGlass, sheetOf } from '../src/app/studio-glass.ts';
-import { LIFE_MS, createSheetWaves, ringAt } from '../src/app/glass/sheet-waves.ts';
-import { feedTape, setOrderSink, sheetTakes } from '../src/app/glass/sheet-feed.ts';
+import { TAKE_MS, createStudioGlass, sheetOf, solidSheetOf } from '../src/app/studio-glass.ts';
+import { LIFE_MS, createSheetWaves, ringAt, type SheetWaves } from '../src/app/glass/sheet-waves.ts';
+import { feedOrder, feedTape, setOrderSink, sheetTakes } from '../src/app/glass/sheet-feed.ts';
 import { STRIDE, type TapeRing } from '../src/app/tape/ring.ts';
 
 interface RecordingCtx {
@@ -714,10 +714,15 @@ test('the sheet behind the Studio: every glass keeps the page recognisable, each
     }
     assert.equal(sheetOf(own('clear'), dark).picture, 0, 'Clear at rest draws no picture');
     assert.ok(sheetOf(own('smoked'), dark).dark > sheetOf(own('satin'), dark).dark, 'Smoked is the darkest');
+    for (const kind of SURFACE_GLASSES) {
+      const glass = sheetOf(own(kind), dark), solid = solidSheetOf(own(kind), dark), like = kind === 'clear' ? sheetOf(own('satin'), dark) : glass;
+      assert.deepEqual([solid.picture, solid.dark], [like.picture, like.dark], `${kind} to Solid: as soft and as dark as it was`);
+      assert.deepEqual([solid.clear, solid.rim, solid.split, solid.inside, solid.ribs, solid.still], [false, 0, 0, 0, false, true], 'and its light is out');
+    }
   }
 });
 
-test('the sheet follows the glass on trial, goes with Solid and on a narrow screen, and leaves nothing running', () => {
+test('the sheet follows the glass on trial, stays soft in Solid, goes on a narrow screen, and leaves nothing running', () => {
   const h = installStudioHarness(false);
   const timers = new Map<number, number>(), origSet = globalThis.setTimeout, origClear = globalThis.clearTimeout;
   let id = 0;
@@ -730,8 +735,9 @@ test('the sheet follows the glass on trial, goes with Solid and on a narrow scre
     const satin: GlassSettings = { ...GLASS_DEFAULTS };
     sheet.place(false);
     sheet.show('solid', satin);
-    assert.equal(fake.dataset.glass, undefined, 'Solid is the plain dim');
-    assert.equal(timers.size, 0, 'and takes no picture');
+    assert.equal(fake.dataset.glass, 'matte', 'Solid keeps the page soft');
+    assert.equal(fake.style['--sg-rim'], '0.000', 'without the light');
+    assert.equal(timers.size, 1);
     sheet.show('glass', satin);
     assert.equal(fake.dataset.glass, 'matte');
     assert.deepEqual([...timers.values()], [TAKE_MS], 'one picture waits, a fixed time away');
@@ -758,6 +764,46 @@ test('the sheet follows the glass on trial, goes with Solid and on a narrow scre
   }
 });
 
+test('the Studio sends its ring once, where it opens in glass: no change of glass and no return from Solid sends another', () => {
+  const h = installStudioHarness(false);
+  try {
+    const satin: GlassSettings = { ...GLASS_DEFAULTS }, asked: string[] = [];
+    const makeWaves = (): SheetWaves => ({
+      ready: true, show: () => {}, picture: () => {}, place: () => {}, destroy: () => {},
+      order: () => { asked.push('order'); }, ring: () => { asked.push('ring'); }, calm: () => { asked.push('calm'); },
+    });
+    const open = (first: 'glass' | 'solid') => {
+      asked.length = 0;
+      const backdrop = document.createElement('div');
+      document.body.append(backdrop);
+      const sheet = createStudioGlass(backdrop, { bg: '#101418', dark: true, bid: '#22cc88', ask: '#ee5566', makeWaves });
+      sheet.place(false); sheet.show(first, satin);
+      return sheet;
+    };
+    let sheet = open('glass');
+    assert.deepEqual(asked, ['ring'], 'opened in glass: one ring');
+    sheet.show('solid', satin);
+    assert.deepEqual(asked, ['ring', 'calm'], 'Solid stops what is under way');
+    assert.equal(sheetTakes(), true, 'and the page below still draws no waves');
+    feedOrder(1, 1, 90_000, 50_000);
+    assert.equal(asked.includes('order'), false, 'nor does an order cross it');
+    sheet.show('glass', satin); sheet.show('glass', { ...satin, kind: 'fluted' }); sheet.show('glass', { ...satin, frost: 80 });
+    sheet.place(true); sheet.place(false);
+    assert.equal(asked.filter(a => a === 'ring').length, 1, 'never a second one');
+    feedOrder(1, 1, 90_000, 50_000);
+    assert.equal(asked.at(-1), 'order', 'the market\'s orders cross the glass as before');
+    sheet.destroy();
+    assert.equal(sheetTakes(), false);
+    sheet = open('solid');
+    sheet.show('glass', satin); sheet.show('solid', satin); sheet.show('glass', satin);
+    assert.equal(asked.includes('ring'), false, 'opened in Solid: none');
+    sheet.destroy();
+    sheet = open('glass');
+    assert.deepEqual(asked, ['ring'], 'the next opening has its own');
+    sheet.destroy();
+  } finally { setOrderSink(null); h.teardown(); }
+});
+
 test('the open Studio dresses the page behind it: hover, Hold to compare, Solid, then Escape gives the focus back', () => {
   const h = installStudioHarness(false);
   try {
@@ -782,7 +828,7 @@ test('the open Studio dresses the page behind it: hover, Hold to compare, Solid,
     h.fns.dispatchEvent(new Event('pointerup'));
     h.flushRaf();
     h.pg.body.querySelectorAll('.ls-pane-glass .ls-seg button')[0]!.click();
-    assert.equal(backdrop.dataset.glass, undefined, 'Solid is the plain dim');
+    assert.equal(backdrop.dataset.glass, 'matte', 'Solid does not bring the page back into sight, not even from Clear');
     h.pg.key('Escape');
     assert.equal(isLookStudioOpen(), false);
     assert.equal(document.activeElement, anchor, 'the keyboard goes back to the button that opened it');

@@ -9,8 +9,7 @@ import { pulseFor } from './waves.ts';
  * Not the page's wave field (waves.ts). That one is made for many small waves among bars and walls; rings this large came back from its soaking
  * edges, and pulses this few left its grid to be seen. Here each ring is reckoned exactly, from where and when it began: a crest, a few smaller
  * ones behind it, thinner as it spreads. At most `MAX_RINGS` run at once and one starts every `START_GAP_MS`, the largest order waiting: the show
- * here is a few great rings, the traffic is the page's. Opened, and at each change of the glass, the Studio sends one from its own border, so how
- * the glass on trial bends shows on a quiet market too.
+ * here is a few great rings, the traffic is the page's. Opened in glass, the Studio sends one from its own border, and no other after it.
  *
  * It draws only while a ring is under way or the picture behind changed, over at most `MAX_PIXELS` whatever the screen, and it gives up for this
  * opening on a computer that cannot keep up (`SLOW_FRAME_MS`): the calm sheet stays. With reduced motion it is never made.
@@ -18,7 +17,7 @@ import { pulseFor } from './waves.ts';
 export const MAX_RINGS = 8, START_GAP_MS = 380;
 /** A ring's pace (CSS px a second on a window 1080 high; a larger one is crossed in the same time), its life (ms) and its crest's half width (CSS px). */
 export const PACE = 620, LIFE_MS = 4_200, CREST = 30;
-const MAX_PIXELS = 2.1e6, FRAME_MS = 15, RING_GAP_MS = 1_100;
+const MAX_PIXELS = 2.1e6, FRAME_MS = 15;
 /** A frame longer than this for `SLOW_FOR_MS` on end, on average, is a computer that cannot keep up. */
 const SLOW_FRAME_MS = 42, SLOW_FOR_MS = 2_500;
 /** One rib of Fluted (CSS px), and how much wider than itself the slice is that each gathers. */
@@ -111,6 +110,8 @@ export interface SheetWaves {
   order(x: number, y: number, usd: number, min: number, side: 0 | 1): void;
   /** One ring from the Studio's border. */
   ring(amp: number): void;
+  /** Every ring under way or waiting is gone at once (Solid). */
+  calm(): void;
   destroy(): void;
 }
 
@@ -125,7 +126,7 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
   let building: Building, page: WebGLTexture | null;
   try { building = startProgram(gl, VERT, FRAG); page = gl.createTexture(); } catch { return null; }
   let loc: Map<string, WebGLUniformLocation | null> | null = null, look: WaveLook | null = null, source: HTMLCanvasElement | null = null;
-  let fresh = false, dirty = true, off = false, raf = 0, W = 0, H = 0, ringed = -Infinity;
+  let fresh = false, dirty = true, off = false, raf = 0, W = 0, H = 0;
   let rings: Ring[] = [], next: Ring | null = null, startedAt = -Infinity, last = 0, mean = 0, slowSince = 0;
   const places = new Float32Array(MAX_RINGS * 4), shapes = new Float32Array(MAX_RINGS * 2);
   gl.bindTexture(gl.TEXTURE_2D, page);
@@ -215,10 +216,10 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
       wake();
     },
     ring(amp) {
-      const at = performance.now();
-      if (off || at - ringed < RING_GAP_MS) return;
-      ringed = at; add({ x: 0, y: 0, amp, side: 2, at }); wake();
+      if (off) return;
+      add({ x: 0, y: 0, amp, side: 2, at: performance.now() }); wake();
     },
+    calm() { rings = []; next = null; dirty = true; wake(); },
     destroy() {
       off = true;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
