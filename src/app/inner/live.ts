@@ -1,5 +1,6 @@
 import type { BarSwitch } from '../bar/editor.ts';
 import type { HeatPane } from '../panes/heat-pane.ts';
+import type { StudioPart, StudioPartTell } from '../look-view.ts';
 import type { InnerControl } from '../toolbar.ts';
 import type { MacroPage } from '../macro/page.ts';
 import type { Alerts } from '../sound/alerts.ts';
@@ -23,6 +24,8 @@ export interface InnerEnv {
   passed(then: () => void): void;
   /** The place in the middle of the bottom bar, and a switch for the list of the Bar button. */
   readonly led: StatusLed; barSwitch(of: () => BarSwitch | null): void;
+  /** What the Design Studio lets a member choose of it, made anew each time that opens (look-view.ts); null where there is nothing to choose. */
+  studioPart(of: (tell: StudioPartTell) => StudioPart | null): void;
   /** Over to the live view, where the other one shows. */
   live(): Promise<void>;
 }

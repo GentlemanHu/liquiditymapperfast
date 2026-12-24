@@ -1,15 +1,14 @@
 import './argus.css';
+import './stripe/studio.css';
 import type { BarSwitch } from '../bar/editor.ts';
-import { huePreservingInk } from '../colour.ts';
 import { isPhone, layoutMode } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
 import { t } from '../i18n.ts';
+import { STRIPE_DEFAULT, stripeOf, type StripeStyle } from '../look.ts';
 import type { MacroPage } from '../macro/page.ts';
 import { parsePass, plus } from '../plus/pass.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
-import { paletteOf } from '../theme.ts';
 import { ArgusKey } from './argus-clock.ts';
-import { GLASS } from './argus-lamps.ts';
 import { arrowOf, newOf, newsAt, NEWS_SEEN_KEY, seenUpTo, stripeAt, type NoNews } from './argus-news.ts';
 import { stripeTip } from './argus-news-words.ts';
 import { ArgusNotice } from './argus-notice.ts';
@@ -17,10 +16,14 @@ import { ArgusLine, ArgusMarks, type MarksHost } from './argus-paint.ts';
 import { ArgusPanels, type PanelHost } from './argus-panel.ts';
 import { argusNow, knownAt, nextMinute, placeOf, sameList, ServiceClock, type Known } from './argus-state.ts';
 import { ArgusStripe } from './argus-stripe.ts';
-import { stripeWords } from './argus-stripe-words.ts';
+import { stripeTexts, stripeWords } from './argus-stripe-words.ts';
 import { ARGUS, legendWords, type Says } from './argus-words.ts';
 import type { ArgusFile, ArgusNews, ArgusWarning, NewsFile } from './files.ts';
 import type { InnerEnv } from './live.ts';
+import type { Inks } from './stripe/kit.ts';
+import { inksOf, StripePainter } from './stripe/painter.ts';
+import { stripePart } from './stripe/studio.ts';
+import { worn } from './stripe/worn.ts';
 
 /** Argus on the live chart. */
 export function startArgus(env: InnerEnv): void { new Argus(env); }
@@ -35,14 +38,17 @@ class Argus implements MarksHost, PanelHost {
   readonly #time = new ServiceClock(); readonly #line = new ArgusLine(); readonly #panels = new ArgusPanels(this); readonly #key = new ArgusKey(at => { this.#toggle(at); }); readonly #guest = el('div', { class: 'ar-line', hidden: true });
   #macro: MacroPage | null = null; #raw: ArgusFile | null = null; #file: ArgusFile | null = null; #known: Known | null = null; #drawn: Known['list'] | null = null; #words = ''; #news: NewsFile | null = null; #timer: ReturnType<typeof setTimeout> | undefined; #away: ReturnType<typeof setInterval> | undefined;
   /** What has run in on the stripe, and up to when something happened that it does not say. */
-  readonly #stripe = new ArgusStripe(at => { this.#toggle(at); }, () => this.#sides()); readonly #ran = new Set<string>(); #missed = 0;
+  readonly #stripe = new ArgusStripe(at => { this.#toggle(at); }, kind => this.#inks(kind)); readonly #ran = new Set<string>(); #missed = 0;
+  /** What the Design Studio, while it is open, does once the pass has ended. */
+  #ended: (() => void) | null = null;
 
   constructor(private env: InnerEnv) {
     const { feeds, heat, store, led } = env, marks = new ArgusMarks(this), again = (): void => { this.refresh(); };
     this.notice = new ArgusNotice(env.alerts, () => feeds.open); this.notice.onChange = again;
     heat.edgeMarks = marks; heat.legendRows.push((ctx, room) => this.#line.block(ctx, room, marks.palette(store.state.theme), this.#words)); env.macro(page => { this.#macro = page; page.guestLine.append(this.#guest); page.tell(() => { this.#sayInMacro(); }); this.#sayInMacro(); });
-    feeds.argus.listen(again); env.passed(again); store.subscribe((_, changed) => { if (changed.has('theme')) this.#stripe.recolour(); if (changed.has('replay') || changed.has('timeZone')) this.refresh(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
-    led.root.append(this.#stripe.root); led.listen(() => { this.#stripe.resize(); this.refresh(); }); this.#stripe.resize(); env.barSwitch(() => this.stripeSwitch()); feeds.news.listen(again); window.addEventListener('storage', e => { if (e.key === NEWS_SEEN_KEY) this.refresh(); });
+    feeds.argus.listen(again); env.passed(again); store.subscribe((_, changed) => { if (changed.has('theme') || changed.has('look') || changed.has('material')) { this.#wear(stripeOf(store.state.look), false); this.#stripe.recolour(); } if (changed.has('replay') || changed.has('timeZone')) this.refresh(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
+    led.root.append(this.#stripe.root); this.#wear(stripeOf(store.state.look), false); env.studioPart(tell => layoutMode() === 'desktop' ? stripePart(tell, { bar: led.root, stands: () => led.shown ? 'shown' : led.fits ? 'off' : 'narrow', wear: (kind, plays) => { this.#wear(kind ?? stripeOf(store.state.look), plays); }, ended: then => { this.#ended = then; } }) : null);
+    env.passed(() => { if (!feeds.open) this.#ended?.(); }); led.listen(() => { this.#stripe.resize(); this.refresh(); }); this.#stripe.resize(); env.barSwitch(() => this.stripeSwitch()); feeds.news.listen(again); window.addEventListener('storage', e => { if (e.key === NEWS_SEEN_KEY) this.refresh(); });
     this.refresh(); env.place('argus', this.#key.root); feeds.demand('argus', () => true); feeds.demand('news', () => led.shown || this.#panels.listed);
   }
 
@@ -84,16 +90,19 @@ class Argus implements MarksHost, PanelHost {
   /** What it says now, and how long that holds by itself (ms). */
   #onStripe(says: Says): number {
     const file = this.#told(), list = this.news(), news = typeof list === 'string' ? [] : list, warnings = this.known()?.list ?? [], at = this.at(), { stands, missed, wait } = stripeAt(says, warnings, file ?? (list as NoNews), at), fresh = newOf(stands, at);
-    const now = stands.what, lamp = (this.#missed = Math.max(this.#missed, missed)) > seenUpTo(kept()) && now !== 'rests'; this.#stripe.show({ words: stripeWords(stands), arrow: now === 'news' ? arrowOf(stands.news) : null, tone: now === 'news' || now === 'warning' ? now : 'idle', lamp }, fresh !== '' && !this.#ran.has(fresh)); if (fresh) this.#ran.add(fresh);
+    const now = stands.what, lamp = (this.#missed = Math.max(this.#missed, missed)) > seenUpTo(kept()) && now !== 'rests'; this.#stripe.show({ words: stripeWords(stands), plain: stripeTexts(stands), arrow: now === 'news' ? arrowOf(stands.news) : null, tone: now === 'news' || now === 'warning' ? now : 'idle', lamp }, fresh !== '' && !this.#ran.has(fresh)); if (fresh) this.#ran.add(fresh);
     const told = news.at(-1) ?? null, warned = warnings.at(-1) ?? null, checked = says === 'missing' || list === 'missing' ? null : Math.min(file?.checked ?? Infinity, typeof says === 'object' ? says.checked : Infinity);
     this.#stripe.say(stripeTip(stands, says, told && warned ? told.t >= warned.t ? told : warned : told ?? warned, checked, lamp), ARGUS); return wait;
   }
-  /** The theme's colours of buying and of selling, as far lifted as the stripe's black glass needs. */
-  #sides(): { readonly up: string; readonly down: string } { const p = paletteOf(this.env.store.state.theme), on = (ink: string): string => huePreservingInk(ink, [GLASS], 5.5); return { up: on(p.bid), down: on(p.ask) }; }
+  #inks(kind: StripeStyle): Inks { const { theme, look, material } = this.env.store.state; return inksOf(kind, theme, look, material); }
+  /** The kind of stripe that was chosen in the Design Studio, or one tried there. The Guide's picture of it is of the same kind. */
+  #wear(kind: StripeStyle, plays: boolean): void {
+    const { theme, look } = this.env.store.state; this.#stripe.wear(kind, plays); this.env.led.root.classList.toggle('bare', kind === 'plain'); worn.key = `${kind}|${theme}|${look.design}`; worn.make = kind === STRIPE_DEFAULT ? null : room => new StripePainter(kind, room, this.#inks(kind));
+  }
   /** Its switch, the same one in the panel and in the list of the Bar button; a phone has no such bar. */
   stripeSwitch(): BarSwitch | null {
     const { led } = this.env; if (layoutMode() !== 'desktop') return null;
-    return { name: t('Argus alerts in the bottom bar'), tip: `${t('Shows the latest alert on a stripe of lamps.')} ${led.fits ? t('While the stripe is on, the recording status moves under Data.') : t('This window is too narrow for the stripe.')}`, on: led.on, set: on => { led.on = on; this.refresh(); } };
+    return { name: t('Argus alerts in the bottom bar'), tip: `${t('Shows the latest alert. The Design Studio, under Customize, has other kinds of stripe.')} ${led.fits ? t('While the stripe is on, the recording status moves under Data.') : t('This window is too narrow for the stripe.')}`, on: led.on, set: on => { led.on = on; this.refresh(); } };
   }
 
   // ---- the marks (MarksHost) ----

@@ -3,7 +3,7 @@ import type { Drawn } from './candle-switch.ts';
 import { paletteOf, themeKey } from './theme.ts';
 import type { LookSnapshot } from './look.ts';
 import { openLookStudio } from './look-studio.ts';
-import type { StudioView } from './look-view.ts';
+import type { StudioPart, StudioPartTell, StudioView } from './look-view.ts';
 import type { MiniLive } from './look-scene.ts';
 import { buildThemeEditor, newThemeEditorState } from './theme-editor.ts';
 import { openMyData } from './backup-panel.ts';
@@ -1592,6 +1592,8 @@ export class Toolbar {
   innerOffered: (() => boolean) | null = null;
   /** What those features add to the list of the Bar button: the switch of what they show in the bottom bar. */
   innerSwitch: (() => BarSwitch | null) | null = null;
+  /** Their part of the Design Studio (inner/stripe/studio.ts). */
+  innerStudio: ((tell: StudioPartTell) => StudioPart | null) | null = null;
   #plusDeckShown = '';
   /** Whether this visitor has the PnL positions (a Plus member, on a desktop): gates the dedicated Plus deck and what the coin picker says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
@@ -2715,6 +2717,7 @@ export class Toolbar {
       onCustomizeBar: () => this.openBarCustomizer(),
       onApplied: () => this.refitAppearance(),
       view: this.otherView()?.studio() ?? null,
+      part: tell => this.innerOffered?.() === true ? this.innerStudio?.(tell) ?? null : null,
     });
   }
 
