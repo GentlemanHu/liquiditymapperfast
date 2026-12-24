@@ -1,4 +1,6 @@
+import type { LookSettings, LookSnapshot } from './look.ts';
 import type { Palette } from './theme.ts';
+import type { SurfaceMaterial } from './chrome-profile.ts';
 
 /**
  * What another view of the page adds to the Design Studio while it shows; the Macro view's is macro/studio.ts. It has a tab of its own, the first,
@@ -40,3 +42,22 @@ export interface StudioMini {
   readonly glass: { readonly bar: HTMLElement; readonly panel: HTMLElement; readonly map: HTMLCanvasElement };
   destroy(): void;
 }
+
+/**
+ * What some pages have and others have not, with something to choose of it in the look: a section at the top of the Customize tab, a small one in the bar of
+ * the picture on the stage, and the thing itself on the page, which wears what is tried. The first one is the members' stripe (inner/stripe/studio.ts). Where
+ * a page has none the Studio does not speak of it, whatever a saved look says.
+ */
+export interface StudioPart {
+  readonly section: HTMLElement; readonly mini: HTMLElement;
+  /** Where it stands in the page's bottom bar: left in sight under the Studio where the window has the height. Null where it does not stand there now. */
+  readonly bar: HTMLElement | null;
+  /** `shown`: what is seen now, tried or compared; `chosen`: what Apply would keep. */
+  show(shown: LookSnapshot, material: SurfaceMaterial, chosen: LookSettings): void;
+  /** Runs `then` once this page has it no longer. */
+  ended(then: () => void): void;
+  /** The Studio closes: the page's own wears what it did. What was chosen comes to it with the look, as to everything else. */
+  close(): void;
+}
+/** What the part tells the Studio: this is tried (null: no longer), or chosen. */
+export interface StudioPartTell { attempt(look: Partial<LookSettings> | null): void; choose(look: Partial<LookSettings>): void }

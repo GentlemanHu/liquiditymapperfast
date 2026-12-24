@@ -591,7 +591,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: '**How many came true** is counted on the page across the last thirty warnings, leaving out those with an unknown outcome. Moving just a little more than the hour before does not make a warning come true, and each kind has its own measure.' },
       { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in the Argus panel, is off until you turn it on. Then each warning arrives once while the page is open: a sound if **Sounds** is on, and a message wherever **Notify** sends.' },
       { t: 'p', text: '**What just happened.** Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, or the whole market moving together. That is news, not a warning. It says what happened, never what comes next. It makes no sound and sends no messages.' },
-      { t: 'fig', id: 'argus-stripe', caption: 'The news scrolls in, pressing the stripe opens the list, and later a warning appears. The numbers are made up.' },
+      { t: 'fig', id: 'argus-stripe', caption: 'The news comes in, pressing the stripe opens the list, and later a warning appears. The numbers are made up.' },
       { t: 'p', text: '**The stripe.** On a wide enough screen, the latest alert appears in the middle of the bottom bar, written in lamps:' },
       { t: 'keys', rows: [
         ['Warm white', 'what happened in the last fifteen minutes, with an arrow when the direction is clear'],
@@ -599,6 +599,7 @@ export const SECTIONS: readonly Section[] = [
         ['The lamp at its end', 'something else happened too: press for the list'],
         ['Dimmed', 'nothing new: it says when the last alert came, or that Argus is offline if it has not checked the market for twenty minutes'],
       ] },
+      { t: 'p', text: '**Other kinds of stripe** are in the **Design Studio**, under **Customize**: an exchange ticker, a split-flap board, a hi-fi display, an LCD, neon or plain text. They say the same, each in its own colours. The colours named above are those of the round lamps.' },
       { t: 'p', text: 'Point at the stripe to read the full sentence. Press it to open the list for the last two weeks in Argus\'s panel. Press a row about Bitcoin to move the map to the minute it happened. On a phone, the same list is in the panel, without the stripe.' },
       { t: 'p', text: 'While the stripe is on, what the bottom bar shows about the recording moves under **Data**. Only a fault stays in the bar. To switch the stripe off, use Argus\'s panel or the **Bar** menu.' },
       { t: 'note', text: 'A warning is neither advice nor a promise: the hour can stay calm all the same. In a replay, you see only warnings given up to that point, and their outcome only once their hour has finished in the replay.' },

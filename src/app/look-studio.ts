@@ -16,13 +16,13 @@ import {
 } from './glass/surface.ts';
 import { recommendedThemes, themeMenuGroups } from './theme-pairings.ts';
 import { createLookPreview, type PreviewMode } from './look-preview.ts';
-import type { StudioView } from './look-view.ts';
+import type { StudioPart, StudioPartTell, StudioView } from './look-view.ts';
 import type { MiniLive } from './look-scene.ts';
 import { HAND_DEFAULTS, HAND_STYLES, readHand, sameHand, type HandSettings, type HandStyle } from './glass/hand.ts';
 import { createStudioGlass } from './studio-glass.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES, PHILOSOPHIES,
-  LookSession, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook,
+  LookSession, STRIPE_DEFAULT, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook, stripeOf, wholeLook,
   type BacklightStyle, type CapStyle, type DesignId, type DesignPhilosophy, type FinishStyle,
   type FocusStyle, type FpsStyle, type LedGlowStyle, type LedStyle, type LookSettings, type LookSnapshot,
 } from './look.ts';
@@ -40,6 +40,8 @@ export interface LookStudioCallbacks {
   onApplied(): void;
   /** The part of the Studio that belongs to the other view of the page, while that one shows (look-view.ts). */
   view?: StudioView | null;
+  /** What this page has to choose of that others have not (look-view.ts). */
+  part?: (tell: StudioPartTell) => StudioPart | null;
 }
 
 const EDIT_THEMES_ACTION = 'edit-themes';
@@ -435,6 +437,8 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   /** How far down the window the other view's bar reached when the Studio was placed (px), and the same while the Studio stands under it (0: it does not). */
   let barEnd = 0;
   let clearTop = 0;
+  /** And how high the page's bottom bar is, while that stays in sight. */
+  let clearFoot = 0;
   let focusHovered = false;
   let focusFocused = false;
   let focusSticky = false;
@@ -859,7 +863,17 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   const fpsGroup = buildSegGroup('fps', t('FPS meter'), FPS_STYLES, FPS_LABEL);
   const backlightGroup = buildSegGroup('backlight', t('Key backlight'), BACKLIGHT_STYLES, BACKLIGHT_LABEL, 'ls-backlight-seg');
 
-  const customizePane = el('div', { class: 'ls-tab-pane ls-pane-customize', role: 'tabpanel', hidden: true }, anatomyList);
+  // ---- What only this page has (look-view.ts): first on its tab, where it is found ----
+  let part = cb.part?.({
+    attempt: look => { clearHoverDesc(); applySnapshot(session.previewLook(look)); },
+    choose: look => {
+      clearHoverDesc();
+      if (comparing && useTouchCompare()) comparing = false;
+      applySnapshot(session.stageLook(look), true);
+    },
+  }) ?? null;
+
+  const customizePane = el('div', { class: 'ls-tab-pane ls-pane-customize', role: 'tabpanel', hidden: true }, ...(part ? [part.section] : []), anatomyList);
   const viewPane = other ? el('div', { class: 'ls-tab-pane ls-pane-view', role: 'tabpanel' }, other.build({
     changed: chosen => {
       if (chosen && comparing && useTouchCompare()) comparing = false;
@@ -979,6 +993,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     ...(cb.miniature ? { live: cb.miniature } : {}),
     onLive: () => { sampleBadge.style.display = 'none'; },
     ...(other ? { view: other.mini } : {}),
+    ...(part ? { foot: part.mini } : {}),
   });
   stageCanvas.append(preview.host);
   if (other) preview.setMode('view');
@@ -1048,7 +1063,10 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       // Under the other view's bar, where there is the height: what is tried there shows on that bar itself.
       const bar = barEnd = other ? Math.ceil(other.bar.getBoundingClientRect().bottom) : 0;
       clearTop = bar > 0 && window.innerHeight - bar - 8 - padY >= UNDER_BAR_MIN_H ? bar : 0;
-      const h = clearTop ? Math.min(704, window.innerHeight - clearTop - 8 - padY) : Math.min(704, maxH);
+      // And over the page's bottom bar, where something on it wears what is tried.
+      const foot = part?.bar?.isConnected ? Math.ceil(window.innerHeight - (part.bar.closest('.statusbar') ?? part.bar).getBoundingClientRect().top) : 0;
+      clearFoot = foot > 0 && window.innerHeight - (clearTop ? clearTop + 8 : padY) - foot - 8 >= UNDER_BAR_MIN_H ? foot : 0;
+      const h = clearTop || clearFoot ? Math.min(704, window.innerHeight - (clearTop ? clearTop + 8 : padY) - (clearFoot ? clearFoot + 8 : padY)) : Math.min(704, maxH);
       root.style.width = `${w}px`;
       root.style.height = `${h}px`;
       root.style.maxHeight = `${maxH}px`;
@@ -1056,12 +1074,13 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         drag.clamp(true);
       } else {
         root.style.left = `${Math.max(16, Math.round((window.innerWidth - w) / 2))}px`;
-        root.style.top = `${Math.max(padY, clearTop ? clearTop + 8 : 0, Math.round((window.innerHeight - h) / 2))}px`;
+        root.style.top = `${Math.max(padY, clearTop ? clearTop + 8 : 0, Math.min(Math.round((window.innerHeight - h) / 2), window.innerHeight - h - (clearFoot ? clearFoot + 8 : 0)))}px`;
       }
     }
-    if (narrow) clearTop = 0;
-    setData(backdrop, 'clear', clearTop ? '1' : '0');
-    if (clearTop) backdrop.style.setProperty('--ls-clear', `${clearTop}px`);
+    if (narrow) clearTop = clearFoot = 0;
+    setData(backdrop, 'clear', clearTop || clearFoot ? '1' : '0');
+    backdrop.style.setProperty('--ls-clear', `${clearTop}px`);
+    backdrop.style.setProperty('--ls-clear-foot', `${clearFoot}px`);
     preview.resize();
     sheet.place(narrow);
   };
@@ -1269,7 +1288,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
 
     // Customize tab modified indicator (based strictly on staged anatomy overrides).
-    const anatMod = hasAnatomyOverrides(staged.look);
+    const anatMod = hasAnatomyOverrides(staged.look) || (part !== null && stripeOf(staged.look) !== STRIPE_DEFAULT);
     if (lastCtrlAnatMod !== anatMod) {
       lastCtrlAnatMod = anatMod;
       setData(customizeTabBtn, 'modified', anatMod ? '1' : '0');
@@ -1343,6 +1362,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
       preview.update(displaySnap, displayMat);
     }
     sheet.show(displayMat, displayGlass);
+    part?.show(displaySnap, displayMat, session.staged.look);
     syncControls(snap);
   };
 
@@ -1511,7 +1531,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         const custom = ownThemes.find(x => x.id === id);
         hoverMaterial = custom?.material ?? null;
         hoverGlass = custom?.glass ? readGlass(custom.glass) : null;
-        session.previewLook(custom?.look ?? null);
+        session.previewLook(custom?.look ? wholeLook(custom.look) : null);
         applySnapshot(session.previewTheme(id === 'auto' ? auto : id));
       },
       onSelect: id => {
@@ -1524,7 +1544,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
         if (custom?.material) stagedMaterial = custom.material;
         if (custom?.glass) stagedGlass = readGlass(custom.glass);
         let next = session.stageTheme(id === 'auto' ? auto : id, id !== 'auto');
-        if (custom?.look) next = session.stageLook(custom.look);
+        if (custom?.look) next = session.stageLook(wholeLook(custom.look));
         applySnapshot(next, true);
       },
     }, 'left', { keepPanel: true, title: t('Theme'), host: root, onClose: () => { openDrop = null; hoverMaterial = null; hoverGlass = null; session.previewLook(null); } });
@@ -1588,7 +1608,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   closeBtn.onclick = () => close(false);
   backdrop.onclick = e => {
     if (suppressBackdropClick) { suppressBackdropClick = false; return; }
-    if (clearTop && e.clientY < clearTop) return; // the bar left clear is there to be looked at
+    if ((clearTop && e.clientY < clearTop) || (clearFoot && e.clientY >= window.innerHeight - clearFoot)) return; // the bar left clear is there to be looked at
     if (openDrop) return;
     close(false);
   };
@@ -1681,6 +1701,7 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     window.removeEventListener('pointercancel', onWindowPointerEnd);
     studioHost.remove();
     other?.close(keepOther);
+    part?.close();
     if (shouldCommit) {
       store.set({
         ...themeChange(store.state, finalSnap.theme, finalSnap.themePicked),
@@ -1695,6 +1716,19 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     }
     if (anchor.isConnected && !compactBar()) anchor.focus({ preventScroll: true });
   };
+
+  // It is this page's no longer (a pass that ended while the Studio is open): it goes as if it had never been there, and with it what was chosen of it.
+  part?.ended(() => {
+    if (!part || closed) return;
+    const gone = part;
+    part = null;
+    gone.close();
+    gone.section.remove();
+    gone.mini.remove();
+    session.previewLook(null);
+    applySnapshot(session.stageLook({ stripe: stripeOf(session.committed.look) }), true);
+    place();
+  });
 
   activeStudio = { close };
   document.addEventListener('pointerdown', onDocPointerDown, true);
