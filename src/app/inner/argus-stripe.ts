@@ -32,7 +32,8 @@ export class ArgusStripe {
   /** `colours`: the theme's of buying and of selling, for the arrow. */
   constructor(press: (at: HTMLElement) => void, private colours: () => { readonly up: string; readonly down: string }) {
     this.root.append(this.#canvas); tipAbove(this.root);
-    this.root.onclick = () => { press(this.root); }; this.root.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); press(this.root); } };
+    // A key's press is a click too, as a button's is: it takes the tip away.
+    this.root.onclick = () => { press(this.root); }; this.root.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.root.click(); } };
     sharpens({ resize: () => { this.resize(); }, paint: () => { this.#draw(); } });
   }
 
