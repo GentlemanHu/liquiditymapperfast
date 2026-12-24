@@ -8,7 +8,7 @@ import { MacroBar, type BarHost } from '../src/app/macro/bar.ts';
 import { GAUGE_LOOK } from '../src/app/macro/meter.ts';
 import { MacroStore } from '../src/app/macro/state.ts';
 import { plusKey } from '../src/app/plus/button.ts';
-import { PLUS_NAME } from '../src/app/plus/name.ts';
+import { PLUS_NAME, PRO_KEY } from '../src/app/plus/name.ts';
 import { plus } from '../src/app/plus/pass.ts';
 import { PALETTES } from '../src/app/theme.ts';
 
@@ -35,8 +35,9 @@ test('both bars\' keys are one: the same word and class, and a light that follow
   Object.assign(member, { subscribe: (f: () => void) => { told.push(f); return () => { /* for good */ }; }, pass: () => pass });
   const live = plusKey() as unknown as FakeElement, macro = plusKey() as unknown as FakeElement, both = (light: string, on: boolean): void => { for (const k of [live, macro]) { assert.equal(k.dataset['light'], light); assert.equal(k.classList.contains('on'), on); } };
   assert.equal(told.length, 1, 'one ear for every key'); for (const k of [live, macro]) { assert.equal(k.textContent, PLUS_NAME); assert.ok(k.classList.contains('plus-btn')); }
+  const named = (word: string): void => { for (const k of [live, macro]) { assert.equal(k.textContent, word); assert.equal(k.dataset['tier'], word === PRO_KEY ? 'pro' : k.classList.contains('on') ? 'plus' : 'none'); } };
   const say = (s: string, p: string | null): void => { state = s; pass = p; for (const f of told) f(); };
-  both('off', false); say('checking', null); both('checking', false); say('on', ent(10)); both('on', true); say('on', ent(100)); both('on', true); say('on', ent(0)); both('off', false); say('ended', null); both('off', false);
+  both('off', false); say('checking', null); both('checking', false); say('on', ent(10)); both('on', true); named(PLUS_NAME); say('on', ent(100)); both('on', true); named(PRO_KEY); say('on', ent(10)); named(PLUS_NAME); say('on', ent(100)); say('on', ent(0)); both('off', false); named(PLUS_NAME); say('ended', null); both('off', false);
   for (const name of ['state', 'unverified', 'subscribe', 'pass']) delete (member as unknown as Record<string, unknown>)[name];
 }));
 

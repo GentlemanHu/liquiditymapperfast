@@ -1,31 +1,34 @@
 import { el } from '../dom.ts';
-import { compactBar, onLayoutMode } from '../device.ts';
+import { compactBar } from '../device.ts';
 import { t } from '../i18n.ts';
+import { setTip } from '../tip.ts';
 import { FREE_DAYS, plusPlaced, plusTiers } from './config.ts';
-import { PLUS_NAME } from './name.ts';
+import { PLUS_NAME, PRO_KEY } from './name.ts';
 import { pressPlus } from './panel.ts';
 import { plus } from './pass.ts';
-import { plusLit } from './tiers.ts';
+import { plusLit, proLit } from './tiers.ts';
 
 /**
  * The Plus key of a top bar. The page has two bars, the live view's (toolbar.ts) and the Macro view's (macro/bar.ts), and each has one of these: the
- * same word, tip and press, and one light, which follows the membership and the bar's arrangement on every key there is, seen or not.
+ * same word, tip and press, and one look, which follows the membership on every key there is, seen or not. While a pass of the plan above Plus is in
+ * force the word is that plan's.
  */
 const keys: HTMLButtonElement[] = [];
 
+const aboutPlus = (): string => plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.');
 /** A Plus key for a bar. It opens what Plus is, and the way to it, on a click only. */
 export function plusKey(): HTMLButtonElement {
-  const key = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: plusTiers() ? t('Plus, through Patreon: trader groups side by side in the liquidation column, BTC liquidation-level history from before today and the previous {n} UTC days, and the PnL positions on the chart. Everything else stays free.', { n: FREE_DAYS }) : t('Plus: the liquidation levels\' whole history, the liquidations of HyperTracker\'s +PnL traders, and stop and take-profit levels, for a monthly price that pays for the servers behind this page. Everything else stays free.'), onclick: () => { pressPlus(key); } });
-  // A tablet's window that goes from the full bar to the compact one leaves the lit face behind.
-  if (!keys.length) { plus().subscribe(lightPlus); onLayoutMode(lightPlus); }
+  const key = el('button', { type: 'button', class: 'plus-btn', textContent: PLUS_NAME, tip: aboutPlus(), onclick: () => { pressPlus(key); } });
+  if (!keys.length) plus().subscribe(lightPlus);
   keys.push(key); lightPlus(); return key;
 }
 
-/** The keys where Plus is on: the full bar's lit look; the compact bar's key keeps its face and says it with its light (mobile.css). */
+/** The keys as the plan has them (`data-tier`; styles.css draws what each looks like, mobile.css the compact bar's own size). */
 function lightPlus(): void {
-  const on = plusLit(), m = plus();
+  const on = plusLit(), m = plus(), pro = proLit(), word = pro ? PRO_KEY : PLUS_NAME;
   for (const key of keys) {
-    key.classList.toggle('on', on && !compactBar());
+    if (key.textContent !== word) { key.textContent = word; setTip(key, pro ? t('Pro is on in this browser.') : aboutPlus()); }
+    key.classList.toggle('on', on); key.dataset.tier = pro ? 'pro' : on ? 'plus' : 'none';
     key.dataset.light = on ? 'on' : m.state === 'checking' && !m.unverified ? 'checking' : 'off';
   }
 }

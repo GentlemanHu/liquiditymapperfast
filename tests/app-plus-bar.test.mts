@@ -24,11 +24,13 @@ test('Plus ends the compact bar\'s row and keeps one width, on or off', () => {
   assert.doesNotMatch(toolbar, /sheet-tiles' \}, \.\.\.\(plusPlaced\(\) \? \[this\.#plus\]/);
 });
 
-test('the key says Plus with its light, never by a lit face on the compact bar: it looks the same on, off and while asked but for the light', () => {
-  assert.match(button, /key\.classList\.toggle\('on', on && !compactBar\(\)\);/);
+test('the key shows which plan is on, the same on both bars: plain without one, solid with Plus, a plate of its own with Pro', () => {
+  const styles = read('src/app/styles.css'), rule = (sel: string): string => { const i = styles.indexOf(`\n${sel} {`); assert.ok(i >= 0, sel); return styles.slice(i, styles.indexOf('}', i)); };
+  assert.match(button, /key\.classList\.toggle\('on', on\); key\.dataset\.tier = pro \? 'pro' : on \? 'plus' : 'none';/);
   assert.match(button, /key\.dataset\.light = on \? 'on' : m\.state === 'checking' && !m\.unverified \? 'checking' : 'off';/);
-  // Judged again whenever the bar goes from the full form to the compact one: a tablet's window leaves the lit face behind.
-  assert.match(button, /plus\(\)\.subscribe\(lightPlus\); onLayoutMode\(lightPlus\);/);
+  const key = '.toolbar .plus-btn.plus-btn.plus-btn.on'; assert.match(rule(key), /background: linear-gradient\(var\(--ui\), var\(--ui\)\)/); assert.match(rule(`${key}[data-tier="pro"]`), /color: #fff;.*background: linear-gradient\(#0a0e16/s);
+  // The light that rises when it comes on stands still where motion is not wanted, and nothing of a member's look is left to a visitor's key.
+  assert.match(styles, /prefers-reduced-motion: reduce\) \{ \.toolbar \.plus-btn\.on\[data-tier="pro"\]::after \{ animation: none; \} \}/); assert.doesNotMatch(css, /plus-btn[^{]*::after/);
 });
 
 test('the phone Plus sheet under the tiers: pictures and words that scroll, the price and the ways in always in sight under them', () => {

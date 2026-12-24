@@ -1086,9 +1086,26 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 :is(button.tour-btn, button.guide-tour, .tour-invite-go) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 :is(button.tour-btn, button.guide-tour, .tour-invite-go)::before { content: ""; flex: none; width: 8px; height: 10px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .sheet-tiles > button.tour-btn:hover { background: color-mix(in srgb, var(--ui) 86%, var(--text)); border-color: color-mix(in srgb, var(--ui) 86%, var(--text)); }
-/* Plus (plus/): its button in the bar is lit (`on`) while this browser has Plus, and a lit button does not change under the pointer or while held: held, it
-   fades a little, so that a press answers in every frame. */
+/* Plus (plus/): what the key of the two bars says of the plan. None: a plain key (on the compact bar with an accent edge and word, mobile.css). Plus: the
+   accent, solid. Pro: a night plate with light rising along its lower edge. An accent outline alone is what every key that is switched on wears, and
+   it could not tell a member's key from a visitor's (Karl, 2026-12-24: "it seems there is no difference"). `plus-btn` stands three times in
+   the selector to stay above the frames' and materials' rules for keys. */
+.toolbar .plus-btn.plus-btn.plus-btn.on {
+  position: relative; isolation: isolate; overflow: hidden; color: var(--on-ui, #fff); font-weight: 700; text-shadow: none; border-color: color-mix(in srgb, var(--ui) 72%, #000); border-image: none;
+  background: linear-gradient(var(--ui), var(--ui)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 0 rgba(0, 0, 0, .18);
+}
+.toolbar .plus-btn.plus-btn.plus-btn.on[data-tier="pro"] {
+  --dawn: color-mix(in srgb, var(--ui) 62%, #7fb2ff); color: #fff; font-weight: 800; letter-spacing: .09em; text-indent: .09em; text-shadow: 0 0 7px color-mix(in srgb, var(--dawn) 85%, transparent), 0 1px 2px rgba(0, 0, 0, .55);
+  border-color: color-mix(in srgb, var(--dawn) 88%, #fff); background: linear-gradient(#0a0e16, color-mix(in srgb, var(--dawn) 24%, #0a0e16)); box-shadow: 0 0 7px color-mix(in srgb, var(--dawn) 48%, transparent), inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+.toolbar .plus-btn.on[data-tier="pro"]::after {
+  content: ""; position: absolute; z-index: -1; inset: 0; transform-origin: 50% 100%; opacity: .92; transition: opacity .2s; animation: plus-dawn 1.1s cubic-bezier(.2, .7, .2, 1) 1 backwards;
+  background: linear-gradient(90deg, transparent 6%, color-mix(in srgb, var(--dawn) 45%, #fff) 38% 62%, transparent 94%) 50% 100% / 100% 1.5px no-repeat, radial-gradient(82% 64% at 50% 106%, var(--dawn), transparent);
+}
+@keyframes plus-dawn { from { opacity: 0; transform: scaleY(.15); } }
+.toolbar .plus-btn.plus-btn.plus-btn.on:is(:hover, :focus-visible):not(:disabled) { filter: brightness(1.1); }
 .toolbar .plus-btn.on:active:not(:disabled) { opacity: .75; }
+@media (prefers-reduced-motion: reduce) { .toolbar .plus-btn.on[data-tier="pro"]::after { animation: none; } }
 /* The lock on a pane whose older history is Plus (the Depth pane's Liquidation levels): a small page element over the drawing, so that it can be
    pressed and read like any button. */
 .pane .plus-lock { position: absolute; z-index: 4; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; font-size: 11px; white-space: nowrap; }

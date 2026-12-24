@@ -19,7 +19,7 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | The PnL positions, on a computer (the Chart deck's "PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
 | The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
 | The Compass, in the Macro view: how far Bitcoin's price stands from a balance of its own, for every day since 2011, in seven zones (`/v1/plus/btc/compass.json`) | Plus |
-| Horizon, in the Macro view: the range Bitcoin's price could move in over the next year, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | Pro |
+| Horizon, in the Macro view: the range Bitcoin's price could move in over the next two years, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | Pro |
 | Skiron (where liquidations would land in the next hour), Argus's warnings and the strip of lights with its news, the recorded data to download | Pro |
 
 Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the PnL positions, which came with
@@ -190,6 +190,10 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
 
 ## The presentation, and the key in the app
 
+- **What the Plus button looks like** (`button.ts`, `styles.css`; the same in the Live and the Macro bar, on a phone and a computer): `data-tier` on the key says
+  which plan's pass is in force. `none`: a plain key, on the compact bar with an accent edge and word. `plus`: solid in the accent. `pro`: the word PRO on a night
+  plate, a light rising along its lower edge (once as it comes on; still with reduced motion). While a pass is being checked a light runs under the word on the
+  compact bar (`data-light`).
 - **The Plus button** (the toolbar's, a tile of a phone's Settings): a browser without a key opens the presentation; one with a key, a
   small status pop-up: on, "Plus is on in this browser, until <date>.", the key masked (Reveal holds for the key it was pressed for; Copy,
   or the key shown selected where the browser gives no clipboard), Replace key, and Remove from this browser, which asks first and says it

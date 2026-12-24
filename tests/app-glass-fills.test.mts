@@ -95,5 +95,5 @@ test('Both / Spot / Perp and the Tour are filled with the accent only in a phone
   const toolbar = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'toolbar.ts'), 'utf8');
   assert.ok(!toolbar.includes("this.#tour.classList.toggle('on'"), 'the Tour is not lit: it is not in the bar');
   const button = fs.readFileSync(path.join(process.cwd(), 'src', 'app', 'plus', 'button.ts'), 'utf8');
-  assert.ok(button.includes('const on = plusLit()') && button.includes("key.classList.toggle('on', on && !compactBar())"), 'Plus is lit while this browser has Plus; the compact bar says it with its light');
+  assert.ok(button.includes('const on = plusLit()') && button.includes("key.classList.toggle('on', on)"), 'Plus is lit while this browser has Plus, on both bars');
 });
