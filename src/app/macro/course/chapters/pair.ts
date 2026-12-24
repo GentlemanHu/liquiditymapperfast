@@ -164,12 +164,12 @@ export const chapter: Chapter = {
     verdict: {
       lead: c => { const w = { a: FAMOUS[0], b: FAMOUS[1], day: day(c.T, famous(c.T)[0]!) }; return String(mine(c)) === String(FAMOUS) ? t('Your pair, {a} and {b} days, is a famous one. Philip Swift published it in April 2019. Its lines crossed on {day}, one day before the high, and stayed far apart in November 2021.', w) : t('In April 2019, Philip Swift published a pair that became famous, {a} and {b} days. Its lines crossed on {day}, one day before the high, and stayed far apart in November 2021.', w); },
       ask: () => t('What do you think of this rule?'),
-      control: () => ({ do: 'keys', keys: [{ key: 'proven', words: t('It’s proven') }, { key: 'luck', words: t('It was luck') }, { key: 'few', words: t('One good call, too little to tell') }] }),
+      control: () => ({ do: 'keys', keys: [{ key: 'works', words: t('It works') }, { key: 'luck', words: t('It was luck') }, { key: 'few', words: t('One good call, too little to tell') }] }),
       scene: c => sceneOf(c, '2019-01-01', '2022-06-30', '2022-06-30', [...lines(c, FAMOUS, '2019-01-01', '2022-06-30'), ...famous(c.T).map((i): Mark => ({ k: 'bell', day: i, words: short(c.T, i), tone: 'accent' })), flag(c, LATER[1], short(c.T, at(c, LATER[1])))]),
       judge(a, c) {
         const n = rang(c.T), w = { n }, next = 'words';
         if (a.kind !== 'key') return { tag: 'dk', next, say: t('Two things are clear. The rule was published two years ahead and rang within a day. At a higher high later on, it stayed silent.') };
-        if (a.key === 'proven') return { tag: 'proven', next, say: t('From one ring alone? Anyone waiting for another ring heard nothing at the higher high seven months later.') };
+        if (a.key === 'works') return { tag: 'works', next, say: t('From one ring alone? Anyone waiting for another ring heard nothing at the higher high seven months later.') };
         return a.key === 'luck' ? { tag: 'luck', next, say: t('Maybe, since {n} of 100 signals with the same clean record rang too. Still, this pair was written down two years ahead, the only way anyone can put a rule to the test.', w) } : { tag: 'too little', next, say: t('The chart can’t settle more than that. Publishing the rule beforehand, as Swift did, is what lets a rule be tested and shown wrong.') };
       },
     },
