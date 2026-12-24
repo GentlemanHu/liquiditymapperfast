@@ -923,8 +923,8 @@ export class LsPane extends TimePane {
     const pad = Math.max((hi - lo) * 0.1, 0.005), min = lo - pad, max = hi + pad, top = 8, bottom = ph - 8;
     const y = (share: number): number => top + (1 - (share - min) / (max - min)) * (bottom - top);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-    // Half long, half short, where it is inside the scale (the scale fits the lines: they move by tenths of a percent).
-    if (min < 0.5 && max > 0.5) {
+    // Half long, half short, where it is inside the scale (the scale fits the lines: they move by tenths of a percent); an empty plot has no scale.
+    if (!blank && min < 0.5 && max > 0.5) {
       ctx.strokeStyle = p.muted; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, Math.round(y(0.5)) + 0.5); ctx.lineTo(pw, Math.round(y(0.5)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
     }
     const ends: { id: string; x: number; y: number; tag?: string; keep?: boolean; faded?: boolean }[] = [], tags: EndTag[] = [];
