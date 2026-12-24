@@ -6,7 +6,7 @@ import { t } from '../../i18n.ts';
  * one can be added or moved without a word changing anywhere.
  */
 export const PARTS = [
-  { name: () => t('The price alone'), of: ['heat'] },
+  { name: () => t('The price alone'), of: ['heat', 'line'] },
   { name: () => t('What the coins cost'), of: ['loss', 'worst', 'half'] },
   { name: () => t('Coins that move'), of: ['fewer', 'wall'] },
   { name: () => t('All of it together'), of: ['lamps', 'hindsight'] },

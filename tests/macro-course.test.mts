@@ -6,12 +6,13 @@ import { INDICATORS, leansOf, type Indicator, type Input } from '../src/app/macr
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
 import * as heat from '../src/app/macro/course/chapters/heat.ts';
 import { FIRST, SECOND } from '../src/app/macro/course/chapters/hindsight.ts';
+import * as line from '../src/app/macro/course/chapters/line.ts';
 import { WALL } from '../src/app/macro/course/chapters/wall.ts';
 import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from '../src/app/macro/course/lamps.ts';
 import { ORDER, place, type ChapterId } from '../src/app/macro/course/order.ts';
 import { CHAPTERS, NEW, Play, type Kept } from '../src/app/macro/course/play.ts';
 import { about, day, hundred, many, tight, usd } from '../src/app/macro/course/say.ts';
-import { LOWS, LOW_IDS, Truth } from '../src/app/macro/course/truth.ts';
+import { LOWS, LOW_IDS, Truth, UNDER } from '../src/app/macro/course/truth.ts';
 import { END, type Answer, type Control, type Ctx, type Scene } from '../src/app/macro/course/types.ts';
 import { onDays, readChain, readPrices, type ChainSeries } from '../src/app/macro/data.ts';
 import { rsi, standing } from '../src/app/macro/math.ts';
@@ -33,6 +34,8 @@ const weekly = (from: string, to: string): number[] => { const out: number[] = [
 const FALLS = [5, 10, 15, 20, 25], fallFirst = (by: number): number => T.hot.filter(d => T.came(d, by) === 'fall').length, [A, B, C] = heat.STRETCHES, UP = [weekly(A, B), weekly(B, C)].map(w => ({ up: sum(w.filter(v => v > 0)), down: -sum(w.filter(v => v < 0)), rose: w.filter(v => v > 0).length, of: w.length }));
 /** The first of the days four weeks apart on which the gauge no longer reads hot. */
 const COOLER = Array.from({ length: 20 }, (_, k) => at(heat.BEGAN) + 28 * k).find(i => Math.round(T.heat[i]!) < 70)!;
+/** The best-known line under the lows, and the average of 200 weeks: how many days closed under them. */
+const KNOWN = T.of('burger_power_law_floor'), below = (of: ArrayLike<number>, from: string, to: string): number => T.below(of, at(from), at(to)).length, floor = (end: number): Float64Array => T.floor(end).at, holds = (end: number): boolean => below(floor(end), '2016-01-01', '2023-12-31') === 0;
 
 // ---- the texts and their numbers ---------------------------------------------------------------------------------------------------
 
@@ -62,6 +65,22 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/At one of these highs, the gauge stood below|over the years, the gauge got cooler at these highs/, () => heat.HIGHS.every((d, i, all) => (T.heat[at(d)]! < 70) === (d === heat.QUIET) && (!i || T.heat[at(d)]! < T.heat[at(all[i - 1]!)]!))],
   // New Concepts in Technical Trading Systems, 1978; the Mayer Multiple is the price over its average of 200 days, as the page's own is.
   [/J\. Welles Wilder published it in 1978, with a line at 70 and one at 30/, () => true],
+  // line
+  [/this line lies under every close since July 2011\. It touches the price twice/, () => [500, 53_000, 5e6].every(end => { const f = T.floor(end); return near(f.at[x]! / end, 1, 1e-6) && f.on.every(d => near(T.close(d) / f.at[d]!, 1, 1e-9)) && f.on[1] - f.on[0] > 900 && f.at.every((v, i) => i < at(UNDER[0]) || i > at(UNDER[1]) || T.close(i) >= v * (1 - 1e-9)); })],
+  [/^It held for four years/, () => { for (let end = 500; end < 5e6; end *= 1.05) { const [first] = T.below(floor(end), at('2016-01-01'), at('2023-12-31')); if (first !== undefined && T.year(first) >= 2020 && T.year(first) < 2022 && first !== low('2020')) return false; } return near((low('2020') - at('2015-12-31')) / 365.25, 4.2, 0.1); }],
+  [/late 2022/, () => { const f = floor(T.tight), k = T.nearest(f, at('2016-01-01'), at('2023-12-31')); return holds(T.tight) && !holds(T.tight * 1.002) && iso(k) >= '2022-11-01' && iso(k) <= '2022-12-31' && T.close(k) / f[k]! < 1.001; }],
+  [/^At the end of 2023, a bitcoin costs \{price\}, and all these lines have held/, () => [...line.OTHERS, line.ROOM * T.tight, T.tight].every(holds)],
+  [/two lines that lie under every close up to 2015\. By December 2018, the upper one stood about twice as high/, () => { const [a, b] = line.PARTING.map(end => floor(end)[at('2018-12-15')]!) as [number, number]; return near(b / a, 2.1, 0.1); }],
+  [/A bend you could hardly see in 2015 decides everything eleven years later|In 2015 the two were still nearly one line/, () => { const [a, b] = line.PARTING.map(floor) as [Float64Array, Float64Array]; for (let i = at('2015-01-01'); i <= at('2015-12-31'); i++) if (!near(a[i]! / b[i]!, 1, 0.12)) return false; return near((x - at('2015-12-31')) / 365.25, 11, 0.1); }],
+  // Harold Christopher Burger, "Bitcoin's natural long-term power-law corridor of growth", September 3, 2019: "Except for one instance in 2010, the price has never breached this line."
+  [/he wrote that the price had been below it only once, in 2010/, () => below(KNOWN, '2010-07-18', '2010-12-31') > 0 && below(KNOWN, '2011-01-01', line.WROTE) === 0],
+  [/three before September 2019|the first three|^Those three|^At the last two it held as well/, () => [...line.BEFORE, ...line.AFTER].every(id => close(LOWS[id]) > KNOWN[low(id)]! && (LOWS[id] < line.WROTE) === (line.BEFORE as readonly string[]).includes(id)) && line.BEFORE.length === 3 && line.AFTER.length === 2],
+  [/the average price of the last 200 weeks\. In the seven years from 2015 to 2021|After seven years with hardly a day below it|In all the seven years before|^average of the last 200 weeks/, () => 200 * 7 === 1400 && below(T.average(1400), '2015-01-01', '2021-12-31') === 37],
+  [/more than eight times as many days as in the seven years before/, () => below(T.average(1400), '2022-01-01', '2023-12-31') > 8 * below(T.average(1400), '2015-01-01', '2021-12-31')],
+  // The rainbow's second version came on November 21, 2022, with nine more years of prices: blockchaincenter.net, "You can not predict the price of Bitcoin with a rainbow!"
+  [/In November 2022, the price fell out of the rainbow/, () => true],
+  [/each of these six lows came higher|five times in a row/, () => LOW_IDS.length === 6 && LOW_IDS.every((id, i) => !i || close(LOWS[id]) > close(LOWS[LOW_IDS[i - 1]!]))],
+  [/The 200-week average, the bull-market support band/, () => true],
   // loss
   [/One person can have ten thousand/, () => true],
   [/the lowest close of the fall up to then/, () => { for (let i = at('2025-10-06'); i < x; i++) if (T.close(i) <= T.now) return false; return true; }],

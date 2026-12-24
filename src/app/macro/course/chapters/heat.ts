@@ -201,7 +201,7 @@ export const chapter: Chapter = {
   end: c => { const i = c.m.called; if (i === undefined) return c.m.fall === undefined ? t('Across that whole stretch, you never said “now”.') : t('You didn’t name a day, but you did say how far the price should fall. From {day} to {today}, a fall of {f} % never came.', { f: c.m.fall, day: day(c.T, called(c)), today: day(c.T, c.T.x) }); return t('Your call came on {day}, at {price}. Within the year after that, the price closed as high as {high}.', { day: day(c.T, i), price: price(c, i), high: price(c, c.T.most(i, i + 365)) }); },
   own: () => t('Over the last weeks, the rises have been much bigger than the falls. That’s all a hot gauge tells you.'),
   names: () => t('The gauge’s name is RSI, set here to fourteen weeks. J. Welles Wilder published it in 1978, with a line at 70 and one at 30 for “oversold”. Another measure, the Mayer Multiple, checks how far the price is from its average of the last 200 days.'),
-  on: () => t('So far we’ve only looked at the price. Every coin also carries a price of its own, the one from the day it last moved.'),
+  on: () => t('So a gauge can’t name a ceiling. Many people look for a floor instead, a line the price has never closed below.'),
 };
 function stop(c: Ctx): number { return at(c, BEGAN) + 28 * Math.min(c.tries, 6); }
 /** The line somebody pulls down, and the fall it would take. */
