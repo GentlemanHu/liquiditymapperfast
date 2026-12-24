@@ -2448,6 +2448,8 @@ export class HeatPane {
     for (const [a, b] of cover?.instruments[0]?.recovered ?? []) for (let t = Math.floor(a / 60_000) * 60_000; t < b; t += 60_000) { const hour = Math.floor(t / HOUR) * HOUR; minutes.set(hour, (minutes.get(hour) ?? 0) - 1); }
     return { from: bars.from ?? from, minutes };
   }
+  /** The liquidations of [from, to) the page's record keeps, every size: the largest `LIQUIDATIONS_PER_ANSWER` of them at most. */
+  async liquidationsOf(from: number, to: number): Promise<readonly Liquidation[]> { return await this.hub.source.liquidations?.(from, to) ?? []; }
 
   /**
    * One look of the Flow history's warm-up, while it does not show (size-history/warm.ts): once the page's own requests have drained and the

@@ -9,6 +9,7 @@ import { SKIRON_FIRST, SkironPast, dayGaps, freeHeight, mapDays, rowPrice, type 
 import { LIQ_MARKETS } from '../src/app/archive/gap-plan.ts';
 import type { LiquidationDay } from '../src/app/panes/bar-stats.ts';
 import type { Liquidation } from '../src/app/liquidations.ts';
+import { LIQUIDATIONS_PER_ANSWER } from '../src/shared/liquidations.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, D0 = Date.UTC(2026, 11, 22), T = D0 + 14 * HOUR, near = (a: number, b: number, off = 1e-9): boolean => Math.abs(a - b) <= off;
 /** A made-up map of `steps` steps round 50,000: forced selling below the price and forced buying above it, more of it the further from the price up to a peak. */
@@ -74,10 +75,10 @@ test('shares and coins as they are written', () => {
   assert.deepEqual([0, 0.004, 0.31, 0.5, 2, 12.4, 31, 124.4, 1_240].map(coinsText), ['0', '<0.01', '0.31', '0.5', '2', '12.4', '31', '124', '1,240']);
 });
 
-/** A record of the test's: every market's minutes of each hour, a day's liquidations, and a clock. */
+/** A record of the test's: every market's minutes of each hour, a day's liquidations (`cut`: only its largest, as an answer that is full holds them), and a clock. */
 function record(o: { rows?: Liquidation[]; minutes?: (id: string, hour: number) => number; to?: number; cut?: boolean; cover?: number; from?: number; lost?: boolean } = {}) {
-  const s = { now: T + 2 * HOUR, asked: [] as string[], told: 0, wanted: [] as [string, string, number, number][], lost: o.lost ?? false };
-  const day = (): LiquidationDay => ({ rows: o.rows ?? [], cut: o.cut ?? false, to: o.to ?? s.now });
+  const s = { now: T + 2 * HOUR, asked: [] as string[], alone: [] as [number, number][], told: 0, wanted: [] as [string, string, number, number][], lost: o.lost ?? false };
+  const largest = (rows: readonly Liquidation[]): Liquidation[] => [...rows].sort((a, b) => b.usd - a.usd).slice(0, LIQUIDATIONS_PER_ANSWER), day = (): LiquidationDay => ({ rows: largest(o.rows ?? []), cut: o.cut ?? false, to: o.to ?? s.now });
   const source: LandingSource = {
     days: () => ({ ensure: (who: string, ids: string, from: number, to: number) => { s.wanted.push([who, ids, from, to]); }, get days() { return new Map([[D0, day()]]); } }) as unknown as ReturnType<LandingSource['days']>,
     ids: () => LIQ_MARKETS.join(','), cover: () => o.cover ?? D0 - 5 * DAY,
@@ -85,6 +86,7 @@ function record(o: { rows?: Liquidation[]; minutes?: (id: string, hour: number) 
       s.asked.push(`${id} ${(from - D0) / HOUR}-${(to - D0) / HOUR}`); if (s.lost) throw new TypeError('no answer');
       const minutes = new Map<number, number>(), start = Math.max(from, o.from ?? from); for (let t = start; t < to; t += HOUR) minutes.set(t, o.minutes?.(id, t) ?? 60); return { from: start, minutes };
     },
+    orders: async (from, to) => { s.alone.push([(from - T) / 60_000, (to - T) / 60_000]); if (s.lost) throw new TypeError('no answer'); return largest((o.rows ?? []).filter(l => l.t >= from && l.t < to)); },
   };
   return { s, landed: new SkironLandings(source, () => { s.told++; }, () => s.now) };
 }
@@ -98,15 +100,36 @@ test('an hour the record holds whole is compared; it is asked for once, with its
   const read = landed.read(T, s.now, bar); assert.equal(read.state, 'whole'); assert.ok(read.state === 'whole' && !read.running);
   if (read.state === 'whole') { assert.ok(read.sums.here.sell > 0 && near(read.sums.here.sell / read.sums.all.sell, 0.25), 'the exchanges the page counts, no other'); assert.equal(read.sums.all.buy, 0); }
   assert.equal(s.asked.length, LIQ_MARKETS.length); landed.read(T - 3 * HOUR, s.now, bar); await settled(); assert.equal(s.asked.length, LIQ_MARKETS.length, 'another hour of that day: nothing more to ask');
-  assert.deepEqual(s.wanted[0], ['skiron', LIQ_MARKETS.join(','), T, T + HOUR], 'the page\'s own list of forced orders');
+  assert.deepEqual(s.wanted[0], [`skiron ${D0}`, LIQ_MARKETS.join(','), T, T + HOUR], 'the page\'s own list of forced orders');
 });
 
-test('part of an hour is no comparison: one exchange not recorded, a day cut short, or before the record begins', async () => {
+test('a pointer that sweeps over the past asks for where it is when an answer comes, not for all it crossed', async () => {
+  const { s, landed } = record({ cut: true }), over = [T, T - HOUR, T - 2 * HOUR, T - 30 * HOUR, T - 60 * HOUR, T]; for (const hour of over) landed.read(hour, s.now, bar);
+  assert.equal(s.asked.length, LIQ_MARKETS.length, 'one day'); await settled(); for (const hour of over.slice(0, 3)) landed.read(hour, s.now, bar); assert.equal(s.alone.length, 1, 'one hour'); await settled();
+  assert.equal(landed.read(T, s.now, bar).state, 'whole'); landed.read(T - HOUR, s.now, bar); await settled(); assert.equal(landed.read(T - HOUR, s.now, bar).state, 'whole'); assert.deepEqual(s.alone, [[0, 60], [-60, 0]]);
+  assert.deepEqual([...new Set(s.wanted.map(w => w[0]))].length, 3, 'each day is wanted by its own name, so the last one is not let go for the next');
+});
+
+test('a day with more forced orders than one answer carries is read by the hour, and an hour with more in halves: the small ones count too', async () => {
+  const id = LIQ_MARKETS[0]!, many = (n: number, at: number, over: number): Liquidation[] => Array.from({ length: n }, (_, i) => liq(id, at + Math.floor(i / n * over), 'long', i % 4 ? 48_000 : 49_500, 0.01));
+  const quiet = record({ rows: [...many(400, T, HOUR), ...many(LIQUIDATIONS_PER_ANSWER, T - 5 * HOUR, HOUR).map(l => ({ ...l, usd: 9e6 }))], cut: true });
+  assert.equal(quiet.landed.read(T, quiet.s.now, bar).state, 'loading'); await settled(); assert.equal(quiet.landed.read(T, quiet.s.now, bar).state, 'loading', 'the day has the largest alone: this hour is asked for'); await settled();
+  const read = quiet.landed.read(T, quiet.s.now, bar); assert.ok(read.state === 'whole' && near(read.sums.all.sell, 4) && near(read.sums.here.sell / read.sums.all.sell, 0.25), JSON.stringify(read)); assert.deepEqual(quiet.s.alone, [[0, 60]]);
+  quiet.landed.read(T, quiet.s.now, { p0: 47_000, p1: 48_500 }); await settled(); assert.equal(quiet.s.alone.length, 1, 'once');
+  const wild = record({ rows: many(LIQUIDATIONS_PER_ANSWER * 2.5, T, HOUR), cut: true }); for (let i = 0; i < 3; i++) { wild.landed.read(T, wild.s.now, bar); await settled(); }
+  const all = wild.landed.read(T, wild.s.now, bar); assert.ok(all.state === 'whole' && near(all.sums.all.sell, LIQUIDATIONS_PER_ANSWER * 2.5 * 0.01, 1e-6), 'none lost, none twice'); assert.equal(wild.s.alone.length, 7);
+  const flood = record({ rows: many(LIQUIDATIONS_PER_ANSWER, T + 90_000, 1), cut: true }); for (let i = 0; i < 3; i++) { flood.landed.read(T, flood.s.now, bar); await settled(); } assert.equal(flood.landed.read(T, flood.s.now, bar).state, 'holes', 'a minute with more than can be read');
+  const lost = record({ rows: many(10, T, HOUR), cut: true }); lost.landed.read(T, lost.s.now, bar); await settled(); lost.s.lost = true; lost.landed.read(T, lost.s.now, bar); await settled(); const n = lost.s.alone.length;
+  assert.equal(lost.landed.read(T, lost.s.now, bar).state, 'loading'); await settled(); assert.equal(lost.s.alone.length, n); lost.s.lost = false; lost.s.now += 15_000; lost.landed.read(T, lost.s.now, bar); await settled(); assert.equal(lost.landed.read(T, lost.s.now, bar).state, 'whole');
+  const holed = record({ cut: true, minutes: () => 30 }); for (let i = 0; i < 2; i++) { holed.landed.read(T, holed.s.now, bar); await settled(); } assert.equal(holed.landed.read(T, holed.s.now, bar).state, 'holes'); assert.equal(holed.s.alone.length, 0, 'nothing is asked for an hour that cannot be compared');
+});
+
+test('part of an hour is no comparison: one exchange not recorded, or before the record begins', async () => {
   const state = async (o: Parameters<typeof record>[0]): Promise<HourLanded['state']> => { const { s, landed } = record(o); landed.read(T, s.now, bar); await settled(); return landed.read(T, s.now, bar).state; };
   const last = LIQ_MARKETS[LIQ_MARKETS.length - 1]!;
   assert.equal(await state({ minutes: (id, h) => id === LIQ_MARKETS[0] && h === T ? 40 : 60 }), 'holes'); assert.equal(await state({ minutes: (_id, h) => h === T ? 60 : 0 }), 'whole', 'other hours\' holes are theirs');
   assert.equal(await state({ minutes: () => 56 }), 'whole', 'a minute missed here and there'); assert.equal(await state({ minutes: id => id === last ? 0 : 60 }), 'holes');
-  assert.equal(await state({ cut: true }), 'holes'); assert.equal(await state({ cover: T + 1 }), 'holes'); assert.equal(await state({ to: T + 30 * 60_000 }), 'loading', 'the day\'s list does not reach its end yet');
+  assert.equal(await state({ cover: T + 1 }), 'holes'); assert.equal(await state({ to: T + 30 * 60_000 }), 'loading', 'the day\'s list does not reach its end yet');
 });
 
 test('the hour under way is told so far; a question that failed is asked again after a pause', async () => {
