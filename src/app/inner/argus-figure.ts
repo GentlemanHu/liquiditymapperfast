@@ -2,6 +2,7 @@ import { t } from '../i18n.ts';
 import type { Scene, Theme } from '../guide/figures.ts';
 import { paintMark } from './argus-mark.ts';
 import type { Mark } from './argus-state.ts';
+import { ARGUS } from './argus-words.ts';
 
 /**
  * Argus's moving figure (guide/figures.ts, shown behind its "?" and on its Guide page): a calm hour, the clock starts, and then, one after another, three hours
@@ -62,7 +63,7 @@ export function argusScene(k: ArgusFigureKit, words: () => ArgusFigureWords): Sc
     pale(0.5 * on, () => { g.fillStyle = th.text; g.fillRect(mid, cy, 1, foot - cy); }); g.fillStyle = th.panel; g.beginPath(); g.arc(mid + 0.5, cy, 14, 0, Math.PI * 2); g.fill();
     pale(left > 0 ? 0.25 : 0.5, () => { g.strokeStyle = th.text; g.lineWidth = 1.4; g.beginPath(); g.arc(mid + 0.5, cy, 11, 0, Math.PI * 2); g.stroke(); });
     if (minutes > 0) { g.strokeStyle = th.text; g.lineWidth = 3; g.beginPath(); g.arc(mid + 0.5, cy, 11, (1.5 - 2 * left) * Math.PI, 1.5 * Math.PI); g.stroke(); k.note(g, String(minutes), mid + 0.5, cy + 0.5, th, 'center', th.text, 10.5, 700); }
-    k.note(g, 'Argus', mid - 19, cy, th, 'right', th.text, 11, 600);
+    k.note(g, ARGUS, mid - 19, cy, th, 'right', th.text, 11, 600);
     // Its mark on the time axis: half until the hour is over, then filled or hollow.
     pale(on, () => paintMark(g, mid + 0.5, foot, wound > 0.5 ? 'half' : form(under), false, th.text, th.bg));
     const before = t('The hour before'), after = t('The hour after'), half = mid - x0 - 16;

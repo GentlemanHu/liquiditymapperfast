@@ -1,3 +1,4 @@
+import { CONTROL_BY_ID } from '../bar/catalog.ts';
 import { anchorDay, clock, clockYear, fixedFormat, startOfDay } from '../format.ts';
 import { t, tn } from '../i18n.ts';
 import type { ArgusEnd, ArgusNow, Count } from './argus-state.ts';
@@ -7,7 +8,8 @@ import type { ArgusKind, ArgusWarning } from './files.ts';
  * Argus's words, the same wherever it speaks: its clock in the bar, the legends of the Live and the Macro view, its marks, cards and panel, and the notice.
  * They say how big an hour may be, never which way it goes and never more than that this is a warning. Pure, tests/inner-argus.test.mts.
  */
-export const ARGUS = 'Argus';
+/** Its name, the same in every language, as the bar's catalogue has it. */
+export const ARGUS = CONTROL_BY_ID.get('argus')!.label();
 /** What a kind of warning says, inside a line. */
 export const kindPhrase = (kind: ArgusKind): string => kind === 'bigger' ? t('bigger move than the last hour') : kind === 'wakes' ? t('unusually big hour after a calm one') : t('one of the biggest hours of the last weeks');
 /** The same on a line of its own. */
