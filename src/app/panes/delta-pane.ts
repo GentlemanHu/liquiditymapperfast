@@ -435,7 +435,10 @@ export class DeltaPane extends TimePane {
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
     const scale = isPhone() ? signedFigure : signed;
+    const end = visible[visible.length - 1]!;
+    if (!asBars && end === drawn[drawn.length - 1]) this.endTags([{ y: y(end.close), text: scale(end.close), color: end.close >= 0 ? p.bid : p.ask }]);
     this.scaleSays(scale(hi), 10); this.scaleSays(scale(lo), ph - 10);
+    if (isPhone() && Math.abs(y(0) - 10) > 14 && Math.abs(y(0) - ph + 10) > 14) this.scaleSays('0', y(0));
     // Readout and popup: the candle under the pointer (past the newest, the newest), else the newest.
     const hover = state.hover, newest = drawn[drawn.length - 1]!;
     let shown = newest;

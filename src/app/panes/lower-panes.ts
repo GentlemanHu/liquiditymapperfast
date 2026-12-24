@@ -41,6 +41,7 @@ import { el, setHidden } from '../dom.ts';
 import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
+import { placeTags, short, TAG_H, type EndTag } from './end-tags.ts';
 import { PaneHead, ROW, byDefault, leverOf, rowOf, type Reading, type Row } from '../pane-head.ts';
 import { depthAnswer, depthWidest, evenly, leading, tableReading, takersTimes, takersWidest, toneOf, whoAnswer, whoReading, whoWidest } from '../pane-answers.ts';
 import { filledColumns, gapText, liqGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
@@ -399,13 +400,30 @@ export abstract class TimePane {
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, this.dpr * left, 0);
     this.ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; this.ctx.textBaseline = 'middle';
     if (this.view.t1 > this.view.t0 && this.w > 1) {
-      this.cursorT = null; this.scaleAt = null; this.leftTag = false; this.#afterMask = null; this.#column = null;
+      this.cursorT = null; this.scaleAt = null; this.leftTag = false; this.#afterMask = null; this.#column = null; this.#tagged = [];
       if (this.#pinned && this.#pinTaken()) this.#dropPin(this.store.state.hover !== null);
       this.#grid(); this.draw(); this.#paintRead(); this.#replayMask(); this.#rangeBand(); this.#runOverlay(); this.#crosshair();
     } else { if (this.#pinned) this.#unpin(); this.undrawn(); }
   }
   /** A figure on the pane's own scale, at the height `y` (heat-pane.ts `scaleText`: where a phone has it). */
-  protected scaleSays(text: string, y: number): void { scaleText(this.ctx, this.store.state, text, this.w, y, this.palette.panel); }
+  protected scaleSays(text: string, y: number): void {
+    if (this.#tagged.some(at => Math.abs(at - y) < TAG_H - 1)) return;      // a line's own figure stands there
+    scaleText(this.ctx, this.store.state, text, this.w, y, this.palette.panel);
+  }
+  /** The heights the lines' own figures took in this drawing. */
+  #tagged: number[] = [];
+  /** On a phone, the figures at the lines' ends as tags in the price strip (end-tags.ts). Before the scale's figures, which give way to them. */
+  protected endTags(tags: readonly EndTag[], height = this.h): void {
+    if (!isPhone()) return;
+    const { ctx, palette: p } = this, wide = SLIM ? scaleW(this.store.state) : AXIS_W, placed = placeTags(tags, height);
+    this.#tagged = placed.map(tag => tag.y);
+    ctx.save(); ctx.textAlign = 'center'; ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const tag of placed) {
+      ctx.fillStyle = tag.color; ctx.fillRect(this.w - wide + 1, tag.y - TAG_H / 2, wide - 2, TAG_H);
+      ctx.fillStyle = textOn(tag.color, 1, p); ctx.fillText(short(tag.text), this.w - wide / 2, tag.y + 0.5, wide - 4);
+    }
+    ctx.restore();
+  }
   #grid(): void {
     const { ctx, palette: p, view: v } = this, pw = this.plotW;
     ctx.strokeStyle = p.line; ctx.globalAlpha = 0.6; ctx.beginPath();
@@ -2044,6 +2062,10 @@ export class OiPane extends TimePane {
       }
       ctx.globalAlpha = 1;
     }
+    if (isPhone() && visible.length) {
+      const from = Math.round(y((shownEarly.length ? early[shownEarly[0]!]! : oi[first]!)[4])) + 0.5;
+      ctx.save(); ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.7; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(0, from); ctx.lineTo(pw, from); ctx.stroke(); ctx.restore();
+    }
     // Level: soft area, step line, dashed continuation, sample dots.
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     ctx.lineWidth = 1.6; ctx.strokeStyle = p.accent; ctx.fillStyle = p.accent;
@@ -2091,6 +2113,8 @@ export class OiPane extends TimePane {
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
     // A coin counted in billions (PEPE) would not fit the axis written out in full, nor would any on a phone's narrow scale.
     const amount = (v: number): string => isPhone() ? coinSize(v, '') : Math.abs(v) >= 1e6 ? usd(v) : fmtPrice(v, 1);
+    // What is open now stands at the line's end on a phone, and a dotted line keeps the level the view begins with, to read the rest against.
+    if (visible.length && oi[last]![0] + tf >= v.t0 && last === oi.length - 1) this.endTags([{ y: y(oi[last]![4]), text: amount(oi[last]![4]), color: p.accent }], lineBottom);
     this.scaleSays(amount(max), 10); this.scaleSays(amount(min), lineBottom - 4);
     if (split && visible.length) { this.scaleSays(`±${amount(scaleDelta)}`, mid); }
     // Readout: the hovered sample, else the newest, with where the data comes from and how old it is.
@@ -2411,20 +2435,9 @@ export class LtPane extends TimePane {
       if (!phone) { this.scaleSays(amountText(hi, coins), 10); this.scaleSays('0', ph - 8); }
       else {
         // The newest figure of each line, in a tag at its end (the ask above the bid, never one over the other), and the round numbers between the tags.
-        const last = n - 1, tags: { y: number; text: string; color: string }[] = [];
-        if (last >= 0 && s.times[last]! + step >= v.t0 && s.times[last]! <= v.t1 + step && bidS[last] === bidS[last] && askS[last] === askS[last]) tags.push({ y: y(askS[last]!), text: amountText(askS[last]!, coins), color: p.ask }, { y: y(bidS[last]!), text: amountText(bidS[last]!, coins), color: p.bid });
-        tags.sort((a, b) => a.y - b.y);
-        for (let k = 1; k < tags.length; k++) if (tags[k]!.y - tags[k - 1]!.y < 15) tags[k]!.y = tags[k - 1]!.y + 15;
-        // Two lines near zero push the lower tag below the plot: the pair is lifted back up from the floor.
-        for (let k = tags.length - 1, floor = ph - 8; k >= 0; k--, floor = tags[k + 1]!.y - 15) if (tags[k]!.y > floor) tags[k]!.y = floor;
-        ctx.textAlign = 'left';
-        for (const value of [0, ...ticks]) { const gy = y(value); if (!tags.some(tag => Math.abs(tag.y - gy) < 9)) this.scaleSays(value === 0 ? '0' : amountText(value, coins), value === 0 ? ph - 8 : gy); }
-        for (const tag of tags) {
-          const wide = SLIM ? scaleW(state) : AXIS_W;
-          ctx.fillStyle = tag.color; ctx.fillRect(this.w - wide + 1, tag.y - 7, wide - 2, 14);
-          ctx.fillStyle = textOn(tag.color, 1, p); ctx.font = `600 10px ui-monospace, SFMono-Regular, Menlo, monospace`; ctx.textAlign = 'center'; ctx.fillText(tag.text, this.w - wide / 2, tag.y + 0.5, wide - 4);
-        }
-        ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left';
+        const last = n - 1;
+        if (last >= 0 && s.times[last]! + step >= v.t0 && s.times[last]! <= v.t1 + step && bidS[last] === bidS[last] && askS[last] === askS[last]) this.endTags([{ y: y(askS[last]!), text: amountText(askS[last]!, coins), color: p.ask }, { y: y(bidS[last]!), text: amountText(bidS[last]!, coins), color: p.bid }]);
+        for (const value of [0, ...ticks]) this.scaleSays(value === 0 ? '0' : amountText(value, coins), value === 0 ? ph - 8 : y(value));
       }
     } else {
       const mid = ph / 2, half = ph / 2 - 6;
@@ -3108,6 +3121,8 @@ export class BarStatsPane extends TimePane {
       if (pinIdx < 0 || !visible.includes(pinIdx)) continue;
       const x = v.xOf(times[pinIdx]!, pw), w = Math.max(1, slot - 1);
       ctx.save(); ctx.strokeStyle = p.text; ctx.lineWidth = 2; ctx.strokeRect(Math.round(x) + 1, top + 1, Math.max(1, Math.round(w) - 2), gridBottom - top - 2); ctx.restore();
+      // On a phone the row over the table says this candle, and a press on it every figure: a card would lie over that row.
+      if (isPhone()) continue;
       const page = this.canvas.getBoundingClientRect();
       pins.push({ lines: pinnedLines(clock(times[pinIdx]!, true), defs.map((def, r) => { const value = shownValues[r]![pinIdx]; return { label: labelOf.get(def.id)!, value: shown(def, value), tone: value === null || value === undefined ? 'text' : toneOf(def, value) }; })),
         x: page.left + leftGutter(state) + x + w, y: page.top });

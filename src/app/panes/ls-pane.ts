@@ -13,6 +13,7 @@ import { VENUE_LINE, venueLabel } from '../venues.ts';
 import { drawVenueMark } from '../venue-marks.ts';
 import { leftGutter, scaleW } from './heat-pane.ts';
 import { TimePane, setHtml } from './lower-panes.ts';
+import type { EndTag } from './end-tags.ts';
 import { PaneTable, ratioFigure, sideRatio, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import type { Palette } from '../theme.ts';
@@ -924,7 +925,7 @@ export class LsPane extends TimePane {
     if (min < 0.5 && max > 0.5) {
       ctx.strokeStyle = p.muted; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, Math.round(y(0.5)) + 0.5); ctx.lineTo(pw, Math.round(y(0.5)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
     }
-    const ends: { id: string; x: number; y: number; tag?: string; keep?: boolean; faded?: boolean }[] = [];
+    const ends: { id: string; x: number; y: number; tag?: string; keep?: boolean; faded?: boolean }[] = [], tags: EndTag[] = [];
     // Every line, an exchange's in its venue's colour and Hyperliquid's in its blue ramp (hl-sides.ts), as steps: a reading holds until the next,
     // and a gap longer than its hold breaks the line. The line a pointer is on (its table row, or its row in the Lines menu) is drawn last and
     // thicker, the others faded; hidden lines are not drawn.
@@ -934,16 +935,17 @@ export class LsPane extends TimePane {
     for (const d of frontLast(drawn, d => d.id, focus)) {
       const s = d.line, { front, faded } = lineLook(d.id, focus);
       ctx.globalAlpha = faded ? FADED_ALPHA : 1; ctx.strokeStyle = d.color; ctx.lineWidth = front ? 2.6 : 1.5; ctx.beginPath();
-      let last: { x: number; y: number } | null = null, prevEnd = -Infinity;
+      let last: { x: number; y: number } | null = null, prevEnd = -Infinity, share = 0;
       for (let i = 0; i < s.points.length; i++) {
         const q = s.points[i]!, end = stepEnd(s, i);
         if (end < v.t0 || q.t > v.t1) { prevEnd = end; continue; }
         const x0 = v.xOf(q.t, pw), x1 = v.xOf(end, pw), yq = y(q.long);
         if (last && prevEnd === q.t) ctx.lineTo(x0, yq); else ctx.moveTo(x0, yq);
-        ctx.lineTo(x1, yq); last = { x: x1, y: yq }; prevEnd = end;
+        ctx.lineTo(x1, yq); last = { x: x1, y: yq }; prevEnd = end; share = q.long;
       }
       ctx.stroke(); ctx.lineWidth = 1; ctx.globalAlpha = 1;
       if (last) ends.push({ id: d.mark, ...(d.tag ? { tag: d.tag } : {}), keep: d.id === focus, faded, ...last });
+      if (last && s.points[s.points.length - 1]!.t <= v.t1) tags.push({ y: last.y, text: `${(share * 100).toFixed(1)}%`, color: d.color });
     }
     // Each line's venue mark (or Hyperliquid's tag) where it ends, kept apart from the others and inside the pane; a faded line's faded too.
     for (const e of placeEnds(ends, top + 6, bottom - 6)) {
@@ -960,6 +962,7 @@ export class LsPane extends TimePane {
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
     const pct = (share: number): string => `${(share * 100).toFixed(1)}%`;
+    this.endTags(tags);
     // The scale's figures only where lines are drawn (an empty plot's 45 % and 55 % were made up), once where the lines are flat.
     if (!blank) {
       this.scaleSays(pct(hi), y(hi));
