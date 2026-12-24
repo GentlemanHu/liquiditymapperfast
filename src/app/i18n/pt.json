@@ -8941,7 +8941,7 @@
  "When the price falls below what a coin costs, machines stop until the cost comes down to meet it.": "Quando o preço cai abaixo do que uma moeda custa, máquinas param até o custo descer até ele.",
  "Many call computing power “hash rate” and what a machine earns “hash price”. “Hash Ribbons” mark when machines switch off and when they come back. The “Puell Multiple” compares what miners earn in a day with the average over the past year.": "Muita gente chama o poder computacional de “hashrate” e o que uma máquina ganha de “hash price”. O “Hash Ribbons” marca quando máquinas desligam e quando voltam. O “Múltiplo de Puell” compara o que os mineradores ganham num dia com a média do último ano.",
  "Every coin was new once, and new ones still come every day. What does it cost to make one, and does that hold up the price?": "Toda moeda já foi nova um dia, e novas continuam chegando todos os dias. Quanto custa produzir uma, e isso segura o preço?",
- "off [a machine]": "desligada",
+ "off [a machine]": "desl.",
  "half as much: {price}": "metade: {price}",
  "the price: {price}": "o preço: {price}",
  "ten made-up machines, and what a coin costs each": "dez máquinas inventadas, e quanto uma moeda custa a cada uma",

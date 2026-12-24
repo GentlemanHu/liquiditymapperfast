@@ -9071,7 +9071,7 @@
  "When the price falls below what a coin costs, machines stop until the cost comes down to meet it.": "Коли ціна падає нижче за те, скільки коштує монета, машини зупиняються, доки собівартість не опуститься до ціни.",
  "Many call computing power “hash rate” and what a machine earns “hash price”. “Hash Ribbons” mark when machines switch off and when they come back. The “Puell Multiple” compares what miners earn in a day with the average over the past year.": "Дехто називає обчислювальну потужність «hash rate», а заробіток машини — «hash price». «Hash Ribbons» позначають, коли машини вимикаються і коли повертаються. «Puell Multiple» порівнює денний заробіток майнерів із середнім за минулий рік.",
  "Every coin was new once, and new ones still come every day. What does it cost to make one, and does that hold up the price?": "Кожна монета колись була новою, і нові з'являються щодня. Скільки коштує виготовити одну, і чи тримає це ціну?",
- "off [a machine]": "вимкнена",
+ "off [a machine]": "вимк.",
  "half as much: {price}": "удвічі менше: {price}",
  "the price: {price}": "ціна: {price}",
  "ten made-up machines, and what a coin costs each": "десять вигаданих машин і собівартість монети в кожної",
