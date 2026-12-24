@@ -3049,6 +3049,7 @@ export class Toolbar {
       selectRow(t('Side'), t('Both, or only the longs closed (forced selling) or only the shorts closed (forced buying).'), [['both', t('Both')], ['long', t('Longs closed')], ['short', t('Shorts closed')]], s.side, v => set({ side: v === 'long' || v === 'short' ? v : 'both' })),
       rangeRow(t('Size'), t('Every diamond larger or smaller; their sizes keep their proportions.'), { min: L.scale.min, max: L.scale.max, step: L.scale.step, value: s.scale, format: v => `×${v.toFixed(1)}` }, scale => set({ scale })),
       switchRow(t('Write the size beside the larger ones'), t('Only where it fits; hover or tap any diamond for its size.'), s.labels, labels => set({ labels })),
+      switchRow(t('Only when zoomed in'), t('They appear as you zoom in and grow as you come closer, so a wide view keeps its candles clear. Off: they stand at every zoom.'), s.near, near => set({ near })),
     );
     // Which of the venues switched on report them at all: said here, not on the chart.
     const state = this.store.state, markets = activeIds(state).map(id => ({ venue: id.slice(0, id.indexOf(':')), spot: kindOf(state.markets, id) === 'spot' }));

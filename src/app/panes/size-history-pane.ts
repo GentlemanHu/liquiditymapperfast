@@ -19,7 +19,7 @@ import { liquidationBuckets, type StatInput } from './bar-stats.ts';
 import { readAt } from './pane-cards.ts';
 import { DRAG_MIN_PX } from '../range/selection.ts';
 import { TimePane, oiSourceText, setText, tableSigned, tableText } from './lower-panes.ts';
-import { AXIS_W, leftGutter, type HeatPane } from './heat-pane.ts';
+import { leftGutter, scaleW, type HeatPane } from './heat-pane.ts';
 import { PaneTable, onPlace, ratioCell, tableInk, tableLines, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
 import { el } from '../dom.ts';
@@ -404,7 +404,7 @@ export class SizeHistoryPane extends TimePane {
     // does not (how unusual it is, its baseline, how the size rows stand together): a table drawn, complete or not, takes the card's place, as on every
     // pane with one.
     if (state.sizesTable) {
-      const held = lockIdx >= 0, read = readIdx >= 0 ? readIdx : last, room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hv && !held };
+      const held = lockIdx >= 0, read = readIdx >= 0 ? readIdx : last, room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hv && !held };
       const said = held || cell ? this.#cardFor(model, readRow, read, times, tfMs, now, live, perps, state, oiHeld?.coins, coins) : card;
       const foot = `${!hv && !held && read === times.length - 1 ? `${t('newest')} ${clock(times[read]!)}` : clock(times[read]!, true)} ${coins ? unitName() : 'USD'}`;
       // At rest no row is pointed at, so the table says no lines: the room under its rows is kept for the longest card a row of the newest candles

@@ -1,6 +1,7 @@
 import { chromeFor, contrastRatio, mixHex, rgb, type Chrome, type Frame, type Palette } from './theme.ts';
 import { resolveChrome, type ResolvedChrome, type SurfaceMaterial } from './chrome-profile.ts';
 import { DEFAULT_LOOK, DESIGN_IDS, resolveLook, type DesignId, type ResolvedLook } from './look.ts';
+import { cardPainted } from './card-front.ts';
 import { drawVenueMark } from './venue-marks.ts';
 
 /**
@@ -318,6 +319,7 @@ export function paintInfoSurface(
   edge?: string,
   drawer = false,
 ): InfoSurfaceStyle {
+  cardPainted(ctx, bx, by, w, h);
   const chrome = chromeOf(p);
   const infoLook = activeInfoLook();
   const { design, philosophy, frame } = infoLook;

@@ -11,7 +11,7 @@ import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import { flowLoadIds } from '../cvd/ids.ts';
 import { resolveZone } from '../traded/settings.ts';
-import { AXIS_W, leftGutter } from './heat-pane.ts';
+import { leftGutter, scaleW } from './heat-pane.ts';
 import { TimePane, bookNames, setHtml, tableSigned, tableText } from './lower-panes.ts';
 import { FlowCache, candleFlow, candleStarts, deltaCandles, resetKeys, type CandleFlow, type DeltaCandle, type DeltaTrack } from '../delta/candles.ts';
 import { PaneTable, headed, ratioCell, tableInk, tableLines, tableRowCap, type TableCell } from './pane-table.ts';
@@ -325,7 +325,7 @@ export class DeltaPane extends TimePane {
     }
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
-    ctx.fillText(coinText(hi, coin), this.w - AXIS_W + 6, 10); ctx.fillText(coinText(lo, coin), this.w - AXIS_W + 6, ph - 10);
+    this.scaleSays(coinText(hi, coin), 10); this.scaleSays(coinText(lo, coin), ph - 10);
     const hover = state.hover, newest = candles[candles.length - 1]!;
     let shown = newest;
     if (hover) { const under = [...candles].reverse().find(c => c.t <= hover.t); if (under) shown = under; }
@@ -406,7 +406,7 @@ export class DeltaPane extends TimePane {
     }
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
-    ctx.fillText(signed(hi), this.w - AXIS_W + 6, 10); ctx.fillText(signed(lo), this.w - AXIS_W + 6, ph - 10);
+    this.scaleSays(signed(hi), 10); this.scaleSays(signed(lo), ph - 10);
     // Readout and popup: the candle under the pointer (past the newest, the newest), else the newest.
     const hover = state.hover, newest = drawn[drawn.length - 1]!;
     let shown = newest;
@@ -423,7 +423,7 @@ export class DeltaPane extends TimePane {
       const foot = `${hover ? clock(shown.t, true) : `${t('newest')} ${clock(shown.t)}`} · ${state.timeframe} · ${unitName()}`, lines = headed(t('Total'), tableLines(this.#lines ?? deltaCardLines(shown, state.timeframe)));
       const names = bookNames(ids, state.markets), cap = tableRowCap(ph);
       const cells = rows.length ? deltaTableRows(rows, p) : (this.#rank?.order ?? []).slice(0, cap).map(m => [{ text: names[m] ?? '' }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }, { text: '–', color: p.muted }]);
-      if (cells.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, { heads: ['', t('Buys'), t('Sells'), 'Δ', t('Share'), '×'], minCols: 4, plateMin: 5, cardCols: 1, focus: -1, foot, rows: cells, lines, restKey: `${state.marketId}\u0001${state.timeframe}` })) this.#lines = null;
+      if (cells.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover }, { heads: ['', t('Buys'), t('Sells'), 'Δ', t('Share'), '×'], minCols: 4, plateMin: 5, cardCols: 1, focus: -1, foot, rows: cells, lines, restKey: `${state.marketId}\u0001${state.timeframe}` })) this.#lines = null;
     }
   }
 

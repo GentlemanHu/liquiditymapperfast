@@ -11,7 +11,7 @@ import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import { VENUE_LINE, venueLabel } from '../venues.ts';
 import { drawVenueMark } from '../venue-marks.ts';
-import { AXIS_W, leftGutter } from './heat-pane.ts';
+import { leftGutter, scaleW } from './heat-pane.ts';
 import { TimePane, setHtml } from './lower-panes.ts';
 import { PaneTable, ratioFigure, sideRatio, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
@@ -791,7 +791,7 @@ export class LsPane extends TimePane {
     if (!blank) {
       const { values, digits } = rateTicks(min, max, bottom - top, 22), baseline = ctx.textBaseline;
       ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      for (const value of values) ctx.fillText(tickText(value, Math.min(digits, 1)), this.w - AXIS_W + 6, y(value));
+      for (const value of values) this.scaleSays(tickText(value, Math.min(digits, 1)), y(value));
       ctx.textBaseline = baseline;
     } else {
       ctx.fillStyle = p.muted; ctx.textAlign = 'left';
@@ -807,7 +807,7 @@ export class LsPane extends TimePane {
     const within = bar ? gaps.filter(g => g.from < bar.end && g.to > bar.start) : [];
     if (bar) this.reads(bar.start, bar.end);
     const card = netCardLines({ bar, time, barMs, live, fixed, latest: !hover, gap, within });
-    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover };
+    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover };
     const heads = [venueLabel(HL), t('Net'), t('Open value'), ...(fixed ? [t('Members')] : [])];
     // The table keeps its place over a time with no reading (dashes, and why under them): it went away under the pointer otherwise.
     const at = bar?.start ?? Math.floor(time / barMs) * barMs;
@@ -910,9 +910,9 @@ export class LsPane extends TimePane {
     const pct = (share: number): string => `${(share * 100).toFixed(1)}%`;
     // The scale's figures only where lines are drawn (an empty plot's 45 % and 55 % were made up), once where the lines are flat.
     if (!blank) {
-      ctx.fillText(pct(hi), this.w - AXIS_W + 6, y(hi));
-      if (pct(lo) !== pct(hi)) ctx.fillText(pct(lo), this.w - AXIS_W + 6, y(lo));
-      if (min < 0.5 && max > 0.5 && Math.abs(y(0.5) - y(hi)) > 14 && Math.abs(y(0.5) - y(lo)) > 14) ctx.fillText('50%', this.w - AXIS_W + 6, y(0.5));
+      this.scaleSays(pct(hi), y(hi));
+      if (pct(lo) !== pct(hi)) this.scaleSays(pct(lo), y(lo));
+      if (min < 0.5 && max > 0.5 && Math.abs(y(0.5) - y(hi)) > 14 && Math.abs(y(0.5) - y(lo)) > 14) this.scaleSays('50%', y(0.5));
     }
     if (blank) {
       ctx.textAlign = 'left';
@@ -928,7 +928,7 @@ export class LsPane extends TimePane {
     const hover = state.hover;
     // The readings in the table's rows, and under them the card's lines (why a venue has none, who each line counts): a table drawn, complete or not,
     // takes the card's place, as on every pane with one.
-    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, card = [...lsCardLines(series, time, state.timeframe), ...hlCardLines(hl, time, state.lsHlUnit, state.lsHl), ...hlMissing];
+    const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover }, card = [...lsCardLines(series, time, state.timeframe), ...hlCardLines(hl, time, state.lsHlUnit, state.lsHl), ...hlMissing];
     // One series: a row that repeats the header; no table, and the popup stays. Hyperliquid's lines alone: the head names it, the rows the groups.
     const alone = !series.length && hl.length > 0;
     const rows = boxedRows([...lsTableRows(series, time, p), ...hlTableRows(hl, time, p, alone)], rowKeys, rowColors, hidden, p.muted);

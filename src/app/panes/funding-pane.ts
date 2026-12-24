@@ -10,7 +10,7 @@ import { LineMenu } from './line-menu.ts';
 import { clock } from '../format.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
-import { AXIS_W, leftGutter } from './heat-pane.ts';
+import { leftGutter, scaleW } from './heat-pane.ts';
 import { TimePane, setHtml } from './lower-panes.ts';
 import { PaneTable, headed, placeTable, tableInk, tableLines, type TableCell, type TableRoom } from './pane-table.ts';
 import { mixHex, type Palette } from '../theme.ts';
@@ -291,7 +291,7 @@ export class FundingPane extends TimePane {
    * `lines`: what the card says that the rows do not (one venue: when it settles, who opened), under the rows.
    */
   #drawTable(venue: FundingVenue | null, shown: FundingView | null, tf: number, at: number, now: number, pointed: boolean, all?: { views: ReadonlyMap<FundingVenue, FundingView>; venues: readonly VenueFunding[]; median: { per8h: number } | null }, lines: readonly InfoLine[] = []): ReturnType<PaneTable['draw']> {
-    const { ctx, palette: p, view: v } = this, coin = currentCoin(), room: TableRoom = { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing: this.pointer !== null, rest: !pointed };
+    const { ctx, palette: p, view: v } = this, coin = currentCoin(), room: TableRoom = { w: this.w, h: this.h, plotW: this.plotW, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !pointed };
     const listed = FUNDING_VENUES.filter(x => coin.markets[x]), heads = ['', t('Funding'), 'APR', t('Premium')], minCols = 2;
     // One venue: a row that repeats the header; no table, and the popup stays.
     if (listed.length < 2) return null;
@@ -332,7 +332,7 @@ export class FundingPane extends TimePane {
       ctx.textAlign = 'left';
       for (const value of ticks.values) {
         const yy = y(value); if (yy < 4 || yy > this.h - 4) continue;
-        ctx.fillStyle = value === 0 ? p.text : p.muted; ctx.fillText(tickText(value, ticks.digits), this.w - AXIS_W + 6, yy);
+        ctx.fillStyle = value === 0 ? p.text : p.muted; this.scaleSays(tickText(value, ticks.digits), yy);
       }
     };
   }
@@ -618,7 +618,7 @@ export class FundingPane extends TimePane {
     // The scale's values, and the band's even line.
     labels();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
-    if (band) ctx.fillText('50%', this.w - AXIS_W + 6, mid);
+    if (band) this.scaleSays('50%', mid);
     // Cut to the plot with an ellipsis: some languages say it in half again as many letters (the pane's help says it whole).
     if (band && !opens.length) { ctx.fillStyle = p.muted; ctx.fillText(fitText(s => ctx.measureText(s).width, t('Who opened shows where Hyperliquid\'s minute readings and flow are held (its perpetual counted in the OI pane).'), pw - 16), 8, mid); }
     // Readout and popup: the time under the pointer, else now; past now (the view's room on the right) it stays at now, as the other panes

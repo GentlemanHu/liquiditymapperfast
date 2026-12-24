@@ -13,7 +13,7 @@ import { BookVenues } from './book-venues.ts';
 import { ASKS, BIDS, DepthBars, fitsBars, neededBars, pixelFlags, sideFlags } from '../depth-bars.ts';
 import type { View } from '../view.ts';
 import { clock, price as fmtPrice, usd } from '../format.ts';
-import { gutter, leftGutter, timeTicks, AXIS_W, type HeatPane } from './heat-pane.ts';
+import { gutter, leftGutter, scaleText, scaleW, timeTicks, AXIS_W, SLIM, type HeatPane } from './heat-pane.ts';
 import { BAR_STATS, GROUP_SHORT, GROUP_TITLES, HEAD_H, PRESETS, coverageOf, csvCell, csvHead, statTitle, dayStartOf, deviation, enabledStats, liquidationBuckets, pinnedLines, pinsAfterClick, readsRows, coinRunOf, rowScale, statCellLines, statDef, strength, tableBands, viewCellLines, type StatCell, type StatDef, type StatGroup, type StatInput, type StatTone, type TableBand, type ViewCell } from './bar-stats.ts';
 import { resolveZone } from '../traded/settings.ts';
 import { resetKeys } from '../delta/candles.ts';
@@ -400,6 +400,8 @@ export abstract class TimePane {
       this.#grid(); this.draw(); this.#paintRead(); this.#replayMask(); this.#rangeBand(); this.#runOverlay(); this.#crosshair();
     } else { if (this.#pinned) this.#unpin(); this.undrawn(); }
   }
+  /** A figure on the pane's own scale, at the height `y` (heat-pane.ts `scaleText`: where a phone has it). */
+  protected scaleSays(text: string, y: number): void { scaleText(this.ctx, this.store.state, text, this.w, y, this.palette.panel); }
   #grid(): void {
     const { ctx, palette: p, view: v } = this, pw = this.plotW;
     ctx.strokeStyle = p.line; ctx.globalAlpha = 0.6; ctx.beginPath();
@@ -435,9 +437,9 @@ export abstract class TimePane {
     if (!text) return;
     ctx.save();
     ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const tagH = 16, top = Math.round(Math.max(0, Math.min(this.h - tagH, hv.y - tagH / 2))), left = this.w - AXIS_W;
-    ctx.fillStyle = p.text; ctx.fillRect(left, top, AXIS_W, tagH);
-    ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, left + AXIS_W / 2, top + tagH / 2 + 0.5);
+    const tagH = 16, top = Math.round(Math.max(0, Math.min(this.h - tagH, hv.y - tagH / 2))), wide = SLIM ? Math.max(AXIS_W, Math.ceil(ctx.measureText(text).width) + 6) : AXIS_W, left = this.w - wide;
+    ctx.fillStyle = p.text; ctx.fillRect(left, top, wide, tagH);
+    ctx.fillStyle = p.bg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, left + wide / 2, top + tagH / 2 + 0.5);
     // The same value at the plot's left end, where the pane asks for it (`leftTag`): the eye need not cross the pane to the scale.
     if (this.leftTag) { const w = Math.ceil(ctx.measureText(text).width) + 10; ctx.fillStyle = p.text; ctx.fillRect(0, top, w, tagH); ctx.fillStyle = p.bg; ctx.fillText(text, w / 2, top + tagH / 2 + 0.5); }
     ctx.restore();
@@ -1295,13 +1297,13 @@ export class DepthPane extends TimePane {
     if (liqHeld) paintGaps(ctx, liqHeld.gaps, { xOf: time => v.xOf(time, pw), pw, ph, mid, muted: p.muted, bg: p.bg, takes: !!liqHeld.takes });
     // The scale: the top, half the height (a quarter of the top on Detail, which is the square root) and zero, the same up and down.
     // Through a weighted lens no one figure stands for a height across the columns: the scale keeps its zero alone (the crosshair's tag reads the column).
-    const axisX = this.w - AXIS_W + 6, halfValue = shareValue(0.5);
+    const halfValue = shareValue(0.5);
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
     if (!drawn) {
-      ctx.fillText(amountText(max, coins), axisX, mid - half); ctx.fillText(amountText(max, coins), axisX, mid + half);
-      if (half > 40) { ctx.fillText(amountText(halfValue, coins), axisX, mid - half / 2); ctx.fillText(amountText(halfValue, coins), axisX, mid + half / 2); }
+      this.scaleSays(amountText(max, coins), mid - half); this.scaleSays(amountText(max, coins), mid + half);
+      if (half > 40) { this.scaleSays(amountText(halfValue, coins), mid - half / 2); this.scaleSays(amountText(halfValue, coins), mid + half / 2); }
     }
-    ctx.fillText('0', axisX, mid);
+    this.scaleSays('0', mid);
     // The profitable traders' orders the view shows are not on the server for some of this stretch: said over what is drawn (their liquidations
     // alone, or nothing beside them), on a plate so it reads over the bands, on up to three lines as the column says it (Sol, review 2026-11-19,
     // round 2).
@@ -1412,7 +1414,7 @@ export class DepthPane extends TimePane {
     const heads = ['', titles[0], titles[1], 'Δ', '×'];
     // A table on a plate over the plot starts under the lens's controls at its top left where it reaches that far across.
     const lensH = this.#lensRoot.offsetHeight, lensW = this.#lensRoot.offsetWidth;
-    return this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: AXIS_W, pointing, rest, ...(lensH > 0 ? { plateTop: lensH + 10, plateTopX: lensW + 14 } : {}) }, {
+    return this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: scaleW(this.store.state), pointing, rest, ...(lensH > 0 ? { plateTop: lensH + 10, plateTopX: lensW + 14 } : {}) }, {
       heads, minCols: 3, focus, lit, foot: rows.some(r => Number.isFinite(r.bid)) ? `${time}${unit}` : time, rows: depthTableRows(rows, p, sides, ranks), lines, brief, briefRoom: keepBrief, restKey,
     });
   }
@@ -2020,8 +2022,8 @@ export class OiPane extends TimePane {
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
     // A coin counted in billions (PEPE) would not fit the axis written out in full.
     const amount = (v: number): string => Math.abs(v) >= 1e6 ? usd(v) : fmtPrice(v, 1);
-    ctx.fillText(amount(max), this.w - AXIS_W + 6, 10); ctx.fillText(amount(min), this.w - AXIS_W + 6, lineBottom - 4);
-    if (split && visible.length) { ctx.fillText(`±${amount(scaleDelta)}`, this.w - AXIS_W + 6, mid); }
+    this.scaleSays(amount(max), 10); this.scaleSays(amount(min), lineBottom - 4);
+    if (split && visible.length) { this.scaleSays(`±${amount(scaleDelta)}`, mid); }
     // Readout: the hovered sample, else the newest, with where the data comes from and how old it is.
     const hover = state.hover;
     // Over the venues' history: the estimate there, marked as one, with the venues it was chained over. Keep the Table drawn across the seam too
@@ -2040,7 +2042,7 @@ export class OiPane extends TimePane {
       const card = oiCardLines({ time: there[0], level: there[4], change, before, rank: null, of: 0, sigma: null, source: from, staleMin: null, estimate: true });
       if (this.pointer) this.#lines = card;
       if (state.oiTable && parts.length > 1) {
-        const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: false }, foot = `${clock(there[0], true)} ${coinOf(state)}`;
+        const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: false }, foot = `${clock(there[0], true)} ${coinOf(state)}`;
         const lines = tableLines(card), briefs = oiTableBriefs(lines, { coin: coinOf(state) });
         if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiEstimateTableRows(parts, ext!.at[j], there[4], p), lines, briefs, briefRows: state.oiChange === 'who' ? 4 : 2, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}` })) this.#lines = null;
       }
@@ -2085,7 +2087,7 @@ export class OiPane extends TimePane {
       ? oiVenuesAt(grouped.fine.parts, grouped.fine.tfMs, grouped.venues.closeAt.get(bar[0]) ?? bar[0]).map(v => ({ ...v, change: grouped.venues.change.get(v.id)?.get(bar[0]) ?? null }))
       : oiVenuesAt(parts, tf, bar[0]) : [];
     if (venuesThen.length) {
-      const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, foot = `${hover ? clock(bar[0], true) : `${t('newest')} ${clock(bar[0])}`} ${coinOf(state)}`;
+      const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover }, foot = `${hover ? clock(bar[0], true) : `${t('newest')} ${clock(bar[0])}`} ${coinOf(state)}`;
       const lines = tableLines(over === shown && this.#lines ? this.#lines : cardAt(shown));
       const shownSigma = flagged && Number.isFinite(analysis.sigma[shown]) ? analysis.sigma[shown]! : null;
       const briefs = oiTableBriefs(lines, { coin: coinOf(state), sigma: shownSigma });
@@ -2093,7 +2095,7 @@ export class OiPane extends TimePane {
       if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiTableRows(venuesThen, p), lines, briefs, briefRows: state.oiChange === 'who' ? 4 : 2, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}`, ...(restLines ? { restLines } : {}) })) this.#lines = null;
     } else if (state.oiTable && parts.length > 1) {
       // Gap candle with no per-venue readings: keep the venue list with muted dashes so the table never vanishes mid-hover.
-      const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !hover }, foot = `${hover ? clock(bar[0], true) : `${t('newest')} ${clock(bar[0])}`} ${coinOf(state)}`;
+      const room: TableRoom = { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !hover }, foot = `${hover ? clock(bar[0], true) : `${t('newest')} ${clock(bar[0])}`} ${coinOf(state)}`;
       const lines = tableLines(over === shown && this.#lines ? this.#lines : cardAt(shown));
       const shownSigma = flagged && Number.isFinite(analysis.sigma[shown]) ? analysis.sigma[shown]! : null;
       const briefs = oiTableBriefs(lines, { coin: coinOf(state), sigma: shownSigma });
@@ -2318,7 +2320,7 @@ export class LtPane extends TimePane {
         ctx.stroke();
       }
       ctx.lineWidth = 1; ctx.fillStyle = p.muted;
-      if (!phone) { ctx.fillText(amountText(hi, coins), this.w - AXIS_W + 6, 10); ctx.fillText('0', this.w - AXIS_W + 6, ph - 8); }
+      if (!phone) { this.scaleSays(amountText(hi, coins), 10); this.scaleSays('0', ph - 8); }
       else {
         // The newest figure of each line, in a tag at its end (the ask above the bid, never one over the other), and the round numbers between the tags.
         const last = n - 1, tags: { y: number; text: string; color: string }[] = [];
@@ -2328,10 +2330,11 @@ export class LtPane extends TimePane {
         // Two lines near zero push the lower tag below the plot: the pair is lifted back up from the floor.
         for (let k = tags.length - 1, floor = ph - 8; k >= 0; k--, floor = tags[k + 1]!.y - 15) if (tags[k]!.y > floor) tags[k]!.y = floor;
         ctx.textAlign = 'left';
-        for (const value of [0, ...ticks]) { const gy = y(value); if (!tags.some(tag => Math.abs(tag.y - gy) < 9)) ctx.fillText(value === 0 ? '0' : amountText(value, coins), this.w - AXIS_W + 6, value === 0 ? ph - 8 : gy); }
+        for (const value of [0, ...ticks]) { const gy = y(value); if (!tags.some(tag => Math.abs(tag.y - gy) < 9)) this.scaleSays(value === 0 ? '0' : amountText(value, coins), value === 0 ? ph - 8 : gy); }
         for (const tag of tags) {
-          ctx.fillStyle = tag.color; ctx.fillRect(this.w - AXIS_W + 1, tag.y - 7, AXIS_W - 2, 14);
-          ctx.fillStyle = textOn(tag.color, 1, p); ctx.font = `600 10px ui-monospace, SFMono-Regular, Menlo, monospace`; ctx.textAlign = 'center'; ctx.fillText(tag.text, this.w - AXIS_W / 2, tag.y + 0.5);
+          const wide = SLIM ? scaleW(state) : AXIS_W;
+          ctx.fillStyle = tag.color; ctx.fillRect(this.w - wide + 1, tag.y - 7, wide - 2, 14);
+          ctx.fillStyle = textOn(tag.color, 1, p); ctx.font = `600 10px ui-monospace, SFMono-Regular, Menlo, monospace`; ctx.textAlign = 'center'; ctx.fillText(tag.text, this.w - wide / 2, tag.y + 0.5, wide - 4);
         }
         ctx.font = '11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left';
       }
@@ -2354,7 +2357,7 @@ export class LtPane extends TimePane {
       }
       ctx.globalAlpha = 1; ctx.strokeStyle = p.line; ctx.beginPath(); ctx.moveTo(0, mid + 0.5); ctx.lineTo(pw, mid + 0.5); ctx.stroke();
       const edge = `${Math.round(axis * 100)}%`;
-      ctx.fillStyle = p.muted; ctx.fillText(`+${edge}`, this.w - AXIS_W + 6, 10); ctx.fillText('0', this.w - AXIS_W + 6, mid); ctx.fillText(`-${edge}`, this.w - AXIS_W + 6, ph - 8);
+      ctx.fillStyle = p.muted; this.scaleSays(`+${edge}`, 10); this.scaleSays('0', mid); this.scaleSays(`-${edge}`, ph - 8);
     }
     // Readout follows the cursor, else the newest point.
     let at = n - 1;
@@ -2386,7 +2389,7 @@ export class LtPane extends TimePane {
       // Per level is what the series was worked out with (its parts carry the weights), not the setting, which a new series may still be on its way for.
       const heads = ltHeads(parts), lines = headed(t('Total'), tableLines(over === at && this.#lines ? this.#lines : cardAt(at)));
       const cells = rows.length ? ltTableRows(rows, p) : this.#rank.order.slice(0, cap).map(m => [{ text: names[m] ?? '' }, ...Array.from({ length: heads.length - 1 }, () => ({ text: '–', color: p.muted }))]);
-      if (cells.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: AXIS_W, pointing: this.pointer !== null, rest: !state.hover }, { heads, minCols: 3, plateMin: heads.length - 1, cardCols: 1, focus: -1, foot, rows: cells, lines, restKey: `${state.marketId}\u0001${state.timeframe}` })) this.#lines = null;
+      if (cells.length && this.#table.draw(ctx, p, { w: this.w, h: ph, plotW: pw, axisW: scaleW(this.store.state), pointing: this.pointer !== null, rest: !state.hover }, { heads, minCols: 3, plateMin: heads.length - 1, cardCols: 1, focus: -1, foot, rows: cells, lines, restKey: `${state.marketId}\u0001${state.timeframe}` })) this.#lines = null;
     }
   }
 }
