@@ -213,7 +213,7 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
   Pro). Pro's side (`proFeatures`, its pictures `pro-pictures.ts`) says first that all of Plus is included. The order is the view's it is opened
   from: in the Macro view the Compass comes first on Plus's side and Horizon first on Pro's, in the Live view the next hour does. A section
   asked for that is one of Pro's (`PRO_SECTIONS`, Horizon while it is not in Plus) opens the sheet on that side; a member of Plus is not
-  asked to log in there again, and their status pop-up has "See what Pro adds" beside "See what Plus adds".
+  asked to log in there again, and their status pop-up has "See what Pro adds" beside "See what Plus adds". A member of Pro reads Pro as its title, with Skiron, Argus and the data to download first in its list, each a way to it.
 - **A key entered in the app** or on the Plus page goes to the renewal (`POST /v1/pass/renew`), in the same masked field with Reveal (the
   page's key box is the app's form, kept through the page's redraws and fresh each time the box comes back).
   Its grant is taken only for the membership it was sent under (`Plus.capture` when it is sent, `Plus.acceptIf` when the grant comes), so a
