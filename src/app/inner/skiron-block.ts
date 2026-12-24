@@ -1,5 +1,5 @@
 import { clock } from '../format.ts';
-import { t } from '../i18n.ts';
+import { t, tc } from '../i18n.ts';
 import type { LabelBoard } from '../labels.ts';
 import { HEAD_ALPHA, HEAD_PITCH, TOOLS_TOP, bodyFont, firstLine, nameFont, rowNameSize, rowNameTop } from '../map-top.ts';
 import { wrapText } from '../text-fit.ts';
@@ -28,8 +28,12 @@ export interface BlockLabel { readonly text: string; readonly side: SkironSide; 
  * a label that fits neither on its bar nor clear of the bars around it is left out.
  */
 export function layBars(bars: readonly SkironBar[], o: { x0: number; x1: number; y0: number; y1: number; ph: number; yOf: (price: number) => number; measure: (text: string) => number }): { bars: BlockBar[]; labels: BlockLabel[] } {
-  const seen: { y0: number; y1: number; of: SkironBar }[] = [];
-  for (const of of bars) { const y0 = Math.round(o.yOf(of.p1)), y1 = Math.max(y0 + 1, Math.round(o.yOf(of.p0)) - 1); if (y1 > 0 && y0 < o.ph) seen.push({ y0, y1, of }); }
+  const seen: { y0: number; y1: number; of: SkironBar }[] = []; let low = Infinity;
+  for (const of of bars) {
+    // Lowest first, each above the last: at the map's top end one of few steps can be thinner than a pixel, and it has one all the same.
+    const top = Math.round(o.yOf(of.p1)), y1 = Math.min(low, Math.max(top + 1, Math.round(o.yOf(of.p0)) - 1)), y0 = Math.min(top, y1 - 1); low = y0;
+    if (y1 > 0 && y0 < o.ph) seen.push({ y0, y1, of });
+  }
   const free = seen.filter(b => b.y1 > o.y0 && b.y0 < o.y1), most = (free.length ? free : seen).reduce((m, b) => Math.max(m, b.of.buy + b.of.sell), 0);
   if (!(most > 0)) return { bars: seen.map(b => ({ ...b, buy: 0, sell: 0 })), labels: [] };
   const longest = (side: SkironSide): { y0: number; y1: number; of: SkironBar } | null => free.reduce<(typeof free)[number] | null>((a, b) => b.of[side] > (a?.of[side] ?? 0) ? b : a, null);
@@ -99,7 +103,7 @@ export class SkironBlock {
       for (const line of share('buy')) { head.push({ ...line, y }); y += HEAD_PITCH; }
       const under = share('sell'); under.forEach((line, i) => { foot.push({ ...line, y: ph - 4 - (under.length - i) * HEAD_PITCH }); });
     }
-    const said = !map ? wrapText(measureIn(bodyFont(10)), t('Loading…'), room, 2) : age !== 'late' ? [] : narrow ? [t('late'), clock(map.t)] : wrapText(measureIn(bodyFont(10)), t('late · map from {time}', { time: clock(map.t) }), room, 3);
+    const said = !map ? wrapText(measureIn(bodyFont(10)), t('Loading…'), room, 2) : age !== 'late' ? [] : narrow ? [tc('late', 'a map'), clock(map.t)] : wrapText(measureIn(bodyFont(10)), t('late · map from {time}', { time: clock(map.t) }), room, 3);
     for (const text of said) { head.push({ text, font: bodyFont(10), ink: map ? cautionInk(p) : p.muted, y }); y += HEAD_PITCH; }
     const headEnd = y + 3, footStart = foot.length ? foot[0]!.y - 3 : ph;
 

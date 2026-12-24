@@ -37,8 +37,8 @@ class Skiron implements SkironOnChart {
   #on = kept(); readonly #block = new SkironBlock(); readonly #past: SkironPast; readonly #landed: SkironLandings; readonly #toggle: SkironToggle; readonly #why = questionButton(SKIRON);
   /** When the chart last asked for the block: the map is kept fresh while it does. */
   #asked = -Infinity;
-  /** What the last drawing showed: a read that brings the same map asks for none. */
-  #drew: SkironMap | string | null = null;
+  /** What the last frame had, a map by its moment: a read that brings the same one asks for no other frame. */
+  #drew: number | string | null = null;
 
   constructor(private readonly env: InnerEnv) {
     const { feeds, heat, store } = env;
@@ -50,7 +50,7 @@ class Skiron implements SkironOnChart {
     } });
     this.#why.classList.add('skiron-why'); this.#why.hidden = true; this.#why.onclick = () => { this.#toggle.open(this.#why); };
     heat.root.append(this.#why); heat.legendRows.push((ctx, room) => this.#legend(ctx, room));
-    feeds.skiron.listen(() => { if ((feeds.skiron.value ?? feeds.skiron.state) !== this.#drew) heat.invalidate(); });
+    feeds.skiron.listen(() => { const s = this.#now(); if ((s.map?.t ?? s.state) !== this.#drew) heat.invalidate(); });
     feeds.maps.listen(() => { if (store.state.layer === 'skiron' || replaying()) heat.invalidate(); });
     heat.liquidationDays?.listen(() => { if (store.state.layer === 'skiron') heat.invalidateHover(); });
     store.subscribe((_state, changed) => { if (changed.has('layer')) this.#toggle.sync(); });
@@ -85,10 +85,11 @@ class Skiron implements SkironOnChart {
     if (!this.#shows(layer)) return null;
     if (replaying()) this.env.feeds.maps.want(mapDays(pageNow() - HOUR, pageNow() + 1, pageNow() + 1));
     else { this.#asked = performance.now(); this.env.feeds.skiron.want(); }
-    const s = this.#now(); return s.map || s.state === 'loading' ? phone ? NARROW : WIDE : null;
+    const s = this.#now(); this.#drew = s.map?.t ?? s.state;
+    return s.map || s.state === 'loading' ? phone ? NARROW : WIDE : null;
   }
   paintBlock(ctx: CanvasRenderingContext2D, o: { x0: number; x1: number; pw: number; ph: number; under: number | null; view: Bounds; board: LabelBoard }): void {
-    const s = this.#now(), { x0, x1, pw, ph, under, view, board } = o; this.#drew = s.map ?? s.state;
+    const s = this.#now(), { x0, x1, pw, ph, under, view, board } = o;
     this.#block.paint(ctx, { map: s.map, now: s.then && s.map ? s.map.t : s.now, name: s.then ? t('That hour') : t('Next hour'), x0, x1, pw, ph, under, frame: document.documentElement.dataset.frame,
       yOf: price => (1 - (price - view.p0) / (view.p1 - view.p0)) * ph, palette: paletteOf(this.env.store.state.theme), board });
   }
