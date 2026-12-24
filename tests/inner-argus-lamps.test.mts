@@ -3,10 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LANGUAGES, setLanguage } from '../src/app/i18n.ts';
-import { ABOVE, lampsOf, ROWS } from '../src/app/inner/argus-lamps.ts';
+import { ABOVE, ARROWS, lampsOf, ROWS, written } from '../src/app/inner/argus-lamps.ts';
 import type { Stands } from '../src/app/inner/argus-news.ts';
-import { stripeWords } from '../src/app/inner/argus-news-words.ts';
-import { columnsOf, written } from '../src/app/inner/argus-stripe.ts';
+import { columnsOf } from '../src/app/inner/argus-stripe.ts';
+import { stripeWords } from '../src/app/inner/argus-stripe-words.ts';
 import { NEWS_KINDS } from '../src/app/inner/files.ts';
 import { LED_MAX, LED_MIN, ledPlace, SIDE } from '../src/app/status-led.ts';
 
@@ -27,6 +27,7 @@ test('a letter stands in its seven rows, with its accent above and its tail belo
   const seen = new Map<string, string>(); for (const c of new Set([...Object.values(LETTERS).join('').toUpperCase().normalize('NFC'), ...'İ0123456789'])) { const p = picture(c), other = seen.get(p); if (other) assert.match(`${other}${c}`, /^(AА|BВ|EЕ|KК|MМ|HН|OО|PР|CС|TТ|XХ|IІ|ËЁ|ÏЇ)$/, `${other} and ${c}`); else seen.set(p, c); }
   assert.equal(picture('İ') === picture('I'), false, 'a Turkish i keeps its dot');
 });
+test('its arrows stand among the letters and are each other upside down', () => { const rows = (bits: readonly number[]): number[] => bits.flatMap((b, c) => [...Array(ROWS).keys()].filter(k => b >> k & 1).map(k => k * 10 + c)); assert.deepEqual(rows(ARROWS.up).length, 9); for (const at of rows(ARROWS.up)) assert.ok(rows(ARROWS.down).includes((10 - Math.floor(at / 10)) * 10 + at % 10), String(at)); });
 test('one dark column between two letters, and an accent does not widen its letter', () => { const wide = (text: string): number => lampsOf(text)!.length; assert.equal(wide('AB'), wide('A') + 1 + wide('B')); assert.equal(wide('ÀÑÜ'), wide('ANU')); assert.equal(lampsOf('')!.length, 0); });
 
 /** About how wide small print is: a Japanese, Korean or Chinese letter is as wide as it is high. */

@@ -1,11 +1,12 @@
-// What Argus has said beside its warnings (src/app/inner/argus-news.ts) and in what words (argus-news-words.ts). Every figure and every event is invented.
+// What Argus has said beside its warnings (src/app/inner/argus-news.ts) and in what words (argus-news-words.ts, argus-stripe-words.ts). Every figure and every event is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeZone } from '../src/app/format.ts';
 import { setLanguage } from '../src/app/i18n.ts';
 import { agoOf, arrowOf, newOf, newsAt, NEWS_MS, seenUpTo, stripeAt, type Stands } from '../src/app/inner/argus-news.ts';
-import { changeWords, moveOf, newsLines, newsWords, spanOf, stripeTip, stripeWords } from '../src/app/inner/argus-news-words.ts';
+import { newsLines, newsWords, stripeTip } from '../src/app/inner/argus-news-words.ts';
 import { argusNow, OVERDUE_MS, placeOf } from '../src/app/inner/argus-state.ts';
+import { changeWords, moveOf, spanOf, stripeWords } from '../src/app/inner/argus-stripe-words.ts';
 import type { Says } from '../src/app/inner/argus-words.ts';
 import { NEWS_KINDS, readArgusNews, type ArgusNews, type ArgusWarning, type NewsFile, type NewsKind } from '../src/app/inner/files.ts';
 

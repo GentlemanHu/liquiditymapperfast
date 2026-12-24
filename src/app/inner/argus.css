@@ -44,6 +44,7 @@
 /* A row of the news: which way, what and when, and at the right how far the price went and in what time. */
 .panel .ar-told { grid-template: auto 15px / 9px minmax(0, 1fr) auto; }
 div.ar-row { display: grid; align-items: center; box-sizing: border-box; }
+html[data-bar="compact"] .panel div.ar-row { min-height: 40px; }
 .ar-told > span:nth-child(2) { white-space: normal; }
 .ar-told > .ar-size { grid-area: 1 / 3; }
 .ar-told > .ar-size.muted { grid-area: 2 / 3; }

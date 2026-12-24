@@ -9,8 +9,9 @@ import { button, heading, note, openPanel, switchRow, type Panel } from '../ui.t
 import { ArgusRing, arrowIcon, markIcon } from './argus-clock.ts';
 import { argusHelp } from './argus-help.ts';
 import { arrowOf } from './argus-news.ts';
-import { changeWords, moveOf, newsWords, spanOf } from './argus-news-words.ts';
+import { newsWords } from './argus-news-words.ts';
 import type { ArgusNotice } from './argus-notice.ts';
+import { changeWords, moveOf, spanOf } from './argus-stripe-words.ts';
 import { countFor, counts, endOf, formOf, leftOf, type Known } from './argus-state.ts';
 import { ARGUS, clockWords, countWords, endWords, kindCount, kindName, kindShort, manyWords, moveText, neverSays, sinceWords, untilWords, type Says } from './argus-words.ts';
 import { ARGUS_HOLDS, type ArgusNews, type ArgusWarning } from './files.ts';

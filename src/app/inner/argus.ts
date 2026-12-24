@@ -10,12 +10,13 @@ import { pageNow, replaying } from '../replay/clock.ts';
 import { paletteOf } from '../theme.ts';
 import { ArgusKey } from './argus-clock.ts';
 import { arrowOf, newOf, newsAt, NEWS_SEEN_KEY, seenUpTo, stripeAt } from './argus-news.ts';
-import { stripeTip, stripeWords } from './argus-news-words.ts';
+import { stripeTip } from './argus-news-words.ts';
 import { ArgusNotice } from './argus-notice.ts';
 import { ArgusLine, ArgusMarks, type MarksHost } from './argus-paint.ts';
 import { ArgusPanels, type PanelHost } from './argus-panel.ts';
 import { argusNow, knownAt, nextMinute, placeOf, sameList, ServiceClock, type Known } from './argus-state.ts';
 import { ArgusStripe, GLASS } from './argus-stripe.ts';
+import { stripeWords } from './argus-stripe-words.ts';
 import { ARGUS, legendWords, type Says } from './argus-words.ts';
 import type { ArgusFile, ArgusNews, ArgusWarning, NewsFile } from './files.ts';
 import type { InnerEnv } from './live.ts';
@@ -30,10 +31,10 @@ export function startArgus(env: InnerEnv): void { new Argus(env); }
  */
 class Argus implements MarksHost, PanelHost {
   readonly notice: ArgusNotice;
-  readonly #time = new ServiceClock(); readonly #line = new ArgusLine(); readonly #panels = new ArgusPanels(this); readonly #key = new ArgusKey(at => { this.#panels.toggle(at); }); readonly #guest = el('div', { class: 'ar-line', hidden: true });
+  readonly #time = new ServiceClock(); readonly #line = new ArgusLine(); readonly #panels = new ArgusPanels(this); readonly #key = new ArgusKey(at => { this.#toggle(at); }); readonly #guest = el('div', { class: 'ar-line', hidden: true });
   #macro: MacroPage | null = null; #raw: ArgusFile | null = null; #file: ArgusFile | null = null; #known: Known | null = null; #drawn: Known['list'] | null = null; #words = ''; #news: NewsFile | null = null; #timer: ReturnType<typeof setTimeout> | undefined; #away: ReturnType<typeof setInterval> | undefined;
   /** What has run in on the stripe, and up to when something happened that it does not say. */
-  readonly #stripe = new ArgusStripe(at => { this.#panels.toggle(at); }, () => this.#sides()); readonly #ran = new Set<string>(); #missed = 0;
+  readonly #stripe = new ArgusStripe(at => { this.#toggle(at); }, () => this.#sides()); readonly #ran = new Set<string>(); #missed = 0;
 
   constructor(private env: InnerEnv) {
     const { feeds, heat, store, led } = env, marks = new ArgusMarks(this), again = (): void => { this.refresh(); };
@@ -44,6 +45,8 @@ class Argus implements MarksHost, PanelHost {
     this.refresh(); env.place('argus', this.#key.root); feeds.demand('argus', () => true); feeds.demand('news', () => led.shown || this.#panels.listed);
   }
 
+  /** Its panel. Without the stripe nothing has asked for the news until now. */
+  #toggle(at: HTMLElement): void { this.#panels.toggle(at); if (this.#panels.listed) this.env.feeds.tick(); }
   /** The moment shown. */
   at(): number { const now = this.#time.now(); return replaying() ? Math.min(pageNow(), now) : now; }
   /** The file as it was last read, with the same list as long as that says the same: what was worked out from it stands. */

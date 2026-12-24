@@ -4,6 +4,10 @@
  */
 /** The stripe's rows, and the ones above the letters. */
 export const ROWS = 11, ABOVE = 2;
+/** From one lamp to the next (CSS px); the dark columns before the words, and those between an arrow and them. */
+export const PITCH = 2, BEFORE = 3, AFTER_ARROW = 3;
+/** The colours of what it says: news, a warning, and all that is neither. */
+export const TONES = { news: '#ffe9c9', warning: '#ffb02e', idle: '#8a837b' } as const;
 
 const DRAWN: readonly (readonly [letters: string, drawn: string])[] = [['ABCDEFGHIJKLMNOPQRSTUVWXYZ', `
 ..#.. ####. .###. ####. ##### ##### .###. #...# ### ..### #...# #... #...# #...# .###. ####. .###. ####. .#### ##### #...# #...# #...# #...# #...# #####
@@ -54,4 +58,15 @@ export function lampsOf(text: string): number[] | null {
     const at = from + Math.floor((out.length - from - over!.length) / 2); over!.forEach((bits, i) => { if (at + i >= from && at + i < out.length) out[at + i]! |= bits; });
   }
   return out;
+}
+/** Which way, before the words. */
+export const ARROWS: Readonly<Record<'up' | 'down', readonly number[]>> = { up: columns(['', '', '..#..', '.###.', '#####'], ABOVE), down: columns(['', '', '#####', '.###.', '..#..'], ABOVE) };
+
+/** A text in lamps, or, where its letters are not among them (Japanese, Korean, Chinese), in small print; `wide`: how many columns it takes. */
+export type Written = { readonly columns: readonly number[]; readonly wide: number } | { readonly print: string; readonly wide: number };
+/** The first of the texts that fits in `room` columns, else the last. `measure`: how wide small print is (px). */
+export function written(texts: readonly string[], room: number, measure: (text: string) => number): Written {
+  let last: Written = { columns: [], wide: 0 };
+  for (const text of texts) { const lamps = lampsOf(text); last = lamps ? { columns: lamps, wide: lamps.length } : { print: text, wide: Math.ceil(measure(text) / PITCH) }; if (last.wide <= room) break; }
+  return last;
 }

@@ -1,40 +1,29 @@
 import { el } from '../dom.ts';
 import { deviceLength, pixelRatio, sharpens } from '../pixel-ratio.ts';
 import { setTip, tipAbove } from '../tip.ts';
-import { ABOVE, lampsOf, ROWS } from './argus-lamps.ts';
+import { AFTER_ARROW, ARROWS, BEFORE, PITCH, ROWS, TONES, written } from './argus-lamps.ts';
 
 /**
  * Argus's stripe in the bottom bar: a strip of round lamps behind black glass, set into the bar as the frame-rate meter is and the same in every theme. What is
  * new runs in once from the right and stands still; from then on nothing is drawn until it says something else. The lamp at its right end is lit while
  * something else happened that it does not say. A press opens Argus's panel. What it says: argus-news.ts; its place in the bar: status-led.ts.
  */
-/** From one lamp to the next, the rim of the glass, and the height of it all (CSS px). */
-const PITCH = 2, RIM = 1, HEIGHT = ROWS * PITCH + 2 * RIM;
-/** Dark columns before the words; between the arrow and them; and the room at the right end for the lamp (CSS px). */
-const BEFORE = 3, AFTER_ARROW = 3, LAMP_ROOM = 20;
+/** The rim of the glass, the height of it all, and the room at the right end for the lamp (CSS px). */
+const RIM = 1, HEIGHT = ROWS * PITCH + 2 * RIM, LAMP_ROOM = 20;
 /** How many columns the words have on a stripe of this width. */
 export const columnsOf = (width: number): number => Math.floor((width - 2 * RIM - LAMP_ROOM) / PITCH) - BEFORE;
 /** What the arrow's colours have to stand out from: the glass where it is lightest. */
 export const GLASS = '#161b18';
 /** How long something new takes to run in. */
 const RUN_MS = 4_500;
-const TONES = { news: '#ffe9c9', warning: '#ffb02e', idle: '#8a837b' } as const, ARROWS = { up: [0x10, 0x18, 0x1c, 0x18, 0x10], down: [0x04, 0x0c, 0x1c, 0x0c, 0x04] } as const;
 
 export interface Face {
   /** The same in several lengths, the fullest first: the first that fits is shown. */
   readonly words: readonly string[];
   readonly arrow: 'up' | 'down' | null; readonly tone: keyof typeof TONES; readonly lamp: boolean;
 }
-/** A text in lamps, or, where its letters are not among them (Japanese, Korean, Chinese), in small print; `wide`: how many columns it takes. */
-type Written = { readonly columns: readonly number[]; readonly wide: number } | { readonly print: string; readonly wide: number };
 const PRINT = '600 14px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', PRINT_SPACE = 1;
 
-/** The first of the texts that fits in `columns`, else the last. `measure`: how wide small print is (px). */
-export function written(words: readonly string[], columns: number, measure: (text: string) => number): Written {
-  let last: Written = { columns: [], wide: 0 };
-  for (const text of words) { const lamps = lampsOf(text); last = lamps ? { columns: lamps, wide: lamps.length } : { print: text, wide: Math.ceil(measure(text) / PITCH) }; if (last.wide <= columns) return last; }
-  return last;
-}
 const still = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class ArgusStripe {
@@ -84,7 +73,7 @@ export class ArgusStripe {
     // Its edge falls on the same part of a pixel as where it comes to stand, so that its lamps lie exactly over the glass's.
     const rest = this.#left + BEFORE * p, edge = 4 * r, off = rest - Math.floor(rest) + edge, plain = canvasOf(off + (before + text.wide) * p + edge, this.#canvas.height), x = plain.getContext('2d')!, y = this.#top();
     const light = (columns: readonly number[], from: number, colour: string): void => { x.fillStyle = colour; columns.forEach((bits, i) => { for (let k = 0; k < ROWS; k++) if (bits >> k & 1) lamp(x, off + (from + i) * p, y + k * p, p, 0.92 * r, LIT); }); };
-    if (face.arrow) light(arrow.map(bits => bits << ABOVE), 0, this.colours()[face.arrow]);
+    if (face.arrow) light(arrow, 0, this.colours()[face.arrow]);
     if ('columns' in text) light(text.columns, before, TONES[face.tone]);
     else { x.fillStyle = TONES[face.tone]; x.setTransform(r, 0, 0, r, off + before * p, 0); x.font = PRINT; x.letterSpacing = `${PRINT_SPACE}px`; x.textBaseline = 'middle'; x.fillText(text.print, 0, HEIGHT / 2 + 0.5); x.setTransform(1, 0, 0, 1, 0, 0); }
     // The glow round what is lit, as behind any such glass.
