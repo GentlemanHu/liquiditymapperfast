@@ -23,7 +23,7 @@ import { closeLookStudio, glassSwatchVars, isLookStudioOpen, openLookStudio } fr
 import type { StudioPart, StudioPartTell, StudioTell, StudioView } from '../src/app/look-view.ts';
 import { stripePart } from '../src/app/inner/stripe/studio.ts';
 import { TAKE_MS, createStudioGlass, sheetOf, solidSheetOf } from '../src/app/studio-glass.ts';
-import { LIFE_MS, createSheetWaves, ringAt, type SheetWaves } from '../src/app/glass/sheet-waves.ts';
+import { CREST, LIFE_MS, MAX_RINGS, PACE, START_GAP_MS, createSheetWaves, ringAt, type SheetWaves } from '../src/app/glass/sheet-waves.ts';
 import { feedOrder, feedTape, setOrderSink, sheetTakes } from '../src/app/glass/sheet-feed.ts';
 import { STRIDE, type TapeRing } from '../src/app/tape/ring.ts';
 
@@ -843,8 +843,8 @@ test('the open Studio dresses the page behind it: hover, Hold to compare, Solid,
 test('a ring behind the Studio grows, thins and is gone at the end of its life, and crosses a larger screen in the same time', () => {
   const ring = { x: 0, y: 0, amp: 1, side: 0 as const, at: 1_000 };
   assert.equal(ringAt(ring, 1_000, 1080).amp, 0, 'it comes up from nothing');
-  let last = ringAt(ring, 1_100, 1080);
-  for (let t = 1_300; t < 1_000 + LIFE_MS; t += 200) {
+  let last = ringAt(ring, 4_000, 1080);
+  for (let t = 4_200; t < 1_000 + LIFE_MS; t += 200) {
     const next = ringAt(ring, t, 1080);
     assert.ok(next.reach > last.reach && next.width > last.width && next.amp < last.amp && next.amp > 0, `at ${t}`);
     last = next;
@@ -856,6 +856,19 @@ test('a ring behind the Studio grows, thins and is gone at the end of its life, 
   try {
     assert.equal(createSheetWaves(document.createElement('canvas'), { dark: true, buy: [0, 1, 0], sell: [1, 0, 0] }, { studio: () => ({ x: 0, y: 0, w: 1, h: 1 }), gain: () => 1, changed: () => {} }), null, 'no WebGL2: no waves, and the calm sheet stays');
   } finally { h.teardown(); }
+});
+
+test('the waves behind the Studio are too slow and too soft to pull the eye off the settings', () => {
+  // The crests of one ring stand pi half widths apart (the shader's `line`): how long a place waits from one to the next, for the shortest wave there is.
+  const small = ringAt({ x: 0, y: 0, amp: 0.25, side: 0, at: 0 }, 3_000, 1080), wait = Math.PI * small.width / PACE;
+  assert.ok(wait > 3.5, `a place changes well under once a second: a wave every ${wait.toFixed(1)} s`);
+  assert.ok(Math.PI * CREST / PACE < 8, 'and it still moves');
+  // The brightest pixel of the largest ring, 30 times a second: no step anyone sees as a start.
+  const big = { x: 0, y: 0, amp: 1.3, side: 0 as const, at: 0 };
+  let step = 0, most = 0;
+  for (let t = 0; t < LIFE_MS; t += 33) { const a = ringAt(big, t, 1080).amp; step = Math.max(step, Math.abs(ringAt(big, t + 33, 1080).amp - a)); most = Math.max(most, a); }
+  assert.ok(step < 0.02 && most > 0.35 && most < 0.7, `swells by ${step.toFixed(3)} a frame, up to ${most.toFixed(2)}`);
+  assert.ok(Math.ceil(LIFE_MS / START_GAP_MS) + 1 <= MAX_RINGS, 'every ring lives its whole life: none is cut off for the next');
 });
 
 test('the sheet is fed each large order once, only while it takes them', () => {
