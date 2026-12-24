@@ -587,7 +587,7 @@ export const SECTIONS: readonly Section[] = [
         ['Wider', 'several close together: zoom in to part them'],
       ] },
       { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it for its card, with two bars on one scale: how much the price moved in the hour before, and in the hour after. Every minute counts there, up and down alike, so an hour that swings and ends where it began is a big one too.' },
-      { t: 'p', text: '**How many came true** is counted on the page: of the last thirty warnings, those whose end is known. A little more than the hour before is not enough for that, and each kind has a measure of its own.' },
+      { t: 'p', text: '**How many came true** is counted on the page over the last thirty warnings, leaving out those whose end is not known. A little more than the hour before does not make a warning come true, and each kind has a measure of its own.' },
       { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in its panel, is off until you choose it. Then each warning comes once, as a sound where **Sounds** is on and as a message where **Notify** sends, while the page is open.' },
       { t: 'note', text: 'A warning is neither advice nor a promise: the hour can stay calm all the same. In a replay you see only the warnings given by its moment, and how they ended only once their hour is over there.' },
     ],
