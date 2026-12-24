@@ -1604,6 +1604,8 @@ export class Toolbar {
   #plusDeckKey(): string { return [this.#hasPositions() ? 'positions' : '', ...INNER_CONTROLS.filter(id => this.#innerNode(id))].filter(Boolean).join(); }
   placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
   placeInner(id: InnerControl, button: HTMLElement | null): void { this.#inner[id] = button; this.#arrange(); }
+  /** Open what its button opens, from another place (a phone's member pop-up). */
+  openInner(id: InnerControl): void { const node = this.#innerNode(id); (node instanceof HTMLButtonElement ? node : node?.querySelector('button'))?.click(); }
   /** Rebuild the desktop bar whenever a membership activates or expires so the dedicated Plus deck, and what it holds, appears or hides cleanly. */
   syncPositionsAccess(): void { if (this.#plusDeckKey() !== this.#plusDeckShown) this.#arrange(); }
 

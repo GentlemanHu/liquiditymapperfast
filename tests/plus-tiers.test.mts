@@ -476,6 +476,7 @@ test('the way back from Patreon under the tiers: the fragment and the nonce take
   assert.deepEqual(patreonView({ standing: 'ended', why: 'replaced', unverified: false }, null).status, { tone: 'plain', text: 'Plus has ended in this browser. Everything free stays.' });
   // A membership this browser could not keep is said to hold in this tab only (Sol, P3-10).
   assert.deepEqual(patreonView({ standing: 'on', why: '', unverified: false, unstored: true }, null).status, { tone: 'ok', text: 'Plus is on in this tab only.' });
+  assert.deepEqual([false, true].map(unstored => patreonView({ standing: 'on', why: '', unverified: false, unstored, pro: true }, null).status?.text), ['Pro is on in this browser.', 'Pro is on in this tab only.']);
   reset();
 });
 
@@ -1226,12 +1227,12 @@ test('on a phone each line of the pop-up of a member closes it and opens its fea
     const body = document.createElement('div') as unknown as FakeElement, went: string[] = [];
     document.body.append(body as unknown as Node);
     const go = (id: string) => () => { went.push(id); };
-    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades'), compass: go('compass'), horizon: go('horizon') }), tiers: true, ent: () => ent });
-    let ent = 10; pop.build(body as unknown as HTMLElement); assert.equal(!!body.querySelector('[data-focus="door-horizon"]'), horizonEnt() <= 10, 'Horizon only where Plus opens it'); body.replaceChildren();
+    const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: go('close'), see: () => {}, doors: () => ({ groups: go('groups'), history: go('history'), trades: go('trades'), compass: go('compass'), horizon: go('horizon'), skiron: go('skiron'), argus: go('argus'), data: go('data') }), tiers: true, ent: () => ent });
+    let ent = 10; pop.build(body as unknown as HTMLElement); assert.equal(!!body.querySelector('[data-focus="door-horizon"]'), horizonEnt() <= 10, 'Horizon only where Plus opens it'); assert.ok(!body.querySelector('[data-focus="door-skiron"]') && !/Argus|Skiron/.test(body.textContent), 'what Pro adds is not a Plus member\'s'); body.replaceChildren();
     ent = 100; pop.build(body as unknown as HTMLElement);
     assert.doesNotMatch(body.textContent, /PnL positions/);
-    for (const id of ['groups', 'history', 'trades', 'compass', 'horizon']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
-    assert.deepEqual(went, ['close', 'groups', 'close', 'history', 'close', 'trades', 'close', 'compass', 'close', 'horizon']);
+    for (const id of ['skiron', 'argus', 'data', 'groups', 'history', 'trades', 'compass', 'horizon']) (body.querySelector(`[data-focus="door-${id}"]`) as unknown as HTMLElement).click();
+    assert.deepEqual(went, ['close', 'skiron', 'close', 'argus', 'close', 'data', 'close', 'groups', 'close', 'history', 'close', 'trades', 'close', 'compass', 'close', 'horizon']);
     pop.destroy(); body.remove();
   } finally { done(); reset(); }
 });

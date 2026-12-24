@@ -12,6 +12,7 @@
  * under the hero is Patreon's login instead (`tiersSection`, patreon.ts), and the way back from Patreon is read as the page loads.
  */
 import './page.css';
+import '../guide/figure.css';
 import './present.css';
 import './key.css';
 import '../levels-control.css';

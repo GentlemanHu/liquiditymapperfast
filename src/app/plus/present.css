@@ -6,6 +6,8 @@
 .px-hero h1 { max-width: 20em; margin: 0; font-size: 40px; line-height: 1.12; font-weight: 650; letter-spacing: -0.015em; }
 .px-sub { margin: 6px 0 0; color: var(--muted); font-size: 18px; line-height: 1.45; }
 .px-avail { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 14px; }
+.px-stage { margin-top: 18px; }
+.px-stage:empty { display: none; }
 .px-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; white-space: nowrap; }
 .px-pill.on { border-color: var(--ui); background: color-mix(in srgb, var(--ui) 14%, var(--panel)); }
 .px-pill[hidden], .px-cta[hidden] { display: none; }

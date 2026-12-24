@@ -109,6 +109,7 @@ import { BarsRangeSummary } from './range/bars-lines.ts';
 import { deltaIds } from './delta/flows.ts';
 import { startDevice, onLayoutMode, isCoarse, isPhone, layoutMode, compactBar } from './device.ts';
 import './styles.css';
+import './guide/figure.css';
 import './levels-control.css';
 import './plus/key.css';
 import './mobile.css';
@@ -842,6 +843,7 @@ async function main(): Promise<void> {
     trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
     compass: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.compass.set({ on: true }); }); },
     horizon: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.horizon.show(); }); },
+    skiron: () => { store.set({ layer: 'skiron' }); dock.show('map'); }, argus: () => { toolbar.openInner('argus'); }, data: () => { toolbar.openData(); },
   });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });

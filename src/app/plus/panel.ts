@@ -3,7 +3,7 @@ import { switchRow, togglePanel, type Panel } from '../ui.ts';
 import { lazy } from '../lazy.ts';
 import { t } from '../i18n.ts';
 import type { HealMember } from '../archive/heal-member.ts';
-import { PLUS_NAME } from './name.ts';
+import { PLUS_NAME, PRO_NAME } from './name.ts';
 import { PLUS_ENT, PRO_ENT, PRO_SECTIONS, horizonEnt, plusTiers } from './config.ts';
 import { plus, plusEnt, type Plus, type PlusState } from './pass.ts';
 import { cannotHere, keyEntry, maskKey, offlineText, onText, plusDate, type KeyEntry } from './key.ts';
@@ -144,7 +144,7 @@ const LABELS: Record<PopAction, () => string> = {
  * there, given by the page (main.ts). Absent (a computer, the Plus page), the lines are words. A feature a phone does not have (PnL positions)
  * has no line on one.
  */
-export interface PlusDoors { groups(): void; history(): void; trades(): void; compass(): void; horizon(): void }
+export interface PlusDoors { groups(): void; history(): void; trades(): void; compass(): void; horizon(): void; skiron(): void; argus(): void; data(): void }
 let doors: () => PlusDoors | null = () => null;
 export const setPlusDoors = (get: () => PlusDoors | null): void => { doors = get; };
 
@@ -361,15 +361,15 @@ function healMiniVisual(on: boolean, busy: boolean): SVGSVGElement {
 
 /** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
 const havingList = (close: () => void, open: PlusDoors | null, ent: number): HTMLElement => {
-  // What Pro adds to it is named without a door: it is on the page wherever it belongs.
+  // A member of Pro reads what Pro adds first; Argus's warnings and its news are in one panel, so they share a door.
   const horizon = ent >= horizonEnt(), pro = ent >= PRO_ENT ? ['Skiron', t('Argus warnings'), t('Argus news'), t('Recorded data to download')] : [];
-  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), ...(horizon ? [t('Horizon, in the Macro view')] : []), ...pro, t('Self-healing local history')].map(name => el('li', { textContent: name })));
+  if (!open) return el('ul', { class: 'pp-list' }, ...[...pro, t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), ...(horizon ? [t('Horizon, in the Macro view')] : []), t('Self-healing local history')].map(name => el('li', { textContent: name })));
   const door = (id: string, name: string, go: () => void): HTMLElement => {
     const b = el('button', { type: 'button', class: 'pp-door', onclick: () => { close(); go(); } }, el('span', { textContent: name }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     b.dataset.focus = id;
     return el('li', {}, b);
   };
-  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass), ...(horizon ? [door('door-horizon', t('Horizon, in the Macro view'), open.horizon)] : []), ...pro.map(name => el('li', { textContent: name })));
+  return el('ul', { class: 'pp-list pp-doors' }, ...(pro.length ? [door('door-skiron', 'Skiron', open.skiron), door('door-argus', 'Argus', open.argus), door('door-data', t('Recorded data to download'), open.data)] : []), door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass), ...(horizon ? [door('door-horizon', t('Horizon, in the Macro view'), open.horizon)] : []));
 };
 
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */
@@ -533,8 +533,8 @@ export function createStatusPop(deps: PopDeps): StatusPop {
     }
     const see = el('button', { type: 'button', class: 'pp-see', onclick: () => { deps.close(); deps.see(); } }, el('span', { textContent: t('See what Plus adds') }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     see.dataset.focus = 'see';
-    // A member of Plus: what Pro adds besides, on the same sheet's other side.
-    const ent = deps.ent?.() ?? 0, seePro = deps.tiers && has && ent >= PLUS_ENT && ent < PRO_ENT ? el('button', { type: 'button', class: 'pp-see', onclick: () => { deps.close(); deps.see(PRO_SECTIONS.skiron); } }, el('span', { textContent: t('See what Pro adds') }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' })) : null;
+    // A member: what Pro adds besides, on the same sheet's other side.
+    const seePro = deps.tiers && has ? el('button', { type: 'button', class: 'pp-see', onclick: () => { deps.close(); deps.see(PRO_SECTIONS.skiron); } }, el('span', { textContent: t('See what Pro adds') }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' })) : null;
     if (seePro) seePro.dataset.focus = 'see-pro';
     body.replaceChildren(...parts, el('div', { class: 'pp-foot' }, see, ...(seePro ? [seePro] : [])), ...tail);
     // A press that moves the keyboard (Remove to Keep, Keep back to Remove, a key replaced to Replace key): after the panel's own keeping.
@@ -566,7 +566,7 @@ function toggleStatus(anchor: HTMLElement): Panel | null {
   let panel: Panel | null = null;
   const draw = (_tools: HTMLElement, body: HTMLElement): void => { body.classList.add('pp-body'); pop.build(body); };
   const pop = createStatusPop({ member, redraw: () => { panel?.render(draw); }, close: () => { panel?.close(); }, see: at => { seePlus(anchor, at); }, doors, heal: plusHeal, tiers: plusTiers(), ent: () => plusEnt() });
-  panel = togglePanel(anchor, { title: PLUS_NAME, width: 340, align: 'right', onClose: () => { pop.destroy(); restoreFocus(anchor); } }, draw);
+  panel = togglePanel(anchor, { title: plusTiers() && member.state === 'on' && plusEnt() >= PRO_ENT ? PRO_NAME : PLUS_NAME, width: 340, align: 'right', onClose: () => { pop.destroy(); restoreFocus(anchor); } }, draw);
   if (!panel) { pop.destroy(); return null; }
   pop.focusFirst(panel.body);
   // A membership being checked: the pop-up asks the server once more as it opens (at most once a minute, `renew`).
