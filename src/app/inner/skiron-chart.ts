@@ -1,10 +1,11 @@
+import { CONTROL_BY_ID } from '../bar/catalog.ts';
 import type { InfoLine } from '../infobox.ts';
 import type { LabelBoard } from '../labels.ts';
 import type { Layer } from '../store.ts';
 import type { Bounds } from '../view.ts';
 
-/** Its name, in every language. */
-export const SKIRON = 'Skiron';
+/** Its name, the same in every language, as the bar's catalogue has it. */
+export const SKIRON = CONTROL_BY_ID.get('skiron')!.label();
 /** A reading of Skiron's under the pointer: its card, and the bar or the step it is of, framed on the pointer's layer. */
 export interface SkironRead { readonly lines: InfoLine[]; light(ctx: CanvasRenderingContext2D): void }
 /** The key of the hourly maps for the Heatmap deck: both sides' shades against each other, the share the darkest stands for ('' until a map is drawn), and what that says in words. */

@@ -35,14 +35,14 @@ async function onPage(run: (p: ReturnType<typeof parts>) => Promise<void>, o: { 
   const p = parts(page, data, o); try { await run(p); } finally { p.feeds.stop(); stopReplay(); useClocks(() => performance.now(), () => Date.now()); uninstall(); if (had) Object.defineProperty(g, 'localStorage', had); else delete g.localStorage; }
 }
 function parts(page: FakePage, data: Map<string, string>, o: { layer?: Layer; pass?: string | null }) {
-  const s = { now: T + 60_000, pass: o.pass === undefined ? 'A' : o.pass, asked: [] as string[], drawn: 0, passes: [] as (() => void)[], live: map(T) as unknown, gone: false };
+  const s = { now: T + 60_000, pass: o.pass === undefined ? 'A' : o.pass, asked: [] as string[], drawn: 0, passes: [] as (() => void)[], live: map(T) as unknown, gone: false, keyed: 0 };
   useClocks(() => 0, () => s.now);
   const reader = new FeedReader({ pass: () => s.pass, refused: () => { /* kept */ }, levelsUrl: () => 'https://levels.example/v1/btc/liquidations.json', near: () => null }, async url => {
     const name = url.replace(AT, ''), day = /^skiron-maps\/(.*)\.json$/.exec(name)?.[1]; s.asked.push(name); if (s.gone) return { status: 404, body: null };
     return { status: 200, body: day ? { v: 1, day, maps: Array.from({ length: 24 }, (_, h) => map(Date.parse(`${day}T00:00:00Z`) + h * HOUR, 49 + h % 2)).filter(m => (m.t as number) !== T - 3 * HOUR), none: day === '2026-12-22' ? [T - 3 * HOUR] : [] } : s.live };
   }, async () => { throw new Error('nothing beside'); }, () => s.now);
   const feeds = new InnerFeeds(reader), store = new Store({ ...initialState(), layer: o.layer ?? 'liquidity' }), root = new FakeElement('DIV'), legendRows: ((c: CanvasRenderingContext2D, room: number) => LegendBlock | null)[] = [], placed: FakeElement[] = []; page.body.append(root);
-  const heat = { skiron: null as SkironOnChart | null, root, legendRows, liquidationDays: null, volumeTop: null, invalidate: () => { s.drawn++; }, invalidateHover: () => { /* the pointer's layer */ }, liquidationMarkets: () => [], liquidationsSince: () => 0, recordedMinutes: async (_id: string, from: number) => ({ from, minutes: new Map<number, number>() }), candlesDrawn: () => [] };
+  const heat = { skiron: null as SkironOnChart | null, root, legendRows, liquidationDays: null, volumeTop: null, invalidate: () => { s.drawn++; }, onStats: () => { s.keyed++; }, invalidateHover: () => { /* the pointer's layer */ }, liquidationMarkets: () => [], liquidationsSince: () => 0, recordedMinutes: async (_id: string, from: number) => ({ from, minutes: new Map<number, number>() }), candlesDrawn: () => [] };
   const env = { feeds, heat, store, alerts: null, place: (_id: string, node: FakeElement) => { page.body.append(node); placed.push(node); }, macro: () => { /* not its view */ }, passed: (then: () => void) => { s.passes.push(then); } } as unknown as InnerEnv;
   return { s, feeds, store, heat, env, placed, data, page, start: () => { startSkiron(env); return placed[0]!.querySelector('.skiron-btn')!; }, pass: (pass: string | null) => { s.pass = pass; for (const told of s.passes) told(); }, legend: (room = 900): string => { const c = ctx(), row = legendRows[0]!(c, room); row?.paint(c, 0, 0); return row ? c.said.join('') : ''; } };
 }
@@ -92,6 +92,13 @@ test('nothing is asked for while the chart does not draw it: only a drawing keep
   });
 });
 
+test('the Heatmap deck\'s key hears when what the maps are tinted by changes, and only then', async () => {
+  await onPage(async p => {
+    p.start(); const chart = p.heat.skiron!, at = (hours: number): void => { chart.paintPast(ctx(), { view: { t0: T - hours * HOUR, t1: T, p0: 48_000, p1: 52_000 } as Parameters<SkironOnChart['paintPast']>[1]['view'], pw: 900, ph: 600, dpr: 1 }); };
+    at(24); assert.equal(p.s.keyed, 1, 'on their way'); at(24); assert.equal(p.s.keyed, 1); assert.equal(chart.key('daylight').most, ''); at(900); assert.equal(p.s.keyed, 2, 'too thin to tint'); at(901); assert.equal(p.s.keyed, 2);
+  });
+});
+
 test('in replay the block shows the map written down for that hour, and rests where that hour has none', async () => {
   await onPage(async p => {
     p.start(); const chart = p.heat.skiron!; p.s.now = T + 5 * HOUR; startReplay(T - HOUR + 10 * 60_000); pauseReplay(); assert.ok(chart.block('liquidity', false), 'its day is on the way'); await settled(); assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 }); assert.ok(!p.s.asked.includes('skiron.json'), 'not the map of the real hour'); assert.match(p.legend(), /as written down then · if liquidations come: /);
@@ -125,7 +132,8 @@ test('whoever has no pass of the plan meets no word of it: not in the Guide, the
   for (const s of sectionsShown(true, false)) assert.ok(!JSON.stringify(s).includes('Skiron'), `${s.id} names it`);
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'); assert.match(heat, /\n  skiron: SkironOnChart \| null = null;\n/);
   // The room right of "now" and the frame are the page's own without it.
-  assert.match(heat, /return this\.skiron && this\.plotW > 0 \? Math\.max\(share, this\.#blockRoom\(this\.store\.state, span\) \/ this\.plotW\) : share;/); assert.match(heat, /if \(this\.skiron \|\| this\.#roomAsked > 0\) this\.#keepRoom\(state, held\);/); assert.match(heat, /margin = span \* \(this\.skiron \? this\.#liveShare\(span\) : 0\.08\);/);
+  assert.match(heat, /return pw < 140 \? null : this\.skiron\?\.block\([^\n]*\) \?\? null; \}/); assert.match(heat, /const size = this\.#blockSize\(state\); if \(!size\) return 0;/, 'no block, no room'); assert.match(heat, /#liveRoom\(span: number\): number \{ return span \* Math\.max\(this\.#liveShare\(\), this\.plotW > 0 \? this\.#blockRoom\([^\n]*\) \/ this\.plotW : 0\); \}/);
+  assert.match(heat, /if \(this\.skiron \|\| this\.#roomAsked > 0\) this\.#keepRoom\(state, held\);/); assert.match(heat, /margin = this\.skiron \? this\.#liveRoom\(span\) : span \* 0\.08;/);
 });
 
 test('the map\'s menu, its first line and a Range say of the hourly maps what they are', () => {
