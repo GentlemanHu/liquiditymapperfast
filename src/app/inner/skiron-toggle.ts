@@ -14,7 +14,7 @@ export const skironTip = (): string => t('Where forced buying and forced selling
 
 /** The moving figure, the Guide's own (play, pause, scrub; at its end with reduced motion), loaded with the Guide's words as the panel opens. */
 function figure(): HTMLElement {
-  const slot = el('div', { class: 'help-guide-fig' });
+  const slot = el('div', { class: 'help-guide-fig skiron-fig' });
   void lazy(() => import('../guide/guide.ts')).then(async m => {
     if (!m) { slot.remove(); return; }
     const made = await m.guideFigure('skiron'); slot.append(made.root);
