@@ -18,6 +18,10 @@ export const HOUR_LEAST_PX = 2;
 const HOUR_PARTED_PX = 12;
 /** A picture's rows, and the pictures kept beyond those in view. */
 const ROWS = 512, SPARE = 120;
+/** From one line of the hatch to the next, px. */
+const HATCH_PX = 8;
+/** What the days in view hold is asked again after this, ms, unless a day has come (`news`): every question reads the pass, and a pan of weeks would put fifty a frame. */
+const HELD_MS = 1_000;
 /** The price a picture's row holds: a power of two, at most a pixel's worth. */
 export const rowPrice = (perPx: number): number => 2 ** Math.floor(Math.log2(perPx));
 
@@ -50,6 +54,8 @@ export function dayGaps(d: SkironDay, now: number): { from: number; to: number }
   return gaps;
 }
 
+/** The days in view as the feed answered for them at `at`. */
+interface InView { readonly names: string; readonly at: number; readonly days: readonly (SkironDay | null)[]; readonly states: readonly FeedState[] }
 interface Tile { canvas: HTMLCanvasElement; day: SkironDay; style: string }
 /** What the last drawing says for the legend: the share of the full shade, or why nothing is tinted. */
 export interface PastSaid { readonly top: number; readonly state: 'drawn' | 'narrow' | 'loading' | 'failed' | 'empty' }
@@ -57,9 +63,18 @@ export interface PastSaid { readonly top: number; readonly state: 'drawn' | 'nar
 export class SkironPast {
   readonly #tiles = new Map<string, Tile>(); #image: ImageData | null = null;
   readonly #bars = new WeakMap<SkironMap, { join: number; bars: SkironBar[] }>();
-  #scale: { days: (SkironDay | null)[]; join: number; top: number } | null = null; #join = 1; #said: PastSaid = { top: 0, state: 'empty' };
+  #scale: { days: readonly (SkironDay | null)[]; join: number; top: number } | null = null; #join = 1; #said: PastSaid = { top: 0, state: 'empty' };
+  #hatch: { style: string; pattern: CanvasPattern | null } | null = null;
+  #held: InView | null = null;
   constructor(private readonly days: PastDays) {}
   get said(): PastSaid { return this.#said; }
+  /** A day has come, or the pass has changed: the next drawing asks for them all again. */
+  news(): void { this.#held = null; }
+  #inView(names: readonly string[]): InView {
+    const key = names.join(), at = performance.now(), was = this.#held; if (was && was.names === key && at - was.at < HELD_MS) return was;
+    this.days.want(names);
+    return this.#held = { names: key, at, days: names.map(day => this.days.get(day)), states: names.map(day => this.days.state(day)) };
+  }
 
   bars(m: SkironMap, join: number): readonly SkironBar[] {
     let held = this.#bars.get(m); if (held?.join !== join) this.#bars.set(m, held = { join, bars: skironBars(m, join) });
@@ -74,10 +89,9 @@ export class SkironPast {
       ctx.save(); ctx.fillStyle = p.muted; ctx.textAlign = 'center'; ctx.fillText(words, pw / 2, freeHeight(ph, f.across(ctx.measureText(words).width / 2 + 8))); ctx.restore();
       return;
     }
-    const names = mapDays(v.t0, v.t1, now); this.days.want(names);
-    const held = names.map(day => this.days.get(day));
+    const names = mapDays(v.t0, v.t1, now), { days: held, states } = this.#inView(names);
     this.#scaleTo(held, ph / (v.p1 - v.p0));
-    const states = names.map(day => this.days.state(day)), drawn = held.some(d => d?.maps.length), { top, join } = this.#scale!;
+    const drawn = held.some(d => d?.maps.length), { top, join } = this.#scale!;
     this.#said = { top, state: drawn ? 'drawn' : states.includes('loading') ? 'loading' : states.includes('failed') ? 'failed' : 'empty' };
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, Math.max(0, Math.min(pw, x(now))), ph); ctx.clip();
     ctx.imageSmoothingEnabled = false;
@@ -93,24 +107,30 @@ export class SkironPast {
     });
     if (this.#tiles.size > used.size + SPARE) for (const key of [...this.#tiles.keys()]) { if (this.#tiles.size <= used.size + SPARE) break; if (!used.has(key)) this.#tiles.delete(key); }
     if (hourPx >= HOUR_PARTED_PX) { ctx.fillStyle = p.bg; for (let h = Math.ceil(v.t0 / HOUR) * HOUR; h < Math.min(v.t1, now); h += HOUR) ctx.fillRect(snap(x(h)), 0, 1, ph); }
-    // Hours without a map: hatched, as the page marks a stretch it knows nothing of.
-    ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.22; ctx.lineWidth = 1;
+    // Hours without a map: hatched, as the page marks a stretch it knows nothing of; the hatch keeps its place on the chart while the view moves.
     const gaps: { from: number; to: number }[] = [];
     names.forEach((day, i) => {
       const d = held[i], start = Date.parse(`${day}T00:00:00Z`);
       for (const gap of d ? dayGaps(d, now) : states[i] === 'absent' ? [{ from: start, to: Math.min(start + DAY, now) }] : []) { const last = gaps[gaps.length - 1]; if (last && last.to === gap.from) last.to = gap.to; else gaps.push({ ...gap }); }
     });
-    for (const gap of gaps) {
-      const a = Math.max(0, x(gap.from)), b = Math.min(pw, x(gap.to)); if (b - a < 1) continue;
-      ctx.save(); ctx.beginPath(); ctx.rect(a, 0, b - a, ph); ctx.clip(); ctx.beginPath();
-      for (let at = a - ph - ((a - ph) % 8); at < b; at += 8) { ctx.moveTo(at, ph); ctx.lineTo(at + ph, 0); }
-      ctx.stroke(); ctx.restore();
-    }
+    const hatch = gaps.length ? this.#lines(ctx, p.muted, f.dpr, snap(x(SKIRON_FIRST) % HATCH_PX)) : null;
+    if (hatch) { ctx.globalAlpha = 0.22; ctx.fillStyle = hatch; for (const gap of gaps) { const a = snap(Math.max(0, x(gap.from))), b = snap(Math.min(pw, x(gap.to))); if (b > a) ctx.fillRect(a, 0, b - a, ph); } }
     ctx.restore();
+  }
+  /** The hatch's lines as a pattern that starts at `from`: a view of weeks can hold many such hours, a few px each, and line by line they would cost more than the maps. */
+  #lines(ctx: CanvasRenderingContext2D, colour: string, dpr: number, from: number): CanvasPattern | null {
+    const size = Math.max(4, Math.round(HATCH_PX * dpr)), style = `${colour}|${dpr}`;
+    if (this.#hatch?.style !== style) {
+      const tile = document.createElement('canvas'), g = tile.getContext('2d')!; tile.width = tile.height = size;
+      g.strokeStyle = colour; g.lineWidth = dpr; g.beginPath(); for (const at of [-size, 0, size]) { g.moveTo(at - 2, size + 2); g.lineTo(at + size + 2, -2); } g.stroke();
+      this.#hatch = { style, pattern: ctx.createPattern(tile, 'repeat') };
+    }
+    const { pattern } = this.#hatch!; pattern?.setTransform({ a: HATCH_PX / size, d: HATCH_PX / size, e: from });
+    return pattern;
   }
 
   /** The one scale of the view and how many steps make a bar in it, worked out again when a day comes or goes or the zoom joins them otherwise. */
-  #scaleTo(held: (SkironDay | null)[], pxPerPrice: number): void {
+  #scaleTo(held: readonly (SkironDay | null)[], pxPerPrice: number): void {
     let join = 1; for (const d of held) for (const m of d?.maps ?? []) { join = Math.max(join, skironJoin(m, pxPerPrice)); break; }
     const was = this.#scale; this.#join = join;
     if (was && was.join === join && was.days.length === held.length && was.days.every((d, i) => d === held[i])) return;

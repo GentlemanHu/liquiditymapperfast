@@ -18,7 +18,7 @@ import { sidesRamp, skironLegend } from './skiron-legend.ts';
 import { shareText, skironAge } from './skiron-map.ts';
 import { SkironPast, mapDays } from './skiron-past.ts';
 import { createSkironToggle, type SkironToggle } from './skiron-toggle.ts';
-import { barSpot, blockCard, gapCard, legendWords, pastCard, pastSpot, type SkironNow } from './skiron-words.ts';
+import { barSpot, blockCard, gapCard, legendWords, pastCard, pastSpot, type LegendWords, type SkironNow } from './skiron-words.ts';
 
 /**
  * Skiron on the live chart, for the members whose plan opens it (live.ts loads this with their pass): the block of the next hour right of the newest
@@ -31,7 +31,12 @@ export function startSkiron(env: InnerEnv): void { new Skiron(env); }
 const KEPT = 'hlm-skiron-v1';
 export function readOn(raw: string | null): boolean { try { return (JSON.parse(raw ?? '{}') as { on?: unknown } | null)?.on !== false; } catch { return true; } }
 const kept = (): boolean => { try { return readOn(localStorage.getItem(KEPT)); } catch { return true; } };
+/** The feeds answer every question by the pass, read and checked anew, and a frame asks many times over: an answer holds this long, ms, or until there is news. */
+const HELD_MS = 250;
 const HOUR = SKIRON_HOLDS, WIDE = { w: BLOCK_W, gap: BLOCK_GAP }, NARROW = { w: BLOCK_W_PHONE, gap: BLOCK_GAP_PHONE };
+
+/** What the feeds said last; `wanted`: the block has asked for what is newer since. */
+interface Said { readonly open: boolean; readonly now: SkironNow; wanted: boolean }
 
 class Skiron implements SkironOnChart {
   #on = kept(); readonly #block = new SkironBlock(); readonly #past: SkironPast; readonly #landed: SkironLandings; readonly #toggle: SkironToggle; readonly #why = questionButton(SKIRON);
@@ -39,6 +44,7 @@ class Skiron implements SkironOnChart {
   #asked = -Infinity;
   /** What the last frame had, a map by its moment: a read that brings the same one asks for no other frame. */
   #drew: number | string | null = null;
+  #said: Said | null = null; #words: { readonly of: SkironNow; readonly words: LegendWords } | null = null;
 
   constructor(private readonly env: InnerEnv) {
     const { feeds, heat, store } = env;
@@ -50,8 +56,8 @@ class Skiron implements SkironOnChart {
     } });
     this.#why.classList.add('skiron-why'); this.#why.hidden = true; this.#why.onclick = () => { this.#toggle.open(this.#why); };
     heat.root.append(this.#why); heat.legendRows.push((ctx, room) => this.#legend(ctx, room));
-    feeds.skiron.listen(() => { const s = this.#now(); if ((s.map?.t ?? s.state) !== this.#drew) heat.invalidate(); });
-    feeds.maps.listen(() => { if (store.state.layer === 'skiron' || replaying()) heat.invalidate(); });
+    feeds.skiron.listen(() => { this.#said = null; const s = this.#now(); if ((s.map?.t ?? s.state) !== this.#drew) heat.invalidate(); });
+    feeds.maps.listen(() => { this.#said = null; this.#past.news(); if (store.state.layer === 'skiron' || replaying()) heat.invalidate(); });
     heat.liquidationDays?.listen(() => { if (store.state.layer === 'skiron') heat.invalidateHover(); });
     store.subscribe((_state, changed) => { if (changed.has('layer')) this.#toggle.sync(); });
     feeds.demand('skiron', () => performance.now() - this.#asked < 10_000);
@@ -60,16 +66,23 @@ class Skiron implements SkironOnChart {
 
   /** There for as long as a pass opens it: the hook, the third heat map and what is held go with it. */
   #offer(): void {
-    const { feeds, heat, store } = this.env, open = feeds.open;
+    const { feeds, heat, store } = this.env, open = feeds.open; this.#said = null; this.#past.news();
     if (open === (heat.skiron !== null)) return;
     heat.skiron = open ? this : null; store.offerSkiron(open); this.#toggle.sync();
     if (!open) { this.#block.rest(); setHidden(this.#why, true); }
     heat.invalidate();
   }
-  #shows(layer: Layer): boolean { return this.env.feeds.open && (this.#on || layer === 'skiron'); }
+  #shows(layer: Layer): boolean { return this.#ask().open && (this.#on || layer === 'skiron'); }
 
+  #ask(): Said {
+    const said = this.#said, was = said?.now, now = pageNow(), since = was ? now - was.now : -1, then = replaying();
+    // By the page's own clock: no longer than the map's hour, and in replay for its very moment, for a jump to another hour is another question.
+    const holds = was?.then === then && (then ? since === 0 : since >= 0 && since < HELD_MS && !(was.map && now >= was.map.t + HOUR));
+    return said && holds ? said : this.#said = { open: this.env.feeds.open, now: this.#find(), wanted: false };
+  }
+  #now(): SkironNow { return this.#ask().now; }
   /** The map of the hour ahead at the page's moment, or why there is none. In replay the one that was written down for that hour, or the hour before in the minutes until it was. */
-  #now(): SkironNow {
+  #find(): SkironNow {
     const { skiron, maps } = this.env.feeds, now = pageNow();
     if (!replaying()) {
       const map = skiron.value; if (map && skironAge(map, now) !== 'gone') return { state: 'ready', map, now, then: false };
@@ -83,8 +96,8 @@ class Skiron implements SkironOnChart {
 
   block(layer: Layer, phone: boolean): { w: number; gap: number } | null {
     if (!this.#shows(layer)) return null;
-    if (replaying()) this.env.feeds.maps.want(mapDays(pageNow() - HOUR, pageNow() + 1, pageNow() + 1));
-    else { this.#asked = performance.now(); this.env.feeds.skiron.want(); }
+    const { skiron, maps } = this.env.feeds, said = this.#ask(), { now, then } = said.now; if (!then) this.#asked = performance.now();
+    if (!said.wanted) { said.wanted = true; if (then) maps.want(mapDays(now - HOUR, now + 1, now + 1)); else skiron.want(); }
     const s = this.#now(); this.#drew = s.map?.t ?? s.state;
     return s.map || s.state === 'loading' ? phone ? NARROW : WIDE : null;
   }
@@ -94,7 +107,7 @@ class Skiron implements SkironOnChart {
       yOf: price => (1 - (price - view.p0) / (view.p1 - view.p0)) * ph, palette: paletteOf(this.env.store.state.theme), board });
   }
   paintPast(ctx: CanvasRenderingContext2D, o: { view: Bounds; pw: number; ph: number; dpr: number }): void {
-    if (!this.env.feeds.open) return;
+    if (!this.#ask().open) return;
     const was = this.#past.said; this.#past.paint(ctx, { ...o, now: pageNow(), palette: paletteOf(this.env.store.state.theme), across: half => this.#across(o, half) });
     // The Heatmap deck's key says what the darkest shade stands for: told when that changes, as by the Liquidations layer.
     const { state, top } = this.#past.said; if (state !== was.state || top !== was.top) this.env.heat.onStats();
@@ -132,8 +145,8 @@ class Skiron implements SkironOnChart {
   #legend(ctx: CanvasRenderingContext2D, room: number): LegendBlock | null {
     const state = this.env.store.state, layer = state.layer === 'skiron';
     if (!this.#shows(state.layer)) { setHidden(this.#why, true); return null; }
-    const canvas = ctx.canvas, touch = isPhone() || compactBar();
-    return skironLegend(ctx, { room, palette: paletteOf(state.theme), words: legendWords(this.#now()), past: layer ? this.#past.said : null, why: touch ? null : (x, y) => {
+    const canvas = ctx.canvas, touch = isPhone() || compactBar(), now = this.#now(); if (this.#words?.of !== now) this.#words = { of: now, words: legendWords(now) };
+    return skironLegend(ctx, { room, palette: paletteOf(state.theme), words: this.#words.words, past: layer ? this.#past.said : null, why: touch ? null : (x, y) => {
       // A page element over the canvas, in the pane's own pixels: the drawing's origin is the plot's corner, moved down where the legend stands under the tools.
       const m = ctx.getTransform(), left = `${Math.round(canvas.offsetLeft + m.e / m.a + x)}px`, top = `${Math.round(canvas.offsetTop + m.f / m.d + y - 8)}px`, style = this.#why.style;
       if (style.left !== left) style.left = left; if (style.top !== top) style.top = top; setHidden(this.#why, false);

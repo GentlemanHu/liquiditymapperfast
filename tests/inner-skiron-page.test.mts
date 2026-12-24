@@ -26,7 +26,7 @@ const { startSkiron, readOn } = await import('../src/app/inner/skiron.ts');
 const HOUR = 3_600_000, DAY = 24 * HOUR, D0 = Date.UTC(2026, 11, 22), T = D0 + 14 * HOUR, KEPT = 'hlm-skiron-v1', AT = 'https://levels.example/v1/plus/btc/';
 const map = (t: number, steps = 49): Record<string, unknown> => { const mid = steps >> 1, sell = Array.from({ length: steps }, (_, k) => k < mid ? 10 + k : 0), buy = Array.from({ length: steps }, (_, k) => k > mid ? 30 : 0), past = [5, 0, 0, 5]; return { v: 1, t, mark: 50_000, first: 50_000 * Math.exp(-0.0025 * (mid + 0.4)), step: 0.0025, sell, buy, past, unit: [...sell, ...buy, ...past].reduce((a, b) => a + b, 0) }; };
 const settled = async (): Promise<void> => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
-const ctx = (): CanvasRenderingContext2D & { said: string[] } => { const said: string[] = [], none = (): void => { /* drawn */ }; return { said, canvas: { offsetLeft: 0, offsetTop: 0 }, font: '', measureText: (s: string) => ({ width: s.length * 5 }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }), save: none, restore: none, beginPath: none, rect: none, clip: none, fillRect: none, strokeRect: none, moveTo: none, lineTo: none, stroke: none, fillText: (s: string) => { said.push(s); } } as unknown as CanvasRenderingContext2D & { said: string[] }; };
+const ctx = (): CanvasRenderingContext2D & { said: string[] } => { const said: string[] = [], none = (): void => { /* drawn */ }; return { said, canvas: { offsetLeft: 0, offsetTop: 0 }, font: '', measureText: (s: string) => ({ width: s.length * 5 }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }), save: none, restore: none, beginPath: none, rect: none, clip: none, fillRect: none, strokeRect: none, moveTo: none, lineTo: none, stroke: none, drawImage: none, translate: none, createPattern: () => null, createLinearGradient: () => ({ addColorStop: none }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: none, fillText: (s: string) => { said.push(s); } } as unknown as CanvasRenderingContext2D & { said: string[] }; };
 
 /** The live chart as Skiron meets it, with a service, a clock and a pass of the test's. */
 async function onPage(run: (p: ReturnType<typeof parts>) => Promise<void>, o: { kept?: string; layer?: Layer; pass?: string | null } = {}): Promise<void> {
@@ -35,9 +35,9 @@ async function onPage(run: (p: ReturnType<typeof parts>) => Promise<void>, o: { 
   const p = parts(page, data, o); try { await run(p); } finally { p.feeds.stop(); stopReplay(); useClocks(() => performance.now(), () => Date.now()); uninstall(); if (had) Object.defineProperty(g, 'localStorage', had); else delete g.localStorage; }
 }
 function parts(page: FakePage, data: Map<string, string>, o: { layer?: Layer; pass?: string | null }) {
-  const s = { now: T + 60_000, pass: o.pass === undefined ? 'A' : o.pass, asked: [] as string[], drawn: 0, passes: [] as (() => void)[], live: map(T) as unknown, gone: false, keyed: 0 };
+  const s = { now: T + 60_000, pass: o.pass === undefined ? 'A' : o.pass, asked: [] as string[], drawn: 0, passes: [] as (() => void)[], live: map(T) as unknown, gone: false, keyed: 0, read: 0 };
   useClocks(() => 0, () => s.now);
-  const reader = new FeedReader({ pass: () => s.pass, refused: () => { /* kept */ }, levelsUrl: () => 'https://levels.example/v1/btc/liquidations.json', near: () => null }, async url => {
+  const reader = new FeedReader({ pass: () => { s.read++; return s.pass; }, refused: () => { /* kept */ }, levelsUrl: () => 'https://levels.example/v1/btc/liquidations.json', near: () => null }, async url => {
     const name = url.replace(AT, ''), day = /^skiron-maps\/(.*)\.json$/.exec(name)?.[1]; s.asked.push(name); if (s.gone) return { status: 404, body: null };
     return { status: 200, body: day ? { v: 1, day, maps: Array.from({ length: 24 }, (_, h) => map(Date.parse(`${day}T00:00:00Z`) + h * HOUR, 49 + h % 2)).filter(m => (m.t as number) !== T - 3 * HOUR), none: day === '2026-12-22' ? [T - 3 * HOUR] : [] } : s.live };
   }, async () => { throw new Error('nothing beside'); }, () => s.now);
@@ -96,6 +96,19 @@ test('the Heatmap deck\'s key hears when what the maps are tinted by changes, an
   await onPage(async p => {
     p.start(); const chart = p.heat.skiron!, at = (hours: number): void => { chart.paintPast(ctx(), { view: { t0: T - hours * HOUR, t1: T, p0: 48_000, p1: 52_000 } as Parameters<SkironOnChart['paintPast']>[1]['view'], pw: 900, ph: 600, dpr: 1 }); };
     at(24); assert.equal(p.s.keyed, 1, 'on their way'); at(24); assert.equal(p.s.keyed, 1); assert.equal(chart.key('daylight').most, ''); at(900); assert.equal(p.s.keyed, 2, 'too thin to tint'); at(901); assert.equal(p.s.keyed, 2);
+  });
+});
+
+test('a frame costs no reading of the pass: what the feeds said holds a quarter of a second, news and the pass\'s end at once', async () => {
+  await onPage(async p => {
+    const doc = globalThis.document as unknown as { createElement: (tag: string) => unknown }, make = doc.createElement; doc.createElement = tag => tag === 'canvas' ? { getContext: ctx } : make(tag);
+    p.start(); const chart = p.heat.skiron!, view = { t0: T - 20 * DAY, t1: T + HOUR, p0: 48_000, p1: 52_000 } as Parameters<SkironOnChart['paintPast']>[1]['view'], board = new LabelBoard();
+    const frame = (): void => { for (let i = 0; i < 6; i++) chart.block('skiron', false); chart.paintPast(ctx(), { view, pw: 1_400, ph: 600, dpr: 1 }); chart.paintBlock(ctx(), { x0: 1_328, x1: 1_400, pw: 1_400, ph: 600, under: null, view, board }); p.legend(); };
+    p.store.set({ layer: 'skiron' }); for (let i = 0; i < 12; i++) { frame(); await settled(); }
+    // Three weeks of days in view, sixty frames of one second: a reading for each answer, none for each frame.
+    const from = p.s.read; for (let i = 0; i < 60; i++) { p.s.now += 16; frame(); } assert.ok(p.s.read - from <= 80, `${p.s.read - from} readings in 60 frames`);
+    // A pass that ends is not outlived by what was said before it did.
+    p.s.pass = null; p.s.now += 250; assert.equal(chart.block('skiron', false), null); assert.equal(p.legend(), '');
   });
 });
 
