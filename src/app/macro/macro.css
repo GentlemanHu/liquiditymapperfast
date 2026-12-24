@@ -230,13 +230,13 @@ html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; m
 
 /* The pop-ups: an indicator's own card and the catalogue. */
 .mc-spark { display: block; width: 100%; height: 34px; }
-.mc-spark.big { height: 150px; margin: 4px 0 6px; }
-.mc-spark.mc-tags { height: 124px; touch-action: pan-y; }
+.mc-past { display: block; width: 100%; margin: 4px 0 2px; touch-action: pan-y; cursor: crosshair; }
+.mc-past[hidden] { display: none; }
 .mc-asks { margin: 2px 0 6px; }
 .panel .mc-in-guide { align-self: flex-start; margin-top: 12px; }
 .panel .mc-asks { color: var(--text); }
-.mc-said { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; }
-.mc-said-dial { flex: none; display: inline-flex; margin-right: 3px; }
+.mc-said { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
+.mc-said-dial { flex: none; display: inline-flex; margin-right: 3px; } .mc-said b { margin-right: 5px; white-space: nowrap; }
 .mc-card .mc-gauge { width: 42px; height: 27px; }
 .mc-choices { display: flex; gap: 6px; margin: 6px 0 10px; }
 .mc-case-head { display: flex; justify-content: space-between; margin: 8px 0 2px; }
