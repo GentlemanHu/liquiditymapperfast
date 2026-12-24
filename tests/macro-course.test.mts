@@ -4,16 +4,17 @@ import test from 'node:test';
 import { lampOf } from '../src/app/macro/bar.ts';
 import { INDICATORS, leansOf, type Indicator, type Input } from '../src/app/macro/catalog.ts';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
+import * as heat from '../src/app/macro/course/chapters/heat.ts';
 import { FIRST, SECOND } from '../src/app/macro/course/chapters/hindsight.ts';
 import { WALL } from '../src/app/macro/course/chapters/wall.ts';
 import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from '../src/app/macro/course/lamps.ts';
 import { ORDER, place, type ChapterId } from '../src/app/macro/course/order.ts';
 import { CHAPTERS, NEW, Play, type Kept } from '../src/app/macro/course/play.ts';
-import { about, hundred, many, tight, usd } from '../src/app/macro/course/say.ts';
+import { about, day, hundred, many, tight, usd } from '../src/app/macro/course/say.ts';
 import { LOWS, LOW_IDS, Truth } from '../src/app/macro/course/truth.ts';
 import { END, type Answer, type Control, type Ctx, type Scene } from '../src/app/macro/course/types.ts';
 import { onDays, readChain, readPrices, type ChainSeries } from '../src/app/macro/data.ts';
-import { standing } from '../src/app/macro/math.ts';
+import { rsi, standing } from '../src/app/macro/math.ts';
 import { setLanguage } from '../src/app/i18n.ts';
 import { DK, NONE, after, answers, guess, met, rng, truth } from './course-walk.mts';
 
@@ -26,6 +27,12 @@ const round = (v: number, to: number): number => Math.round(v / to) * to, near =
 const iso = (day: number): string => new Date(T.time(day)).toISOString().slice(0, 10), low = (id: (typeof LOW_IDS)[number]): number => at(LOWS[id]);
 const HALF = 50, x = T.x, fall = (id: string) => T.falls.find(f => f.id === id)!, bells = (n: number) => T.falls.map(f => T.bell(f, n));
 const lossOf = (day: number): number => T.taken(day), share = (from: string, to: string, is: (price: number) => boolean): number => { let n = 0; for (let i = at(from); i <= at(to); i++) if (is(T.close(i))) n++; return n / (at(to) - at(from) + 1); };
+/** The largest fall from one close to a later one within some days, and the changes from week to week. */
+const dip = (from: number, to: number): number => { let top = 0, most = 0; for (let i = from; i <= to; i++) { top = Math.max(top, T.close(i)); most = Math.max(most, 1 - T.close(i) / top); } return most; };
+const weekly = (from: string, to: string): number[] => { const out: number[] = []; for (let i = at(from); i < at(to); i += 7) out.push(T.close(i + 7) - T.close(i)); return out; }, sum = (a: readonly number[]): number => a.reduce((n, v) => n + v, 0);
+const FALLS = [5, 10, 15, 20, 25], fallFirst = (by: number): number => T.hot.filter(d => T.came(d, by) === 'fall').length, [A, B, C] = heat.STRETCHES, UP = [weekly(A, B), weekly(B, C)].map(w => ({ up: sum(w.filter(v => v > 0)), down: -sum(w.filter(v => v < 0)), rose: w.filter(v => v > 0).length, of: w.length }));
+/** The first of the days four weeks apart on which the gauge no longer reads hot. */
+const COOLER = Array.from({ length: 20 }, (_, k) => at(heat.BEGAN) + 28 * k).find(i => Math.round(T.heat[i]!) < 70)!;
 
 // ---- the texts and their numbers ---------------------------------------------------------------------------------------------------
 
@@ -34,7 +41,29 @@ const SENTENCES = ORDER.flatMap(n => { const s = readFileSync(`src/app/macro/cou
 
 /** What a sentence claims, by some of its words, and the fact behind it. A sentence with a number in it, in digits or in words, has to be here. */
 const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
+  // heat
+  [/four more weeks|^Four weeks later, the price/, () => COOLER - at(heat.BEGAN) === 7 * 28],
+  [/it runs from 0 to 100/, () => T.heat.every(v => !Number.isFinite(v) || (v >= 0 && v <= 100))],
+  [/more than three weeks ago/, () => COOLER - at(heat.HIGH) > 21 && T.most(at(heat.BEGAN), COOLER) === at(heat.HIGH)],
+  [/A fall that small happens in most months, hot gauge or not/, () => { const hot: boolean[] = [], cold: boolean[] = []; for (let i = at('2011-07-01'); i < at('2024-01-01');) { const d = new Date(T.time(i)), end = i + new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); (T.heat[i]! >= 70 ? hot : cold).push(dip(i, end - 1) >= 0.05); i = end; } return hot.length > 20 && cold.length > 80 && [hot, cold].every(m => m.filter(Boolean).length > 0.5 * m.length); }],
+  [/the price more than tripled from there/, () => close(heat.HIGH) > 3 * T.close(at(heat.BEGAN) + 28)],
+  [/of 100 days from 2011 to 2023 were followed|Take any day from 2011 to 2023|of 100 days from 2011 to 2023, a lower price came/, () => T.fallFirst(25) === 33 && T.lower(25) === 46 && T.lower(0) === 90],
+  [/the eight days from 2012 to 2023 when the gauge climbed over|\bof (the )?8\b|^Eight days|\bEight days are few/, () => T.hot.length === 8 && T.hot.every(d => T.heat[d]! >= 70 && T.heat.slice(d - 120, d).every(v => v < 70)) && iso(T.hot[0]!) > '2012' && iso(T.hot[7]!) < '2024'],
+  [/After most days the price rose first, and the same held after most of the hot days/, () => FALLS.every(f => T.fallFirst(f) < 50 && fallFirst(f) < 4)],
+  [/the fall came first no more often than/, () => FALLS.every(f => 100 * fallFirst(f) / 8 <= T.fallFirst(f))],
+  [/^What does this gauge actually watch\? Over the fourteen weeks/, () => at(B) - at(A) === 98],
+  [/the next fourteen weeks\. The price climbed nearly tenfold, from \{b\} to \{c\}, and only one of those weeks ended lower/, () => at(C) - at(B) === 98 && near(close(C) / close(B), 9.7, 0.2) && UP[1]!.rose === 13],
+  [/nearly tenfold|^Higher than that, \{n\}, yet below the line\. Fourteen weeks earlier/, () => T.heat[at(B)]! > 70 && T.heat[at(C)]! < 70],
+  [/\{i\} of 14 weeks rose/, () => UP.every(w => w.of === 14) && UP[0]!.rose < UP[1]!.rose && T.heat[at(B)]! > T.heat[at(C)]!],
+  [/gives the rises a bigger share than/, () => UP[0]!.up / UP[0]!.down > UP[1]!.up / UP[1]!.down],
+  [/fourteen made-up weeks/, () => heat.EVEN.length === 15 && heat.EVEN.every((v, i, all) => !i || near(v / all[i - 1]!, 1.01, 1e-9)) && rsi(heat.EVEN, 14)[14] === 100],
+  [/it had cooled to 50/, () => T.heat[T.cooled(at(heat.COOL))]! <= 50 && T.heat.slice(at(heat.COOL), T.cooled(at(heat.COOL))).every(v => v > 50)],
+  [/five major highs/, () => heat.HIGHS.length === 5 && heat.HIGHS.every(d => T.falls.some(f => iso(f.top) === d))],
+  [/At one of these highs, the gauge stood below|over the years, the gauge got cooler at these highs/, () => heat.HIGHS.every((d, i, all) => (T.heat[at(d)]! < 70) === (d === heat.QUIET) && (!i || T.heat[at(d)]! < T.heat[at(all[i - 1]!)]!))],
+  // New Concepts in Technical Trading Systems, 1978; the Mayer Multiple is the price over its average of 200 days, as the page's own is.
+  [/J\. Welles Wilder published it in 1978, with a line at 70 and one at 30/, () => true],
   // loss
+  [/One person can have ten thousand/, () => true],
   [/the lowest close of the fall up to then/, () => { for (let i = at('2025-10-06'); i < x; i++) if (T.close(i) <= T.now) return false; return true; }],
   [/^All \{all\} coins wear|Average all \{all\} stickers/, () => many(T.coins(x), 0) === '20 million'],
   [/only about half as many/, () => near(seen('2021-07-20') / T.seen[x]!, 0.5, 0.08)],
@@ -129,13 +158,14 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/five stretches/, () => T.stretches().length === 5],
   [/belong to something that came back every time/, () => T.falls.filter(f => f.low < x).every(f => f.over < T.days.n)],
   [/the other five|One of the eight|Which of the eight/, () => true],
+  [/twelve months/, () => near(T.yearAfter(at(FIRST)).end, T.close(at(FIRST) + 365) / close(FIRST), 1e-9)],
   [/It rang six times, and five times the price still dropped by more than a quarter/, () => bells(HALF).filter(b => b).length === 6 && bells(HALF).filter(b => b && b.further > 0.25).length === 5],
   [/Take December 17, 2026\. More losses were taken than on any day before/, () => true], [/Almost the same answers twice|nearly the same readings led to opposite years|Two days had nearly the same readings/, () => Math.abs(seen(FIRST) - seen(SECOND)) <= 1],
 ];
 
 test('every number written into a sentence of the course has a fact behind it, and each fact still holds', () => {
   assert.ok(SENTENCES.length > 500, String(SENTENCES.length));
-  const NUMBER = /\d|\b(third|quarter|fifth|fifteen|eight|six|five|hundreds|mildest|shallowest|deepest|largest)\b/i;
+  const NUMBER = /\d|\b(third|quarter|fifth|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|tenfold|twice|hundreds|mildest|shallowest|deepest|largest)\b/i;
   // "Of 100", "every $100" and "100 coins" are how the course counts, and a year or a month with its year is a name.
   const bare = (s: string): string => s.replace(/\{[^}]*\}/g, '').replace(/\$?\b100\b/g, '').replace(/\b20[12]\d(?:\/\d\d)?\b/g, '');
   const loose = SENTENCES.filter(q => NUMBER.test(bare(q.text)) && !CLAIMS.some(([words]) => words.test(q.text)));
@@ -157,6 +187,18 @@ test('the numbers the story hangs on are the ones the script was written from', 
   const w = T.walls(), came = w.walls.filter(q => q.came); assert.deepEqual([w.walls.length, came.length, came.filter(q => q.broke).length, Math.round(w.any)], [55, 36, 29, 81]);
   const made = T.makers(at('2026-01-25'), Math.sqrt(WALL.lo * WALL.hi)), all = made.reduce((n, q) => n + q[1], 0); assert.equal(Math.round(100 * made.find(q => q[0] === at('2025-11-22'))![1] / all), 60);
   assert.deepEqual([FIRST, SECOND].map(d => [seen(d), Math.round(100 * T.underSticker(at(d))), Math.round(T.lossPart(at(d)))]), [[55, 4, 74], [54, 4, 73]]);
+});
+
+test('a call that it has to fall is judged by what the price did after it, for every day it can be made on and every fall it can be held to', () => {
+  const { deep, counts } = CHAPTERS[place('heat') - 1]!.questions, met = new Set<string>();
+  for (let called = at(heat.BEGAN); called < COOLER; called += 28) for (let f = 1; f <= 80; f++) {
+    const p = T.close(called), v = deep!.judge({ kind: 'price', price: p * (1 - f / 100) }, { T, m: { dk: 0, called }, tries: 1 }); assert.equal(v.keep!.fall, f); met.add(v.tag);
+    reads('heat.deep', v.say, 300); stands('heat.deep', v.look!); if (v.next === 'counts') { const c = { T, m: { dk: 0, called, fall: f }, tries: 0 }; stands('heat.counts', counts!.scene(c)); for (const a of [DK, ...['yes', 'no'].map((key): Answer => ({ kind: 'key', key }))]) { const w = counts!.judge(a, c); reads('heat.counts', w.say, 300); if (w.tag === 'no, it took too long') assert.ok(T.reached(called, p * (1 - f / 100))! - called > 365, w.say); } }
+    let on = called + 1; while (on <= x && T.close(on) > p * (1 - f / 100)) on++; const top = T.close(T.most(called, Math.min(on, x))) / p, where = `${iso(called)}, ${f} %: ${v.say}`;
+    if (v.tag === 'never') { assert.ok(on > x, where); continue; } assert.ok(on <= x && v.say.includes(day(T, on)), where);
+    if (v.tag === 'right') assert.ok(top < 1.25 && top > 1.005 && on - called <= 365, where); else if (v.tag === 'late') assert.ok(top >= 1.25 || (on - called > 365 && top > 1), where); else assert.ok(on < at(heat.HIGH) && close(heat.HIGH) >= 1.25 * p && v.say.includes(usd(close(heat.HIGH))), where);
+  }
+  assert.deepEqual([...met].sort(), ['late', 'never', 'right', 'soon, and then far higher']);
 });
 
 test('no wall under the price is as thick as the one its chapter stands on', () => {
@@ -232,7 +274,7 @@ function works(where: string, k: Control): void {
 for (const ch of CHAPTERS) test(`${ch.id}: every answer to every question is understood, answered in a sentence of its own, and leads on`, () => {
   for (const [id, q] of Object.entries(ch.questions)) {
     const key = `${ch.id}.${id}`, places = crowd.get(key) ?? []; assert.ok(places.length, `${key}: nobody ever comes to it`);
-    const some = places.filter((_, i) => i % Math.ceil(places.length / 8) === 0), said = new Map<string, Set<string>>();
+    const long = places.reduce((a, b) => b.tries > a.tries ? b : a), some = [...new Set([...places.filter((_, i) => i % Math.ceil(places.length / 8) === 0), long])], said = new Map<string, Set<string>>();
     some.forEach((c, k) => {
       const lead = q.lead?.(c) ?? '', ask = q.ask(c), control = q.control(c); reads(key, `${lead} ${ask}`.trim(), 340); assert.doesNotMatch(`${lead} ${ask}`, ADVICE, key); stands(key, q.scene(c)); works(key, control);
       if (control.do === 'words') for (const p of control.parts) if (p.say) reads(key, p.say, 240);

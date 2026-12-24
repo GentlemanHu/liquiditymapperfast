@@ -1,6 +1,8 @@
 import { DAY, type Days } from '../candles.ts';
+import { indicator } from '../catalog.ts';
 import { onDays, type ChainSeries, type CostMap, type LeftTable } from '../data.ts';
 import { traceOf } from '../here.ts';
+import { sma } from '../math.ts';
 
 /**
  * What the course knows: every number its questions are judged by, worked out from the page's own files. The course stands on one day, 5 December 2026,
@@ -10,7 +12,7 @@ import { traceOf } from '../here.ts';
  * One rule for the count of coins at a loss: what a person sees is always the share in whole coins of a hundred (`seen`), and everything that is said
  * about it, a bell that rings at a number included, goes by that same rounded count.
  */
-export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h'] as const;
+export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h', 'burger_power_law_floor'] as const;
 export type Series = (typeof SERIES)[number];
 /** What a chapter stands on besides the price: series, the coins by their sticker, and what is left of each day's coins. */
 export interface Needs { readonly chain?: readonly Series[]; readonly cost?: true; readonly left?: true }
@@ -18,6 +20,11 @@ export interface Got { readonly chain?: ReadonlyMap<string, ChainSeries>; readon
 
 /** The day the course stands on: the lowest close of the fall that began in October 2025, so far as was known then. */
 export const TODAY = '2026-12-05';
+/** How often one thing was followed by another is counted up to here alone. What came later is shown and named, and never counted as a hit or a miss of a rule. */
+export const COUNTED = '2023-12-31';
+/** The closes a line is laid under, from the first of these days to the second; and the day of Bitcoin's first block, from which such a line counts. */
+export const UNDER = ['2011-07-01', '2015-12-31'] as const;
+const BORN = Date.UTC(2009, 0, 3);
 /** The lowest closes of the six great falls, by the names the course gives them. */
 export const LOWS = { 2011: '2011-10-20', 2015: '2015-01-14', 2018: '2018-12-15', 2020: '2020-03-12', 2022: '2022-11-21', 2026: TODAY } as const;
 export type Low = `${keyof typeof LOWS}`;
@@ -31,6 +38,8 @@ const FALL_IDS: readonly FallId[] = ['2011', 'spring2013', '2014', '2018', '2020
 export interface Bell { readonly day: number; readonly low: number; readonly further: number; /** It rang only after the lowest close. */ readonly late: boolean }
 /** One coin of a hundred: the day it last moved and the price of that day (day -1: from before there was a price). */
 export interface Coin { readonly day: number; readonly price: number; readonly loss: boolean }
+/** A line under the lows: where it ends on the course's day, where it stands on every day, and the two closes it touches. */
+export interface Floor { readonly end: number; readonly at: Float64Array; readonly on: readonly [number, number] }
 export interface Wall { readonly day: number; readonly price: number; readonly came: boolean; readonly broke: boolean }
 
 /** A chapter that asks for what it hasn't named among its needs is a mistake of ours, not something that can be waited for. */
@@ -78,6 +87,52 @@ export class Truth {
   /** The lowest and the highest close of a stretch of days, by their day. */
   lowest(from: number, to: number): number { let k = from; for (let i = from; i <= to; i++) if (this.close(i) < this.close(k)) k = i; return k; }
   most(from: number, to: number): number { let k = from; for (let i = from; i <= to; i++) if (this.close(i) > this.close(k)) k = i; return k; }
+
+  /** The first day after one that closed at a price or under it, up to the course's day; null: none did. */
+  reached(day: number, price: number): number | null { for (let i = day + 1; i <= this.x; i++) if (this.close(i) <= price) return i; return null; }
+
+  // ---- a gauge ---------------------------------------------------------------------------------------------------------------------
+
+  /** The page's own gauge of the last fourteen weeks, from 0 to 100. */
+  get heat(): Float64Array { return this.#keep('heat', () => indicator('rsiw')!.make({ days: this.days, chain: id => { throw new Error(`the gauge asks for ${id}`); } }).read); }
+  /** The days since 2012 on which it went over 70 after four months under it. */
+  get hot(): readonly number[] { return this.#keep('hot', () => { const out: number[] = []; for (let i = this.at('2012-01-01'), last = -Infinity; i <= this.at(COUNTED); i++) if (this.heat[i]! >= 70) { if (i - last > 120) out.push(i); last = i; } return out; }); }
+  /** Which came first after a day, a close so many per cent lower or one as many higher; null where neither had come by the end of what is counted. */
+  came(day: number, by: number): 'fall' | 'rise' | null { const p = this.close(day); for (let i = day + 1; i <= this.at(COUNTED); i++) { if (this.close(i) <= p * (1 - by / 100)) return 'fall'; if (this.close(i) >= p * (1 + by / 100)) return 'rise'; } return null; }
+  /** Of a hundred days since June 2011, on how many the fall came first; and after how many the price was so much lower at any later time. */
+  fallFirst(by: number): number { return this.#keep(`first ${by}`, () => { let n = 0, all = 0; for (let i = this.at('2011-06-08'); i <= this.at(COUNTED); i++) { const came = this.came(i, by); if (came) { all++; if (came === 'fall') n++; } } return Math.round(100 * n / all); }); }
+  lower(by: number): number { return this.#keep(`lower ${by}`, () => { const from = this.at('2011-06-08'), to = this.at(COUNTED); let n = 0, least = Infinity; for (let i = to; i >= from; i--) { if (least <= this.close(i) * (1 - by / 100)) n++; least = Math.min(least, this.close(i)); } return Math.round(100 * n / (to - from + 1)); }); }
+  /** The first day after one that the gauge was back at a reading. */
+  cooled(day: number, to = 50): number { let i = day; while (i <= this.x && !(this.heat[i]! <= to)) i++; return i; }
+
+  // ---- lines under the price -------------------------------------------------------------------------------------------------------
+
+  /** The average close of so many days up to each. */
+  average(days: number): Float64Array { return this.#keep(`average ${days}`, () => sma(this.days.c, days)); }
+  /** The days of a stretch that closed under a line, and the one that closed nearest to it, or furthest under it. */
+  below(line: ArrayLike<number>, from: number, to: number): number[] { const out: number[] = []; for (let i = from; i <= to; i++) if (this.close(i) < line[i]!) out.push(i); return out; }
+  nearest(line: ArrayLike<number>, from: number, to: number): number { let k = from; for (let i = from; i <= to; i++) if (this.close(i) / line[i]! < this.close(k) / line[k]!) k = i; return k; }
+  /** The days of a stretch after which no close was lower: where a line that rises can touch the price from below, it touches it on one of these. */
+  #lows(from: number, to: number): readonly number[] { return this.#keep(`lows ${from} ${to}`, () => { const out: number[] = []; let least = Infinity; for (let i = to; i >= from; i--) if (this.close(i) < least) { least = this.close(i); out.push(i); } return out.reverse(); }); }
+  /**
+   * A line that lies under every close from July 2011 to the end of 2015 and touches two of them, the two furthest apart. How it bends on its way there and from there on
+   * is up to whoever draws it: it is straight in the logarithm of the price over a power of Bitcoin's age, and every power gives another line that fits as well.
+   */
+  #laid(bend: number): { on: readonly [number, number]; price: (day: number) => number } {
+    const x = (i: number): number => { const age = (this.time(i) - BORN) / DAY; return Math.abs(bend) < 1e-7 ? Math.log(age) : (age ** bend - 1) / bend; }, y = (i: number): number => Math.log(this.close(i)), edge: number[] = [];
+    for (const i of this.#lows(this.at(UNDER[0]), this.at(UNDER[1]))) { while (edge.length > 1) { const [a, b] = edge.slice(-2) as [number, number]; if ((x(b) - x(a)) * (y(i) - y(a)) <= (y(b) - y(a)) * (x(i) - x(a))) edge.pop(); else break; } edge.push(i); }
+    let k = 1; for (let i = 2; i < edge.length; i++) if (edge[i]! - edge[i - 1]! > edge[k]! - edge[k - 1]!) k = i; const a = edge[k - 1]!, b = edge[k]!, xa = x(a), ya = y(a), slope = (y(b) - ya) / (x(b) - xa); return { on: [a, b], price: i => Math.exp(ya + slope * (x(i) - xa)) };
+  }
+  /** The bend at which something still holds that no longer does with a higher one. */
+  #bend(holds: (price: (day: number) => number) => boolean): number { let lo = -4, hi = 0.8; for (let i = 0; i < 44; i++) { const mid = (lo + hi) / 2; if (holds(this.#laid(mid).price)) lo = mid; else hi = mid; } return lo; }
+  readonly #floors = new Map<number, Floor>();
+  /** The one of these lines that ends at a price on the course's day. A hand that pulls it asks for a new one with every picture, so only the last few are kept. */
+  floor(end: number): Floor {
+    const key = Math.round(1e5 * Math.log(end)), held = this.#floors.get(key); if (held) return held; const { on, price } = this.#laid(this.#bend(f => f(this.x) <= end)), from = this.at(UNDER[0]);
+    const made: Floor = { end, on, at: Float64Array.from({ length: this.x + 1 }, (_, i) => i < from ? NaN : price(i)) }; if (this.#floors.size > 30) this.#floors.clear(); this.#floors.set(key, made); return made;
+  }
+  /** The highest end such a line can have without one close under it up to the end of 2023. */
+  get tight(): number { return this.#keep('tight', () => { const lows = this.#lows(this.at(UNDER[1]) + 1, this.at(COUNTED)); return this.#laid(this.#bend(f => lows.every(i => this.close(i) >= f(i)))).price(this.x); }); }
 
   // ---- what the coins cost ---------------------------------------------------------------------------------------------------------
 

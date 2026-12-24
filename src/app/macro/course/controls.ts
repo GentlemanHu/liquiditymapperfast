@@ -3,7 +3,7 @@ import { el, setHidden } from '../../dom.ts';
 import { isCoarse } from '../../device.ts';
 import { INDICATORS, indicator } from '../catalog.ts';
 import type { Board, Hand, Point } from './board.ts';
-import { ink, ring, words as plate, type Room } from './marks.ts';
+import { ink, posts, ring, words as plate, type Room, type Spot } from './marks.ts';
 import { change, list, short, times, usd } from './say.ts';
 import type { Answer, Control, Ctx, Edges, Verdict } from './types.ts';
 
@@ -91,11 +91,13 @@ function bar(k: Of<'bar'>, h: Host): Asked {
   const say = (): void => { const v = n ?? Math.round((k.min + k.max) / 2); if (input.valueAsNumber !== v) input.value = String(v); input.style.setProperty('--at', share(v)); input.classList.toggle('untouched', n === null); value.classList.toggle('asks', n === null); value.textContent = n === null ? t('Drag the bar') : k.says(n); input.ariaValueText = value.textContent; h.draft(n === null ? null : { a: { kind: 'count', n }, said: k.says(n), words: t('Go with this') }); };
   const set = (to: number): void => { n = clamp(to, k.min, k.max); say(); if (k.live) h.board.live(k.live(n, h.c)); };
   input.oninput = () => set(input.valueAsNumber); input.onpointerdown = () => { if (n === null) window.setTimeout(() => set(input.valueAsNumber)); }; input.onkeydown = e => { const by = { PageUp: 10, PageDown: -10 }[e.key]; if (by !== undefined) { e.preventDefault(); set((n ?? Math.round((k.min + k.max) / 2)) + by); } };
+  // A track says how far it goes: what stands at its two ends is written under them.
+  const ends = el('div', { class: 'mc-course-ends', ariaHidden: 'true' }, ...[k.min, k.max].map(v => el('span', { textContent: k.says(v) })));
   input.setAttribute('aria-labelledby', 'mc-course-ask'); const rail = el('div', { class: 'mc-course-ticks' }, ...(k.marks ?? []).map(m => tick(m.at, `${m.words} ${m.at}`))); say(); if (k.start !== undefined && k.live) h.board.live(k.live(k.start, h.c));
   return {
-    root: el('div', { class: 'mc-course-bar' }, track, rail, steps), first: input, end: () => {}, show: (a, v) => {
+    root: el('div', { class: 'mc-course-bar' }, track, ends, rail, steps), first: input, end: () => {}, show: (a, v) => {
       input.disabled = true; steps.hidden = true; const guess = a.kind === 'count' ? a.n : null, is = v.truth, at = is ?? guess; if (at !== null) { input.value = String(at); input.style.setProperty('--at', share(at)); input.classList.remove('untouched'); }
-      rail.replaceChildren(...(is === undefined ? [] : [tick(is, k.says(is), 'is')]), ...(guess === null || guess === is ? [] : [tick(guess, t('you said {n}', { n: guess }), 'you')])); setHidden(track, is === undefined && guess === null);
+      rail.replaceChildren(...(is === undefined ? [] : [tick(is, k.says(is), 'is')]), ...(guess === null || guess === is ? [] : [tick(guess, t('you said {n}', { n: k.says(guess) }), 'you')])); for (const q of [track, ends]) setHidden(q, is === undefined && guess === null);
     },
   };
 }
@@ -128,17 +130,18 @@ function day(k: Of<'day'>, h: Host): Asked {
 
 /** A price: a line pulled up or down. Where the chart answers to every pull, the line has to be taken hold of; where it only stands for a guess, a mouse carries it along. */
 function price(k: Of<'price'>, h: Host): Asked {
-  const b = h.board, own = k.live !== undefined; let at: number | null = k.start ?? null, near: number | null = null; const says = k.says ?? ((p: number): string => usd(p)), tidy = (p: number): number => own ? p : Number(clamp(p, k.lo, k.hi).toPrecision(3)), ends = clamp;
+  const b = h.board, own = k.live !== undefined; let at: number | null = k.start ?? null, near: number | null = null; const says = k.says ?? ((p: number): string => usd(p)), tidy = (p: number): number => k.snap ? k.snap(p) : own ? p : Number(clamp(p, k.lo, k.hi).toPrecision(3)), ends = clamp;
   const set = (p: number): void => { at = ends(tidy(p), k.lo, k.hi); if (k.live) b.live(k.live(at, h.c)); tell(); if (k.until?.(at) && !b.glass.dataset.done) { b.glass.dataset.done = '1'; const a: Answer = { kind: 'price', price: at }, said = usd(Math.round(at)); window.setTimeout(() => { delete b.glass.dataset.done; h.take(a, said); }, own ? 420 : 0); } };
-  const move = (by: number): void => set((at ?? near ?? Math.sqrt(k.lo * k.hi)) * by), { root, value } = stepper(t('A lower price'), t('A higher price'), by => move(1 + 0.01 * by)), free = slider(b, t('A price on the chart'));
-  const tell = (): void => { const p = at ?? near; value.classList.toggle('asks', p === null); value.textContent = p === null ? (isCoarse() ? t('Drag to a price on the chart') : t('Click a price on the chart')) : says(p); b.glass.ariaValueText = value.textContent; h.draft(at === null || k.until ? null : taking({ kind: 'price', price: at }, says(at))); b.repaint(); };
+  // Where the line has caught on something, a step leaves it again.
+  const move = (by: number): void => { const p = at ?? near ?? Math.sqrt(k.lo * k.hi); let to = p * by; if (k.snap) for (let i = 0; i < 40 && k.snap(to) === p; i++) to *= by; set(to); }, { root, value } = stepper(t('A lower price'), t('A higher price'), by => move(1 + 0.01 * by)), free = slider(b, t('A price on the chart'));
+  const tell = (): void => { const p = at ?? near, idle = p === null || (at === k.start && !k.until); value.classList.toggle('asks', idle); value.textContent = idle ? k.start !== undefined ? t('Drag the line') : isCoarse() ? t('Drag to a price on the chart') : t('Click a price on the chart') : says(p); b.glass.ariaValueText = value.textContent; h.draft(idle || at === null || k.until ? null : taking({ kind: 'price', price: at }, says(at))); b.repaint(); };
   const hand: Hand = {
     cursor: own ? 'ns-resize' : 'crosshair', ...(own ? {} : { over: (q: Point | null): void => { near = q ? tidy(q.price) : null; if (q) at = null; tell(); } }), down: q => { if (own || q.touch) set(q.price); else { near = tidy(q.price); tell(); } }, pull: q => { if (own || q.touch) set(q.price); else { near = tidy(q.price); tell(); } },
     up: q => { if (own) return; const p = ends(tidy(q.price), k.lo, k.hi); if (q.touch) set(q.price); else h.take({ kind: 'price', price: p }, says(p)); },
     key: e => { const by = { ArrowUp: 1.01, ArrowRight: 1.01, ArrowDown: 1 / 1.01, ArrowLeft: 1 / 1.01, PageUp: 1.1, PageDown: 1 / 1.1 }[e.key]; if (by === undefined) return false; move(by); return true; },
     draw: r => {
       const p = at ?? near; if (p === null) return; const y = r.y(p); if (!own) { r.g.strokeStyle = ink(r.p, 'accent'); r.g.lineWidth = 1.8; r.g.beginPath(); r.g.moveTo(0, y); r.g.lineTo(r.w, y); r.g.stroke(); plate(r, says(p), 8, y, { tone: 'accent', off: 5, sides: ['up', 'down'], key: 'asked' }); }
-      if (own || at !== null) grip(r, r.w * 0.62, y);
+      const x = k.on === undefined ? r.w * 0.62 : Math.max(20, Math.min(r.w - 20, r.x(k.on))); if (own && k.on !== undefined && at !== k.start) plate(r, says(p), x, y, { tone: 'accent', off: 18, sides: ['up', 'down', 'left'], key: 'asked' }); if (own || at !== null) grip(r, x, y);
     },
   };
   b.hand = hand; tell(); return { root, first: b.glass, end: free };
@@ -148,13 +151,14 @@ function grip(r: Room, x: number, y: number): void { const { g, p } = r; g.save(
 
 /** Days ringed on the chart, to choose one from or several; the same words are keys beside it. */
 function pick(k: Of<'pick'>, h: Host): Asked {
-  const b = h.board, { T } = h.c, on = new Set<string>(), chips = new Map<string, HTMLButtonElement[]>(), away: (() => void)[] = [];
+  const b = h.board, on = new Set<string>(), chips = new Map<string, HTMLButtonElement[]>(), away: (() => void)[] = []; let heads: readonly Spot[] = [], how = '';
   const named = (id: string): string => k.of.find(q => q.id === id)!.words, press = (id: string): void => { if (!k.many) { h.take({ kind: 'key', key: id }, named(id)); return; } if (!on.delete(id)) on.add(id); say(); }, say = (): void => { for (const [id, of] of chips) for (const c of of) { c.classList.toggle('on', on.has(id)); if (k.many) c.ariaPressed = String(on.has(id)); } if (k.many) h.draft({ a: { kind: 'set', ids: [...on] }, words: on.size ? tn(on.size, 'Go with this one', 'Go with these {n}') : t('None of them'), said: on.size ? list([...on].map(named)) : t('None of them') }); b.repaint(); };
-  for (const q of k.of) {
-    const chip = key(q.words, () => press(q.id), 'mc-course-chip'), spot = key('', () => press(q.id), 'mc-course-spot', q.words); chips.set(q.id, [chip, spot]); away.push(b.pin(spot, () => b.on(q.day)));
+  k.of.forEach((q, i) => {
+    const chip = key(q.words, () => press(q.id), 'mc-course-chip'), spot = key('', () => press(q.id), 'mc-course-spot', q.words); chips.set(q.id, [chip, spot]); away.push(b.pin(spot, () => heads[i] ?? null));
     for (const n of [chip, spot]) { n.onpointerenter = () => { lit = q.id; b.repaint(); }; n.onpointerleave = () => { lit = ''; b.repaint(); }; }
-  }
-  let lit = ''; b.hand = { draw: r => { for (const q of k.of) { const x = r.x(q.day), y = r.y(T.close(q.day)), mine = on.has(q.id) || lit === q.id; ring(r, x, y, mine ? 'accent' : q.tone ?? 'plain', mine ? 8 : 6.5); r.taken.push({ x0: x - 8, y0: y - 8, x1: x + 8, y1: y + 8 }); } for (const q of k.of) plate(r, q.words, r.x(q.day), r.y(T.close(q.day)), { tone: on.has(q.id) || lit === q.id ? 'accent' : q.tone, off: 13, sides: ['down', 'up', 'right', 'left'], key: `pick ${q.id}`, tie: true }); } };
+  });
+  // Where the days stand as numbers on the chart, the keys here say which is which.
+  let lit = ''; b.hand = { draw: r => { const z = posts(r, k.of.map(q => { const mine = on.has(q.id) || lit === q.id; return { day: q.day, words: q.words, tone: mine ? 'accent' : q.tone, strong: mine }; })); heads = z.heads; if (z.how !== how) { how = z.how; k.of.forEach((q, i) => { chips.get(q.id)![0]!.textContent = how === 'numbers' ? `${i + 1} · ${q.words}` : q.words; }); } } };
   say(); return { root: el('div', { class: 'mc-course-chips' }, ...k.of.map(q => chips.get(q.id)![0]!)), first: chips.get(k.of[0]!.id)![0]!, end: () => { b.hand = null; for (const f of away) f(); } };
 }
 

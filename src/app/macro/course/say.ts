@@ -34,7 +34,7 @@ const inUnits = (v: number, unit: Unit, most = 1): number => Number((v / unit).t
 
 /** Dollars as they are said: $43,079, $452, $5.13, $61.5 million, $819 billion. `unit`: what they are counted in where they stand beside other sums, $0.9 billion. */
 export function usd(p: number, unit?: Unit): string {
-  if (p < 1e6 && !unit) return `$${plain(p, p >= 100 ? 0 : 2)}`; if (!p) return '$0'; const u = unit ?? unitOf(p), n = inUnits(p, u), own = MYRIADS[language()];
+  if (!p) return '$0'; if (p < 1e6 && !unit) return `$${plain(p, p >= 100 ? 0 : 2)}`; const u = unit ?? unitOf(p), n = inUnits(p, u), own = MYRIADS[language()];
   return own ? `$${myriads(n * u, own)}` : u === 1e9 ? t('${n} billion', { n: spare(n, 1) }) : t('${n} million', { n: spare(n, 1) });
 }
 /** Coins as they are said: 12.2 million, 650,000 in round ten thousands, 1,200. `most`: how many figures behind the point. */

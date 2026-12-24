@@ -35,7 +35,7 @@ export const chapter: Chapter = {
   needs: { chain: ['supply_in_profit_share', 'circulating_supply', 'realized_price'], cost: true },
   questions: {
     worst: {
-      lead: c => join(c.m.coin === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. When that sticker is higher than the price now, the coin is at a loss.'), t('On {day}, the number of coins at a loss reached {coins}, higher than at any low before.', { coins: many(c.T.lost(c.T.x)), day: day(c.T, c.T.x) })),
+      lead: c => join(c.m.coin === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. If that’s more than the price now, the coin is at a loss.'), t('On {day}, the number of coins at a loss reached {coins}, higher than at any low before.', { coins: many(c.T.lost(c.T.x)), day: day(c.T, c.T.x) })),
       ask: () => t('The chart marks the lows of six major falls. Which one would you call the worst?'),
       control: c => ({ do: 'pick', of: rings(c) }), scene: c => all(c),
       judge(a, c) {

@@ -66,7 +66,7 @@ export const chapter: Chapter = {
   needs: { chain: ['supply_in_profit_share'], cost: true, left: true },
   questions: {
     limit: {
-      lead: c => join(c.m.coin === undefined && !c.m.worst && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. When that sticker is higher than the price now, the coin is at a loss.'), t('Since 2011, all six great lows came with more than half of all coins at a loss. Many people read that as the sign.')),
+      lead: c => join(c.m.coin === undefined && !c.m.worst && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. If that’s more than the price now, the coin is at a loss.'), t('Since 2011, all six great lows came with more than half of all coins at a loss. Many people read that as the sign.')),
       ask: () => t('Before we test the sign, decide what makes a sign good. Suppose it appears and the price still drops. How much further at most?'),
       control: () => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} % lower, from $43,000 to {price}', { n, price: about(43_000 * (1 - n / 100), 2) }) }),
       scene: c => history(c, rings(c).map(q => ({ k: 'flag', day: q.day, words: t('{n} of 100', { n: c.T.seen[q.day]! }) }))),

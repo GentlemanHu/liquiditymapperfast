@@ -73,15 +73,15 @@ export function guess(k: Control, r: () => number): Answer {
 }
 
 const RIGHT = /^(right|exact|close|about right|near|the same|fits|exactly|there.is.none|holds all)/;
-/** Where people stand when they meet a question: what they have said so far, as a crowd of random ones comes to it. Every third enters at some later chapter, every fifth is good at it. */
+/** Where people stand when they meet a question: what they have said so far, as a crowd of random ones comes to it. Every third enters at some later chapter, every fifth is good at it, and every sixth takes the last key there is, which is how somebody asks to see more. */
 export function met(T: Truth, people: number, seed = 1): Map<string, Ctx[]> {
   const r = rng(seed), out = new Map<string, Ctx[]>(), seen = new Set<string>();
   for (let p = 0; p < people; p++) {
-    const play = new Play(T, NEW), shy = r() < 0.25 ? 0.6 : 0.08, keen = p % 5 === 4;
+    const play = new Play(T, NEW), shy = r() < 0.25 ? 0.6 : 0.08, keen = p % 5 === 4, waits = p % 6 === 5;
     for (const id of ORDER.slice(p % 3 === 2 ? Math.floor(r() * ORDER.length) : 0)) {
       play.begin(id); for (let guard = 0; play.question; guard++) {
         if (guard > 80) throw new Error(`chapter ${place(id)} does not end: ${play.id}`); const key = `${id}.${play.id}`, c = play.ctx, mark = `${key}|${c.tries}|${JSON.stringify(c.m)}`; if (!seen.has(mark)) { seen.add(mark); (out.get(key) ?? out.set(key, []).get(key)!).push(c); }
-        const q = play.question, no = q.dk?.(c) !== '' && r() < shy && q.control(c).do !== 'words'; let a = no ? DK : guess(q.control(c), r); if (keen) for (let i = 0; i < 40; i++) { const b = guess(q.control(c), r); if (RIGHT.test(q.judge(b, c).tag)) { a = b; break; } } play.answer(a); play.on();
+        const q = play.question, no = q.dk?.(c) !== '' && r() < shy && q.control(c).do !== 'words'; let a = no ? DK : guess(q.control(c), r); if (keen) for (let i = 0; i < 40; i++) { const b = guess(q.control(c), r); if (RIGHT.test(q.judge(b, c).tag)) { a = b; break; } } if (waits) { const k = q.control(c); if (k.do === 'keys') a = { kind: 'key', key: k.keys[k.keys.length - 1]!.key }; } play.answer(a); play.on();
       }
     }
   }

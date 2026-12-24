@@ -29,7 +29,7 @@ export const chapter: Chapter = {
   needs: { chain: ['supply_in_profit_share', 'circulating_supply', 'realized_loss_sum_24h'], left: true }, open: true,
   questions: {
     same: {
-      lead: c => join(c.m.coin === undefined && !c.m.worst && c.m.limit === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. When that sticker is higher than the price now, the coin is at a loss.'), t('A coin costs {price} on {day}, with {n} of 100 coins at a loss.', { day: day(c.T, at(c, P)), price: price(c, P), n: counts(c).a })),
+      lead: c => join(c.m.coin === undefined && !c.m.worst && c.m.limit === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. If that’s more than the price now, the coin is at a loss.'), t('A coin costs {price} on {day}, with {n} of 100 coins at a loss.', { day: day(c.T, at(c, P)), price: price(c, P), n: counts(c).a })),
       ask: c => t('Fifteen months later, on {day}, the price is back where it was, at {price}. How many of 100 are at a loss now?', { day: day(c.T, at(c, Q)), price: price(c, Q) }),
       control: c => ({ do: 'coins', mark: { at: counts(c).a, words: short(c.T, at(c, P)) } }), scene: c => pair(c, [], false),
       judge(a, c) {

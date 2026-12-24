@@ -76,6 +76,7 @@
 .mc-course-range.untouched::-webkit-slider-runnable-track { background: color-mix(in srgb, var(--text) 18%, transparent); } .mc-course-range.untouched::-moz-range-track { background: color-mix(in srgb, var(--text) 18%, transparent); }
 .mc-course-range:disabled { cursor: default; opacity: 1; } .mc-course-range:disabled::-webkit-slider-thumb { visibility: hidden; } .mc-course-range:disabled::-moz-range-thumb { visibility: hidden; }
 .mc-course-ticks { margin: -4px 12px 0; }
+.mc-course-ends { display: flex; justify-content: space-between; gap: 12px; margin-top: -5px; font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--muted); } .mc-course-ends + .mc-course-ticks:not(:empty) { margin-top: 0; }
 
 /* Answers in words. */
 .mc-course-keys { display: grid; gap: 8px; }

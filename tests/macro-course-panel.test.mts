@@ -51,7 +51,7 @@ async function work(d: Desk, k: Control, r: () => number): Promise<{ a: Answer; 
   switch (k.do) {
     case 'coins': case 'bar': if (k.do === 'coins' || k.start === undefined) assert.equal(d.key().disabled, true, 'nothing to take yet'); for (let i = 0; i < times; i++) pressed(one(k.do === 'coins' ? '.mc-coins' : '.mc-course-range'), r() < 0.5 ? 'PageUp' : 'PageDown'); go(); break;
     case 'day': assert.equal(d.key().disabled, true); for (let i = 0; i < times; i++) hand(r() < 0.5 ? 'PageUp' : 'ArrowLeft'); go(); break;
-    case 'price': for (let i = 0; i < 40 && !d.took.length && (k.until || i < times); i++) { hand('PageUp'); if (k.until) await tick(); } if (k.until) await tick(450); else go(); break;
+    case 'price': for (let i = 0; i < 40 && !d.took.length && (k.until || i < times); i++) { hand(k.start === k.hi ? 'PageDown' : 'PageUp'); if (k.until) await tick(); } if (k.until) await tick(450); else go(); break;
     case 'keys': one('.mc-course-choice').click(); break;
     case 'lamps': one('.mc-course-chip').click(); break;
     case 'pick': one('.mc-course-chip').click(); if (k.many) go(); break;
