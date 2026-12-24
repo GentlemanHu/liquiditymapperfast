@@ -12,7 +12,7 @@ import { sma } from '../math.ts';
  * One rule for the count of coins at a loss: what a person sees is always the share in whole coins of a hundred (`seen`), and everything that is said
  * about it, a bell that rings at a number included, goes by that same rounded count.
  */
-export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h', 'burger_power_law_floor', 'thermo_cap', 'coindays_destroyed', 'liveliness', 'lth_supply'] as const;
+export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h', 'burger_power_law_floor', 'thermo_cap', 'coindays_destroyed', 'liveliness', 'lth_supply', 'hashrate', 'hash_price', 'fees_usd', 'coinbase_usd'] as const;
 export type Series = (typeof SERIES)[number];
 /** What a chapter stands on besides the price: series, the coins by their sticker, and what is left of each day's coins. */
 export interface Needs { readonly chain?: readonly Series[]; readonly cost?: true; readonly left?: true }
@@ -29,6 +29,8 @@ const BORN = Date.UTC(2009, 0, 3);
 export const LOWS = { 2011: '2011-10-20', 2015: '2015-01-14', 2018: '2018-12-15', 2020: '2020-03-12', 2022: '2022-11-21', 2026: TODAY } as const;
 /** The great highs up to 2018, which a signal of two averages can be fitted to; the two of 2021; and how near to one it has to ring, in days. */
 export const TOPS = ['2013-04-09', '2013-12-04', '2017-12-16'] as const, LATER = ['2021-04-13', '2021-11-08'] as const, NEAR = 14;
+/** The days between which the computing power reached its high after that of the price in December 2017. */
+export const WINTER = ['2017-12-16', '2019-02-28'] as const;
 /** A year, which an even climb from the last day on is drawn for. */
 export const AHEAD = 365;
 /** The lengths its two averages can have, in days. */
@@ -267,6 +269,25 @@ export class Truth {
     }
     return { young: 100 * sum.young[1]! / sum.young[0]!, old: 100 * sum.old[1]! / sum.old[0]! };
   }
+
+  // ---- what it takes to make a coin ------------------------------------------------------------------------------------------------
+
+  /** The computing power, on average over the week up to each day; in per cent of what it was on one of them; and the day after December 2017 on which it was highest. */
+  get power(): Float64Array { return this.#keep('power', () => sma(this.of('hashrate'), 7)); }
+  powerSince(day: number): Float64Array { return this.#keep(`power/${day}`, () => this.power.map(v => 100 * v / this.power[day]!)); }
+  get powerTop(): number { return this.#keep('power/top', () => { const [from, to] = WINTER.map(d => this.at(d)) as [number, number]; let k = from; for (let i = from; i <= to; i++) if (this.power[i]! > this.power[k]!) k = i; return k; }); }
+  /** The new coins of every day: what miners were paid without the fees, at the price between two closes. The number of all coins is known in thousands only, which is too coarse for a month. */
+  get newCoins(): Float64Array { return this.#keep('coins/new', () => { const pay = this.of('coinbase_usd'), fees = this.of('fees_usd'), { c } = this.days; return Float64Array.from({ length: this.days.n }, (_, i) => i ? (pay[i]! - fees[i]!) / ((c[i]! + c[i - 1]!) / 2) : NaN); }); }
+  /** So many a day on average over the days up to one, to the nearest five; and on every day, over a month, in per cent of what they were on one. */
+  madeDaily(day: number, days = 30): number { let n = 0; for (let i = day - days + 1; i <= day; i++) n += this.newCoins[i]!; return 5 * Math.round(n / days / 5); }
+  madeSince(day: number): Float64Array { return this.#keep(`made/${day}`, () => { const month = sma(this.newCoins, 30); return month.map(v => 100 * v / month[day]!); }); }
+  /** How much computing went into a coin, over the month up to each day. */
+  get work(): Float64Array { return this.#keep('work', () => { const month = sma(this.newCoins, 30); return sma(this.of('hashrate'), 30).map((v, i) => v / month[i]!); }); }
+  /** What the same computing power earned on a day, on average over the week up to it. */
+  get paid(): Float64Array { return this.#keep('paid', () => sma(this.of('hash_price'), 7)); }
+  /** Of every hundred dollars that miners were paid, how many were fees: over the month up to each day, and on one day alone. */
+  get fees(): Float64Array { return this.#keep('fees', () => { const all = sma(this.of('coinbase_usd'), 30); return sma(this.of('fees_usd'), 30).map((v, i) => 100 * v / all[i]!); }); }
+  feesOn(day: number): number { return 100 * this.of('fees_usd')[day]! / this.of('coinbase_usd')[day]!; }
 
   // ---- falls and bells -------------------------------------------------------------------------------------------------------------
 

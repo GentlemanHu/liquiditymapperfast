@@ -204,9 +204,9 @@ function rules(r: Room, of: Scale, x0 = 0, x1 = r.w): void { const { g, p } = r;
 /** What stands under the price has nothing to do with dollars, so the price axis ends where it begins, and the numbers of its own scale stand there. */
 export function beside(r: Room, m: Mark, k: number): void {
   if (m.k === 'columns' && (k > 0 || stands(m))) besideColumns(r, m); if (k <= 0 || !isLow(m)) return; const { g, p } = r, { edge } = floorOf(r), { y, ticks } = scaleOf(r, m, m.k === 'bars' ? m.parts?.[m.parts.length - 1] : undefined); g.save(); g.globalAlpha = k; g.fillStyle = p.panel; g.fillRect(r.axisX + 1, edge, r.axisW - 1, r.h - edge); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(r.axisX, edge + 0.5); g.lineTo(r.axisX + r.axisW, edge + 0.5); g.stroke();
-  // The number of a line with a name stands in the line's colour, and one of the scale's own that is too near gives way to it.
-  const lines = m.k === 'gauge' ? m.lines ?? [] : [], put = (v: number, text: string): void => g.fillText(text, r.axisX + 6, Math.min(r.h - 7, y(v)));
-  g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const [v, text] of ticks) if (!lines.some(q => Math.abs(y(q.at) - y(v)) < 12)) put(v, text);
+  // The number of a line with a name stands in the line's colour, and one of the scale's own that is too near gives way to it. In a low strip one from the middle of the scale gives way to those at its ends.
+  const lines = m.k === 'gauge' ? m.lines ?? [] : [], row = (v: number): number => Math.min(r.h - 7, y(v)), put = (v: number, text: string): void => g.fillText(text, r.axisX + 6, row(v)), ends = [ticks[0], ticks[ticks.length - 1]], crowded = (v: number): boolean => ends.every(q => q?.[0] !== v) && ends.some(q => !!q && Math.abs(row(q[0]) - row(v)) < 10);
+  g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const [v, text] of ticks) if (!crowded(v) && !lines.some(q => Math.abs(y(q.at) - y(v)) < 12)) put(v, text);
   if (m.k === 'gauge' && lines.length) { g.font = SMALL; g.fillStyle = p.ui; for (const { at } of lines) put(at, m.says(at)); } g.restore();
 }
 function bars(r: Room, m: Of<'bars'>, k: number): void {
@@ -219,13 +219,14 @@ function bars(r: Room, m: Of<'bars'>, k: number): void {
     if (part && part !== parts[parts.length - 1]) { for (const [v, text] of scale.ticks) caption(r, text, x0 - 5, scale.y(v), { muted: true, align: 'right' }); const x = Math.round(r.x(part.to)) + 0.5; g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, r.h); g.stroke(); }
   }
 }
-/** A reading on a scale of its own, day by day. A line across it has its name beside the strip's own, its number on the axis, and what lies over it wears its colour. */
+/** A reading on a scale of its own, day by day, and a second one beside it. A line across it has its name beside the strip's own, its number on the axis, and what lies over it wears its colour. */
 function gauge(r: Room, m: Of<'gauge'>): void {
-  const { g, p } = r, { top, foot } = floor(r, m.words), scale = scaleOf(r, m), { y } = scale, from = Math.max(0, Math.floor(dayAt(r, 0))), to = Math.min(m.upto ?? r.last, Math.ceil(dayAt(r, r.w))), path = new Path2D(); rules(r, scale);
-  let on = false; for (let i = from; i <= to; i++) { const v = m.of[i]!; if (!Number.isFinite(v)) { on = false; continue; } if (on) path.lineTo(r.x(i), y(v)); else path.moveTo(r.x(i), y(v)); on = true; }
-  const draw = (color: string, width: number, y0: number, y1: number): void => { g.save(); g.beginPath(); g.rect(0, y0, r.w, y1 - y0); g.clip(); g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.stroke(path); g.restore(); }; draw(p.text, 1.5, top - 2, foot + 2);
+  const { g, p } = r, { top, foot } = floor(r, m.words), scale = scaleOf(r, m), { y } = scale, from = Math.max(0, Math.floor(dayAt(r, 0))), to = Math.min(m.upto ?? r.last, Math.ceil(dayAt(r, r.w))); rules(r, scale);
+  const through = (of: ArrayLike<number>): Path2D => { const path = new Path2D(); let on = false; for (let i = from; i <= to; i++) { const v = of[i]!; if (!Number.isFinite(v)) { on = false; continue; } if (on) path.lineTo(r.x(i), y(v)); else path.moveTo(r.x(i), y(v)); on = true; } return path; }, own = through(m.of);
+  const draw = (color: string, width: number, y0: number, y1: number, path = own): void => { g.save(); g.beginPath(); g.rect(0, y0, r.w, y1 - y0); g.clip(); g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round'; g.stroke(path); g.restore(); }; draw(p.text, 1.5, top - 2, foot + 2); if (m.second) draw(p.ui, 2, top - 2, foot + 2, through(m.second.of));
   for (const line of m.lines ?? []) { const at = Math.round(y(line.at)) + 0.5; draw(p.ui, 2.4, top - 2, at); g.strokeStyle = p.ui; g.lineWidth = 1.4; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, at); g.lineTo(r.w, at); g.stroke(); g.setLineDash([]); }
-  let x = 8 + wideOf(r, m.words) + 14; for (const line of m.lines ?? []) { caption(r, line.words, x, top - 11, { tone: 'accent' }); x += wideOf(r, line.words) + 14; }
+  let x = 8 + wideOf(r, m.words) + 14; for (const line of [...m.lines ?? [], ...(m.second ? [m.second] : [])]) { caption(r, line.words, x, top - 11, { tone: 'accent' }); x += wideOf(r, line.words) + 14; }
+  for (const day of m.points ?? []) if (day >= from && day <= to && Number.isFinite(m.of[day]!)) ring(r, r.x(day), y(m.of[day]!), 'plain', 4);
 }
 /** The coins at a loss of a hundred, day by day, on a scale from none to all; the number a bell rings at as a line across it. */
 function strip(r: Room, m: Of<'strip'>): void {

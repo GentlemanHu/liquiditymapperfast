@@ -7,7 +7,7 @@ import { lampInks } from '../meter.ts';
 import type { MacroPage } from '../page.ts';
 import { withRoom } from '../scale.ts';
 import { paintBlind, paper, type Paper } from './blind.ts';
-import { paintClimb, paintField, paintMade, paintTen } from './made.ts';
+import { paintClimb, paintField, paintMade, paintMiners, paintTen } from './made.ts';
 import { STRIP, TALL, behind, beside, disc, ground, isLow, over, ring, runOf, swarm, words, type Room, type Run, type Spot } from './marks.ts';
 import { short, usd } from './say.ts';
 import type { Coin, Truth } from './truth.ts';
@@ -31,14 +31,14 @@ export interface Hand {
 }
 interface Window4 { t0: number; t1: number; p0: number; p1: number }
 interface Lie { readonly key: string; readonly of: readonly Coin[]; readonly size: number; readonly to: readonly Spot[] }
-/** How long the window moves, a mark takes to come and a year to be uncovered (ms). */
-const MOVE = 760, GROW = 300, OPEN = 3000, HOP = 900;
+/** How long the window moves, a mark takes to come, a year to be uncovered and a machine to stop (ms). */
+const MOVE = 760, GROW = 300, OPEN = 3000, HOP = 900, STOP = 700;
 const ORDER: readonly Mark['k'][] = ['strip', 'bars', 'gauge', 'columns', 'stickers', 'days', 'bell', 'band', 'spans', 'line', 'curve', 'paint', 'hundred', 'drop', 'signs', 'note', 'coin', 'flag', 'lamps'];
 const ease = (s: number): number => s < 0.5 ? 4 * s ** 3 : 1 - (-2 * s + 2) ** 3 / 2;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const keyOf = (m: Mark): string => m.k === 'paint' ? 'paint' : m.k === 'bars' ? `bars|${m.words}|${m.of.length}|${JSON.stringify(m.parts ?? '')}` : m.k === 'gauge' ? `gauge|${m.id}|${m.upto ?? ''}` : m.k === 'curve' ? `curve|${m.id}|${m.from}|${m.to}` : JSON.stringify(m);
 /** Something of the course's own on paper that covers the chart. */
-const instead = (s: Scene): boolean => !!(s.made || s.ten || s.climb || s.field);
+const instead = (s: Scene): boolean => !!(s.made || s.ten || s.miners || s.climb || s.field);
 const strip = (s: Scene): number => s.marks?.some(isLow) ? s.tall ? TALL : STRIP : 0;
 
 export class Board implements ChartGuest {
@@ -50,7 +50,7 @@ export class Board implements ChartGuest {
   #hand: Hand | null = null; #read: Point | null = null; #scene: Scene | null = null; #gone = false; #box: GuestRoom | null = null; #size = ''; #placed = false;
   /** The scene's clock, which runs only while there is something to move, and where its parts lie on it. */
   #t = 0; #last = 0; #frame = 0; #end = 0; #move = 0; #grow = 0;
-  #a: Window4 = { t0: 0, t1: 1, p0: 1, p1: 2 }; #b: Window4 = this.#a; #cutA = 0; #cut = 0; #drawn = -1; #open = 0; #opens = false;
+  #a: Window4 = { t0: 0, t1: 1, p0: 1, p1: 2 }; #b: Window4 = this.#a; #cutA = 0; #cut = 0; #drawn = -1; #open = 0; #opens = false; #off = 0;
   #born = new Map<string, number>(); #sides = new Map<string, number>(); #coins: { key: string; of: readonly Coin[]; was: readonly Coin[] | null; since: number } | null = null;
   readonly #pins = new Map<HTMLElement, () => Spot | null>();
   /** A lamp pressed, where that is asked for. */
@@ -70,12 +70,14 @@ export class Board implements ChartGuest {
     this.#move = still || first || scene.blind || was.blind || same ? 0 : MOVE; this.#cut = scene.cut; this.#cutA = Math.min(Math.max(from, scene.from), scene.cut); const days = scene.blind ? 0 : this.#cut - this.#cutA; this.#grow = still || !days ? 0 : clamp(260 + days * 0.9, 500, 1500);
     // The cover of an unknown day comes off once; the scenes after that show it open.
     this.#opens = !!scene.blind?.open && !(was?.blind?.open && was.blind.day === scene.blind.day); this.#open = still || !this.#opens ? 0 : OPEN;
+    // Of the same machines, those that stop do so one after the other.
+    const ten = scene.miners, before = was?.miners; this.#off = ten ? !still && before && String(before.costs) === String(ten.costs) ? before.off : ten.off : 0; if (ten) this.#open = STOP * Math.abs(ten.off - this.#off);
     this.#t = 0; const start = this.#move + this.#grow, born = new Map<string, number>(); let i = 0;
     for (const m of scene.marks ?? []) { const key = keyOf(m), held = this.#born.has(key) && !was?.blind; born.set(key, still || held ? -Infinity : start + Math.min(420, 70 * i++)); } this.#born = born;
     this.#end = start + GROW + Math.min(420, 70 * i) + this.#open; this.#drawn = -1; this.#lay(); this.#wake();
   }
   /** The same scene with other marks, while a hand pulls at something: at once, and the window stays. */
-  live(scene: Scene): void { this.#scene = scene; this.#buildLamps(scene); this.#born = new Map((scene.marks ?? []).map(m => [keyOf(m), -Infinity])); if (scene.cut !== this.#cut) { this.page.setAsOf(scene.cut); this.#cut = this.#cutA = scene.cut; this.#grow = 0; this.#drawn = -1; this.#lay(); } this.page.chart.invalidate(); }
+  live(scene: Scene): void { this.#scene = scene; this.#off = scene.miners?.off ?? 0; this.#buildLamps(scene); this.#born = new Map((scene.marks ?? []).map(m => [keyOf(m), -Infinity])); if (scene.cut !== this.#cut) { this.page.setAsOf(scene.cut); this.#cut = this.#cutA = scene.cut; this.#grow = 0; this.#drawn = -1; this.#lay(); } this.page.chart.invalidate(); }
 
   /** Whether the scene is still coming. */
   get busy(): boolean { return this.#t < this.#end; }
@@ -134,7 +136,7 @@ export class Board implements ChartGuest {
     // Another size (a turned screen, a panel of another height): the same scene, laid out anew.
     if (size !== this.#size) { this.#size = size; this.#b = this.#fit(s); this.#move = 0; this.#sides.clear(); this.#placed = false; this.#lay(); } if (!this.#placed) this.#settle(box);
     if (s.blind) { paintBlind(r, box, s.blind, !s.blind.open ? 0 : this.#open ? ease(clamp(this.#t / this.#open, 0, 1)) : 1); g.save(); g.beginPath(); g.rect(0, 0, box.w, box.h); g.clip(); this.#words(r, s, () => 1); g.restore(); this.#place(); return; }
-    if (instead(s)) { if (s.made) paintMade(r, box, s.made); if (s.ten) paintTen(r, box, s.ten); if (s.climb) paintClimb(r, box, s.climb); if (s.field) paintField(r, box, s.field); this.#place(); return; }
+    if (instead(s)) { if (s.made) paintMade(r, box, s.made); if (s.ten) paintTen(r, box, s.ten); if (s.miners) paintMiners(r, box, s.miners, this.#off + (s.miners.off - this.#off) * (this.#open ? clamp(this.#t / this.#open, 0, 1) : 1)); if (s.climb) paintClimb(r, box, s.climb); if (s.field) paintField(r, box, s.field); this.#place(); return; }
     g.save(); g.beginPath(); g.rect(0, 0, box.w, box.h); g.clip(); this.#words(r, s, m => this.#come(m)); if (this.#read) this.#paintRead(r, this.#read); g.restore(); for (const m of s.marks ?? []) beside(r, m, this.#come(m)); this.#place();
   }
   /** The hundred coins of a scene, and where each of them comes to lie. */
@@ -148,7 +150,7 @@ export class Board implements ChartGuest {
   /** The day under a hand that only looks: its date and price, and the coins at a loss where the strip shows them. */
   #paintRead(r: Room, q: Point): void {
     const { T } = this, x = r.x(q.day), y = r.y(T.close(q.day)), n = this.#scene?.marks?.some(m => m.k === 'strip') ? T.seen[q.day]! : -1, own = this.#scene?.marks?.find(m => m.k === 'gauge'), v = own?.of[q.day] ?? NaN; r.g.save(); r.g.strokeStyle = r.p.muted; r.g.lineWidth = 1; r.g.setLineDash([3, 3]); r.g.beginPath(); r.g.moveTo(x, 0); r.g.lineTo(x, r.h); r.g.stroke(); r.g.restore(); ring(r, x, y, 'plain', 4.5);
-    words(r, `${short(T, q.day)} · ${usd(T.close(q.day))}${n >= 0 ? ` · ${t('{n} of 100', { n })}` : ''}${own && Number.isFinite(v) ? ` · ${own.reads(v)}` : ''}`, x, y, { off: q.touch ? 46 : 12, sides: ['up', 'right', 'left', 'down'], key: 'read' });
+    words(r, `${short(T, q.day)} · ${usd(T.close(q.day))}${n >= 0 ? ` · ${t('{n} of 100', { n })}` : ''}${own && Number.isFinite(v) ? ` · ${own.reads(v)}` : ''}${own?.second && Number.isFinite(own.second.of[q.day]!) ? ` · ${own.second.reads(own.second.of[q.day]!)}` : ''}`, x, y, { off: q.touch ? 46 : 12, sides: ['up', 'right', 'left', 'down'], key: 'read' });
   }
 
   // ---- lamps -----------------------------------------------------------------------------------------------------------------------
