@@ -1420,7 +1420,7 @@ async function main(): Promise<void> {
       void lazy(() => import('./inner/live.ts')).then(m => {
         if (!m) { begun = false; store.offerSkiron(false); led.offer(false); return; }
         m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); },
-          led, barRow: row => { toolbar.innerRow = row; }, live: () => views.go('live') });
+          led, barSwitch: of => { toolbar.innerSwitch = of; }, live: () => views.go('live') });
         toolbar.syncPositionsAccess(); heat.invalidate();
       });
       // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.

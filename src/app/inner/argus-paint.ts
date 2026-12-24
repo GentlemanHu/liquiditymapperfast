@@ -41,6 +41,8 @@ export interface MarksHost {
   list(): readonly ArgusWarning[] | null;
   /** Those a card or a row of the panel speaks of, from the first to the last, and whether it is a card. */
   lit(): { readonly from: number; readonly to: number; readonly card: boolean } | null;
+  /** The minute a row of the news speaks of, while it is pointed at or was pressed. */
+  minute(): number | null;
   /** `box`: the hours after them, in window pixels. */
   press(set: readonly ArgusWarning[], box: { left: number; right: number; top: number; bottom: number }, began: number): void;
 }
@@ -62,7 +64,8 @@ export class ArgusMarks implements EdgeMarks {
   }
 
   light(ctx: CanvasRenderingContext2D, row: EdgeRow): void {
-    const lit = this.host.lit(), under = this.#x === null ? null : this.#near(this.#x, REACH.mouse.x), named = lit ? this.#marks.filter(m => this.#list[m.from]!.t <= lit.to && lit.from <= this.#list[m.to]!.t) : [], p = row.palette;
+    const lit = this.host.lit(), minute = this.host.minute(), under = this.#x === null ? null : this.#near(this.#x, REACH.mouse.x), named = lit ? this.#marks.filter(m => this.#list[m.from]!.t <= lit.to && lit.from <= this.#list[m.to]!.t) : [], p = row.palette;
+    if (minute !== null) { const x = this.#xOf(minute); if (this.#shown(x)) { ctx.save(); ctx.fillStyle = p.text; ctx.globalAlpha = 0.6; ctx.fillRect(Math.floor(x), 0, 1, row.y); ctx.globalAlpha = 1; ctx.fillRect(Math.floor(x) - 1, this.#y(row) - 4, 3, 8); ctx.restore(); } }
     if (!under && !named.length) return; ctx.save();
     for (const m of new Set(under ? [...named, under] : named)) {
       // The hours it speaks of, on the chart and along the axis; then the mark itself, larger.

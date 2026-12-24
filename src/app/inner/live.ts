@@ -1,3 +1,4 @@
+import type { BarSwitch } from '../bar/editor.ts';
 import type { HeatPane } from '../panes/heat-pane.ts';
 import type { InnerControl } from '../toolbar.ts';
 import type { MacroPage } from '../macro/page.ts';
@@ -20,8 +21,8 @@ export interface InnerEnv {
   macro(then: (page: MacroPage) => void): void;
   /** Told when a pass comes, changes or ends. */
   passed(then: () => void): void;
-  /** The place in the middle of the bottom bar, and a row for the list of the Bar button. */
-  readonly led: StatusLed; barRow(row: (again: () => void) => HTMLElement | null): void;
+  /** The place in the middle of the bottom bar, and a switch for the list of the Bar button. */
+  readonly led: StatusLed; barSwitch(of: () => BarSwitch | null): void;
   /** Over to the live view, where the other one shows. */
   live(): Promise<void>;
 }

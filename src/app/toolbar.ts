@@ -25,7 +25,7 @@ import {
   type BarDeckSpec, type BarDiffSummary, type BarSpec,
 } from './bar/spec.ts';
 import { BarUsageTracker, computeBarSuggestions, usageSummaryForAi } from './bar/usage.ts';
-import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid } from './bar/editor.ts';
+import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid, type BarSwitch } from './bar/editor.ts';
 import type { BarFitSnapshot } from './bar/prompt.ts';
 import { lazy } from './lazy.ts';
 import { alignRows } from './ui/fit-grid.ts';
@@ -1590,8 +1590,8 @@ export class Toolbar {
   /** The $100 plan's two (inner/): Skiron's split button and Argus's clock, in the same deck, for its members alone; set by the page. */
   #inner: Record<InnerControl, HTMLElement | null> = { skiron: null, argus: null };
   innerOffered: (() => boolean) | null = null;
-  /** What those features add to the list of the Bar button: the switch of what they show in the bottom bar. `again`: write the list anew. */
-  innerRow: ((again: () => void) => HTMLElement | null) | null = null;
+  /** What those features add to the list of the Bar button: the switch of what they show in the bottom bar. */
+  innerSwitch: (() => BarSwitch | null) | null = null;
   #plusDeckShown = '';
   /** Whether this visitor has the PnL positions (a Plus member, on a desktop): gates the dedicated Plus deck and what the coin picker says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
@@ -3127,7 +3127,7 @@ export class Toolbar {
         this.setCollapsed(editing ? false : this.store.state.barCollapsed);
         this.#syncBarStatus();
       },
-      row: again => this.innerRow?.(again) ?? null,
+      below: () => this.innerSwitch?.() ?? null,
       getShareUsageWithAgent: () => this.#shareUsageWithAgent,
       setShareUsageWithAgent: on => { this.#shareUsageWithAgent = on; },
     });

@@ -5,7 +5,7 @@ import { setTimeZone } from '../src/app/format.ts';
 import { setLanguage } from '../src/app/i18n.ts';
 import { agoOf, arrowOf, newOf, newsAt, NEWS_MS, seenUpTo, stripeAt, type Stands } from '../src/app/inner/argus-news.ts';
 import { changeWords, moveOf, newsLines, newsWords, spanOf, stripeTip, stripeWords } from '../src/app/inner/argus-news-words.ts';
-import { argusNow, besidePanel, OVERDUE_MS } from '../src/app/inner/argus-state.ts';
+import { argusNow, OVERDUE_MS, placeOf } from '../src/app/inner/argus-state.ts';
 import type { Says } from '../src/app/inner/argus-words.ts';
 import { NEWS_KINDS, readArgusNews, type ArgusNews, type ArgusWarning, type NewsFile, type NewsKind } from '../src/app/inner/files.ts';
 
@@ -96,6 +96,10 @@ test('the tip has the whole sentence with its time, and says what the lamp means
   assert.equal(moveOf(one(T, 'alts', { change: null })), ''); assert.equal(spanOf(one(T, 'alts', { span: 15 })), 'in 15 min'); assert.equal(spanOf(one(T, 'alts', { span: 60 })), 'in 1 h'); assert.equal(spanOf(one(T, 'alts', { span: null })), '');
 });
 test('a row brings its place beside the panel where that stands over the middle of the chart', () => {
-  const plot = { x: 300, w: 800 }; assert.equal(besidePanel(plot, null), 0.5); assert.equal(besidePanel(plot, { left: 900, right: 1280 }), 0.5, 'it does not stand there');
-  assert.equal(besidePanel(plot, { left: 340, right: 720 }), (800 - 190) / 800); assert.equal(besidePanel(plot, { left: 660, right: 1040 }), 180 / 800); assert.equal(besidePanel(plot, { left: 300, right: 1100 }), 0.5, 'it covers all of it');
+  const plot = { x: 300, w: 800 }, view = { t0: T - 90 * HOUR, t1: T + 10 * HOUR }, to = (ago: number, panel: { left: number; right: number } | null): number | null => placeOf(T - ago, T, view, plot, panel);
+  assert.equal(to(50 * HOUR, null), 0.5); assert.equal(to(50 * HOUR, { left: 900, right: 1280 }), 0.5, 'it does not stand there');
+  assert.equal(to(50 * HOUR, { left: 340, right: 720 }), (800 - 190) / 800); assert.equal(to(50 * HOUR, { left: 660, right: 1040 }), 180 / 800); assert.equal(to(50 * HOUR, { left: 300, right: 1100 }), 0.5, 'it covers all of it');
+  // Just now: the chart stays at its live edge, unless the panel stands over that; then the moment goes near the right end of what is free.
+  assert.equal(to(MIN, null), null); assert.equal(to(MIN, { left: 340, right: 720 }), null); assert.equal(to(MIN, { left: 900, right: 1280 }), 0.8); assert.equal(to(MIN, { left: 660, right: 1040 }), 0.8 * 360 / 800);
+  assert.equal(placeOf(T - MIN, T, { t0: T - 300 * HOUR, t1: T - 200 * HOUR }, plot, null), 0.8, 'the chart is somewhere in the past');
 });
