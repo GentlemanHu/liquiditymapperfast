@@ -8477,5 +8477,6 @@
  "It never says which way. Each earlier warning stays on the time axis: filled if it came true, hollow if it did not.": "어느 방향인지는 말하지 않습니다. 지난 경고는 시간 축에 남습니다. 맞았으면 채워진 표시, 아니면 빈 표시입니다.",
  "A strip of lights in the bottom bar runs what is unusual right now: heavy buying or selling, many liquidations at once, the whole market moving together.": "하단 바의 전광판에 지금 평소와 다른 것이 흐릅니다. 강한 매수나 매도, 한꺼번에 몰린 청산, 시장 전체의 동반 움직임.",
  "Seven sets of recorded data, by the day, as CSV files in a ZIP.": "일곱 가지 기록 데이터를 날짜별로, ZIP에 담긴 CSV 파일로 제공합니다.",
- "See a sample of each": "각각의 샘플 보기"
+ "See a sample of each": "각각의 샘플 보기",
+ "On a computer. The Design Studio has seven looks for it, from round lamps to a split-flap board.": "컴퓨터에서 표시됩니다. 디자인 스튜디오에서 둥근 램프부터 플랩 안내판까지 일곱 가지 모양을 고를 수 있습니다."
 }

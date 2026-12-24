@@ -120,7 +120,8 @@ export function proFeatures(samples: (() => void) | null): ProFeatures {
     el('p', { textContent: t('Argus warns when the price is likely to move more in the next hour than in the last.') }),
     el('p', { textContent: t('It never says which way. Each earlier warning stays on the time axis: filled if it came true, hollow if it did not.') })], hosts.argus);
   const stripe = sectionOf(PRO_SECTIONS.stripe, t('Argus news'), [
-    el('p', { textContent: t('A strip of lights in the bottom bar runs what is unusual right now: heavy buying or selling, many liquidations at once, the whole market moving together.') })], hosts.stripe);
+    el('p', { textContent: t('A strip of lights in the bottom bar runs what is unusual right now: heavy buying or selling, many liquidations at once, the whole market moving together.') }),
+    el('p', { textContent: t('On a computer. The Design Studio has seven looks for it, from round lamps to a split-flap board.') })], hosts.stripe);
   const data = sectionOf(PRO_SECTIONS.data, t('Recorded data to download'), [
     el('p', { textContent: t('Seven sets of recorded data, by the day, as CSV files in a ZIP.') }),
     ...(samples ? [el('p', {}, el('button', { type: 'button', class: 'px-link', textContent: t('See a sample of each'), onclick: samples }))] : [])], hosts.data);

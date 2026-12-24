@@ -767,7 +767,8 @@ export class MacroChart {
     paintKeyTags(ctx, this.#tags, x, this.axisW, p, this.slim);
     if (here) {
       const color = this.host.candles().ink(up).body; ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([4, 3]); line(ctx, 0, Math.round(yClose) + 0.5, this.plotW, Math.round(yClose) + 0.5); ctx.restore();
-      this.#axisTag(ctx, this.flat === 1 ? multipleText(close / this.unit) : macroPrice(close).slice(1), clamp(yClose, 9, ph - 9), 9, color, textOn(color, 1, p));
+      // On the narrow scale as short as the figures beside it: the stripe left of it stays whole, and the line at the top has the price in full.
+      this.#axisTag(ctx, this.flat === 1 ? multipleText(close / this.unit) : this.slim ? axisPrice(close, true) : macroPrice(close).slice(1), clamp(yClose, 9, ph - 9), 9, color, textOn(color, 1, p));
     }
     // The lamp of the axis: the prices follow the candles, or stand where a hand has put them.
     ctx.font = SMALL; ctx.fillStyle = p.muted; ctx.textAlign = 'center';

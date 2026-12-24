@@ -8477,5 +8477,6 @@
  "It never says which way. Each earlier warning stays on the time axis: filled if it came true, hollow if it did not.": "方向は示しません。過去の警告は時間軸に残ります。当たったものは塗りつぶし、外れたものは中抜きです。",
  "A strip of lights in the bottom bar runs what is unusual right now: heavy buying or selling, many liquidations at once, the whole market moving together.": "下部バーの電光掲示が、今まさに普段と違うことを流します。大量の買いや売り、一度に多くの清算、市場全体の同じ方向への動き。",
  "Seven sets of recorded data, by the day, as CSV files in a ZIP.": "7 種類の記録データを日ごとに。ZIP に入った CSV ファイルです。",
- "See a sample of each": "それぞれのサンプルを見る"
+ "See a sample of each": "それぞれのサンプルを見る",
+ "On a computer. The Design Studio has seven looks for it, from round lamps to a split-flap board.": "パソコンで表示されます。デザインスタジオで、丸いランプからパタパタ式掲示板まで7種類の見た目を選べます。"
 }
