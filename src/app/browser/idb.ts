@@ -374,10 +374,12 @@ export async function openRecordings(name: string, since: number, canWrite: () =
   // hands it), so a window further back than that is answered from here: the rows are in this worker already, read when the database opened.
   const printKey = (row: Print): string => `${row.id}|${row.t}|${row.price}|${row.usd}`;
   const everyPrint = new Map<string, PrintRow>(printRows.map(row => [row.k, row]));
+  /** Those of them this page heard itself since it opened. */
+  const heardPrints = new Set<string>();
   /** Trades kept: each one object and one key, held here and written as they are. */
   const keepPrints = (rows: readonly PrintRow[], expireBefore: number): void => {
     for (const row of rows) everyPrint.set(row.k, row);
-    for (const [key, row] of everyPrint) if (row.t < expireBefore) everyPrint.delete(key);
+    for (const [key, row] of everyPrint) if (row.t < expireBefore) { everyPrint.delete(key); heardPrints.delete(key); }
     // A few hundred to a write: an hour of the recorded history brings thousands, and a write is cut into slices only between them.
     for (let i = 0; i < rows.length; i += PUTS_PER_WRITE) {
       const part = rows.slice(i, i + PUTS_PER_WRITE);
@@ -397,7 +399,13 @@ export async function openRecordings(name: string, since: number, canWrite: () =
       // The largest `limit` are kept when more match, as the stream's contract says.
       return largestPrints(out, limit);
     },
-    save: (rows, expireBefore) => keepPrints(rows.map(row => ({ ...row, k: printKey(row) })), expireBefore),
+    save: (rows, expireBefore) => { const kept = rows.map(row => ({ ...row, k: printKey(row) })); for (const { k } of kept) heardPrints.add(k); keepPrints(kept, expireBefore); },
+    drop: gone => {
+      const out = [...heardPrints].flatMap(k => everyPrint.get(k) ?? []).filter(gone);
+      for (const { k } of out) { everyPrint.delete(k); heardPrints.delete(k); }
+      if (out.length) enqueue(['prints'], tx => { const store = tx.objectStore('prints'); for (const row of out) store.delete(row.k); });
+      return out;
+    },
     close: () => {},
   };
   const flow: FlowStore = {
@@ -627,10 +635,20 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     // Once the engine runs it writes this minute's readings too: the store keeps the newer.
     if (newOi.length && !engine) oi.save(newOi, since);
     else if (newOi.length) enqueue(['oi'], tx => { for (const row of newOi) putFuller<OiRow>(tx, 'oi', [row.venue, row.t], row, (kept, next) => !kept || (next.at ?? 0) > (kept.at ?? 0) ? next : null); });
+    // The part of its hour this file's trades were taken for.
+    const tradesOf = incoming.hour !== null && incoming.footprint.length ? { from: Math.max(incoming.hour, incoming.read?.from ?? incoming.hour), to: Math.min(incoming.hour + HOUR, incoming.read?.to ?? Infinity) } : null;
     // Large trades only where this page did not record the trades itself.
+    const ownPrint = (row: Print): boolean => ownsTime(trade, row.id, row.t) || engine?.recorded(row.id, row.t) === true;
+    // What it heard elsewhere can be a piece: a venue sends its last trades again as the page connects, from the middle of an order on. Where
+    // the hour recorded the trades, such a piece goes first, or it would stand beside the whole order. What another file brought stays: an
+    // order of an hour's last moments can be in the hour after's.
+    if (engine && tradesOf) {
+      const stretches = incoming.coverage.flatMap(row => row.metric === 'trades' ? clipStretch(row, tradesOf.from, tradesOf.to) ?? [] : []), whole = new Set(incoming.prints.map(printKey));
+      engine.dropPrints(p => stretches.some(s => p.t >= s.from && p.t < s.to && p.id === s.inst) && !whole.has(printKey(p)) && !ownPrint(p));
+    }
     const newPrints: PrintRow[] = [];
     for (const row of incoming.prints) {
-      if (ownsTime(trade, row.id, row.t) || engine?.recorded(row.id, row.t)) continue;
+      if (ownPrint(row)) continue;
       const k = printKey(row);
       if (everyPrint.has(k)) continue;
       const kept = { ...row, k };
@@ -684,7 +702,7 @@ export async function openRecordings(name: string, since: number, canWrite: () =
     // The service's stretches of trade coverage join the page's own where its footprint minutes were taken (`planCoverage`), only over the
     // hours read in this import (`clipCoverage`). A stretch is written again as it grows (its start is its key): the longest copy stays.
     if (incoming.hour !== null) { hoursRead.add(incoming.hour); if (incoming.footprint.length) footprintHours.add(incoming.hour); }
-    if (incoming.hour !== null && incoming.footprint.length) tradesRead.push({ from: Math.max(incoming.hour, incoming.read?.from ?? incoming.hour), to: Math.min(incoming.hour + HOUR, incoming.read?.to ?? Infinity) });
+    if (tradesOf) tradesRead.push(tradesOf);
     for (const [inst, t] of recordedFrom(incoming, trade.steps)) recordStart.set(inst, Math.min(t, recordStart.get(inst) ?? Infinity));
     pendingCover.push(...planCoverage(trade, incoming));
     // An hour counts when its own file held footprint minutes and the page has the hour after it too (a minute's rows can be written into the

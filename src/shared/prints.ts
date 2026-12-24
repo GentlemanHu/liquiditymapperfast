@@ -59,6 +59,8 @@ export interface PrintStore {
   summed?(since: number, minUsd: number): Iterable<SummedPrint>;
   /** Every print in [from, to), once, in no set order: what the footprint's lists of large orders are filled from (see `FootprintRecorder.fillLists`). */
   eachIn?(from: number, to: number, take: (print: Print) => void): void;
+  /** Delete those of the prints saved here (`save`) that `gone` picks; returns them (see `PrintStream.drop`). */
+  drop?(gone: (print: Print) => boolean): Print[];
   /** Insert missing prints atomically with exact content deduplication; returns only prints SQLite accepted. */
   insertMissing?(rows: readonly Print[]): Print[];
   close(): void;
@@ -230,6 +232,15 @@ export class PrintStream {
       if (this.#recent.length > MEMORY_MAX) this.#recent.splice(0, this.#recent.length - MEMORY_MAX);
     }
     return taken;
+  }
+
+  /** Forget the prints this stream took itself (not those adopted) that `gone` picks, in memory, store and sums: a better copy is about to be adopted. */
+  drop(gone: (print: Print) => boolean): void {
+    const key = (p: Print): string => `${p.id}|${p.t}|${p.price}|${p.usd}`;
+    const dropped = new Map([...this.#store?.drop?.(gone) ?? [], ...this.#unsaved.filter(gone)].map(p => [key(p), p]));
+    if (!dropped.size) return;
+    for (const list of [this.#recent, this.#unsaved, this.#fresh]) { const kept = list.filter(p => !dropped.has(key(p))); list.length = 0; for (const p of kept) list.push(p); }
+    for (const p of dropped.values()) this.sums.remove(p);
   }
 
   /** Prints in [from, to) of at least `minUsd`, oldest first, or `only` some of them; when more than `limit` match, the largest `limit` (see `largestPrints`). */

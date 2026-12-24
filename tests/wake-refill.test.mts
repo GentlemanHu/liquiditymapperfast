@@ -48,7 +48,7 @@ interface Night {
   /** The recordings are handed to the engine at this time (as the page opened, when not said). */
   attached?: number;
   /** Something done at a time. */
-  then?: [number, (page: { engine: Engine; refill: Refill }) => void][];
+  then?: [number, (page: { engine: Engine; refill: Refill; venues: ReturnType<typeof open>['venues'] }) => void][];
   /** What the service's answers wait for, and what the look at the page waits for; the venues' own trade history. */
   hold?: Promise<unknown>; last?: () => Promise<unknown>; venueHistory?: EngineOptions['historyFetch'];
 }
@@ -101,7 +101,7 @@ async function night(sleeps: readonly Stretch[], end: number, { files = service,
       for (let t = clock.now + 1_000; t < next; t += 1_000) { clock.now = t; traded(page, t); page.venues.forEach(v => v.book(60_000, 1)); }
       clock.now = next; second(page, clock.now);
       if (!handed && clock.now >= attached) { handed = true; engine.attach(kept, grid(STEP)); late.begin(); ready(); }
-      while (todo.length && clock.now >= todo[0]![0]) { todo.shift()![1]({ engine, refill }); watch(); }
+      while (todo.length && clock.now >= todo[0]![0]) { todo.shift()![1]({ engine, refill, venues: page.venues }); watch(); }
       for (let i = timers.length - 1; i >= 0; i--) if (timers[i]!.at <= clock.now) timers.splice(i, 1)[0]!.run();
       await settle();
     }
@@ -226,6 +226,25 @@ test('the minutes the service had not written yet as the page opened come with t
     const page = await night([[clockTime(10, 32, 12), clockTime(10, 38, 14)]], end, { share, readTo: OPENED - 2 * MIN });
     for (const key of Object.keys(whole.said)) assert.equal(difference(page.said[key], whole.said[key], true), null, `a share of ${share}: ${key}`);
   }
+});
+
+test('a piece of an order that a venue sent again as the page opened gives way to the whole order', async () => {
+  const end = clockTime(10, 48), t = OPENED - 7_500, whole = await stayed(end), at = (said: Said): Print[] => stored(said.stores, 'prints').filter(row => row.t === t) as unknown as Print[];
+  assert.deepEqual(at(whole).map(p => [p.id, Math.round(p.usd)]), [[IDS[1], 30_110]], 'the order the service recorded');
+  // The page hears nine tenths of it, before its recordings are read; the service had not written that minute as it opened.
+  const again: Night['then'] = [[OPENED + 1_000, ({ venues }) => venues[1]!.trade({ tradeId: 'again', side: 'sell', price: 60_220, amount: 0.45, t })]];
+  const page = await night([[clockTime(10, 32, 12), clockTime(10, 38, 14)]], end, { readTo: OPENED - 2 * MIN, then: again });
+  await agree(page, end, 'an order heard in part');
+  const left = await night([], end, { readTo: OPENED - 2 * MIN, then: again });
+  assert.deepEqual(at(left).map(p => Math.round(p.usd)), [27_099], 'the piece was taken, and stays where nothing better comes');
+});
+
+test('an order the service wrote into the hour after its own is kept when its own hour is read after that one', async () => {
+  const end = clockTime(11, 15), files = structuredClone(service), [ten, eleven] = [START, START + HOUR].map(hour => files.find(f => f.hour === hour)!);
+  const moved = ten!.rows.prints.splice(ten!.rows.prints.findLastIndex(p => p.t < START + HOUR), 1);
+  assert.ok(moved[0]!.t >= START + HOUR - MIN, 'an order of the hour\'s last minute');
+  eleven!.rows.prints.unshift(...moved);
+  await agree(await night([[clockTime(10, 50, 7), clockTime(11, 12, 24)]], end, { files }), end, 'written an hour later');
 });
 
 test('a phone takes the trades it missed within its share, the newest first, and the map, the flow and the rest whole; it reads no further back than its hours', async () => {

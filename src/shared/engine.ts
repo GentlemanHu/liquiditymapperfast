@@ -128,6 +128,8 @@ export interface EngineHolds {
   recorded(inst: string, t: number): boolean;
   /** The same for the whole minute that begins at `t`, trades and absorption (a stretch recovered from a venue's history has no absorption). */
   recordedMinute(inst: string, t: number): boolean;
+  /** Forgets those of the large trades it took itself that `gone` picks, written already or not. */
+  dropPrints(gone: (print: Print) => boolean): void;
 }
 /** What the recordings took of an hour that came in late. */
 export interface LateRows {
@@ -518,6 +520,7 @@ export class Engine {
     holdsFootprint: (inst, t) => this.footprints.holds(inst, t),
     recorded: (inst, t) => t >= this.#startedAt && this.tradeCoverage.covered(inst, t, t + 1).length > 0,
     recordedMinute: (inst, t) => t >= this.#startedAt && coveredMs(this.tradeCoverage.covered(inst, t, t + COLUMN_MS, 'live'), t, t + COLUMN_MS) >= COLUMN_MS,
+    dropPrints: gone => this.printStream.drop(gone),
   };
 
   // ---- What it missed -------------------------------------------------------------------------------------------------------------
