@@ -47,7 +47,7 @@ export interface MacroSettings {
   draw: DrawSettings;
   /** The Compass, a member's: its strip and all that goes with it, and over the price its balance line, the four years before each day, and the outer zones' days shaded. */
   compass: { on: boolean; line: boolean; rails: boolean; stripes: boolean };
-  /** Horizon, a member's too: the range of the year ahead, right of today. */
+  /** Horizon, a member's too: the range of the two years ahead, right of today. */
   horizon: { on: boolean };
   /** What the magnet catches beside the candles' prices: the highs and lows that mattered, what the coins cost, the lines drawn. */
   catches: Catches;

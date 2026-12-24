@@ -3,14 +3,14 @@ import { el } from '../dom.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import type { Palette } from '../theme.ts';
 import { AIMS, EXAMPLE, dayAt, dayIn, daysOn, paintDots, type Inside } from './horizon-dots.ts';
-import { YEAR, insideOn, widest, type Fan, type HorizonFile, type HorizonRecord } from './horizon-file.ts';
+import { FAR, insideOn, reachIn, widest, type Fan, type HorizonFile, type HorizonRecord } from './horizon-file.ts';
 
 /**
  * What a range is worth, in one movement: a hundred dots wander through it from today on (horizon-dots.ts), and as the days pass that were measured, the
  * record is written down under them, a line for each: how many of a hundred ended inside, against the mark of what the range aims at. It runs once when
  * it is opened, and again when asked; the slider, or the pointer once it has come to its end, turns it to any day. Who asked for no movement sees its end.
  */
-const HEIGHT = 190, MS = 9000, MEASURED: readonly number[] = [30, 90, 182, YEAR];
+const HEIGHT = 190, MS = 11_000, MEASURED: readonly number[] = [30, 90, 182, 365, 547, FAR];
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** One line of the record: the day, and for each of the two ranges a bar and its figure. */
@@ -18,12 +18,12 @@ interface Row { readonly days: number; readonly cells: readonly { readonly of: '
 
 export class HorizonFigure {
   readonly root = el('div', { class: 'mc-hundred' });
-  #canvas = el('canvas', { class: 'fig-canvas', role: 'img' }); #play = el('button', { type: 'button', class: 'fig-play', textContent: '▶', tip: t('Pause or play'), ariaLabel: t('Pause or play') }); #days = el('input', { type: 'range', class: 'fig-scrub', min: '0', max: String(YEAR), step: '1', ariaLabel: t('Days after today') });
+  #canvas = el('canvas', { class: 'fig-canvas', role: 'img' }); #play = el('button', { type: 'button', class: 'fig-play', textContent: '▶', tip: t('Pause or play'), ariaLabel: t('Pause or play') }); #days = el('input', { type: 'range', class: 'fig-scrub', min: '0', max: String(FAR), step: '1', ariaLabel: t('Days after today') });
   #table = el('div', { class: 'mc-held', role: 'table' }); #rows: Row[] = []; #fan: Fan = EXAMPLE; #record: HorizonRecord | null = null;
-  #n = YEAR; #rest = YEAR; #frame = 0; #sized: ResizeObserver | null = null; #made: HorizonFile | null | undefined;
+  #n = FAR; #rest = FAR; #frame = 0; #sized: ResizeObserver | null = null; #made: HorizonFile | null | undefined;
   constructor(private palette: () => Palette) {
     this.#canvas.style.height = `${HEIGHT}px`; this.root.append(el('figure', { class: 'fig' }, this.#canvas, el('div', { class: 'fig-bar' }, this.#play, this.#days)), this.#table);
-    this.#play.onclick = () => { if (this.#frame) this.#stop(); else this.#run(this.#n >= YEAR ? 0 : this.#n); }; this.#days.oninput = () => { this.#stop(); this.#turn(this.#rest = Number(this.#days.value)); };
+    this.#play.onclick = () => { if (this.#frame) this.#stop(); else this.#run(this.#n >= this.#far ? 0 : this.#n); }; this.#days.oninput = () => { this.#stop(); this.#turn(this.#rest = Number(this.#days.value)); };
     // Pointed at, it shows the day there; while it runs it is left alone, for it opens under the pointer that opened it. A finger's day stays.
     const at = (e: PointerEvent): number => dayIn(e.clientX - this.#canvas.getBoundingClientRect().left, this.#width, HEIGHT, this.#fan); this.#canvas.onpointermove = e => { if (!this.#frame) { const n = at(e); if (e.pointerType === 'touch') this.#rest = n; this.#turn(n); } };
     this.#canvas.onpointerdown = e => { this.#stop(); this.#turn(this.#rest = at(e)); }; this.#canvas.onpointerleave = e => { if (!this.#frame && e.pointerType !== 'touch') this.#turn(this.#rest); };
@@ -33,16 +33,18 @@ export class HorizonFigure {
 
   /** What it is of: a member's file, or none, and then all of it is an example and the record's lines are empty. It sets out the first time, and stays where it is when a newer file comes. */
   show(file: HorizonFile | null): void {
-    if (file === this.#made) { this.paint(); return; } const first = this.#made === undefined; this.#made = file; this.#fan = file?.lines.p50 ? file : EXAMPLE; this.#record = file?.record ?? null; this.#lay();
-    if (first && !still()) { this.#rest = YEAR; this.#run(0); } else this.#turn(this.#rest);
+    if (file === this.#made) { this.paint(); return; } const first = this.#made === undefined; this.#made = file; this.#fan = file?.lines.p50 ? file : EXAMPLE; this.#record = file?.record ?? null; this.#days.max = String(this.#far); this.#lay();
+    if (first && !still()) { this.#rest = this.#far; this.#run(0); } else this.#turn(this.#rest = Math.min(this.#rest, this.#far));
   }
   dispose(): void { this.#stop(); this.#sized?.disconnect(); }
 
   #inside = (n: number): Inside => this.#record ? { wide: insideOn(this.#record, 'wide', n), narrow: insideOn(this.#record, 'narrow', n) } : AIMS;
+  /** How far the range drawn reaches, in days. */
+  get #far(): number { return reachIn(this.#fan); }
   get #marks(): readonly number[] { return this.#record?.rows.map(r => r.days) ?? MEASURED; }
   #run(from: number): void {
-    this.#stop(); let begun = 0; const start = from <= 0 ? 0 : [...Array(200).keys()].find(i => dayAt(i / 200, this.#marks) >= from)! / 200 || 0; this.#play.textContent = '❚❚';
-    const step = (now: number): void => { begun ||= now; const u = start + (now - begun) / MS; this.#rest = dayAt(u, this.#marks); this.#turn(this.#rest); if (u >= 1) { this.#frame = 0; this.#play.textContent = '▶'; } else this.#frame = requestAnimationFrame(step); }; this.#frame = requestAnimationFrame(step);
+    this.#stop(); let begun = 0; const start = from <= 0 ? 0 : [...Array(200).keys()].find(i => dayAt(i / 200, this.#marks, this.#far) >= from)! / 200 || 0; this.#play.textContent = '❚❚';
+    const step = (now: number): void => { begun ||= now; const u = start + (now - begun) / MS; this.#rest = dayAt(u, this.#marks, this.#far); this.#turn(this.#rest); if (u >= 1) { this.#frame = 0; this.#play.textContent = '▶'; } else this.#frame = requestAnimationFrame(step); }; this.#frame = requestAnimationFrame(step);
   }
   #stop(): void { if (this.#frame) cancelAnimationFrame(this.#frame); this.#frame = 0; this.#play.textContent = '▶'; }
   #turn(n: number): void { this.#n = n; const v = String(Math.round(n)); if (this.#days.value !== v) this.#days.value = v; this.#days.setAttribute('aria-valuetext', n >= 1 ? daysOn(Math.round(n)) : t('Today')); this.paint(); this.#write(); }

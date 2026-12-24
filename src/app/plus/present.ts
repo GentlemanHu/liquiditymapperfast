@@ -74,8 +74,8 @@ export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
 export function proHero(titleId: string, toPlus: () => void, ...extra: HTMLElement[]): HTMLElement {
   const macro = inMacro() && !horizonInPlus();
   return el('header', { class: 'px-hero px-hero-pro' },
-    el('h1', { id: titleId, textContent: macro ? t('See the range of the year ahead') : t('Be ready for the next hour') }),
-    el('p', { class: 'px-sub', textContent: macro ? t('How far Bitcoin\'s price could move over the next year, with Argus and Skiron watching the next hour.')
+    el('h1', { id: titleId, textContent: macro ? t('See the range of the next two years') : t('Be ready for the next hour') }),
+    el('p', { class: 'px-sub', textContent: macro ? t('How far Bitcoin\'s price could move over the next two years, with Argus and Skiron watching the next hour.')
       : t('Where liquidations would land, a warning when a bigger move is likely, and what is unusual right now.') }),
     el('div', { class: 'px-avail' }, el('button', { type: 'button', class: 'px-pill px-incl', onclick: toPlus }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: t('Everything in Plus is included') })), ...extra));
 }
@@ -102,12 +102,12 @@ const sectionOf = (id: string, title: string, words: HTMLElement[], vis: HTMLEle
 };
 /** Horizon (macro/horizon-view.ts), on the side of the plan that opens it. The picture is an example (demo/horizon.ts). */
 const horizonSection = (vis: HTMLElement): HTMLElement => sectionOf(HORIZON_SECTION, t('Horizon'), [
-  el('p', { textContent: t('In the Macro view: the range Bitcoin\'s price could move in over the next year. It is updated after every daily close from what followed days like today in Bitcoin\'s past.') }),
+  el('p', { textContent: t('In the Macro view: the range Bitcoin\'s price could move in over the next two years. It is updated after every daily close from what followed days like today in Bitcoin\'s past.') }),
   el('p', { textContent: t('Point at a day to read its range. The fan shows its record: how many of 100 prices ended inside, beside the number it aims for. It is a range, never a target.') })], vis);
 
 /** Pro's sections and the hosts of their pictures: the Guide's own moving ones, but for the list of the data sets (pro-pictures.ts). */
 export interface ProFeatures { root: HTMLElement[]; hosts: { skiron: HTMLElement; argus: HTMLElement; stripe: HTMLElement; horizon: HTMLElement | null; data: HTMLElement } }
-/** What Pro adds to Plus. From the Live view the next hour comes first, from Macro the next year. `samples`: opens the Data window, where a sample of each set is anyone's (null: not here). */
+/** What Pro adds to Plus. From the Live view the next hour comes first, from Macro the next two years. `samples`: opens the Data window, where a sample of each set is anyone's (null: not here). */
 export function proFeatures(samples: (() => void) | null): ProFeatures {
   const host = (cls = ''): HTMLElement => el('div', { class: `px-vis${cls}` }), macro = inMacro();
   const hosts: ProFeatures['hosts'] = { skiron: host(' px-moves'), argus: host(' px-moves'), stripe: host(' px-moves'), horizon: horizonInPlus() ? null : host(), data: host() };

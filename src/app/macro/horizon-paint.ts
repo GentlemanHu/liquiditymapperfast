@@ -2,11 +2,11 @@ import { words, type Box } from './ahead-paint.ts';
 import { DAY } from './candles.ts';
 import type { GuestRoom } from './chart.ts';
 import { macroPrice } from './dates.ts';
-import { LINES, YEAR, bendsBetween, daysAfter, pricesOn, widest, type Fan, type HorizonFile, type Line, type Prices } from './horizon-file.ts';
+import { LINES, bendsBetween, daysAfter, pricesOn, reachIn, widest, type Fan, type HorizonFile, type Line, type Prices } from './horizon-file.ts';
 import type { MacroView } from './scale.ts';
 
 /**
- * Horizon's pictures over the chart: the fan of the year ahead, how often such ranges held along its edge, and the line through it at the day pointed
+ * Horizon's pictures over the chart: the fan of the two years ahead, how often such ranges held along its edge, and the line through it at the day pointed
  * at. All of it in the theme's plain ink: a range says how far, not which way, so it has neither the colour of buying nor that of selling.
  */
 const BOLD = '600 10px ui-sans-serif, system-ui, sans-serif', SMALL = '10px ui-sans-serif, system-ui, sans-serif';
@@ -27,7 +27,7 @@ export const xOn = (f: HorizonFile, v: MacroView, n: number, w: number): number 
 const FAST = 30;
 /** The places of its lines on the screen. A line is straight where equal steps are equal growth; where they are equal dollars it bends a little on its way, to be seen in the first weeks alone, where it opens fastest: there it is followed day by day. */
 function traces(f: HorizonFile, v: MacroView, w: number, h: number): { readonly x: readonly number[]; readonly y: Readonly<Partial<Record<Line, readonly number[]>>> } {
-  const days = v.scale === 'log' ? bendsBetween(0, YEAR) : [...Array(FAST).keys(), ...bendsBetween(FAST, YEAR)], prices = days.map(n => pricesOn(f, n)!), y: Partial<Record<Line, number[]>> = {};
+  const days = v.scale === 'log' ? bendsBetween(f, 0, Infinity) : [...Array(FAST).keys(), ...bendsBetween(f, FAST, Infinity)], prices = days.map(n => pricesOn(f, n)!), y: Partial<Record<Line, number[]>> = {};
   for (const k of LINES) if (f.lines[k]) y[k] = prices.map(p => clamp(v.yOf(p[k]!, h), -1e5, 1e5)); return { x: days.map(n => xOn(f, v, n, w)), y };
 }
 const along = (x: readonly number[], y: readonly number[]): Path2D => { const p = new Path2D(); x.forEach((q, i) => { if (i) p.lineTo(q, y[i]!); else p.moveTo(q, y[i]!); }); return p; };
@@ -98,7 +98,7 @@ export const three = (p: number): number => Number(p.toPrecision(3));
 export function paintPlumb(ctx: CanvasRenderingContext2D, r: GuestRoom, f: HorizonFile, n: number, at: number, taken: readonly Box[]): void {
   const { p, view: v, w, h } = r, prices = pricesOn(f, n); if (!prices) return; const y: Partial<Record<Line, number>> = {}, x = Math.round(at) + 0.5, { lo, hi } = widest(f);
   // The day is as wide as the zoom makes it: the ticks stand where the lines are under the pointer, and say the day's own prices.
-  const there = pricesOn(f, clamp(daysAfter(f, v.tOf(at, w)) - 0.5, 0, YEAR))!; for (const k of LINES) if (there[k]) y[k] = v.yOf(there[k], h);
+  const there = pricesOn(f, clamp(daysAfter(f, v.tOf(at, w)) - 0.5, 0, reachIn(f)))!; for (const k of LINES) if (there[k]) y[k] = v.yOf(there[k], h);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.globalAlpha = 0.9; line(ctx, x, y[hi]!, x, y[lo]!); ctx.lineWidth = 1.6; ctx.globalAlpha = 1; for (const k of LINES) if (y[k] !== undefined) line(ctx, x - 4, y[k], x + 4, y[k]);
   ctx.font = BOLD; ctx.textBaseline = 'middle'; const said = pricesSaid(y, h).map(k => ({ text: macroPrice(three(prices[k]!)), y: y[k]! })), wide = Math.max(0, ...said.map(s => ctx.measureText(s.text).width));
   const box = (right: boolean, q: number): Box => ({ x: right ? x + 8 : x - 8 - wide, y: q - 7, w: wide, h: 14 }), clear = (right: boolean): typeof said => said.filter(s => !taken.some(b => meet(box(right, s.y), b, 2))), fits = (right: boolean): boolean => right ? x + 8 + wide < w - 2 : x - 8 - wide > 2;
@@ -107,9 +107,10 @@ export function paintPlumb(ctx: CanvasRenderingContext2D, r: GuestRoom, f: Horiz
 
 // ---- small, for its key in the bar -----------------------------------------------------------------------------------------------------
 
+const SMALL_STEPS = 24;
 /** The fan as paths on a window `w` by `h`, as high as it is wide open: its ranges, its middle, and the price it starts from. */
 export function fanPaths(f: Fan, w: number, h: number, pad = 2): { readonly wide: string; readonly narrow: string; readonly mid: string; readonly now: number } | null {
-  if (!f.lines.p50) return null; const days = Array.from({ length: 13 }, (_, i) => YEAR * i / 12), at = days.map(n => pricesOn(f, n)!), all = at.flatMap(p => Object.values(p)), lo = Math.log(Math.min(...all)), hi = Math.log(Math.max(...all)), span = Math.max(0.05, hi - lo), mid = (hi + lo) / 2;
-  const x = (i: number): string => (i / 12 * w).toFixed(1), y = (p: number): number => h / 2 - (Math.log(p) - mid) / span * (h - 2 * pad), run = (k: Line, back = false): string => (back ? at.map((_, i) => 12 - i) : at.map((_, i) => i)).map(i => `${x(i)} ${y(at[i]![k]!).toFixed(2)}`).join('L'), band = (a: Line, b: Line): string => `M${run(a)}L${run(b, true)}Z`;
+  if (!f.lines.p50) return null; const days = Array.from({ length: SMALL_STEPS + 1 }, (_, i) => reachIn(f) * i / SMALL_STEPS), at = days.map(n => pricesOn(f, n)!), all = at.flatMap(p => Object.values(p)), lo = Math.log(Math.min(...all)), hi = Math.log(Math.max(...all)), span = Math.max(0.05, hi - lo), mid = (hi + lo) / 2;
+  const x = (i: number): string => (i / SMALL_STEPS * w).toFixed(1), y = (p: number): number => h / 2 - (Math.log(p) - mid) / span * (h - 2 * pad), run = (k: Line, back = false): string => (back ? at.map((_, i) => SMALL_STEPS - i) : at.map((_, i) => i)).map(i => `${x(i)} ${y(at[i]![k]!).toFixed(2)}`).join('L'), band = (a: Line, b: Line): string => `M${run(a)}L${run(b, true)}Z`;
   return { wide: f.lines.p10 ? band('p90', 'p10') : '', narrow: band('p75', 'p25'), mid: `M${run('p50')}`, now: Number(y(f.close).toFixed(2)) };
 }

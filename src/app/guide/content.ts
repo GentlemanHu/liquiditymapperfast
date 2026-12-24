@@ -732,18 +732,18 @@ export const SECTIONS: readonly Section[] = [
   {
     id: 'macro-horizon', title: 'Horizon', book: 'macro', ...(horizonInPlus() ? {} : { members: true as const }),
     blocks: [
-      { t: 'p', text: '**Horizon** shows how far Bitcoin\'s price could move over the next year: a range opening to the right of today, updated after every daily close.' },
+      { t: 'p', text: '**Horizon** shows how far Bitcoin\'s price could move over the next two years: a range opening to the right of today, updated after every daily close.' },
       { t: 'fig', id: 'macro-horizon', caption: 'An example: a hundred prices wander through a range, and 80 of them are inside, which is what it aims for.' },
       { t: 'list', items: [
         '**Two ranges**, one inside the other. Out of a hundred prices, the outer range aims to hold 80, and the inner one 50. The dotted line is the middle: as many end above it as below. It is not a target, and nothing in it says which way the price goes.',
         '**The window** in the bar, beside the Compass, shows the range as it stands today. Press it to draw the range on the chart. Right-click it, or press the button beside it, to open all details in one card. On a phone, it is also behind [[⋯]].',
-        '**See the year ahead**, in the Horizon row at the top left of the chart, moves today to the left third so the whole year fits in view.',
+        '**See two years ahead**, in the Horizon row at the top left of the chart, moves today to the left third so both years fit in view.',
         '**Point right of today**, and that row shows the two ranges for that day while a line through the fan marks where they lie. On a phone, it shows the one under your finger.',
-        '**Its record stands on its edge**: after 30 days, 90 days, half a year and a year, it shows how many of 100 prices ended inside, beside the number the range aims for. Where fewer ended inside, such ranges were too narrow.',
+        '**Its record stands on its edge**: after 30 days, 90 days, half a year, a year, 18 months and two years, it shows how many of 100 prices ended inside, beside the number the range aims for. Where fewer ended inside, such ranges were too narrow.',
         '**Some days there is little to go on.** With *limited trust*, the range is paler and its edges are broken. With even less, only the inner range is shown, and with too little, no range is drawn. The row says so.',
         '**It is made for today only.** It is not drawn when the chart is cut at an earlier day, or measured against one of its lines. If no new range has arrived for two days, the last one stays and its row says *late*.',
       ] },
-      { t: 'note', kind: 'warn', text: 'It is built from Bitcoin\'s earlier years, based on what followed days like today. The year ahead can be unlike any of them. Read a range together with its record, never as a promise.' },
+      { t: 'note', kind: 'warn', text: 'It is built from Bitcoin\'s earlier years, based on what followed days like today. The next two years can be unlike any of them. Read a range together with its record, never as a promise.' },
     ],
   },
   {

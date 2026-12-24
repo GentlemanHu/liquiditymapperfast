@@ -1,7 +1,7 @@
 /**
- * The picture of the Macro view's Horizon: a price up to today, the fan of the year ahead, and ten example ways through it (horizon-ways.ts: all of
+ * The picture of the Macro view's Horizon: a price up to today, the fan of the two years ahead, and ten example ways through it (horizon-ways.ts: all of
  * it invented). They run on from today together; whoever ends outside the outer range has a hollow end, and beside the fan stands how many ended in
- * each range. One movement, run by the picture's own clock (SMIL, no script); who asked for no movement gets the year's end.
+ * each range. One movement, run by the picture's own clock (SMIL, no script); who asked for no movement gets their end.
  */
 import { t } from '../../i18n.ts';
 import { ANEW, ARRIVES, ENDS_AT, FADES, INNER, OUTER, PAST, inside, opened, wayAt } from './horizon-ways.ts';
@@ -36,7 +36,7 @@ export function horizonPicture(s: SVGSVGElement): void {
   // What is known: the price up to today, and the day itself.
   const step = (now - x0) / (PAST.length - 1); add(s, 'path', { d: `M${PAST.map((v, i) => `${f1(x0 + i * step)},${f1(y(v))}`).join('L')}`, class: 'pd-zpast' });
   add(s, 'line', { x1: now + 0.5, x2: now + 0.5, y1: top, y2: foot + 3, class: 'pd-tr-div' }); add(s, 'circle', { cx: now, cy: mid, r: 3.6, class: 'pd-cdot' });
-  for (const [u, words, anchor] of [[0, t('Today'), 'middle'], [0.5, t('Half a year'), 'middle'], [1, t('A year'), 'middle']] as const) text(s, words, { x: f1(x(u)), y: foot + 13, 'text-anchor': anchor, class: 'pd-hl-foot' });
+  for (const [u, words, anchor] of [[0, t('Today'), 'middle'], [0.5, t('A year'), 'middle'], [1, t('2 years'), 'middle']] as const) text(s, words, { x: f1(x(u)), y: foot + 13, 'text-anchor': anchor, class: 'pd-hl-foot' });
 
   // How many of the ten ended in each range: it stands once they have arrived.
   const ended = (range: number): number => ENDS_AT.filter(v => inside(v, range)).length;

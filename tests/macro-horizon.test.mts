@@ -3,14 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { DAY } from '../src/app/macro/candles.ts';
-import { LINES, YEAR, bendsBetween, dayAfter, daysAfter, heldAs, insideOn, madeOn, pricesOn, reachOf, readHorizon, widest, type HorizonRecord } from '../src/app/macro/horizon-file.ts';
+import { FAR, LINES, bendsBetween, dayAfter, daysAfter, heldAs, insideOn, madeOn, pricesOn, reachIn, reachOf, readHorizon, widest, type HorizonRecord } from '../src/app/macro/horizon-file.ts';
 import { HorizonSource, horizonUrl } from '../src/app/macro/horizon-source.ts';
 import { MACRO_KEY, MacroStore, readMacroSettings } from '../src/app/macro/state.ts';
 
 /** Made from the close of 2 March 2020 at $1,000: each line grows evenly by its own rate, so a price between two points is known by hand. */
 const MADE = Date.UTC(2020, 2, 2), END = MADE + DAY, RATE = { p10: -0.004, p25: -0.002, p50: 0, p75: 0.002, p90: 0.004 };
-const line = (rate: number): number[] => Array.from({ length: 73 }, (_, i) => 1000 * Math.exp(rate * 5 * (i + 1)));
-const record = { from: '2001-01-01', to: '2009-12-31', wide: 90, narrow: 60, rows: [{ days: 20, wide: 96, narrow: 70 }, { days: 100, wide: 86, narrow: 58 }, { days: 365, wide: 40, narrow: 20 }] };
+const line = (rate: number, points = 146): number[] => Array.from({ length: points }, (_, i) => 1000 * Math.exp(rate * 5 * (i + 1)));
+const record = { from: '2001-01-01', to: '2009-12-31', wide: 90, narrow: 60, rows: [{ days: 20, wide: 96, narrow: 70 }, { days: 100, wide: 86, narrow: 58 }, { days: 730, wide: 40, narrow: 20 }] };
 function raw(over: Record<string, unknown> = {}, without: readonly string[] = []): Record<string, unknown> {
   const f: Record<string, unknown> = { v: 1, asOf: END, close: 1000, step: 5, ...Object.fromEntries(LINES.map(k => [k, line(RATE[k])])), trust: 'full', record: structuredClone(record), ...over };
   for (const k of without) delete f[k]; return f;
@@ -18,33 +18,36 @@ function raw(over: Record<string, unknown> = {}, without: readonly string[] = []
 const near = (a: number, b: number): void => { assert.ok(Math.abs(a / b - 1) < 1e-9, `${a} beside ${b}`); };
 
 test('a whole file is read as it is; its day is the one that ended when it was made', () => {
-  const f = readHorizon(raw())!; assert.equal(f.trust, 'full'); assert.equal(madeOn(f), MADE); assert.equal(YEAR, 365); assert.deepEqual(f.record.rows, record.rows); assert.equal(f.record.from, Date.UTC(2001, 0, 1)); assert.deepEqual(widest(f), { lo: 'p10', hi: 'p90', of: 'wide' });
+  const f = readHorizon(raw())!; assert.equal(f.trust, 'full'); assert.equal(madeOn(f), MADE); assert.equal(FAR, 730); assert.equal(reachIn(f), 730); assert.deepEqual(f.record.rows, record.rows); assert.equal(f.record.from, Date.UTC(2001, 0, 1)); assert.deepEqual(widest(f), { lo: 'p10', hi: 'p90', of: 'wide' });
   assert.equal(readHorizon(raw({ trust: 'limited' }))!.trust, 'limited');
   // Rounded to a few figures two lines may meet.
   const flat = line(0); assert.ok(readHorizon(raw({ p25: flat, p50: flat, p75: flat })));
 });
 test('what is left out says how far it is to be trusted: thin has the inner range alone, none has no line', () => {
   const thin = readHorizon(raw({ trust: 'thin' }, ['p10', 'p90']))!; assert.deepEqual(Object.keys(thin.lines), ['p25', 'p50', 'p75']); assert.deepEqual(widest(thin), { lo: 'p25', hi: 'p75', of: 'narrow' }); assert.equal(pricesOn(thin, 10)!.p90, undefined);
-  const none = readHorizon(raw({ trust: 'none' }, LINES))!; assert.deepEqual(none.lines, {}); assert.equal(pricesOn(none, 10), null); assert.equal(reachOf(none, 0, 365), null);
+  const none = readHorizon(raw({ trust: 'none' }, LINES))!; assert.deepEqual(none.lines, {}); assert.equal(pricesOn(none, 10), null); assert.equal(reachOf(none, 0, 365), null); assert.equal(reachIn(none), 730);
   assert.equal(readHorizon(raw({ trust: 'thin' })), null, 'thin with its outer lines'); assert.equal(readHorizon(raw({ trust: 'thin' }, ['p10'])), null); assert.equal(readHorizon(raw({ trust: 'none' })), null); assert.equal(readHorizon(raw({}, ['p10', 'p90'])), null, 'full without them');
 });
 test('whatever is wrong with a file, it is no file', () => {
   const bent = (k: string, i: number, v: unknown): Record<string, unknown> => { const f = raw(), l = [...f[k] as unknown[]]; l[i] = v; return { ...f, [k]: l }; }, rec = (over: Record<string, unknown>): Record<string, unknown> => raw({ record: { ...record, ...over } }), rows = (...q: unknown[]): Record<string, unknown> => rec({ rows: q });
   const wrong: Record<string, unknown> = {
     nothing: null, text: 'x', list: [], empty: {}, 'another form': raw({ v: 2 }), 'another step': raw({ step: 7 }), 'no day': raw({ asOf: '2020-03-03' }), 'the middle of a day': raw({ asOf: END + 5 }), 'before all days': raw({ asOf: -DAY }), 'no number': raw({ asOf: NaN }), 'no close': raw({ close: 0 }), 'a close in words': raw({ close: '1000' }),
-    'another word': raw({ trust: 'high' }), 'no trust': raw({}, ['trust']), 'a line short': raw({ p50: line(0).slice(1) }), 'a line long': raw({ p50: [...line(0), 1000] }), 'a hole': bent('p25', 3, null), 'a price of nothing': bent('p10', 72, 0), endless: bent('p90', 0, Infinity), 'lines that cross': bent('p25', 40, 2000), 'a line that is none': raw({ p75: 'x' }), 'a line of null': raw({ p10: null }),
-    'no record': raw({}, ['record']), 'a record of nothing': raw({ record: null }), 'no rows': rec({ rows: [] }), 'rows of null': rows(null), 'more than all of them': rows({ days: 30, wide: 101, narrow: 5 }), 'days that fall': rows({ days: 90, wide: 8, narrow: 5 }, { days: 30, wide: 8, narrow: 5 }), 'days past the year': rows({ days: 400, wide: 8, narrow: 5 }), 'half a day': rows({ days: 1.5, wide: 8, narrow: 5 }), 'no aim': rec({ wide: undefined }), 'a day that is none': rec({ from: '2001-13-01' }), 'from after to': rec({ from: '2011-01-01' }),
+    'another word': raw({ trust: 'high' }), 'no trust': raw({}, ['trust']), 'a line short': raw({ p50: line(0).slice(1) }), 'a line long': raw({ p50: [...line(0), 1000] }), 'a hole': bent('p25', 3, null), 'a price of nothing': bent('p10', 72, 0), endless: bent('p90', 0, Infinity), 'lines that cross': bent('p25', 40, 2000), 'a reach of its own': raw(Object.fromEntries(LINES.map(k => [k, line(RATE[k], 100)]))), 'lines of two reaches': raw({ p90: line(RATE.p90, 73) }), 'a line that is none': raw({ p75: 'x' }), 'a line of null': raw({ p10: null }),
+    'no record': raw({}, ['record']), 'a record of nothing': raw({ record: null }), 'no rows': rec({ rows: [] }), 'rows of null': rows(null), 'more than all of them': rows({ days: 30, wide: 101, narrow: 5 }), 'days that fall': rows({ days: 90, wide: 8, narrow: 5 }, { days: 30, wide: 8, narrow: 5 }), 'days past its reach': rows({ days: 800, wide: 8, narrow: 5 }), 'half a day': rows({ days: 1.5, wide: 8, narrow: 5 }), 'no aim': rec({ wide: undefined }), 'a day that is none': rec({ from: '2001-13-01' }), 'from after to': rec({ from: '2011-01-01' }),
   };
   for (const [what, file] of Object.entries(wrong)) assert.equal(readHorizon(file), null, what);
 });
 
+test('one made before they reached two years is read as it is, and says nothing past its own end', () => {
+  const f = readHorizon(raw(Object.fromEntries(LINES.map(k => [k, line(RATE[k], 73)]))))!; assert.equal(reachIn(f), 365); near(pricesOn(f, 365)!.p90!, 1000 * Math.exp(0.004 * 365)); assert.equal(pricesOn(f, 366), null); assert.deepEqual(bendsBetween(f, 360, 900), [360, 365]); assert.equal(reachOf(f, 366, 700), null);
+});
 test('between its days a line is straight in the logarithm of the price, from the day’s own close on', () => {
-  const f = readHorizon(raw())!; for (const n of [0, 1, 2.5, 5, 7, 100, 364.9, 365]) for (const k of LINES) near(pricesOn(f, n)![k]!, 1000 * Math.exp(RATE[k] * n)); assert.equal(pricesOn(f, -0.1), null); assert.equal(pricesOn(f, 365.1), null);
+  const f = readHorizon(raw())!; for (const n of [0, 1, 2.5, 5, 7, 100, 365, 729.9, 730]) for (const k of LINES) near(pricesOn(f, n)![k]!, 1000 * Math.exp(RATE[k] * n)); assert.equal(pricesOn(f, -0.1), null); assert.equal(pricesOn(f, 730.1), null);
   assert.equal(dayAfter(f, 0), MADE); assert.equal(dayAfter(f, 79), MADE + 79 * DAY); assert.equal(daysAfter(f, dayAfter(f, 79)), 79);
-  assert.deepEqual(bendsBetween(-20, 11), [0, 5, 10, 11]); assert.deepEqual(bendsBetween(5, 10), [5, 10]); assert.deepEqual(bendsBetween(360, 900), [360, 365]); assert.deepEqual(bendsBetween(-9, -1), []); assert.deepEqual(bendsBetween(366, 400), []); assert.equal(bendsBetween(0, 365).length, 74);
+  assert.deepEqual(bendsBetween(f, -20, 11), [0, 5, 10, 11]); assert.deepEqual(bendsBetween(f, 5, 10), [5, 10]); assert.deepEqual(bendsBetween(f, 725, 900), [725, 730]); assert.deepEqual(bendsBetween(f, -9, -1), []); assert.deepEqual(bendsBetween(f, 731, 800), []); assert.equal(bendsBetween(f, 0, 730).length, 147);
 });
 test('how far it reaches is asked of the days in sight alone', () => {
-  const f = readHorizon(raw())!, a = reachOf(f, -400, 100)!, b = reachOf(f, 0, 9999)!; near(a.lo, 1000 * Math.exp(-0.4)); near(a.hi, 1000 * Math.exp(0.4)); near(b.hi, 1000 * Math.exp(0.004 * 365)); assert.equal(reachOf(f, 400, 500), null); assert.equal(reachOf(f, -500, -1), null);
+  const f = readHorizon(raw())!, a = reachOf(f, -400, 100)!, b = reachOf(f, 0, 9999)!; near(a.lo, 1000 * Math.exp(-0.4)); near(a.hi, 1000 * Math.exp(0.4)); near(b.hi, 1000 * Math.exp(0.004 * 730)); assert.equal(reachOf(f, 800, 900), null); assert.equal(reachOf(f, -500, -1), null);
   const thin = reachOf(readHorizon(raw({ trust: 'thin' }, ['p10', 'p90']))!, 0, 100)!; near(thin.hi, 1000 * Math.exp(0.2));
 });
 test('of a hundred all are inside at first, and as many as were measured on the days they were measured on', () => {

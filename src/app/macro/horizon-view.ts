@@ -7,7 +7,7 @@ import { DAY } from './candles.ts';
 import type { GuestRoom, Pointer } from './chart.ts';
 import type { Members } from './compass-view.ts';
 import { macroPrice, nearDay } from './dates.ts';
-import { YEAR, dayAfter, daysAfter, madeOn, pricesOn, reachOf, type HorizonFile, type Line, type Trust } from './horizon-file.ts';
+import { FAR, dayAfter, daysAfter, madeOn, pricesOn, reachIn, reachOf, type Fan, type HorizonFile, type Line, type Trust } from './horizon-file.ts';
 import { bandOf, dayUnder, paintFan, paintLit, paintPlumb, paintRecord, three, xOn, type Band } from './horizon-paint.ts';
 import { HorizonSource, type HorizonState } from './horizon-source.ts';
 import type { MacroPage } from './page.ts';
@@ -44,10 +44,13 @@ export function saidOf(f: HorizonFile, at: Pointed | null, late: boolean, now: n
 /** A figure of the record on the picture, whole and where there is little room: never without what it aims at. */
 const inWords = (n: number, aim: number): { whole: [string, string]; short: [string, string] } => { const aims = t('aims for {n}', { n: Math.round(aim) }); return { whole: [t('{n} of 100 ended inside', { n: Math.round(n) }), aims], short: [tc('{n} of 100', 'prices inside a range', { n: Math.round(n) }), aims] }; };
 
+/** Before a file is here: as far as one reaches. */
+const NONE: Fan = { close: 0, lines: {} };
+
 /**
- * Horizon on the chart, for members: the range the price could move in over the next year, right of today, behind everything else that is drawn. It is
+ * Horizon on the chart, for members: the range the price could move in over the next two years, right of today, behind everything else that is drawn. It is
  * made after each close on the server (horizon-file.ts) and speaks of today alone: with the chart cut at a day of the past, or turned from dollars, it
- * is not drawn, and the legend says so. While it is on, the chart keeps room for the whole year after today. Pointed at, its prices of that day stand
+ * is not drawn, and the legend says so. While it is on, the chart keeps room for the whole of it after today. Pointed at, its prices of that day stand
  * in the legend's row, never in a window over the picture. Without a pass nothing of it is asked for, held or drawn.
  */
 export class HorizonView {
@@ -76,29 +79,29 @@ export class HorizonView {
   set(on: boolean): void { if (!on) this.#coming = false; this.page.settings.set({ horizon: { on } }); }
   seePlus(at: HTMLElement): void { this.members?.seePlus(at, HORIZON_SECTION); }
 
-  /** The page draws again: what is due is asked for, and a year ahead that was asked for is shown once it is here. */
+  /** The page draws again: what is due is asked for, and the way ahead that was asked for is shown once it is here. */
   refresh(): void { this.source?.want(); this.#late = this.late; this.say(); if (this.#coming && this.drawn) { this.#coming = false; this.lookAhead(); } for (const f of [...this.#listeners]) f(); }
   /** Now and then: a day that is over is asked for, and a range that has grown old says so. */
   want(): void { this.source?.want(); if (this.late !== this.#late) this.page.refresh(); }
   quiet(): void { this.#at = null; this.#coming = false; this.say(); }
 
-  // ---- the year ahead --------------------------------------------------------------------------------------------------------------
+  // ---- the two years ahead ---------------------------------------------------------------------------------------------------------
 
   /** Whether there is a range to see, or one on its way. */
   get due(): boolean { return this.file ? this.file.trust !== 'none' : this.state === 'loading' || this.state === 'waiting'; }
   /** The days the chart keeps after today for it, from when it is asked for: nothing moves when it comes. */
-  get least(): number { return this.on && this.page.asOf === null && this.due ? YEAR : 0; }
+  get least(): number { return this.on && this.page.asOf === null && this.due ? reachIn(this.file ?? NONE) : 0; }
   /** The lowest and highest price of the range between two moments, for the chart's own scale. */
   reach(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null { const f = this.drawn; return f && reachOf(f, daysAfter(f, t0) - 0.5, daysAfter(f, t1) - 0.5); }
-  /** The stretch of time with today at its left third and the whole year after it. */
+  /** The stretch of time with today at its left third and the whole range after it. */
   get #ahead(): { t0: number; t1: number } | null {
-    const f = this.drawn, { days, chart } = this.page; if (!f) return null; const now = days.from + days.n * DAY, left = dayAfter(f, YEAR + 1) - now; if (left < 30 * DAY) return null;
+    const f = this.drawn, { days, chart } = this.page; if (!f) return null; const now = days.from + days.n * DAY, left = dayAfter(f, reachIn(f) + 1) - now; if (left < 30 * DAY) return null;
     const span = left / (2 / 3 - chart.endRoom / chart.plotW); return { t0: now - span / 3, t1: now + span * 2 / 3 };
   }
   lookAhead(): void { const w = this.#ahead; if (w) this.page.chart.go(w.t0, w.t1); }
   /** Whether the chart stands there. */
   get #seen(): boolean { const w = this.#ahead, v = this.page.chart.view; return !w || Math.abs(v.t0 - w.t0) + Math.abs(v.t1 - w.t1) < (w.t1 - w.t0) * 0.03; }
-  /** Switch it on and show the year ahead, at once or when its file is here: for the page around this view (the list of what Plus opened). */
+  /** Switch it on and show the way ahead, at once or when its file is here: for the page around this view (the list of what Plus opened). */
   show(): void { this.#coming = true; if (this.page.settings.state.horizon.on) this.refresh(); else this.set(true); }
 
   // ---- in the legend ---------------------------------------------------------------------------------------------------------------
@@ -116,12 +119,12 @@ export class HorizonView {
   say(): void {
     const { said } = this, row = this.page.horizonLine, slim = compactBar(), see = said !== null && this.drawn !== null && !this.#at && !this.#seen, key = said ? `${slim}|${see}|${said.named}|${said.words.map(w => `${w.lit ? '*' : ''}${w.text}`).join('|')}` : ''; if (key === this.#said) return; this.#said = key;
     setHidden(row, !said); if (!said) return; if (!row.childElementCount || row.classList.contains('slim') !== slim) this.#build(row, slim);
-    // A phone's row is one line: beside the way to the year ahead there is no room for the day it is from, which stands there once that year is in view.
+    // A phone's row is one line: beside the way ahead there is no room for the day it is from, which stands there once those years are in view.
     const words = said.words.filter(w => !(slim && see && w.day)); setHidden(this.#name, !said.named); setHidden(this.#see, !see); setHidden(this.#words, !words.length); this.#words.replaceChildren(...words.map(w => el(w.lit ? 'b' : 'span', { textContent: w.text })));
   }
   #build(row: HTMLElement, slim: boolean): void {
     const about = (at: HTMLElement): void => this.page.about(HORIZON, at), help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${t('Horizon')}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${t('Horizon')}`, tip: t('Remove') });
-    help.onclick = () => about(help); off.onclick = () => this.set(false); this.#see.textContent = t('See the year ahead'); row.classList.toggle('slim', slim);
+    help.onclick = () => about(help); off.onclick = () => this.set(false); this.#see.textContent = t('See two years ahead'); row.classList.toggle('slim', slim);
     // On a phone the name opens the card, which holds the rest.
     if (slim) { const open = el('button', { type: 'button', class: 'mc-name', textContent: t('Horizon'), ariaLabel: `${t('What this shows')}: ${t('Horizon')}` }); open.onclick = () => about(open); this.#name.replaceChildren(open); } else this.#name.textContent = t('Horizon');
     row.replaceChildren(el('span', { class: 'mc-hz-key' }), this.#name, this.#words, this.#see, ...(slim ? [] : [el('span', { class: 'script-row-tool mc-tools' }, help, off)]));

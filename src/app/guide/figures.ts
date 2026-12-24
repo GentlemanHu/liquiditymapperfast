@@ -1635,8 +1635,8 @@ const HORIZON_MS = 14_000, ARRIVED = 0.72;
 const macroHorizon: Scene = {
   duration: HORIZON_MS, rest: 0.9, height: 290,
   draw(g, w, h, u, th) {
-    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.save(); g.translate(8, STRIP); paintDots(g, w - 16, h - STRIP - 4, EXAMPLE, dayAt(u / ARRIVED, [30, 90, 182]), () => AIMS, [90, 182, 365], AIMS.wide, th); g.restore();
-    strip(g, w, th, u, HORIZON_MS, [[0, tg('A hundred prices start from today, each on its own path.')], [0.3, tg('A filled dot is inside the outer range, a hollow one outside.')], [ARRIVED, tg('After a year: this range aims to hold 80 of the 100.')]]);
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.save(); g.translate(8, STRIP); paintDots(g, w - 16, h - STRIP - 4, EXAMPLE, dayAt(u / ARRIVED, [30, 90, 182, 365]), () => AIMS, [182, 365, 547, 730], AIMS.wide, th); g.restore();
+    strip(g, w, th, u, HORIZON_MS, [[0, tg('A hundred prices start from today, each on its own path.')], [0.3, tg('A filled dot is inside the outer range, a hollow one outside.')], [ARRIVED, tg('After two years: this range aims to hold 80 of the 100.')]]);
   },
   describe(w, h, x, y) {
     switch (partIn(x - 8, y - STRIP, w - 16, h - STRIP - 4, EXAMPLE)) {
