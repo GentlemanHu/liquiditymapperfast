@@ -563,10 +563,9 @@ export class CvdPane {
       tab.dataset.view = id; tab.hidden = id === 'traders'; this.#viewTabs.set(id, tab);
       return tab;
     }));
-    // A phone's Tape is a tab of its own, whose row says its name instead (the stylesheet shows it there alone); its Flow tab keeps the other three
+    // A phone's Tape is a tab of its own, whose own row says its name (trades-view.ts), so this header is not shown there; its Flow tab keeps the other three
     // in sight (Karl, 2026-11-29: Sizes, as it was named, was in no menu he could find; 2026-12-23: By trader too, one tap away in every arrangement).
-    const phoneTitle = el('span', { class: 'cvd-phone-title', textContent: t('Tape'), ariaHidden: 'true' });
-    this.controls.append(name, phoneTitle, cells, this.#spanSelect, this.#gear, this.#helpFlow, this.#helpSizes, this.#helpTraders, this.#helpTrades, this.#readout);
+    this.controls.append(name, cells, this.#spanSelect, this.#gear, this.#helpFlow, this.#helpSizes, this.#helpTraders, this.#helpTrades, this.#readout);
     const splits: [TraderSplit, string, string][] = [
       ['sides', t('+PnL | −PnL'), t('Traders whose all-time profit is above zero, and those below')],
       ['pnl', t('PnL groups'), t('Eight groups by all-time profit, from the largest winners to the largest losers')],

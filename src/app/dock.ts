@@ -118,8 +118,9 @@ export const resolveTab = (wanted: DockTab, show: TabNeeds): DockTab => tabsFor(
  * or the pixels the person dragged it to. The result is a CSS length for `--dock-size`.
  */
 export const DEFAULT_SHARE: Readonly<Record<Axis, Readonly<Partial<Record<DockTab, number>>>>> = {
-  portrait: { depth: 0.38, oi: 0.38, delta: 0.38, ls: 0.34, stats: 0.3, script: 0.4 },
-  landscape: { book: 0.46, liq: 0.46, depth: 0.42, oi: 0.42, delta: 0.42, ls: 0.4, stats: 0.38, script: 0.42 },
+  // One height for every panel under the map, so that the plate and the row stand still from one to the next.
+  portrait: { depth: 0.38, oi: 0.38, delta: 0.38, ls: 0.38, stats: 0.38, script: 0.38 },
+  landscape: { book: 0.46, liq: 0.46, depth: 0.42, oi: 0.42, delta: 0.42, ls: 0.42, stats: 0.42, script: 0.42 },
 };
 /** The orientation of the phone arrangement the dock sizes for. */
 export const axisOf = (mode: LayoutMode): Axis => mode === 'phone-landscape' ? 'landscape' : 'portrait';

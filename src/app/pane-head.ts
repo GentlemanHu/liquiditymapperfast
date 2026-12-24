@@ -67,6 +67,8 @@ export type Row =
   | { kind: 'key'; label: string; tip?: string; text: string; press(anchor: HTMLElement): void; /** Opens a list or a panel (it wears the arrow). */ more?: boolean }
   /** Any of these: keys that are lit in their line's colour. */
   | { kind: 'any'; label: string; tip?: string; keys: readonly { id: string; label: string; color?: string; on: boolean; tip?: string }[]; toggle(id: string): void; reset?: () => void }
+  /** A control of the pane's own that no other kind is (a size typed or picked): moved into the row while the drawer is open, and back after. */
+  | { kind: 'own'; label: string; tip?: string; control: HTMLElement; changed?: boolean; reset?: () => void }
   | { kind: 'note'; text: string };
 
 export interface HeadSpec {
@@ -82,10 +84,10 @@ export interface HeadSpec {
   reading?(): Reading | null;
   /** The longest answers this pane gives, so that the slot is as wide as it can be beside every one of them. */
   widest?(): readonly string[];
+  /** What the settings key opens where that is a panel of the pane's own (the Scripts). */
+  press?(anchor: HTMLElement): void;
   /** A key of its own between the slot and the settings key (the Depth pane's lens). */
   key?: HTMLElement;
-  /** The settings opened or closed (a pane that measures something only then). */
-  opened?(open: boolean): void;
 }
 
 const helpOf = (spec: HeadSpec): HelpId => typeof spec.help === 'function' ? spec.help() : spec.help;
@@ -131,7 +133,7 @@ export const changedRows = (rows: readonly (Row | null)[]): Row[] => rows.filter
     : r.kind === 'list' ? r.base !== undefined && r.base !== r.select.value
       : r.kind === 'lever' ? r.base !== undefined && r.base !== r.on
         : r.kind === 'fader' ? r.base !== undefined && r.base !== r.value
-          : r.kind === 'any' ? r.reset !== undefined && r.keys.some(k => !k.on) : false));
+          : r.kind === 'any' ? r.reset !== undefined && r.keys.some(k => !k.on) : r.kind === 'own' ? r.reset !== undefined && r.changed === true : false));
 
 /** Choose `value` in a pane's own select, as a hand would: whatever listens to it hears it. */
 export function choose(select: HTMLSelectElement, value: string): void {
@@ -269,6 +271,8 @@ class Drawer {
   #watcher: Watcher | null = null;
   #size: ResizeObserver | null = null;
   #frame = 0;
+  /** The panes' own controls that stand in the rows now, each with the mark it left in its place. */
+  #lent: { control: HTMLElement; mark: Comment }[] = [];
   #stopMode: () => void;
 
   constructor(readonly head: PaneHead, readonly kind: DrawerKind, private readonly opener: HTMLElement, from: { help?: boolean } = {}) {
@@ -316,6 +320,14 @@ class Drawer {
     }
     this.root.classList.remove('aside');
     const foot = grip && grip.height > 0 ? grip.top : pane.top, over = foot - main.top;
+    // A pane that fills the area (the Tape) has no map over it: its settings come down from the row, over the list.
+    const fills = over < 60; this.root.classList.toggle('under', fills);
+    if (fills) {
+      const row = this.head.row.getBoundingClientRect(), low = main.bottom - row.bottom;
+      Object.assign(s, { left: '0', right: '0', top: `${row.bottom}px`, bottom: 'auto', width: 'auto', maxHeight: `${low}px` });
+      Object.assign(v, { left: `${main.left}px`, width: `${main.width}px`, top: `${row.bottom}px`, height: `${low}px` });
+      return;
+    }
     // A panel dragged tall leaves the map low: the drawer then takes the bar's room too rather than two rows of its own.
     Object.assign(s, { left: '0', right: '0', top: 'auto', width: 'auto', bottom: `${innerHeight - foot}px`, maxHeight: `${over >= 240 ? over : foot - 8}px` });
     Object.assign(v, { left: `${main.left}px`, width: `${main.width}px`, top: `${main.top}px`, height: `${over}px` });
@@ -329,12 +341,14 @@ class Drawer {
     const rows = this.head.spec.rows().filter((r): r is Row => r !== null);
     const shape = rows.map(r => `${r.kind}\u0001${r.kind === 'note' ? r.text : r.label}\u0001${r.kind === 'choice' ? r.options.map(o => `${o.label}${o.off ? '-' : ''}`).join('\u0003') : r.kind === 'any' ? r.keys.map(k => `${k.id}${k.label}`).join('\u0003') : ''}`).join('\u0002');
     if (shape !== this.#shape) {
-      this.#shape = shape; const built = rows.map(r => this.#row(r));
+      this.#shape = shape; this.#giveBack(); const built = rows.map(r => this.#row(r));
       this.#sync = built.map(b => b.sync); this.#body.replaceChildren(...built.map(b => b.root));
     }
     rows.forEach((row, i) => this.#sync[i]!(row));
     setHidden(this.#reset, !changedRows(rows).length);
   }
+
+  #giveBack(): void { for (const { control, mark } of this.#lent) mark.replaceWith(control); this.#lent = []; }
 
   /** One row of the settings, and how it shows a change made anywhere. */
   #row(first: Row): { root: HTMLElement; sync: (row: Row) => void } {
@@ -348,6 +362,11 @@ class Drawer {
       return { root: el('label', { class: 'ph-set', ...tip }, label, el('span', { class: 'switch' }, box, el('i'))), sync: r => { row = r as typeof first; box.checked = row.on; } };
     }
     const root = el('div', { class: 'ph-set', ...tip }, label);
+    if (first.kind === 'own') {
+      const mark = document.createComment(''); first.control.replaceWith(mark); this.#lent.push({ control: first.control, mark }); root.append(first.control);
+      root.addEventListener('change', changed);
+      return { root, sync: none };
+    }
     if (first.kind === 'choice') {
       let row = first; const face = this.head.face, slot = new SlotKeys(first.label, v => { row.set(v); changed(); });
       slot.sync(first.options, first.value); root.append(slot.root);
@@ -425,7 +444,7 @@ class Drawer {
     this.#size?.disconnect(); this.#stopMode();
     if (this.#watcher) { this.#watcher.onclose = null; this.#watcher.destroy(); this.#watcher = null; }
     document.removeEventListener('pointerdown', this.#outside, true); document.removeEventListener('keydown', this.#keys, true);
-    closePanel(); this.root.remove(); this.#veil.remove();
+    this.#giveBack(); closePanel(); this.root.remove(); this.#veil.remove();
     this.head.closed(); if (back && this.opener.isConnected) this.opener.focus({ preventScroll: true });
   }
 }
@@ -434,7 +453,7 @@ function reset(row: Row): void {
   else if (row.kind === 'list' && row.base !== undefined) choose(row.select, row.base);
   else if (row.kind === 'lever' && row.base !== undefined) row.set(row.base);
   else if (row.kind === 'fader' && row.base !== undefined) { row.set(row.base); row.done?.(row.base); }
-  else if (row.kind === 'any') row.reset?.();
+  else if (row.kind === 'any' || row.kind === 'own') row.reset?.();
 }
 
 /* ---- the row --------------------------------------------------------------------------------------------------------------------------------- */
@@ -457,7 +476,7 @@ export class PaneHead {
   /** The row, in the pane under its (desktop's) header. */
   readonly row = el('div', { class: 'pane-head ph-row' });
   readonly answer: HTMLElement;
-  readonly settings = el('button', { type: 'button', class: 'ph-key ph-settings', ariaLabel: t('Settings'), ariaHasPopup: 'dialog', ariaExpanded: 'false', tip: t('Settings'), onclick: () => this.toggle('settings', this.settings) });
+  readonly settings = el('button', { type: 'button', class: 'ph-key ph-settings', ariaLabel: t('Settings'), ariaHasPopup: 'dialog', ariaExpanded: 'false', tip: t('Settings'), onclick: () => { if (this.spec.press) this.spec.press(this.settings); else this.toggle('settings', this.settings); } });
   readonly #lead = el('span', { class: 'ph-lead' }, el('b'));
   readonly #rest = el('span', { class: 'ph-rest' });
   readonly #slot: SlotKeys | null;
@@ -516,11 +535,9 @@ export class PaneHead {
     drawer?.close(false); closePanel(); closeSheet();
     drawer = new Drawer(this, kind, opener, from);
     for (const [key, on] of [[this.settings, kind !== 'reading'], [this.answer, kind === 'reading']] as const) { key.classList.toggle('open', on); if (key instanceof HTMLButtonElement) key.ariaExpanded = String(on); }
-    this.spec.opened?.(true);
   }
   closed(): void {
     for (const key of [this.settings, this.answer]) { key.classList.remove('open'); if (key instanceof HTMLButtonElement) key.ariaExpanded = 'false'; }
-    this.spec.opened?.(false);
   }
 
   /** Another width, face or look: the row is fitted again. The one place that reads styles. */

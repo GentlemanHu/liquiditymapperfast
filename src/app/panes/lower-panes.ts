@@ -42,7 +42,7 @@ import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
 import { PaneHead, ROW, byDefault, leverOf, rowOf, type Reading, type Row } from '../pane-head.ts';
-import { depthAnswer, depthWidest, tableReading, takersTimes, takersWidest, whoAnswer, whoReading, whoWidest } from '../pane-answers.ts';
+import { depthAnswer, depthWidest, evenly, leading, tableReading, takersTimes, takersWidest, toneOf, whoAnswer, whoReading, whoWidest } from '../pane-answers.ts';
 import { filledColumns, gapText, liqGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { BandLayer, LitPainter, bandUnder, depthLook, paneLit, type LitBand } from './depth-look.ts';
 import { depthZoneOn, ringOf, stripeRing, zoneAfter, type DepthZone } from '../depth-zone.ts';
@@ -2270,21 +2270,27 @@ export class LtPane extends TimePane {
     this.#tableBox.type = 'checkbox'; this.#tableBox.checked = store.state.ltTable; this.#tableBox.onchange = () => store.set({ ltTable: this.#tableBox.checked });
     table.append(this.#tableBox, t('Table')); group.append(table);
     this.#sync.push(() => { this.#tableBox.checked = this.store.state.ltTable; });
-    // On a phone the half-life is a row of chips, one tap to each (Karl, 2026-10-26: a menu is a long way to the one wanted), and the rest
-    // of the controls wait behind the key at the row's end. The select stays, in the sheet, for the half-lives with no chip.
-    const chips = el('div', { class: 'ctl lt-halves', role: 'group', ariaLabel: t('Half-life') }, el('span', { class: 'cap', textContent: `${t('Half-life')} · bp` }));
-    const seg = el('div', { class: 'seg' });
-    for (const bp of LT_HALF_LIVES) {
-      const chip = el('button', { type: 'button', textContent: String(bp), onclick: () => patch({ halfLifeBp: bp }) });
-      chip.dataset.bp = String(bp);
-      // Chips for the half-lives that are used; another one shows only while it is the one chosen.
-      if (!LT_CHIPS.includes(bp)) chip.classList.add('far');
-      seg.append(chip);
-    }
-    chips.append(seg); this.head.append(chips);
-    this.#sync.push(() => { for (const chip of seg.children) { const on = Number((chip as HTMLElement).dataset.bp) === lt().halfLifeBp; chip.classList.toggle('on', on); chip.setAttribute('aria-pressed', String(on)); } });
     addTune(this.head, [this.#venues.root, half, min, max, viewChoice, avg, bell, table], t('Liquidity Tracker'), { fold: true });
+    const own = (wrap: HTMLElement): HTMLElement => wrap.querySelector<HTMLElement>('.size-ctl')!, pick = (wrap: HTMLElement): HTMLSelectElement => wrap.querySelector('select')!, d = byDefault();
+    this.#phone = new PaneHead(this.root, this.head, {
+      name: t('Liquidity Tracker'), help: 'ltPane', widest: () => [t('Bids {value}', { value: '1.29×' }), t('Asks {value}', { value: '1.29×' })],
+      // One tap to each half-life (the owner's wish of 2026-10-26: a menu is a long way to the one wanted): the ones used, and the one chosen.
+      slot: { label: t('Half-life'), options: () => LT_HALF_LIVES.filter(bp => LT_CHIPS.includes(bp) || bp === lt().halfLifeBp).map(bp => ({ value: String(bp), label: String(bp), tip: `${bp} bp` })), value: () => String(lt().halfLifeBp), set: v => patch({ halfLifeBp: Number(v) }) },
+      rows: () => [
+        ...this.#venues.rows(),
+        rowOf(pick(half), t('Half-life'), String(d.lt.halfLifeBp)),
+        { kind: 'own', label: t('Min'), control: own(min), changed: lt().minUsd !== d.lt.minUsd, reset: () => patch({ minUsd: d.lt.minUsd }) },
+        { kind: 'own', label: t('Max'), control: own(max), changed: lt().maxUsd !== d.lt.maxUsd, reset: () => patch({ maxUsd: d.lt.maxUsd }) },
+        rowOf(pick(viewChoice), t('View'), d.lt.view),
+        leverOf(box, t('Per level'), d.lt.average), leverOf(bellBox, t('Sound')), leverOf(this.#tableBox, t('Table'), d.ltTable),
+      ],
+      reading: () => this.#reading?.() ?? null,
+    });
+    this.#sync.push(() => this.#phone.sync());
   }
+  /** Its row and drawer on a phone, where it stands under the map without a tab of its own (pane-head.ts), and the figures behind what the row says. */
+  readonly #phone: PaneHead;
+  #reading: (() => Reading) | null = null;
   /** Recompute on the next draw and reflect persisted settings in the controls. */
   refresh(): void { this.#key = ''; for (const sync of this.#sync) sync(); this.invalidate(); this.rangeStale(); }
   /** The units the title's tip was written in (it names them). */
@@ -2325,7 +2331,7 @@ export class LtPane extends TimePane {
     const ids = bookIds(state);
     const emptyScope = bookEmptyMessage(state);
     // Nothing to add up: the reason on the pane, and no figures in the header from the books counted before.
-    if (emptyScope) { this.#publish(null); setText(this.head.querySelector('.readout'), ''); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(emptyScope, 12, ph / 2); return; }
+    if (emptyScope) { this.#reading = null; this.#phone.nothing(); this.#publish(null); setText(this.head.querySelector('.readout'), ''); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(emptyScope, 12, ph / 2); return; }
     const t0 = Math.floor(v.t0 / MINUTE) * MINUTE, t1 = Math.ceil(v.t1 / MINUTE) * MINUTE;
     // Where the trackers come from: the lane (the tracker alone, asked for by this pane: lt-lane.ts) where the source has one and no size filter is
     // set; the recorded columns (the books the map is drawn from, which a size filter needs, and which the browser engine has at hand) otherwise.
@@ -2344,7 +2350,7 @@ export class LtPane extends TimePane {
       void this.hub.lt(asked, t0, t1, params, useLane, parts).then(r => { if (!(useLane && !lane.holds && this.#series)) this.#series = { ...r, stepMs: r.stepMs ?? this.hub.columnStepMs, ids: asked, asked: settings, answeredAt: Date.now() }; this.#busy = false; this.invalidate(); }, () => { this.#busy = false; });
     }
     const s = this.#series, readout = this.head.querySelector('.readout')!;
-    if (!s || !s.times.length) { this.#publish(null); ctx.fillStyle = p.muted; ctx.fillText(t('Liquidity tracker is collecting…'), 12, ph / 2); setText(readout, ''); return; }
+    if (!s || !s.times.length) { this.#reading = null; this.#phone.nothing(); this.#publish(null); ctx.fillStyle = p.muted; ctx.fillText(t('Liquidity tracker is collecting…'), 12, ph / 2); setText(readout, ''); return; }
     let n = s.times.length;
     // In a replay only the windows that had ended by its moment: one under way then is the mean of samples taken after it.
     if (replaying()) n = shownBy(s.times, s.stepMs, pageNow());
@@ -2452,6 +2458,17 @@ export class LtPane extends TimePane {
     const larger = r?.lead ? ` <b class="${r.lead > 0 ? 'bid' : 'ask'}">${r.lead > 0 ? t('bids') : t('asks')} ${ratioFigure(r.ratio)}</b>` : '';
     // ≈: part of the line was worked out from the minutes' average books (a size filter, or minutes recorded before the tracker was kept: see the help).
     setHtml(readout, `${s.estimated ? '≈ ' : ''}${t('Bid')} <b class="bid">${amountText(b, coins)}</b> ${t('Ask')} <b class="ask">${amountText(a, coins)}</b>${unit} Δ <b${leanClass(b - a)}>${signedText(b - a)}</b> ${t('imb')} <b${leanClass(imb)}>${imb > 0 ? '+' : imb < 0 ? '−' : ''}${Math.abs(imb)}%</b>${larger} · ${tn(s.ids.length, '{n} venue', '{n} venues')}`);
+    if (isPhone()) {
+      const lead = leading(b, a), when = clock(s.times[at]!, true), window = at;
+      this.#phone.say({ lead: !lead || !lead.lead ? evenly() : lead.lead > 0 ? { text: t('Bids {value}', { value: lead.text }), tone: 'bid' } : { text: t('Asks {value}', { value: lead.text }), tone: 'ask' },
+        rest: [{ text: `LT ${lt.halfLifeBp} bp` }, { text: t('Bids {value}', { value: amountText(b, coins) }) }, { text: t('Asks {value}', { value: amountText(a, coins) }) }], at: state.hover && at < n - 1 ? when : null });
+      this.#reading = () => {
+        const whole = { name: t('Total'), cells: [{ text: amountText(b, coins), tone: 'bid' as const }, { text: amountText(a, coins), tone: 'ask' as const }, { text: `${imb > 0 ? '+' : imb < 0 ? '−' : ''}${Math.abs(imb)}%`, tone: toneOf(imb) }] };
+        if (!s.parts || s.ids.length < 2) return { when, cols: [t('Bid'), t('Ask'), t('imb')], rows: [whole] };
+        const order = ltRank(s.parts, s.times.length, s.ids.length, n), from = inCoin ? { times: s.times, bid: bidS, ask: askS, parts: inCoin.value.parts ?? s.parts } : s;
+        return tableReading(ltHeads(s.parts), ltTableRows(ltRowsAt(from, bookNames(s.ids, state.markets), order, window, 12), p), when, whole);
+      };
+    }
     // The card reads the windows shown too: in a replay, never one under way at its moment or after it (the mask covers pixels, not the card).
     const over = state.hover && this.pointer ? readAt(slotAt(s.times.subarray(0, n), step, state.hover.t), state.hover.t, n - 1, s.times[n - 1]) : -1;
     if (over >= 0 && state.hover && state.hover.t >= s.times[over]! + step) this.cursorT = s.times[over]! + step / 2;

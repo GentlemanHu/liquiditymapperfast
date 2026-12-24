@@ -4,7 +4,7 @@
  * The designs' own looks come from the page's buttons (`button`, `button.on`), which the keys here are; this file gives them their places and sizes.
  */
 .ph-row, .ph-name, .ph-scope { display: none; }
-html[data-layout^="phone"] .pane.phoned > .pane-head:not(.ph-row) { display: none; }
+html[data-layout^="phone"] .pane.phoned > .pane-head:not(.ph-row), html[data-layout^="phone"] .pane.cvd[data-view="trades"] > .pane-head, html[data-layout^="phone"] .trades.phoned > .trades-bar { display: none; }
 
 /* ---- the plate -------------------------------------------------------------------------------------------------------------------------- */
 html[data-layout="phone"] main:not([data-tab="map"]) > .dock-grip { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); gap: 8px; padding: 0 var(--ph-edge); }
@@ -16,7 +16,8 @@ html[data-layout="phone"] .dock-grip .ph-scope.at { color: var(--text); font-wei
 html[data-layout="phone"] .dock-grip i { justify-self: center; }
 
 /* ---- the row ---------------------------------------------------------------------------------------------------------------------------- */
-html[data-layout^="phone"] .pane > .pane-head.ph-row { display: flex; flex-flow: row nowrap; flex: none; align-items: stretch; gap: 8px; box-sizing: border-box; height: 44px; min-height: 44px; margin: 0; padding: 2px var(--ph-edge); border: 0; box-shadow: inset 0 -1px 0 var(--line); touch-action: none; }
+/* As heavy as the flow column's rules for its own header, which is over this row on the Tape's list. */
+html[data-layout^="phone"] .pane .pane-head.ph-row { display: flex; flex-flow: row nowrap; flex: none; align-items: stretch; gap: 8px; box-sizing: border-box; height: 44px; min-height: 44px; margin: 0; padding: 2px var(--ph-edge); border: 0; box-shadow: inset 0 -1px 0 var(--line); touch-action: none; }
 html[data-layout^="phone"] .pane-head.ph-row > .ph-answer { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text); text-align: left; text-shadow: none; touch-action: none; cursor: default; overflow: hidden; }
 html[data-layout^="phone"] .pane-head.ph-row > button.ph-answer { cursor: pointer; }
 html[data-layout^="phone"] .pane-head.ph-row > button.ph-answer:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
@@ -69,6 +70,8 @@ html[data-layout^="phone"] :is(.ph-row, .ph-drawer) button.ph-pick { display: fl
 .ph-veil { position: fixed; z-index: 54; background: rgba(8, 10, 14, .3); animation: ph-fade .16s; }
 .sheet.ph-drawer { z-index: 55; box-sizing: border-box; max-width: 640px; margin: 0 0 0 auto; padding: 0; border-width: 1px 0 0; border-radius: var(--radius) var(--radius) 0 0; box-shadow: 0 -6px 18px var(--shadow, rgba(0, 0, 0, .3)); transform: none; transition: none; outline: none; animation: ph-rise .2s cubic-bezier(.2, .85, .2, 1); }
 .sheet.ph-drawer.aside { border-width: 1px 1px 0 1px; border-radius: var(--radius) 0 0 0; animation-name: ph-in; }
+.sheet.ph-drawer.under { border-width: 0 0 1px; border-radius: 0 0 var(--radius) var(--radius); box-shadow: 0 6px 18px var(--shadow, rgba(0, 0, 0, .3)); animation-name: ph-fall; }
+@keyframes ph-fall { from { transform: translateY(-14px); opacity: 0; } }
 @keyframes ph-rise { from { transform: translateY(22px); opacity: 0; } }
 @keyframes ph-in { from { transform: translateX(22px); opacity: 0; } }
 @keyframes ph-fade { from { opacity: 0; } }
@@ -86,6 +89,10 @@ html[data-layout^="phone"] .ph-top > button.help { font-size: 0; line-height: 0;
 label.ph-set { cursor: pointer; }
 .ph-label { flex: 0 1 auto; min-width: 0; font-size: 14px; line-height: 17px; color: var(--text); }
 .ph-set > .switch { flex: none; }
+html[data-layout^="phone"] .ph-set > .size-ctl { flex: none; width: 168px; }
+html[data-layout^="phone"] .ph-set > .size-ctl .size-value { flex: 1 1 0; width: auto; height: 40px; min-height: 40px; padding: 0 10px; font-size: 16px; }
+html[data-layout^="phone"] .ph-set > .size-ctl .size-menu { width: 40px; height: 40px; min-height: 40px; font-size: 16px; }
+html[data-layout^="phone"]:not([data-frame="bevel"]) .ph-set > .size-ctl::after { right: 14px; }
 .ph-fader { display: flex; align-items: center; gap: 10px; flex: 0 1 220px; min-width: 0; }
 .ph-fader input { flex: 1 1 0; min-width: 0; height: 40px; margin: 0; }
 .ph-value { flex: none; min-width: 34px; text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
