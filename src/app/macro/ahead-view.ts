@@ -76,8 +76,8 @@ export class AheadView implements ChartGuest {
   /** The page draws again: the chart keeps its room after today while something drawn can speak of it, or soon will. */
   refresh(): void {
     const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, least = this.horizon?.least ?? 0, spare = least ? page.chart.endRoom : 0; if (to === this.ahead && least === this.least && spare === this.spare) return;
-    // Where the chart stood at one of its spans it stands at it still, with the other room; at once where it is only the words at its end that came or went.
-    const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least; this.ahead = to; this.least = least; this.spare = spare; if (was) page.span(was, same ? 0 : undefined);
+    // Where the chart stood at one of its spans it stands at it still, with the other room; at once where it is only the words at its end that came or went, and while the course has the chart: the stretch it gives back at its end is not to be carried off again.
+    const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least; this.ahead = to; this.least = least; this.spare = spare; if (was) page.span(was, same || page.course.running ? 0 : undefined);
   }
   quiet(): void { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#say(); }
   /** Escape: the price supposed goes. */

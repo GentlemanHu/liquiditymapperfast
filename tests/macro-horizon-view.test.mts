@@ -40,7 +40,7 @@ async function withPage(answer: () => { status: number; body: unknown }, run: ()
   const pg = new FakePage(), done = pg.install(), proto = FakeElement.prototype as unknown as Record<string, unknown>, g = globalThis as Record<string, unknown>, window = g.window as Record<string, unknown>, had = new Map<string, unknown>(), put = (name: string, v: unknown): void => { had.set(name, g[name]); g[name] = v; };
   proto.getContext = () => new Proxy({}, { get: (_, k) => k === 'measureText' ? (s: string) => ({ width: s.length * 6 }) : () => ({}), set: () => true }); const media = (q: string): object => ({ matches: q.includes('reduce') || (slim && q.includes('coarse')), addEventListener() {}, removeEventListener() {} });
   put('matchMedia', window.matchMedia = media); put('cancelAnimationFrame', clearTimeout); put('innerWidth', slim ? 390 : 1600); put('innerHeight', slim ? 844 : 900); put('screen', {}); window.addEventListener = window.removeEventListener = () => {}; startDevice();
-  put('fetch', async () => { const a = answer(); return new Response(JSON.stringify(a.body), { status: a.status, headers: { 'content-type': 'application/json' } }); });
+  put('Path2D', class { moveTo() {} lineTo() {} closePath() {} addPath() {} }); put('fetch', async () => { const a = answer(); return new Response(JSON.stringify(a.body), { status: a.status, headers: { 'content-type': 'application/json' } }); });
   try { await run(); } finally { proto.getContext = undefined; for (const [name, v] of had) g[name] = v; done(); }
 }
 const settled = async (): Promise<void> => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)); };
@@ -90,6 +90,10 @@ test('it speaks of today alone, in dollars, and of Bitcoin', () => withPage(good
   page.asOf = null; page.chart.flat = 1; view.refresh(); assert.equal(view.drawn, null); assert.match(row.textContent, /Horizon is drawn in dollars only/); page.chart.flat = 0; view.refresh(); assert.ok(view.drawn);
   page.coin = 'ETH'; view.refresh(); assert.equal(view.offered, false); assert.equal(view.on, false); assert.equal(view.said, null); assert.equal(row.hidden, true); assert.equal(view.least, 0);
 }));
+test('it is painted where its days are in view, and never on the course’s plain chart', () => withPage(good, async () => {
+  const { view, page } = stand(); view.set(true); await settled(); let strokes = 0; const g = new Proxy({}, { get: (_, k) => k === 'measureText' ? (s: string) => ({ width: s.length * 6 }) : () => { strokes++; return {}; }, set: () => true }), v = page.chart.view, room = { view: v, w: 1000, h: 400, axisX: 1000, axisW: 60, days: page.days, p: PALETTES.daylight, narrow: false };
+  const painted = (r: object = room): boolean => { strokes = 0; view.behind(g as never, r as never); return strokes > 0; }; assert.ok(painted()); assert.ok(!painted({ ...room, view: new MacroView({ t0: END - 900 * DAY, t1: END - 30 * DAY, p0: 100, p1: 10_000 }) })); page.chart.plain = true; assert.ok(!painted()); page.chart.plain = false; assert.ok(painted());
+}));
 test('too little to go on: no fan and no room for one, and the row says so; a service without one says that', () => withPage(() => ({ status: 200, body: raw({ trust: 'none', ...none }) }), async () => {
   const { view, row } = stand(); view.set(true); await settled(); assert.ok(view.file); assert.equal(view.drawn, null); assert.equal(view.least, 0); assert.match(row.textContent, /No Horizon today: too little to go on/); view.lookAhead();
 }).then(() => withPage(() => ({ status: 404, body: null }), async () => { const { view, row } = stand(); view.set(true); await settled(); assert.equal(view.state, 'absent'); assert.equal(view.least, 0); assert.match(row.textContent, /has no Horizon yet/); })));
@@ -120,9 +124,10 @@ test('the room right of today: a year and the words at its end beside, at every 
   const after = (span: number, guest: object | null): number => MacroChart.prototype.after.call({ guest, plotW: 1000 } as never, span * DAY) / DAY; assert.equal(after(1000, null), 60); assert.equal(after(1000, { ahead: 500 }), 140); assert.equal(after(1000, { ahead: 500, least: 0 }), 140); assert.ok(Math.abs(after(1000, { ahead: 0, least: YEAR, spare: 12 }) - (YEAR + 1365 * 0.012)) < 1e-9); assert.equal(after(9000, { ahead: 500, least: YEAR, spare: 12 }), 540, 'more where the share asks for more');
 });
 test('the chart asks one guest for all of it, and one without Horizon has none of it', () => {
-  const page = { asOf: null, mapped: false, maps: false, days: { n: 9 }, chart: { endRoom: 12 }, spanNow: () => 'all', span: (...q: unknown[]) => { stood.push(q); } }, stood: unknown[][] = [], compass = { on: false }, seen: unknown[] = [], horizon = { least: YEAR, reach: () => ({ lo: 1, hi: 2 }), heed: (...q: unknown[]) => { seen.push(q); } };
+  const page = { asOf: null, mapped: false, maps: false, days: { n: 9 }, chart: { endRoom: 12 }, spanNow: () => 'all', span: (...q: unknown[]) => { stood.push(q); }, course: { running: false } }, stood: unknown[][] = [], compass = { on: false }, seen: unknown[] = [], horizon = { least: YEAR, reach: () => ({ lo: 1, hi: 2 }), heed: (...q: unknown[]) => { seen.push(q); } };
   const plain = new AheadView(page as never, compass as never, {} as never); plain.refresh(); assert.equal(plain.least, 0); assert.equal(plain.reach(0, 1), null); const with_ = new AheadView(page as never, compass as never, {} as never, horizon as never); stood.length = 0; with_.refresh(); assert.equal(with_.least, YEAR); assert.equal(with_.spare, 12); assert.equal(with_.ahead, 0); with_.refresh(); assert.deepEqual(stood, [['all', undefined]], 'where the chart stood it stands still, with the other room');
   page.chart.endRoom = 20; with_.refresh(); assert.equal(with_.spare, 20); assert.deepEqual(stood[1], ['all', 0], 'the coins’ column came: its words have their room at once'); assert.deepEqual(with_.reach(0, 1), { lo: 1, hi: 2 });
+  page.course.running = true; horizon.least = 0; with_.refresh(); assert.deepEqual(stood[2], ['all', 0], 'the course gives back the stretch it was opened from: nothing is on its way to another one then');
 });
 
 /** Everything a box says: its words and what it says to a reader of the screen. */
