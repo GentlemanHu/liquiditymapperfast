@@ -19,9 +19,10 @@ const POSITIONS = 'the PnL positions on the chart';
 /** A membership with no Plus (no key), as the presentation reads it. */
 const nobody = { state: 'none' as const, until: null, why: '', unverified: false, pass: () => null, subscribe: () => () => {} };
 
-function sheet(tiers: boolean, member: object = nobody, at?: string): { page: FakePage; done: () => void } {
+/** `view`: the one on the screen as the sheet is opened. */
+function sheet(tiers: boolean, member: object = nobody, at?: string, view: 'live' | 'macro' = 'live'): { page: FakePage; done: () => void } {
   setPlusTiersForTests(tiers);
-  const page = new FakePage(), done = page.install(), saved = globalThis.fetch;
+  const page = new FakePage(), done = page.install(), saved = globalThis.fetch; document.documentElement.dataset.view = view;
   globalThis.fetch = (async () => new Response('null', { status: 404 })) as typeof fetch;
   const opener = new FakeElement('BUTTON'); page.body.append(opener);
   openSheet(opener as unknown as HTMLElement, member as never, at);
@@ -51,7 +52,7 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
     assert.equal(body.querySelector('.px-sub')!.textContent, `The whole BTC liquidation-level history, trader groups side by side, and ${POSITIONS}.`);
     // What Plus adds: the history (without Plus, the last 7 days), groups side by side, the positions, the trade history, and self-healing local history; stops and take profits are free now.
     const ids = body.querySelectorAll('.px-feat h2').map(h => h.id);
-    assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions', 'px-f-trades', 'px-f-compass', ...(horizonInPlus() ? ['px-f-horizon'] : []), 'px-f-heal']);
+    assert.deepEqual(ids, ['px-f-history', 'px-f-groups', 'px-f-positions', 'px-f-trades', 'px-f-heal', 'px-f-compass', ...(horizonInPlus() ? ['px-f-horizon'] : [])]);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Without Plus, today and the previous 7 UTC days\./);
     assert.match(body.querySelector('#px-f-history')!.parentElement!.textContent, /Views wider than 120 days, read as four-hour rows, are part of Plus too\./);
     assert.match(body.querySelector('#px-f-positions')!.parentElement!.textContent, /On a computer, the chart shows the BTC positions of traders in profit or at a loss, at entry price and opening time: each dot is a position still open when its day ended\. Under the chart, their new positions, per 6 hours\. All as of the recorded snapshots\./);
@@ -89,6 +90,25 @@ test('Plus and Pro are two sides of one sheet under a switch: one side at a time
     // "Everything in Plus is included" turns it back.
     proSide.querySelector('.px-incl')!.click(); assert.equal(plusSide.hidden, false); assert.equal(page.body.querySelector('.px-access .px-amount')!.textContent, '$10 a month');
   } finally { done(); }
+});
+
+test('each side is parted by the view its things are found in: every part under that view\'s name, the view on the screen first, and the demo of the levels in the Live view\'s', () => {
+  const parts = (page: FakePage, side: string): string[][] => page.body.querySelector(`#px-side-${side}`)!.querySelectorAll('.px-part').map(p => [p.querySelector('.px-part-head h2')!.textContent, ...p.querySelectorAll('.px-feat h2').map(h => h.id)]);
+  const now = ['In the Live view', 'px-f-history', 'px-f-groups', 'px-f-positions', 'px-f-trades', 'px-f-heal'], long = ['In the Macro view', 'px-f-compass', ...(horizonInPlus() ? [HORIZON_SECTION] : [])];
+  const hour = ['In the Live view', PRO_SECTIONS.skiron, PRO_SECTIONS.argus], either = ['In both views', PRO_SECTIONS.stripe, PRO_SECTIONS.data], year = horizonInPlus() ? [] : [['In the Macro view', HORIZON_SECTION]];
+  for (const view of ['live', 'macro'] as const) {
+    const { page, done } = sheet(true, nobody, undefined, view);
+    try {
+      assert.deepEqual(parts(page, 'plus'), view === 'macro' ? [long, now] : [now, long], view); assert.deepEqual(parts(page, 'pro'), view === 'macro' ? [...year, either, hour] : [hour, either, ...year], view);
+      const all = page.body.querySelectorAll('.px-part'), ids = page.body.querySelectorAll('.px-part-head h2').map(h => h.id); assert.equal(new Set(ids).size, ids.length); assert.deepEqual(all.map(p => p.getAttribute('aria-labelledby')), ids);
+      for (const h of page.body.querySelectorAll('.px-part .px-feat h2')) assert.equal(h.getAttribute('aria-level'), '3', 'under its part\'s name');
+      const demo = page.body.querySelector('.px-stage')!.parentElement!; assert.equal(demo.querySelector('.px-part-head h2')!.textContent, 'In the Live view');
+      // Under its part's name no section says again where it is.
+      for (const p of all) for (const s of p.querySelectorAll('.px-feat p')) assert.doesNotMatch(s.textContent, /^In the (Live|Macro) view/);
+    } finally { done(); }
+  }
+  // The name stays at the top while its part scrolls by.
+  assert.match(read('src/app/plus/present.css'), /\.px-part-head \{ position: sticky; top: 0;/);
 });
 
 test('a lock on what Pro adds opens the sheet on that side; a member of Plus is not asked to log in there, one of Pro is told it is on', () => {

@@ -5,6 +5,7 @@ import { t } from '../i18n.ts';
 import type { HealMember } from '../archive/heal-member.ts';
 import { PLUS_NAME, PRO_NAME } from './name.ts';
 import { PLUS_ENT, PRO_ENT, PRO_SECTIONS, horizonEnt, plusTiers } from './config.ts';
+import { inMacro, knobMark, whereName, type Where } from './where.ts';
 import { plus, plusEnt, type Plus, type PlusState } from './pass.ts';
 import { cannotHere, keyEntry, maskKey, offlineText, onText, plusDate, type KeyEntry } from './key.ts';
 import { onPatreon, patreonBox, patreonNow } from './patreon.ts';
@@ -359,17 +360,32 @@ function healMiniVisual(on: boolean, busy: boolean): SVGSVGElement {
   return s;
 }
 
-/** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
+/**
+ * What the plan has opened in this browser, a line each under the line that says it is on, by the view it is found in and that of the view on the screen
+ * first; on a phone a button each (`PlusDoors`), where Argus's warnings and its news share a door: they are in one panel.
+ */
 const havingList = (close: () => void, open: PlusDoors | null, ent: number): HTMLElement => {
-  // A member of Pro reads what Pro adds first; Argus's warnings and its news are in one panel, so they share a door.
-  const horizon = ent >= horizonEnt(), pro = ent >= PRO_ENT ? ['Skiron', t('Argus warnings'), t('Argus news'), t('Recorded data to download')] : [];
-  if (!open) return el('ul', { class: 'pp-list' }, ...[...pro, t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), ...(horizon ? [t('Horizon, in the Macro view')] : []), t('Self-healing local history')].map(name => el('li', { textContent: name })));
+  const horizon = ent >= horizonEnt(), pro = ent >= PRO_ENT, first = <T>(on: boolean, ...rows: T[]): T[] => on ? rows : [];
+  const line = (name: string): HTMLElement => el('li', { textContent: name });
   const door = (id: string, name: string, go: () => void): HTMLElement => {
     const b = el('button', { type: 'button', class: 'pp-door', onclick: () => { close(); go(); } }, el('span', { textContent: name }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     b.dataset.focus = id;
     return el('li', {}, b);
   };
-  return el('ul', { class: 'pp-list pp-doors' }, ...(pro.length ? [door('door-skiron', 'Skiron', open.skiron), door('door-argus', 'Argus', open.argus), door('door-data', t('Recorded data to download'), open.data)] : []), door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass), ...(horizon ? [door('door-horizon', t('Horizon, in the Macro view'), open.horizon)] : []));
+  const rows: Record<Where, HTMLElement[]> = open ? {
+    live: [...first(pro, door('door-skiron', 'Skiron', open.skiron), door('door-argus', 'Argus', open.argus)), door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades)],
+    both: first(pro, door('door-data', t('Recorded data to download'), open.data)),
+    macro: [door('door-compass', t('Compass'), open.compass), ...first(horizon, door('door-horizon', t('Horizon'), open.horizon))],
+  } : {
+    live: [...first(pro, 'Skiron', t('Argus warnings')), t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Self-healing local history')].map(line),
+    both: first(pro, t('Argus news'), t('Recorded data to download')).map(line),
+    macro: [t('Compass'), ...first(horizon, t('Horizon'))].map(line),
+  };
+  const group = (where: Where): HTMLElement[] => {
+    if (!rows[where].length) return []; const mark = el('span', { class: 'pp-in-mark', ariaHidden: 'true' }); mark.innerHTML = knobMark(where);
+    const list = el('ul', { class: open ? 'pp-rows pp-doors' : 'pp-rows', ariaLabel: whereName(where) }, ...rows[where]); return [el('p', { class: 'pp-in' }, mark, el('span', { textContent: whereName(where) })), list];
+  };
+  return el('div', { class: 'pp-list' }, ...(inMacro() ? ['macro', 'both', 'live'] as const : ['live', 'both', 'macro'] as const).flatMap(group));
 };
 
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */

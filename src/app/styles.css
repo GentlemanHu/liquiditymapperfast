@@ -1178,11 +1178,16 @@ button.author-link.plus-tile { align-items: flex-start; height: auto; background
 .pp-status.ok .pp-mark { color: var(--ui); }
 /* What a member has, a line each; and Remove, last and quiet. */
 .pp-body .pt-status.ok { font-weight: 650; }
-.pp-list { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 4px; padding: 0 0 0 23px; list-style: none; }
+.pp-list { display: flex; flex-direction: column; margin: -2px 0 4px; }
+/* Each view's own under its name, with the view knob turned there (plus/where.ts). */
+.pp-in { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.pp-in:first-child { margin-top: 0; }
+.pp-in-mark { flex: none; display: block; width: 23px; height: 18px; } .pp-in-mark svg { display: block; width: 100%; height: 100%; }
+.pp-rows { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0 0 0 29px; list-style: none; }
 /* On a phone each line opens its feature (plus/panel.ts `plusDoors`). */
-.pp-list.pp-doors { gap: 0; margin: 0; padding: 0; }
+.pp-rows.pp-doors { gap: 0; padding: 0; }
 .pp-door { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 46px; padding: 0 12px; text-align: left; }
-.pp-list.pp-doors > li + li { margin-top: 8px; }
+.pp-rows.pp-doors > li + li { margin-top: 8px; }
 .pp-quiet { justify-content: center; }
 .pp-body .pp-quiet > .pp-small { border-color: transparent; border-image: none; background: none !important; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .pp-body .pp-quiet > .pp-small:hover { color: var(--text); }

@@ -179,6 +179,7 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
     its answer means, the form and its styles (one file the app and the page both load).
   - `sheet-entry.ts` (what the page fetches on demand: the styles, the demo and `sheet.ts`), `sheet.ts`, `sheet.css`: the presentation
     sheet; `present.ts` and `present.css`: the parts the Plus page shares (the hero, the feature sections, what stays free).
+  - `where.ts`: which view a feature is found in, its name and its small knob (kept apart so that the page can read it without the presentation).
   - `demo/`: the demo (made-up numbers labelled as such, its own store, never the page's settings); `demo-levels.ts` puts the page's own
     levels control on the demo's store.
   - `page.ts`, `index.html`, `page.css`, `boot.ts`: the Plus page (`plus/`), the only page with the checkout or another site's script;
@@ -190,6 +191,9 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
 
 ## The presentation, and the key in the app
 
+- **Each side goes by view** (`where.ts`, `present.ts` `part`): the features found in the Live view, in the Macro view and in both stand each under that view's
+  name, with the view knob turned there, and the view on the screen comes first. The name stays at the top while its part scrolls by. The demo of the levels is the
+  Live view's. The member's list and the phone's doors (`panel.ts` `havingList`) go the same way. A sentence of a feature no longer says where it is: its part does.
 - **What the Plus button looks like** (`button.ts`, `styles.css`; the same in the Live and the Macro bar, on a phone and a computer): `data-tier` on the key says
   which plan's pass is in force. `none`: a plain key, on the compact bar with an accent edge and word. `plus`: solid in the accent. `pro`: the word PRO on a night
   plate, a light rising along its lower edge (once as it comes on; still with reduced motion). While a pass is being checked a light runs under the word on the

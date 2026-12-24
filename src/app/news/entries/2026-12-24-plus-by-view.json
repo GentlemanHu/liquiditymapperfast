@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-24-plus-by-view",
+ "date": "2026-12-24",
+ "kind": "better",
+ "text": {
+  "en": "The Plus and Pro windows now say where you find each feature: in the Live view, in the Macro view or in both. The view you have open comes first.",
+  "de": "Die Fenster von Plus und Pro sagen nun, wo du jede Funktion findest: in der Ansicht Live, in der Ansicht Macro oder in beiden. Die gerade geöffnete Ansicht steht zuerst.",
+  "es": "Las ventanas de Plus y Pro ahora indican dónde está cada función: en la vista En vivo, en la vista Macro o en ambas. La vista que tienes abierta aparece primero.",
+  "fr": "Les fenêtres Plus et Pro indiquent désormais où se trouve chaque fonction : dans la vue En direct, dans la vue Macro ou dans les deux. La vue ouverte passe en premier.",
+  "it": "Le finestre Plus e Pro ora dicono dove si trova ogni funzione: nella vista Live, nella vista Macro o in entrambe. La vista che hai aperta viene per prima.",
+  "ja": "PlusとProのウィンドウに、各機能がどこにあるか（ライブビュー、マクロビュー、または両方）が表示されるようになりました。開いているビューが先に並びます。",
+  "ko": "이제 Plus와 Pro 창에서 각 기능이 어디에 있는지 알려 줍니다: 실시간 보기, 매크로 보기 또는 둘 다. 지금 열려 있는 보기가 먼저 나옵니다.",
+  "pt": "As janelas do Plus e do Pro agora dizem onde fica cada recurso: na visão Ao vivo, na visão Macro ou nas duas. A visão que você tem aberta vem primeiro.",
+  "ru": "Окна Plus и Pro теперь подсказывают, где найти каждую функцию: в виде «Вживую», в виде Макро или в обоих. Открытый вид идёт первым.",
+  "tr": "Plus ve Pro pencereleri artık her özelliğin nerede olduğunu söylüyor: Canlı ekranda, Macro ekranında ya da her ikisinde. Açık olan ekran önce gelir.",
+  "uk": "Вікна Plus і Pro тепер підказують, де знайти кожну функцію: у вигляді «Наживо», у вигляді «Макро» чи в обох. Відкритий вигляд іде першим.",
+  "zh": "Plus 和 Pro 窗口现在会说明每项功能在哪里：实时视图、宏观视图，还是两者都有。当前打开的视图排在最前。"
+ }
+}
