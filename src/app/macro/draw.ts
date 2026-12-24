@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { compactBar, isCoarse } from '../device.ts';
 import { openMenu, type MenuItem } from '../menu.ts';
@@ -190,7 +190,7 @@ export class MacroDraw {
       const e = hand?.family === f ? hand : this.lastOf(f), key = e.id; if (b.dataset.tool !== key) { b.dataset.tool = key; b.replaceChildren(pictureOf(e.glyph)); b.setAttribute('aria-label', `${familyName(f)}: ${e.name()}`); }
       const on = hand?.family === f; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('idle', draw.readOnly);
     }
-    (this.#magnet.lastChild as HTMLElement).textContent = magnetWord(s.draw.magnet); this.#magnet.classList.toggle('on', s.draw.magnet !== 'off'); this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.draw.magnet) }));
+    (this.#magnet.lastChild as HTMLElement).textContent = s.draw.magnet === 'off' ? tc('Off', 'under the magnet: at most 6 letters') : magnetWord(s.draw.magnet); this.#magnet.classList.toggle('on', s.draw.magnet !== 'off'); this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.draw.magnet) }));
     this.#magnet.dataset.tip = t('Magnet: {mode}. A point you place goes to the turn, candle, line or price beside it, and says what it is. Hold Alt to place it freely. A right click opens what it catches.', { mode: magnetWord(s.draw.magnet) });
     this.#undo.disabled = !page.canUnmove(draw.list()) && (!draw.canUndo || draw.readOnly); this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
     const step = draw.hint(touch), words = draw.message?.text ?? (step && touch && !draw.pen ? `${step.replace(/\.$/, '')} · ${t('hold to aim')}` : step), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
@@ -245,7 +245,7 @@ export class MacroDraw {
 
   openList(at: HTMLElement): void {
     this.#fly.close();
-    const panel = openPanel(at, { title: t('Drawings on {coin}', { coin: this.page.coin }), width: 340, stays: true, onClose: () => { this.#listOpen = null; this.draw.hover = null; this.page.chart.invalidateOver(); } }, (tools, body) => this.#listInto(tools, body)); this.#listOpen = panel; this.beside(panel, at);
+    const panel = openPanel(at, { title: t('Drawings on {coin}', { coin: this.page.coin }), width: 390, stays: true, onClose: () => { this.#listOpen = null; this.draw.hover = null; this.page.chart.invalidateOver(); } }, (tools, body) => this.#listInto(tools, body)); this.#listOpen = panel; this.beside(panel, at);
   }
   #listInto(tools: HTMLElement, body: HTMLElement): void {
     const { draw, page } = this, s = page.settings.state.draw, all = [...draw.list()].reverse(), set = (patch: Partial<typeof s>): void => page.settings.set({ draw: { ...page.settings.state.draw, ...patch } });

@@ -12,6 +12,8 @@ export interface Projection {
   x(t: number): number; y(p: number): number; t(x: number): number; p(y: number): number; w: number; h: number;
   /** Words the chart has already written: a drawing's own step aside from them. */
   readonly taken?: readonly { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }[];
+  /** Where words and bells at the plot's right end stop, left of what stands there; the end itself without it. */
+  readonly edge?: number;
 }
 
 export interface Pt { x: number; y: number }

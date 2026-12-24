@@ -44,7 +44,7 @@ import type { RangeSelection } from './range/selection.ts';
 import { hasTop, readTraded, topFromStrip, type TradedSettings } from './traded/settings.ts';
 import { withTopOn } from './traded/profiles.ts';
 import { t } from './i18n.ts';
-import { readLiqLevels, type LiqLevelSettings } from './liq-url.ts';
+import { readLiqLevels, whoseKey, type LiqLevelSettings } from './liq-url.ts';
 import { WAVE_STRENGTH_DEFAULT, readWaveStrength } from './glass/waves.ts';
 import { GLASS_DEFAULTS, readGlass, type GlassSettings } from './glass/surface.ts';
 import { HAND_DEFAULTS, readHand, type HandSettings } from './glass/hand.ts';
@@ -55,14 +55,15 @@ import type { DepthZone } from './depth-zone.ts';
 import { readFlowView, type FlowView } from './tns/model.ts';
 import { TRADES_DEFAULTS, readTrades, tradesRev5Default, type TradesSettings } from './trades/settings.ts';
 
-export type Layer = 'liquidity' | 'liquidation' | 'stopLoss' | 'takeProfit';
+export type Layer = 'liquidity' | 'liquidation' | 'stopLoss' | 'takeProfit' | 'skiron';
 /**
  * Layers that can be chosen today: the order book's heatmap, and the liquidation levels' history as a heat map under the same candles
  * (liq-heat.ts, 2026-12-18), of the kinds and traders the Levels control shows and on its Scales. The others need a data source that is not
  * connected; the Layer menu stands in the Heatmap deck and Settings once two can be chosen (toolbar.ts `LAYER_CHOICE`, 2026-11-12).
  * Today's liquidation levels stay where they are: the column and the lanes at the live edge, from the Chart deck (`liqLevels`).
+ * `skiron` (inner/skiron-past.ts) is offered while a membership opens it (`Store.offerSkiron`).
  */
-export const AVAILABLE_LAYERS: readonly Layer[] = ['liquidity', 'liquidation'];
+export const AVAILABLE_LAYERS: readonly Layer[] = ['liquidity', 'liquidation', 'skiron'];
 export type LadderMode = 'aggregated' | 'single' | 'compact';
 export type LadderShow = 'levels' | 'cumulative' | 'both';
 /** Which kind of market the liquidity views draw: spot books, perpetual books, or every enabled venue. */
@@ -314,6 +315,11 @@ export interface AppState {
    */
   takesLane: boolean;
   /**
+   * Whether whose levels to show was chosen in this browser (`Store.set` sees it): until then a member's phone shows all three groups, any other
+   * page everyone's (liq-view.ts `givenSplit`); never in a layout.
+   */
+  levelsPicked: boolean;
+  /**
    * What opens the heatmap's cell details (`CellDetails`, heatmap/rest-card.ts, heatmap/cell-menu.ts; Karl, 2026-12-10): Off (the small box
    * alone), the right-click menu (the default), or On hover (the card opens once the pointer rests on a cell, a click pins it, and the menu
    * still offers it). The person's own, kept in this browser, never in a layout. A touch screen has Off and On (the menu): a saved On hover
@@ -385,7 +391,7 @@ export function savedUnits(saved: Partial<AppState>): Units {
   return Object.hasOwn(saved, 'units') ? readUnits(saved.units) : 'coin';
 }
 
-const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', 'takesLane', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'wavesKept', 'waveStrength', 'glass', 'hand', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
+const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', 'takesLane', 'levelsPicked', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'wavesKept', 'waveStrength', 'glass', 'hand', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
 /**
  * The saved settings: the saved keys only, from an object (a backup can bring any text here, backup.ts). The keys spread into the state as
  * they are, without a reader of their own below, are checked for their type here; every other one is read field by field further on.
@@ -624,7 +630,7 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   const state: AppState = {
     connected: false, status: t('connecting'), markets: [], marketId: '', seriesInstrument: '', mark: { price: 0, asOf: 0 }, levels: null, bookGone: {},
     layers: {}, candles: [], oi: [], oiInstrument: '', oiParts: [], oiPrice: 0, oiReading: false, oiFine: [], sounds: { ...DEFAULT_SOUNDS }, soundState: 'locked', lastSound: 0, vwapAnchoring: false, anchorMove: null, anchorPreview: null, profileAnchoring: false, heatmapSource: 'aggregated', disabledVenues: [],
-    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, look: { ...DEFAULT_LOOK }, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', wavesKept: false, morePane: null, phoneTapeTab: false, ladderLength: 'distance', waveStrength: WAVE_STRENGTH_DEFAULT, glass: { ...GLASS_DEFAULTS }, hand: { ...HAND_DEFAULTS }, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', takesLane: false, cellDetails: 'menu', liqLooks: [], scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'coin', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
+    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, look: { ...DEFAULT_LOOK }, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', wavesKept: false, morePane: null, phoneTapeTab: false, ladderLength: 'distance', waveStrength: WAVE_STRENGTH_DEFAULT, glass: { ...GLASS_DEFAULTS }, hand: { ...HAND_DEFAULTS }, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', takesLane: false, levelsPicked: false, cellDetails: 'menu', liqLooks: [], scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'coin', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
     ...saved, ...readSettings(saved),
   };
   // A save's measure strip was read into the profile along the top (`readSettings`): it is no setting of its own any more.
@@ -704,6 +710,8 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   state.phoneFlow = readPhoneFlow(saved.phoneFlow);
   // New on 2026-11-30, off: a save from before holds none, so no revision of the defaults is needed.
   state.takesLane = saved.takesLane === true;
+  // New on 2026-12-23: in a save from before it other groups than a first visit's were chosen; everyone's cannot be told from that default.
+  state.levelsPicked = typeof saved.levelsPicked === 'boolean' ? saved.levelsPicked : whoseKey(state.liqLevels) !== whoseKey(defaultLiqLevels());
   // New on 2026-12-10 and never shipped before it: a save holds none, so no revision of the defaults is needed.
   state.cellDetails = readCellDetails(saved.cellDetails);
   // New on 2026-12-18 and never shipped before it: a save holds none.
@@ -724,12 +732,28 @@ export class Store {
   /**
    * The heat map chosen, where the page has no liquidation heat map to draw (every coin but BTC): that page's is the order book's whatever is asked for,
    * and the choice is kept and saved for BTC. Liquidations chosen on BTC used to open every other coin on a map without any heat (Karl, 2026-12-23).
+   * On BTC itself a page saved with Skiron's maps waits the same way while no membership opens them (`offerSkiron`).
    */
   #layerOnBtc: Layer | null = null;
+  #skiron = false;
   /** `liqMap`: whether this page has a liquidation heat map (liq-map.ts `liqMapHere`); its coin is the page's for its whole life. */
   constructor(state: AppState, private readonly liqMap = true) {
     this.state = state;
-    if (!liqMap) { this.#layerOnBtc = state.layer; state.layer = 'liquidity'; }
+    if (!liqMap || state.layer === 'skiron') { this.#layerOnBtc = state.layer; state.layer = 'liquidity'; }
+  }
+  /** Skiron's hourly maps can be drawn here now, or no longer: what was chosen comes back, or the order book's stands in for it. */
+  offerSkiron(on: boolean): void {
+    if (on === this.#skiron) return;
+    this.#skiron = on;
+    if ((this.#layerOnBtc ?? this.state.layer) === 'skiron') this.set({ layer: 'skiron' });
+  }
+  /** Whether they can be chosen here, beside the liquidation heat map. */
+  get skironOffered(): boolean { return this.#skiron && this.liqMap; }
+  /** The heat map this page draws where `layer` is chosen; the choice is kept where that is another. */
+  #layerDrawn(layer: Layer): Layer {
+    const here = layer === 'skiron' ? this.skironOffered : this.liqMap;
+    this.#layerOnBtc = here ? null : layer;
+    return here ? layer : 'liquidity';
   }
   stopSaving(): void { this.#saving = false; }
   get saving(): boolean { return this.#saving; }
@@ -738,10 +762,12 @@ export class Store {
     // The levels' setting is checked where it is written, not only where it is read back (Sol, review 2026-11-19): a patch with all three
     // kinds off, or a malformed one, becomes the free view, as a save of it would.
     if (patch.liqLevels) patch = { ...patch, liqLevels: readLiqLevels(patch.liqLevels) };
+    // Other groups than before were chosen here, unless the write says they were not (the page's own, main.ts `giveGroups`).
+    if (patch.liqLevels && patch.levelsPicked === undefined && whoseKey(patch.liqLevels) !== whoseKey(this.state.liqLevels)) patch = { ...patch, levelsPicked: true };
     if (patch.look) patch = { ...patch, look: readLook(patch.look) };
     if (patch.glass) patch = { ...patch, glass: readGlass(patch.glass) };
     if (patch.hand) patch = { ...patch, hand: readHand(patch.hand) };
-    if (patch.layer && !this.liqMap) { this.#layerOnBtc = patch.layer; patch = { ...patch, layer: 'liquidity' }; }
+    if (patch.layer) patch = { ...patch, layer: this.#layerDrawn(patch.layer) };
     for (const key of Object.keys(patch) as (keyof AppState)[]) { (this.state as unknown as Record<string, unknown>)[key] = patch[key]; this.#pending.add(key); }
     if (this.#scheduled) return;
     this.#scheduled = true;

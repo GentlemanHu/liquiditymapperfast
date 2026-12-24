@@ -505,6 +505,7 @@ html[data-bar="compact"] .guide-section p > :is(.guide-tour, .guide-go) { height
 html[data-bar="compact"] .guide-section kbd { font-size: .85em; }
 html[data-bar="compact"] .guide-section .note b { font-size: .8em; }
 html[data-bar="compact"] .fig :is(figcaption, .fig-hover) { font-size: calc(var(--read) * .9); }
+html[data-bar="compact"] .help-guide-fig.skiron-fig:empty { min-height: 411px; }
 html[data-bar="compact"] .guide-hit-t > b { font-size: var(--read); }
 html[data-bar="compact"] .guide-hit-s { font-size: calc(var(--read) * .9); }
 html[data-bar="compact"] .guide-end :is(p, button) { font-size: calc(var(--read) * .9); }

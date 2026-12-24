@@ -160,3 +160,5 @@ export const boundPassIssuer = (pass: string): string | null => passIssuers.get(
 
 /** The presentation's section about the Macro view's Compass (present.ts): its locked dial there opens the sheet at it. */
 export const COMPASS_SECTION = 'px-f-compass';
+/** The presentation's section about Horizon (present.ts), as above. */
+export const HORIZON_SECTION = 'px-f-horizon';

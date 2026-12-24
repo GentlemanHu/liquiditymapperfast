@@ -37,7 +37,7 @@ import { installClassicSelects, installTouchSelects } from './touch-select.ts';
 import { lazy, preload } from './lazy.ts';
 import { watchBuild } from './update-check.ts';
 import { ScreenWake } from './wake.ts';
-import { HeatPane, TIME_H, gutter, gutterAt, leftGutter } from './panes/heat-pane.ts';
+import { HeatPane, TIME_H, gutter, leftGutter, weighedGutterAt } from './panes/heat-pane.ts';
 import { positionSpot } from './panes/go-to.ts';
 import { LadderPane } from './panes/ladder-pane.ts';
 import { CvdPane } from './panes/cvd-pane.ts';
@@ -70,7 +70,7 @@ import { HEAL_URL, HealMember, serverSays, isLoopbackOrigin } from './archive/he
 import { TileGapHealer } from './archive/tile-healer.ts';
 import { historyUrl } from './history-url.ts';
 import type { SetId } from './data/csv.ts';
-import { liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
+import { compareLocked, givenSplit, liveDepthView, liveSplit, plusOn, setPhoneDrawn, setWarmViews, viewKey } from './liq-view.ts';
 import { phoneDrawnViews, WARM_VIEWS } from './liq-chips.ts';
 import { levelsOffers } from './levels-control.ts';
 import { columnPanesLabel, depthPanesFull } from './liq-words.ts';
@@ -234,6 +234,13 @@ async function main(): Promise<void> {
   registerCustomThemes(loadCustomThemes());
   const returning = knownHere();
   const store = new Store(forCoin(initialState(), choice.coin, choice.from), liqMapHere());
+  // Whose levels a phone shows until someone chooses (`givenSplit`), before anything is drawn and as a membership comes or goes; not while a pass
+  // that ran out is being renewed.
+  const giveGroups = (): void => {
+    const s = store.state, split = plus().state === 'checking' ? null : givenSplit(s.liqLevels, s.levelsPicked, isHandheldPhone(), plusOn() && !compareLocked());
+    if (split) store.set({ liqLevels: { ...s.liqLevels, split }, levelsPicked: false });
+  };
+  giveGroups(); plus().subscribe(giveGroups);
   useMarkets(() => store.state.markets);
   setTimeZone(store.state.timeZone);
   setUnits(store.state.units);
@@ -278,7 +285,7 @@ async function main(): Promise<void> {
     store, coin: () => currentCoin().coin, setCoin: switchCoin, bar: toolbar.root, main, rest: [dock.root], foot: () => statusbar.root.offsetHeight,
     covered: () => { coverPanes(); }, changed: () => { dock.onChange(dock.tab); }, barsMoved: () => { glass.moved(); }, guide: section => showGuide(section ?? 'macro-tour'), appearance: () => toolbar.openAppearance(), tours: new URLSearchParams(location.search).get('tour') !== '0',
     // The Compass, for a pass of Plus's level alone, from the service that serves the levels; on this computer a file beside the page stands in where that has none.
-    members: plusTiers() ? { pass: now => plusPass(now), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: () => loopbackPage(location.hostname) ? 'macro/compass.json' : null, listen: told => { plus().subscribe(told); }, seePlus: at => { togglePlus(at, COMPASS_SECTION); } } : null,
+    members: plusTiers() ? { pass: now => plusPass(now), refused: pass => { plus().refused(pass); }, levelsUrl: liqLevelsUrl, near: name => loopbackPage(location.hostname) ? `macro/${name}.json` : null, listen: told => { plus().subscribe(told); }, seePlus: (at, section = COMPASS_SECTION) => { togglePlus(at, section); } } : null,
     window: () => { const box = heat.gl.canvas.getBoundingClientRect(), mark = store.state.mark.price, y = heat.view.yOf(mark, heat.plotH); return { t0: heat.view.t0, t1: heat.view.t1, mark, box, y: box.top + Math.min(heat.plotH, Math.max(0, Number.isFinite(y) ? y : heat.plotH / 2)) }; },
   });
   const inMacro = (): boolean => views.now === 'macro';
@@ -465,7 +472,7 @@ async function main(): Promise<void> {
   heat.onScriptHistory = () => { script.refresh(); script.candlesRead(); };
   heat.scriptsReading = () => script.reading;
   // The scripts placed on the map draw over it, and a script's candle colours (`$price.color`) colour its candles.
-  heat.scriptLayer = (ctx, pw, ph) => script.paintOnMap(ctx, pw, ph); heat.candleColor = t => script.candleColorAt(t); script.onMapChanged = () => heat.invalidate();
+  heat.scriptLayer = (ctx, pw, ph, edge) => script.paintOnMap(ctx, pw, ph, edge); heat.candleColor = t => script.candleColorAt(t); script.onMapChanged = () => heat.invalidate();
   heat.scriptHover = (t, y, touch) => script.mapHoverLines(t, y, touch); heat.scriptMarkAt = (x, y, touch) => script.mapMarkAt(x, y, touch);
   // The map's legend lists the scripts drawn on it, each with its buttons (open, switch off) in a layer over the map.
   heat.scriptLegend = (t, valued) => script.mapLegend(t, valued); heat.onScriptLegend = (places, sheet) => script.placeLegendTools(places, sheet); heat.root.append(script.legendTools);
@@ -637,7 +644,7 @@ async function main(): Promise<void> {
   cvd.trades.liquidations = () => hub.liquidations;
   cvd.trades.ensureLiquidations = (from, to, minUsd) => hub.ensureLiquidations({ t0: from, t1: to, p0: 0, p1: 0 }, minUsd);
   // A desktop folds its side columns to their edge tabs when the map would be left too little plot (layouts/dock-model.ts `chooseFold`).
-  arrange.plotAt = paneW => paneW - gutterAt(paneW, store.state);
+  arrange.plotAt = paneW => paneW - weighedGutterAt(paneW, store.state);
   // A pane of the map's column maximized over it (TradingView's, Karl 2026-11-17): a double click on the pane, its button, the map's button in
   // the corner or the Z key; again, or another pane opened or closed, gives the column back. Not while a tool that clicks on the panes is armed.
   arrange.mapAxisH = TIME_H;
@@ -827,6 +834,7 @@ async function main(): Promise<void> {
     history: () => { store.set({ depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
     trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
     compass: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.compass.set({ on: true }); }); },
+    horizon: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.horizon.show(); }); },
   });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
@@ -1072,6 +1080,7 @@ async function main(): Promise<void> {
   toolbar.miniature = createLookLive({ store, hub, heat, venues: () => venuesLive });
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   toolbar.liqScaleOf = () => heat.liqMapScale;
+  toolbar.skironKeyOf = theme => heat.skiron?.key(theme) ?? null;
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
   if (restored) toast(restored === 'ok' ? restoreSaid() || t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
@@ -1405,10 +1414,12 @@ async function main(): Promise<void> {
     const begin = (): void => {
       if (begun || !inner.open) return; begun = true;
       void lazy(() => import('./inner/live.ts')).then(m => {
-        if (!m) { begun = false; return; }
+        if (!m) { begun = false; store.offerSkiron(false); return; }
         m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); } });
         toolbar.syncPositionsAccess(); heat.invalidate();
       });
+      // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.
+      store.offerSkiron(true);
     };
     toolbar.innerOffered = () => inner.open;
     plus().subscribe(() => { begin(); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });

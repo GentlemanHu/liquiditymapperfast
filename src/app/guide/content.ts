@@ -1,3 +1,4 @@
+import { mayDownload } from '../data/access.ts';
 import type { SceneId } from '../macro/tour/scenes.ts';
 
 /**
@@ -12,7 +13,7 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
  * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
  */
-export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales';
+export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'skiron' | 'argus';
 
 export type Block =
   | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
@@ -21,8 +22,11 @@ export type Block =
   | { t: 'fig'; id: FigureId; caption: string }
   | { t: 'keys'; rows: [keys: string, does: string][] };
 
-/** A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. */
-export interface Section { id: string; title: string; part?: string; tiers?: true; book?: Book | 'both'; blocks: Block[] }
+/**
+ * A section; `tiers`: shown only under the tiers (`plusTiers`), the page's one accessor being `sectionsShown`. `members`: only while this browser's
+ * membership has what it tells of (`mayDownload`), so nobody else reads of a feature their page does not have.
+ */
+export interface Section { id: string; title: string; part?: string; tiers?: true; members?: true; book?: Book | 'both'; blocks: Block[] }
 export type Book = 'live' | 'macro';
 
 export const SECTIONS: readonly Section[] = [
@@ -162,7 +166,7 @@ export const SECTIONS: readonly Section[] = [
     blocks: [
       { t: 'p', text: '**Liq levels**, in the Chart deck, draws where Hyperliquid\'s open BTC positions would be liquidated: **longs below the price** in the falling colour, **shorts above it** in the rising one, a row for every $10 of price. A darker row holds more dollars; a crisp edge marks the strongest, and a diamond a row where one position holds at least half. The numbers come from HyperTracker\'s snapshots of every open position, about one every half hour.' },
       { t: 'p', text: 'A snapshot describes the positions about 40 minutes before it can be read. A level that price has traded through since then is gone, whether that happened before you opened the page or while you watch. Positions opened since come with the next snapshot.' },
-      { t: 'p', text: 'They sit as a stripe right of the newest candle, so the heatmap keeps its own colours, and the **liquidation column** beside the profile adds them up: in each row what still stands, and a **cumulative curve** of everything from the price out to each price, which is what would be liquidated if price got there (the longs below the price, the shorts above it). On a computer, point anywhere on the map and the column reads the curve at your price: a dot on it, the dollars, and how far away that price is. Point at the column itself to compare the longs below with the shorts as far above, as **Mirror** does for the book. To hide the column, switch off **Profiles** in the button\'s settings. **Max bar**, under a column, is what its longest bar holds.' },
+      { t: 'p', text: 'They sit as a stripe right of the newest candle, so the heatmap keeps its own colours, and, where the map is wide enough, the **liquidation column** beside the profile adds them up: in each row what still stands, and a **cumulative curve** of everything from the price out to each price, which is what would be liquidated if price got there (the longs below the price, the shorts above it). On a computer, point anywhere on the map and the column reads the curve at your price: a dot on it, the dollars, and how far away that price is. Point at the column itself to compare the longs below with the shorts as far above, as **Mirror** does for the book. To hide the column, switch off **Profiles** in the button\'s settings. **Max bar**, under a column, is what its longest bar holds.' },
       { t: 'p', text: 'Point at the seam between the liquidation column and the profile to weigh the book against the liquidations on each side: what rests against what would be liquidated. The Depth pane can add up the same levels in its bands, and [[Q]] switches them on and off.' },
       { t: 'p', text: '**What would a move set off?** Press **Select** and drag over the stripe, or just drag on the liquidation column or the profile. A card says what price would meet on its way to each end of your selection: positions liquidated, stops triggered, take profits filled, orders in the books. Liquidations and take profits stand side by side, never added: they trade the other way. A table cuts the way into steps of a round distance from the price; each row gives what lies in that step and, under it, everything up to there. Point at the picture to read any price, click a row to light its step, or press ▶ to walk the steps one at a time. With several groups side by side, press a group\'s name to leave it out of the picture. It counts today\'s levels. It is not a forecast.' },
       { t: 'fig', id: 'level-select', caption: 'Select the levels above the price: the card counts what would be liquidated if price got there.' },
@@ -562,6 +566,33 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    // Argus (inner/argus.ts), for the members whose page has it: nobody else's guide shows, searches or counts it.
+    id: 'argus', title: 'Argus warnings', members: true,
+    blocks: [
+      { t: 'p', text: '**Argus** watches Bitcoin and warns when the next hour is likely to move more than the last one. It never says which way.' },
+      { t: 'fig', id: 'argus', caption: 'A calm hour, a warning, and three hours that could follow it. The figures are made up.' },
+      { t: 'p', text: 'There are three kinds of warning:' },
+      { t: 'keys', rows: [
+        ['Bigger move', 'the next hour moves clearly more than the last one'],
+        ['Big after a calm hour', 'an unusually big hour after a calm one'],
+        ['One of the biggest', 'one of the biggest hours of the last weeks'],
+      ] },
+      { t: 'p', text: '**The clock.** **Argus** stands in the Plus deck with a small clock: a thin ring while no warning runs. When a warning comes, the ring is full and runs down over the hour, with the minutes left inside it. Press it for what runs, the last warnings and the notice. On a phone it is in Settings.' },
+      { t: 'p', text: '**In the legend**, in the Live view and in Macro, a line says which warning runs and how long it still has. If Argus has not looked for twenty minutes, it says when it last did: until it looks again, no new warning can come.' },
+      { t: 'p', text: '**Earlier warnings** are small marks on the upper edge of the time axis, each at the minute it was given:' },
+      { t: 'keys', rows: [
+        ['Filled', 'the hour after was what the warning said'],
+        ['Hollow', 'it was not'],
+        ['Half filled', 'the hour is not over, or how it ended is not known'],
+        ['Wider', 'several close together: zoom in to part them'],
+      ] },
+      { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it for its card, with two bars on one scale: how much the price moved in the hour before, and in the hour after. Every minute counts there, up and down alike, so an hour that swings and ends where it began is a big one too.' },
+      { t: 'p', text: '**How many came true** is counted on the page over the last thirty warnings, leaving out those whose end is not known. A little more than the hour before does not make a warning come true, and each kind has a measure of its own.' },
+      { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in its panel, is off until you choose it. Then each warning comes once, as a sound where **Sounds** is on and as a message where **Notify** sends, while the page is open.' },
+      { t: 'note', text: 'A warning is neither advice nor a promise: the hour can stay calm all the same. In a replay you see only the warnings given by its moment, and how they ended only once their hour is over there.' },
+    ],
+  },
+  {
     id: 'macro-tour', title: 'The tour and the course', part: 'The Macro view', book: 'macro',
     blocks: [
       { t: 'p', go: 'tour', text: '**The tour** takes two minutes. Nothing it draws is kept.' },
@@ -686,6 +717,23 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    id: 'macro-horizon', title: 'Horizon', book: 'macro',
+    blocks: [
+      { t: 'p', text: '**Horizon** is part of **Plus**, and about Bitcoin alone. It shows how far the price could move over the next year: a range that opens to the right of today, made anew after every daily close.' },
+      { t: 'fig', id: 'macro-horizon', caption: 'An example: a hundred prices wander through a range, and 80 of them are inside, as it aims at.' },
+      { t: 'list', items: [
+        '**Two ranges**, one within the other. Of a hundred prices the outer one aims to hold 80, and the inner one 50. The dotted line is the middle: as many end above it as below. It is no target, and nothing in it says which way the price goes.',
+        '**The window** in the bar, beside the Compass, holds the range as it stands today. Press it to draw it on the chart. A right-click on it, or the key beside it, opens all it says in one card. On a phone it is behind [[⋯]] as well.',
+        '**See the year ahead**, in its row at the top left of the chart, puts today at the left third, and the whole year stands in view.',
+        '**Point right of today**, and that row gives the two ranges of the day you point at, while a line through the fan shows where they lie. On a phone it gives the one under your finger.',
+        '**Its record stands on its edge**: after 30 days, 90 days, half a year and a year, how many of 100 prices ended inside, beside the number the range aims at. Where that is fewer, such ranges were too narrow.',
+        '**Some days there is little to go by.** With *limited trust* the range is paler and its edges are broken. With still less the inner range stands alone, and with too little there is none; the row says so.',
+        '**It is made for today only.** With the chart cut at an earlier day, or measured against one of its lines, it is not drawn. When no new one has come for two days, the last one stays, and its row says *late*.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'It is made from Bitcoin\'s own earlier years: from what followed days like today. The year ahead can be unlike all of them. Read a range together with its record, never as a promise.' },
+    ],
+  },
+  {
     id: 'macro-tools', title: 'The drawing toolbox', book: 'macro',
     blocks: [
       { t: 'p', text: '**Draw** ([[D]]) brings out the tools down the left side, in families: lines, channels, pitchforks, Fibonacci, Gann, waves, patterns, cycles, forecasts, measures, volume, shapes and notes. Pointing at a tool shows it on the chart before you choose it, and the first button finds one by any name it goes by. A tool that marks highs and lows can also be **placed for you**, on the ones in view.' },
@@ -787,6 +835,7 @@ export const SECTIONS: readonly Section[] = [
     blocks: [
       { t: 'p', text: 'The page is arranged for the screen it is on. On a phone held upright the top bar has two rows (the coin, its price with the change over 24 hours, and Settings above; timeframes and Recenter below), the map fills the width, one pane shows under it, and a **bar of tabs** picks the pane: the **Map** (the tab a phone first opens on), **Liq** (BTC only), the **Flow**, the **Book**, and **More**, which opens the others in two taps: open interest, depth, delta, long/short, the bar statistics and the **Tape**. One you switch on in Settings has a tab of its own. **Map** gives the chart the whole screen. Held on its side, the pane stands beside the map and the tabs become a rail. A large tablet held sideways (over 1,100 pixels wide) gets the desktop arrangement, with Layouts under Settings; a smaller one gets the phone\'s.' },
       { t: 'list', items: [
+        '**Map**, on a phone held upright, shows the liquidation levels as lanes right of the newest candle, and the order book as the one stripe beside the prices: the stronger its colour, the more rests there. The button under the legend chooses whose levels: Everyone, +PnL or −PnL, or with **Plus** two or three groups side by side, each lane with its name. With Plus it opens with all three until you choose. The **Order book | Liquidations** key at the foot of the map switches the heatmap.',
         '**Liq** shows the liquidation levels as a ladder around the price, longs below and shorts above, with every choice as a button: whose levels (Everyone, +PnL or −PnL, or two or three groups side by side) and what they are (Liq, Stops, TP, and Liq | Stops side by side). Side by side, each column is a strip of its levels and their profile, everything that goes if price gets that far, on one dollar scale, so a small group reads small; its totals stand at its top and foot. Take profits are a dashed profile of their own. A finger reads any price in every column.',
         '**Book** draws its bars by distance: a row is measured against what is usual that far from the price, so a wall stands out when you zoom out too. The figures are the true sizes. Its settings also offer **By size**, one scale for every row.',
         'The **Tape**, under More, is every order as it arrives, newest on top: the flow column\'s Tape, made for a phone. The wave button in the top bar shows it as a chart instead: every trade since the page opened, each row a price, with what was sold at market on the left and bought on the right, the book resting either side, and the trail of the last seconds of market orders running left behind it. The lines button brings the list back.',
@@ -965,6 +1014,25 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    // Skiron (inner/skiron.ts): its button, the block of the next hour and the hourly maps, for the members whose page has them.
+    id: 'skiron', title: 'Where liquidations would land', members: true,
+    blocks: [
+      { t: 'p', text: '**Skiron** is a map of the next 60 minutes: at which prices forced trades would land, **if any come**. When a leveraged position runs out of margin, the exchange closes it at market: a long position closed like this is **forced selling**, a short one **forced buying**. A new map comes every minute, for Bitcoin.' },
+      { t: 'p', text: '**The next hour** stands in a narrow block right of the newest candle, over any heat map. Each bar is a step of a quarter of a percent in price (zoomed out, steps are joined), and its length is the share of the forced trades that would land there. Forced buying stands next to the price axis, forced selling left of it, in the theme\'s buy and sell colours. The figure at the top is forced buying\'s share of the whole, the one at the foot forced selling\'s: together they make 100 %.' },
+      { t: 'fig', id: 'skiron', caption: 'Made-up hours. In the first the price falls, and positions are closed where the bars were long. In the second none are, and the map simply expires.' },
+      { t: 'p', text: '**Reading it.** Look for the price where a bar stands out, and at which side it is on. A move to that price would close positions by force, and forced orders push the same way as the move that set them off. Whether the price goes there is another question, and the map leaves it open.' },
+      { t: 'p', text: 'Point at a bar for its prices, each side\'s share there and how long the map holds. The **Skiron** button in the Plus deck shows or hides the block; the line in the map\'s legend says which side has the larger share. In **Replay** the block shows the map that was written down for the hour you are in.' },
+      { t: 'p', text: '**The past hours.** Choose **Skiron** in the Heatmap deck, or at the map\'s foot on a phone. The other heat map makes way for the maps written down in the past, one at the start of each hour: the darker a step, the larger its share of that hour\'s map. The liquidations that came are drawn on top, so you see for yourself whether they landed where the map was dark.' },
+      { t: 'p', text: 'Point at a step of a past hour to compare the two, each side on its own: the share the map gave these prices, and the share of the hour\'s liquidations that landed there, small ones included. Where the recording of liquidations has holes, the box says so and compares nothing.' },
+      { t: 'keys', rows: [
+        ['Pale bars', 'the newest map is more than 3 minutes old; it goes when its hour is over'],
+        ['Hatched', 'no map was written down for this hour'],
+        ['≥ 10 %', 'on the key: the darkest shade stands for this share and more'],
+      ] },
+      { t: 'note', text: 'The map never says whether liquidations come, how large they would be or where the price goes. In many hours few or none come. It shows where forced orders could land, and it is not advice.' },
+    ],
+  },
+  {
     id: 'limits', title: 'Good to know',
     blocks: [
       { t: 'list', items: [
@@ -990,9 +1058,9 @@ export const figureCaption = (id: FigureId): string => {
   for (const section of SECTIONS) for (const block of section.blocks) if (block.t === 'fig' && block.id === id) return block.caption;
   return '';
 };
-export const sectionsShown = (tiers: boolean): readonly Section[] => tiers ? SECTIONS : SECTIONS.filter(s => !s.tiers);
+export const sectionsShown = (tiers: boolean, members = tiers && mayDownload()): readonly Section[] => SECTIONS.filter(s => (tiers || !s.tiers) && (members || !s.members));
 /** The sections of one view's guide, in their order. */
-export const sectionsOf = (book: Book, tiers: boolean): readonly Section[] => sectionsShown(tiers).filter(s => (s.book ?? 'live') === book || s.book === 'both');
+export const sectionsOf = (book: Book, tiers: boolean, members = tiers && mayDownload()): readonly Section[] => sectionsShown(tiers, members).filter(s => (s.book ?? 'live') === book || s.book === 'both');
 /** The view whose guide a section stands in; one that stands in both is read in the one that is open. */
 export const bookOf = (id: string, open: Book = 'live'): Book => { const b = SECTIONS.find(s => s.id === id)?.book ?? 'live'; return b === 'both' ? open : b; };
 

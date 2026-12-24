@@ -76,7 +76,7 @@ export const FIB: readonly Tool[] = [
     build(c) {
       const from = Math.min(c.a[0]!.t, c.a[1]!.t), to = Math.max(c.a[0]!.t, c.a[1]!.t), x0 = c.pr.x(from), x1 = c.pr.x(to), all = piles(c, c.opt('count', 4)), near = c.days ? nearOf(c.days) : 0.02;
       c.line([{ x: x0, y: -9 }, { x: x0, y: c.pr.h + 9 }], { w: 1, alpha: 0.5 }); c.line([{ x: x1, y: -9 }, { x: x1, y: c.pr.h + 9 }], { w: 1, alpha: 0.5 });
-      for (const x of all) { c.between(() => x.p * Math.exp(-near), () => x.p * Math.exp(near), from, c.t1, { alpha: 0.05 + 0.2 * Math.min(1, x.n / 10) }); c.level(x.p, from, c.t1, { alpha: 0.9 }); c.text({ x: Math.min(c.pr.w - 6, Math.max(x1, 0) + 6), y: c.pr.y(x.p) - 9 }, `${money(x.p)} · ${t('{n} moves', { n: x.n })}`, { align: x1 + 150 > c.pr.w ? 'right' : 'left' }); }
+      for (const x of all) { c.between(() => x.p * Math.exp(-near), () => x.p * Math.exp(near), from, c.t1, { alpha: 0.05 + 0.2 * Math.min(1, x.n / 10) }); c.level(x.p, from, c.t1, { alpha: 0.9 }); c.text({ x: Math.min(c.pr.w - 6, Math.max(x1, 0) + 6), y: c.pr.y(x.p) - 9 }, `${money(x.p)} · ${tn(x.n, '{n} move', '{n} moves')}`, { align: x1 + 150 > c.pr.w ? 'right' : 'left' }); }
     },
     figures(c) { const all = piles(c, c.opt('count', 4)); return all.length ? all.map(x => figure(money(x.p), t('{n} of {of} moves (a random price: {luck})', { n: x.n, of: x.of, luck: x.luck.toFixed(1) }))) : [figure(t('Large moves here'), t('Too few to say'))]; },
   },

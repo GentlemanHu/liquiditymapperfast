@@ -144,7 +144,7 @@ const LABELS: Record<PopAction, () => string> = {
  * there, given by the page (main.ts). Absent (a computer, the Plus page), the lines are words. A feature a phone does not have (PnL positions)
  * has no line on one.
  */
-export interface PlusDoors { groups(): void; history(): void; trades(): void; compass(): void }
+export interface PlusDoors { groups(): void; history(): void; trades(): void; compass(): void; horizon(): void }
 let doors: () => PlusDoors | null = () => null;
 export const setPlusDoors = (get: () => PlusDoors | null): void => { doors = get; };
 
@@ -361,13 +361,13 @@ function healMiniVisual(on: boolean, busy: boolean): SVGSVGElement {
 
 /** What Plus has opened in this browser, a line each under the line that says it is on; on a phone a button each (`PlusDoors`). */
 const havingList = (close: () => void, open: PlusDoors | null): HTMLElement => {
-  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), t('Self-healing local history')].map(name => el('li', { textContent: name })));
+  if (!open) return el('ul', { class: 'pp-list' }, ...[t('Trader groups side by side'), t('The whole history'), t('PnL positions'), t('Trade history on the chart'), t('Compass, in the Macro view'), t('Horizon, in the Macro view'), t('Self-healing local history')].map(name => el('li', { textContent: name })));
   const door = (id: string, name: string, go: () => void): HTMLElement => {
     const b = el('button', { type: 'button', class: 'pp-door', onclick: () => { close(); go(); } }, el('span', { textContent: name }), el('span', { class: 'pp-arrow', ariaHidden: 'true', textContent: '→' }));
     b.dataset.focus = id;
     return el('li', {}, b);
   };
-  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass));
+  return el('ul', { class: 'pp-list pp-doors' }, door('door-groups', t('Trader groups side by side'), open.groups), door('door-history', t('The whole history'), open.history), door('door-trades', t('Trade history on the chart'), open.trades), door('door-compass', t('Compass, in the Macro view'), open.compass), door('door-horizon', t('Horizon, in the Macro view'), open.horizon));
 };
 
 /** What the status pop-up works with: the membership, how it is drawn again and closed, what See what Plus adds opens, the clipboard, the key form. */

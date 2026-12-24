@@ -4,14 +4,17 @@ import { isCoarse } from '../device.ts';
 import { t } from '../i18n.ts';
 import { anchorDay } from '../format.ts';
 import { laneColorsFor } from '../cvd/colors.ts';
+import { argusScene } from '../inner/argus-figure.ts';
 import type { FigureId } from './content.ts';
 import { tg } from './words.ts';
 import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
 import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
 import { zoneName } from '../macro/compass-words.ts';
+import { AIMS, EXAMPLE, dayAt, paintDots, partIn } from '../macro/horizon-dots.ts';
 import { HIGH, LIT, LOW, lampInks, meter, spotOf, turnOf, type Meter } from '../macro/meter.ts';
 import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, coinInk, left, macroParts, partText, partTitle, type Part } from './macro-map.ts';
+import { skironScene } from '../inner/skiron-figure.ts';
 import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, knownAt, lineAt, needleAt, signals, zoneAt } from '../plus/demo/compass-line.ts';
 
 /**
@@ -22,7 +25,7 @@ import { ANEW, ASKS, ENDS, FADES, READ, SUPPOSED, TODAY, ZONES, ZONE_COUNT, know
 
 export interface Theme { bg: string; panel: string; text: string; muted: string; line: string; bid: string; ask: string; ui: string; plus: string; dark: boolean; lut: Uint8Array }
 
-interface Scene {
+export interface Scene {
   /** Length of one loop in ms. */
   duration: number;
   /** Where the loop rests when motion is reduced, or when a scene is paused on first show. */
@@ -1530,6 +1533,14 @@ const scales: Scene = {
   },
 };
 
+/** Argus's made-up hours (inner/argus-figure.ts); their words stand here, where the packs' list is read from. */
+const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCandle }, () => ({
+  calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the next hour is likely to move more. Its clock starts.'),
+  rises: tg('The price may rise.'), rose: tg('It moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
+  stays: tg('Some hours stay calm all the same.'), stayed: tg('It moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
+  moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
+}));
+
 // ---- the gauges of the Macro view ------------------------------------------------------------------------------------------------------
 
 /** A gauge's window at `x`, `y` (macro/meter.ts), `lit` or dark: what `inside` draws on it is cut at its rim. */
@@ -1611,6 +1622,24 @@ const macroCompass: Scene = {
   },
 };
 
+// ---- Horizon of the Macro view: a hundred example prices on their way through a range ----------------------------------------------------
+
+const HORIZON_MS = 14_000, ARRIVED = 0.72;
+/** The same picture as in Horizon's own card (macro/horizon-dots.ts), of a range made up: as many of the hundred stay inside as it aims at. */
+const macroHorizon: Scene = {
+  duration: HORIZON_MS, rest: 0.9, height: 290,
+  draw(g, w, h, u, th) {
+    g.fillStyle = th.bg; g.fillRect(0, 0, w, h); g.save(); g.translate(8, STRIP); paintDots(g, w - 16, h - STRIP - 4, EXAMPLE, dayAt(u / ARRIVED, [30, 90, 182]), () => AIMS, [90, 182, 365], AIMS.wide, th); g.restore();
+    strip(g, w, th, u, HORIZON_MS, [[0, tg('A hundred prices set out from today, each its own way.')], [0.3, tg('A full dot is inside the outer range, a hollow one outside.')], [ARRIVED, tg('After a year: this range aims to hold 80 of the 100.')]]);
+  },
+  describe(w, h, x, y) {
+    switch (partIn(x - 8, y - STRIP, w - 16, h - STRIP - 4, EXAMPLE)) {
+      case 'count': return tg('How many of the hundred are inside on that day. The mark is what the range aims at.'); case 'narrow': return tg('The inner range aims to hold 50 of 100. The dotted line is the middle.');
+      case 'wide': return tg('The outer range aims to hold 80 of 100, the inner one included.'); case 'out': return tg('Outside both ranges.'); default: return null;
+    }
+  },
+};
+
 /** The price scale of the Macro picture: from a little under the first day to a little over the last high. */
 const lifeY = (b: Part, p: number): number => b.y + b.h - 12 - (p + 0.12) / (LIFE_TOP + 0.12) * (b.h - 26);
 const MAP_MS = 24_000;
@@ -1655,8 +1684,16 @@ const macroAnatomy: Scene = {
   describe(w, h, x, y) { const hit = Object.values(macroParts(w, h)).find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h); return hit ? partText(hit.id) : null; },
 };
 
-export const SCENES: Readonly<Record<FigureId, Scene>> = { anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales };
+/** Skiron's made-up hours (inner/skiron-figure.ts); their words stand here, where the packs' list is read from. */
+const skiron: Scene = skironScene({ smooth, note, strip, fitSize }, () => ({
+  map: tg('A map for the next hour: where forced trades would land, if any come.'),
+  falls: tg('The price falls. Long positions are closed by force, where the bars were long.'),
+  quiet: tg('A new map. In this hour none come, and the map simply expires.'),
+  kept: tg('Past hours keep their map behind the candles, with what landed on top.'),
+}));
+
+export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales, 'macro-horizon': macroHorizon, skiron };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

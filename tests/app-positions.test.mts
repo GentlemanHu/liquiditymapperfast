@@ -1319,7 +1319,7 @@ test('the help topic and the guide section: the pane and the panel have a "?", a
   for (const f of ['src/app/panes/positions-pane.ts', 'src/app/positions/toggle.ts']) assert.match(fs.readFileSync(f, 'utf8'), /helpButton\('positions'\)/, f);
   const on = sectionsShown(true), off = sectionsShown(false);
   assert.ok(on.some(s => s.id === 'positions') && !off.some(s => s.id === 'positions'));
-  assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers).map(s => s.id), 'without the tiers, the guide it showed before them');
+  assert.deepEqual(off.map(s => s.id), SECTIONS.filter(s => !s.tiers && !s.members).map(s => s.id), 'without the tiers, the guide it showed before them');
   assert.deepEqual(SECTIONS.filter(s => s.tiers).map(s => s.id), ['flow-traders', 'positions', 'trader-card', 'market-orders']);
   // Market orders, the pane's second view, has its own topic, picture and chapter, and the pane its own "?" for that view.
   assert.equal(HELP.marketOrders.guide, 'market-orders');

@@ -7,6 +7,7 @@ import { indicator } from './catalog.ts';
 import type { ChartGuest, GuestRoom, Pointer } from './chart.ts';
 import { COMPASS, type CompassView } from './compass-view.ts';
 import { dayWords, macroPrice } from './dates.ts';
+import type { HorizonView } from './horizon-view.ts';
 import { HIGH, LOW } from './meter.ts';
 import type { MacroPage } from './page.ts';
 import { TOGETHER, hundred } from './together.ts';
@@ -33,11 +34,11 @@ export interface Place { readonly at: number; readonly price: number; readonly b
 const round = (p: number): number => Number(p.toPrecision(3));
 
 export class AheadView implements ChartGuest {
-  ahead = 0;
+  ahead = 0; least = 0; spare = 0;
   #aim: Place | null = null; #kept: Place | null = null; #rested = 0; #wait = 0; #ring: Ring | null = null; #grip: { x: number; y: number } | null = null;
   #fan: { readonly of: string; readonly start: number; readonly signals: SignalsAhead; readonly fan: Fan | null } | null = null; #filling = 0; #doors = { id: '', on: new Map<number, Doors>() }; #finer = 0;
   readonly #listeners = new Set<() => void>(); #told = '';
-  constructor(private page: MacroPage, private compass: CompassView, private map: AllStrip) {}
+  constructor(private page: MacroPage, private compass: CompassView, private map: AllStrip, private horizon: HorizonView | null = null) {}
   get edge(): number { return this.compass.edge; }
   /** Told when another place is supposed, or none. */
   tell(f: () => void): void { this.#listeners.add(f); }
@@ -74,15 +75,16 @@ export class AheadView implements ChartGuest {
 
   /** The page draws again: the chart keeps its room after today while something drawn can speak of it, or soon will. */
   refresh(): void {
-    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0; if (to === this.ahead) return;
-    // Where the chart stood at one of its spans it stands at it still, with the other room.
-    const was = page.days.n ? page.spanNow() : null; this.ahead = to; if (was) page.span(was);
+    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, least = this.horizon?.least ?? 0, spare = least ? page.chart.endRoom : 0; if (to === this.ahead && least === this.least && spare === this.spare) return;
+    // Where the chart stood at one of its spans it stands at it still, with the other room; at once where it is only the words at its end that came or went, and while the course has the chart: the stretch it gives back at its end is not to be carried off again.
+    const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least; this.ahead = to; this.least = least; this.spare = spare; if (was) page.span(was, same || page.course.running ? 0 : undefined);
   }
   quiet(): void { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#say(); }
   /** Escape: the price supposed goes. */
   letGo(): boolean { if (!this.#kept) return false; this.#kept = null; this.#say(); this.page.chart.invalidateOver(); return true; }
 
-  heed(q: Pointer | null): void {
+  heed(q: Pointer | null): void { this.#follow(q); this.horizon?.heed(q, this.to); }
+  #follow(q: Pointer | null): void {
     if (q) this.#fill(); const to = q && !q.touch && !this.#kept && !this.#grip ? this.#meant(q) : null; if (!to) { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#say(); return; }
     if (!this.#rested) { this.#rested = performance.now(); this.#wait = window.setTimeout(() => this.page.chart.invalidateOver(), DWELL_MS + 12); }
     this.#aim = performance.now() - this.#rested >= DWELL_MS ? to : null; this.#say();
@@ -104,9 +106,12 @@ export class AheadView implements ChartGuest {
 
   // ---- over the plot (ChartGuest) --------------------------------------------------------------------------------------------------
 
-  behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void { this.compass.behind(ctx, r); }
-  over(ctx: CanvasRenderingContext2D, r: GuestRoom): void {
-    this.compass.over(ctx, r); this.#ring = null; const to = this.compass.rowed ? null : this.to; if (!to || this.#reaches === null) return; const compass = this.compass.ahead(to.at, to.price), rows = this.rows; if (!compass && !rows) return;
+  reach(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null { return this.horizon?.reach(t0, t1) ?? null; }
+  behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void { this.compass.behind(ctx, r); this.horizon?.behind(ctx, r); }
+  over(ctx: CanvasRenderingContext2D, r: GuestRoom): void { this.horizon?.lit(ctx, r); this.compass.over(ctx, r); this.#ring = this.#paintTo(ctx, r); this.horizon?.over(ctx, r, this.#ring?.box ?? null); }
+  /** The way to the place supposed, and what would be read there. */
+  #paintTo(ctx: CanvasRenderingContext2D, r: GuestRoom): Ring | null {
+    const to = this.compass.rowed ? null : this.to; if (!to || this.#reaches === null) return null; const compass = this.compass.ahead(to.at, to.price), rows = this.rows; if (!compass && !rows) return null;
     // The colours are those of what was pointed at, where it is still drawn.
     const by = (to.by === COMPASS ? compass : rows) ? to.by : compass ? COMPASS : TOGETHER, day = dayWords(to.at), price = macroPrice(to.price), all = rows ? `${t('All signals')} ${hundred(rows.way.read(rows.way.days))}` : '', touch = !!this.page.chart.pointer?.touch || r.narrow; let under = false;
     let said: readonly [string, string] = [by === COMPASS ? [`${compass!.read} · ${compass!.zone}`, all].filter(Boolean).join(' · ') : [all, ...(compass ? [`${t('Compass')} ${compass.read}`] : [])].join(' · '), t('{price} on {day}, by an even way', { price, day })];
@@ -114,7 +119,9 @@ export class AheadView implements ChartGuest {
       const at = this.#doorsOn(by, this.#daysTo(to.at)), led = at.low !== null && round(at.low) === to.price ? 'low' : at.high !== null && round(at.high) === to.price ? 'high' : null, inks = heatInks(r.p), words = { low: at.low === null ? '' : t('among its lowest 5 % under {price}', { price: macroPrice(round(at.low)) }), high: at.high === null ? '' : t('among its highest 5 % over {price}', { price: macroPrice(round(at.high)) }) };
       paintDoors(ctx, r, this.#doorsOf(by), inks, { doors: at, led, ...words }); under = led === 'low'; said = [indicator(by)!.name(), led ? `${words[led]} · ${day}` : said[1]];
     }
-    this.#ring = paintWay(ctx, r, by === COMPASS ? compass!.way : this.#wayBy(by, to, rows!.way), said, this.#kept !== null, touch, under);
+    // Beside Horizon's fan the highest prices in sight lie just under the legend, whose row then says the most: there it is said under the place.
+    if (this.horizon?.drawn && r.view.yOf(to.price, r.h) < this.page.chart.legendBottom + 44) under = true;
+    return paintWay(ctx, r, by === COMPASS ? compass!.way : this.#wayBy(by, to, rows!.way), said, this.#kept !== null, touch, under);
   }
   /** The way to a place in the colours of all signals or of one: how high the price would stand by it on each day. */
   #wayBy(by: string, to: Place, way: Way): WayStep[] {

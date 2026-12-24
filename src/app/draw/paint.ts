@@ -117,13 +117,13 @@ function bell(ctx: CanvasRenderingContext2D, x: number, y: number, color: string
 /** One drawing, as it looks committed (`alpha` below 1: the one being placed); `now` decides whether a bell can still go off. */
 export function paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, pr: Projection, p: Palette, alpha = 1, now = Date.now()): void {
   plotBox = { x0: -CUT, y0: -CUT, x1: pr.w + CUT, y1: pr.h + CUT };
-  const color = colorOf(d.style.color, p), w = d.style.width, dash = d.style.dashed;
+  const color = colorOf(d.style.color, p), w = d.style.width, dash = d.style.dashed, edge = pr.edge ?? pr.w;
   switch (d.kind) {
     case 'level': {
       const y = pr.y(d.points[0]!.p);
       strokeSegments(ctx, strokesOf(d, pr), color, w, dash, p, alpha);
-      if (d.alert) bell(ctx, pr.w - 10, y - 9, color);
-      if (d.text) label(ctx, d.text, pr.w - (d.alert ? 20 : 6), y - 10, color, p, 'right', alpha);
+      if (d.alert) bell(ctx, edge - 10, y - 9, color);
+      if (d.text) label(ctx, d.text, edge - (d.alert ? 20 : 6), y - 10, color, p, 'right', alpha);
       return;
     }
     case 'vline': {
@@ -138,7 +138,7 @@ export function paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, pr: Proj
       // Its bell at the line's right end on the map (what it watches is the line's price now, at the right).
       if (d.alert && segs.length) {
         const end = segs.flatMap(s => [s.a, s.b]).reduce((r, q) => q.x > r.x ? q : r);
-        bell(ctx, Math.min(end.x, pr.w - 10), Math.max(12, end.y - 12), color, alertEnded(d, now) ? 0.35 : 1);
+        bell(ctx, Math.min(end.x, edge - 10), Math.max(12, end.y - 12), color, alertEnded(d, now) ? 0.35 : 1);
       }
       return;
     }
@@ -148,7 +148,7 @@ export function paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, pr: Proj
       ctx.save(); ctx.globalAlpha = 0.13 * alpha; ctx.fillStyle = color; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); ctx.restore();
       strokeSegments(ctx, strokesOf(d, pr), color, w, dash, p, alpha);
       if (d.text) label(ctx, d.text, Math.max(x0, 0) + 6, y0 + 10, color, p, 'left', alpha);
-      if (d.alert) bell(ctx, Math.min(x1, pr.w) - 10, y0 + 10, color, alertEnded(d, now) ? 0.35 : 1);
+      if (d.alert) bell(ctx, Math.min(x1, edge) - 10, y0 + 10, color, alertEnded(d, now) ? 0.35 : 1);
       return;
     }
     case 'fib': {
@@ -193,9 +193,9 @@ export function paintDrawing(ctx: CanvasRenderingContext2D, d: Drawing, pr: Proj
       // Centred on the part in view when they fit inside it, else beside the box on whichever side has room (a phone's narrow box), else
       // centred and kept on the plot; each edge's inside the edge when its side is tall enough, else outside it.
       ctx.save(); ctx.font = FONT; const need = Math.max(...texts.map(s => ctx.measureText(s).width)) + 6; ctx.restore();
-      const vx0 = Math.max(x0, 0), vx1 = Math.min(x1, pr.w);
-      const [lx, align]: [number, CanvasTextAlign] = vx1 - vx0 >= need + 12 ? [(vx0 + vx1) / 2, 'center'] : x1 + 6 + need <= pr.w ? [x1 + 6, 'left']
-        : x0 - 6 - need >= 0 ? [x0 - 6, 'right'] : [Math.min(pr.w - need / 2 - 2, Math.max(need / 2 + 2, (vx0 + vx1) / 2)), 'center'];
+      const vx0 = Math.max(x0, 0), vx1 = Math.min(x1, edge);
+      const [lx, align]: [number, CanvasTextAlign] = vx1 - vx0 >= need + 12 ? [(vx0 + vx1) / 2, 'center'] : x1 + 6 + need <= edge ? [x1 + 6, 'left']
+        : x0 - 6 - need >= 0 ? [x0 - 6, 'right'] : [Math.min(edge - need / 2 - 2, Math.max(need / 2 + 2, (vx0 + vx1) / 2)), 'center'];
       const edgeLabel = (y: number, toward: number, text: string, color: string): void => {
         const inside = Math.abs(toward - y) >= INSIDE_PX, dir = Math.sign(toward - y) || 1;
         label(ctx, text, lx, y + dir * (inside ? 10 : -10), color, p, align, alpha);
