@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeZone } from '../src/app/format.ts';
 import { setLanguage } from '../src/app/i18n.ts';
-import { agoOf, arrowOf, newOf, newsAt, NEWS_MS, seenUpTo, stripeAt, type Stands } from '../src/app/inner/argus-news.ts';
+import { agoOf, arrowOf, newOf, newsAt, NEWS_MS, seenUpTo, stripeAt, type NoNews, type Stands } from '../src/app/inner/argus-news.ts';
 import { newsLines, newsWords, stripeTip } from '../src/app/inner/argus-news-words.ts';
 import { argusNow, OVERDUE_MS, placeOf } from '../src/app/inner/argus-state.ts';
 import { changeWords, moveOf, spanOf, stripeWords } from '../src/app/inner/argus-stripe-words.ts';
@@ -17,7 +17,7 @@ const file = (news: ArgusNews[], checked: number): NewsFile => ({ since: T - 14 
 const warning = (t: number): ArgusWarning => ({ t, kind: 'bigger', before: 0.4, after: null, open: 50_000, high: 50_600, low: 49_800, came: null });
 const says = (warnings: ArgusWarning[], at: number, checked = at): Says => argusNow({ since: T, checked, warnings }, at);
 /** What stands there at `at`, both lists looked at just now. */
-const at = (now: number, news: ArgusNews[], warnings: ArgusWarning[] = []): ReturnType<typeof stripeAt> => stripeAt(says(warnings, now), warnings.filter(w => w.t <= now), file(news, now), false, now);
+const at = (now: number, news: ArgusNews[], warnings: ArgusWarning[] = []): ReturnType<typeof stripeAt> => stripeAt(says(warnings, now), warnings.filter(w => w.t <= now), file(news, now), now);
 
 test('the list of news is taken whole or not at all, and a kind this page does not know is left out', () => {
   const raw = { v: 1, since: T - DAY, checked: T, news: [{ t: T - MIN, kind: 'flow-spot', side: 'down', coin: 'BTC', change: -0.0051, span: 1 }, { t: T - HOUR, kind: 'holds', side: 'up', coin: 'ABC', change: 0.02, span: 15 }] };
@@ -40,7 +40,7 @@ test('a warning keeps the stripe for its whole hour, whatever else happens', () 
   assert.equal(at(T + 18 * MIN, [one(T + 2 * MIN)], w).missed, 0, 'what is no news any more lights nothing'); assert.equal(at(T + 18 * MIN, [one(T + 10 * MIN, 'steady')], w).missed, 0, 'nor what is in the list alone');
   assert.equal(at(T + HOUR, [one(T + 50 * MIN)], w).stands.what, 'news'); assert.deepEqual(at(T + HOUR, [], w).stands, { what: 'last', t: T, ago: { n: 1, unit: 'h' } }, 'a warning is an alert too');
   // Argus has not looked for a while: the warning still holds.
-  assert.equal(stripeAt(says(w, T + 40 * MIN, T), w, file([], T), false, T + 40 * MIN).stands.what, 'warning');
+  assert.equal(stripeAt(says(w, T + 40 * MIN, T), w, file([], T), T + 40 * MIN).stands.what, 'warning');
 });
 test('of several at once the newest stands, and the lamp knows of the last one that does not', () => {
   const news = [one(T, 'liquidations'), one(T + MIN), one(T + 2 * MIN, 'large'), one(T + 3 * MIN, 'alts-volume')], now = at(T + 4 * MIN, news);
@@ -48,13 +48,18 @@ test('of several at once the newest stands, and the lamp knows of the last one t
   for (const kind of NEWS_KINDS) assert.equal(at(T + MIN, [one(T, kind)]).stands.what, ['flow-spot', 'flow-perp', 'liquidations', 'alts-volume', 'alts', 'market'].includes(kind) ? 'news' : 'last', kind);
 });
 test('it says so when Argus cannot be reached or has not looked for twenty minutes, and nothing while it does not know', () => {
-  const stands = (s: Says, news: NewsFile | null, gone: boolean, now = T + 5 * HOUR): string => stripeAt(s, [], news, gone, now).stands.what, fine = says([], T + 5 * HOUR), old = [one(T)];
-  assert.equal(stands(fine, file(old, T + 5 * HOUR), false), 'last'); assert.equal(stands('missing', file(old, T + 5 * HOUR), false), 'offline'); assert.equal(stands(fine, null, true), 'offline');
-  assert.equal(stands(fine, file(old, T + 5 * HOUR - OVERDUE_MS), false), 'last'); assert.equal(stands(fine, file(old, T + 5 * HOUR - OVERDUE_MS - 1), false), 'offline'); assert.equal(stands(says([], T + 5 * HOUR, T + 5 * HOUR - OVERDUE_MS - 1), file(old, T + 5 * HOUR), false), 'offline');
-  assert.equal(stands('missing', file([one(T + 5 * HOUR - MIN)], T + 5 * HOUR), false), 'news', 'what it does know, it says'); assert.equal(stands('loading', file(old, T), false), 'rests'); assert.equal(stands(fine, null, false), 'rests'); assert.equal(stands('replay', file(old, T), false), 'rests');
+  const stands = (s: Says, news: NewsFile | NoNews, now = T + 5 * HOUR): string => stripeAt(s, [], news, now).stands.what, fine = says([], T + 5 * HOUR), old = [one(T)];
+  assert.equal(stands(fine, file(old, T + 5 * HOUR)), 'last'); assert.equal(stands('missing', file(old, T + 5 * HOUR)), 'offline'); assert.equal(stands(fine, 'missing'), 'offline');
+  assert.equal(stands(fine, file(old, T + 5 * HOUR - OVERDUE_MS)), 'last'); assert.equal(stands(fine, file(old, T + 5 * HOUR - OVERDUE_MS - 1)), 'offline'); assert.equal(stands(says([], T + 5 * HOUR, T + 5 * HOUR - OVERDUE_MS - 1), file(old, T + 5 * HOUR)), 'offline');
+  assert.equal(stands('missing', file([one(T + 5 * HOUR - MIN)], T + 5 * HOUR)), 'news', 'what it does know, it says'); assert.equal(stands('loading', file(old, T)), 'rests'); assert.equal(stands(fine, 'loading'), 'rests'); assert.equal(stands('replay', file(old, T)), 'rests');
   assert.equal(at(T + HOUR, []).stands.what, 'none');
   // It goes over by itself, with no new file to say so.
-  const later = stripeAt(says([], T + 5 * HOUR), [], file(old, T + 5 * HOUR - 19 * MIN), false, T + 5 * HOUR); assert.equal(later.wait, MIN + 1);
+  const later = stripeAt(says([], T + 5 * HOUR), [], file(old, T + 5 * HOUR - 19 * MIN), T + 5 * HOUR); assert.equal(later.wait, MIN + 1);
+});
+test('where there is no list of news at all the warnings stand by themselves, and nothing is said of what is not known', () => {
+  const now = T + 5 * HOUR, alone = (warnings: ArgusWarning[], checked = now): ReturnType<typeof stripeAt> => stripeAt(says(warnings, now, checked), warnings, 'absent', now);
+  assert.deepEqual(alone([]).stands, { what: 'none' }); assert.deepEqual(alone([warning(T)]).stands, { what: 'none' }, 'not how long ago: it may have said something else since'); assert.equal(alone([warning(T)]).missed, 0);
+  assert.deepEqual(alone([warning(now - 18 * MIN)]).stands, { what: 'warning', t: now - 18 * MIN, left: 42 }); assert.equal(alone([], now - OVERDUE_MS - 1).stands.what, 'offline', 'Argus itself has not looked'); assert.equal(stripeAt('missing', [], 'absent', now).stands.what, 'offline');
 });
 test('only what is new runs in, once', () => {
   const news = at(T + MIN, [one(T)]).stands, name = newOf(news, T + MIN); assert.ok(name); assert.equal(newOf(at(T + 2 * MIN, [one(T)]).stands, T + 2 * MIN), name, 'the same one'); assert.equal(newOf(news, T + NEWS_MS), '');

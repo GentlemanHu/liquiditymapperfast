@@ -8,7 +8,7 @@ import { closeSheet } from '../sheet.ts';
 import { button, heading, note, openPanel, switchRow, type Panel } from '../ui.ts';
 import { ArgusRing, arrowIcon, markIcon } from './argus-clock.ts';
 import { argusHelp } from './argus-help.ts';
-import { arrowOf } from './argus-news.ts';
+import { arrowOf, type NoNews } from './argus-news.ts';
 import { newsWords } from './argus-news-words.ts';
 import type { ArgusNotice } from './argus-notice.ts';
 import { changeWords, moveOf, spanOf } from './argus-stripe-words.ts';
@@ -24,7 +24,7 @@ export interface PanelHost {
   at(): number;
   since(): number;
   /** What else it had said by then, the oldest first, or why there is no list of it; and that the list was looked at. */
-  news(): readonly ArgusNews[] | 'loading' | 'missing';
+  news(): readonly ArgusNews[] | NoNews;
   looked(): void;
   /** The switch of its stripe in the bottom bar, where there is such a bar. */
   stripeSwitch(): BarSwitch | null;
@@ -112,9 +112,9 @@ export class ArgusPanels {
     body.append(heading(t('Last warnings')), ...(said ? [note(said)] : []), ...(kinds.length ? [el('p', { class: 'panel-note ar-kinds' }, ...kinds.map(c => el('span', { textContent: kindCount({ ...c, kind: c.kind! }) })))] : []), ...(shown.length ? [this.#table(shown)] : []),
       ...(rest ? [button(t('Show {n} earlier', { n: Math.min(rest, MORE) }), () => { this.#rows += MORE; this.sync(); }, '', 'ar-more')] : []));
   };
-  /** What else it said, the newest first. */
+  /** What else it said, the newest first; nothing of it where there is no such list. */
   #news(): HTMLElement[] {
-    const news = this.host.news(), head = heading(t('What just happened')); if (typeof news === 'string') return [head, note(news === 'loading' ? t('Loading…') : t('This list cannot be read right now.'))]; this.host.looked();
+    const news = this.host.news(), head = heading(t('What just happened')); if (news === 'absent') return []; if (typeof news === 'string') return [head, note(news === 'loading' ? t('Loading…') : t('This list cannot be read right now.'))]; this.host.looked();
     const shown = news.slice(-this.#told).reverse(), rest = news.length - shown.length;
     return [head, shown.length ? el('div', { class: 'ar-table' }, ...shown.map(n => this.#happened(n))) : note(t('None so far.')), ...(rest ? [button(t('Show {n} earlier', { n: Math.min(rest, MORE) }), () => { this.#told += MORE; this.sync(); }, '', 'ar-more')] : [])];
   }

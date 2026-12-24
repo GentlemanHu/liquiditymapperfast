@@ -26,15 +26,19 @@ export interface Stripe { readonly stands: Stands; readonly missed: number; read
 export interface Ago { readonly n: number; readonly unit: 'min' | 'h' | 'days' }
 export function agoOf(ms: number): Ago { const m = Math.max(0, ms); return m < HOUR ? { n: Math.floor(m / MINUTE), unit: 'min' } : m < 2 * DAY ? { n: Math.floor(m / HOUR), unit: 'h' } : { n: Math.floor(m / DAY), unit: 'days' }; }
 
-/** `gone`: whether there is no list of news to be had; `warnings`: those known at `at`, the oldest first. */
-export function stripeAt(says: Says, warnings: readonly ArgusWarning[], news: NewsFile | null, gone: boolean, at: number): Stripe {
+/** Why there is no list of news: it is on its way, it cannot be read, or there is none, which is no fault: the warnings stand by themselves then. */
+export type NoNews = 'loading' | 'missing' | 'absent';
+
+/** `warnings`: those known at `at`, the oldest first. */
+export function stripeAt(says: Says, warnings: readonly ArgusWarning[], news: NewsFile | NoNews, at: number): Stripe {
   // Until both lists are there nothing is said: the news would come first and a warning push it aside a moment later.
-  if (says === 'replay' || says === 'loading' || (!news && !gone)) return { stands: { what: 'rests' }, missed: 0, wait: Infinity };
-  const now = typeof says === 'object' ? says : null, known = news ? newsAt(news, at) : [], fresh = known.filter(n => at - n.t < NEWS_MS && ON_STRIPE.includes(n.kind)), head = fresh.at(-1);
+  if (says === 'replay' || says === 'loading' || news === 'loading') return { stands: { what: 'rests' }, missed: 0, wait: Infinity };
+  const now = typeof says === 'object' ? says : null, file = typeof news === 'object' ? news : null, known = file ? newsAt(file, at) : [], fresh = known.filter(n => at - n.t < NEWS_MS && ON_STRIPE.includes(n.kind)), head = fresh.at(-1);
   if (now?.running.length) return { stands: { what: 'warning', t: now.running[0]!.t, left: now.left }, missed: head?.t ?? 0, wait: nextMinute(now, at) };
   if (head) return { stands: { what: 'news', news: head }, missed: fresh.at(-2)?.t ?? 0, wait: head.t + NEWS_MS - at };
-  const late = Math.min(now?.checked ?? -Infinity, news?.checked ?? -Infinity) + OVERDUE_MS - at; if (late < 0) return { stands: { what: 'offline' }, missed: 0, wait: Infinity };
-  const t = Math.max(known.at(-1)?.t ?? 0, warnings.at(-1)?.t ?? 0); if (!t) return { stands: { what: 'none' }, missed: 0, wait: late + 1 };
+  const late = Math.min(now?.checked ?? -Infinity, file?.checked ?? (news === 'absent' ? Infinity : -Infinity)) + OVERDUE_MS - at; if (late < 0) return { stands: { what: 'offline' }, missed: 0, wait: Infinity };
+  // Without a list it is not known what else it said, so not either how long ago the last of it was.
+  const t = news === 'absent' ? 0 : Math.max(known.at(-1)?.t ?? 0, warnings.at(-1)?.t ?? 0); if (!t) return { stands: { what: 'none' }, missed: 0, wait: late + 1 };
   const ago = agoOf(at - t), step = ago.unit === 'min' ? MINUTE : ago.unit === 'h' ? HOUR : DAY; return { stands: { what: 'last', t, ago }, missed: 0, wait: Math.min(late + 1, t + (ago.n + 1) * step - at) };
 }
 /** What of it is new enough to run in, by a name of its own, so that it does so once; '' for anything else. */
