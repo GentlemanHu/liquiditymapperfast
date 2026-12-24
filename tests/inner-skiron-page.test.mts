@@ -128,7 +128,7 @@ test('a page saved with the hourly maps opens on the order book until a pass ope
 
 test('whoever has no pass of the plan meets no word of it: not in the Guide, the menu, nor on the map', () => {
   const ids = (list: readonly { id: string }[]): string[] => list.map(s => s.id); assert.ok(!ids(sectionsShown(true, false)).includes('skiron')); assert.ok(!ids(sectionsShown(false, false)).includes('skiron')); assert.ok(!ids(sectionsOf('live', true, false)).includes('skiron')); assert.ok(!ids(sectionsShown(true)).includes('skiron'), 'here there is no membership');
-  assert.ok(ids(sectionsOf('live', true, true)).includes('skiron')); assert.ok(!ids(sectionsOf('macro', true, true)).includes('skiron')); assert.equal(sectionsShown(true, true).length, sectionsShown(true, false).length + 1);
+  assert.ok(ids(sectionsOf('live', true, true)).includes('skiron')); assert.ok(!ids(sectionsOf('macro', true, true)).includes('skiron')); assert.deepEqual(ids(sectionsShown(true, true).filter(s => !s.members)), ids(sectionsShown(true, false)), 'and nothing else comes or goes with it');
   for (const s of sectionsShown(true, false)) assert.ok(!JSON.stringify(s).includes('Skiron'), `${s.id} names it`);
   const heat = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'); assert.match(heat, /\n  skiron: SkironOnChart \| null = null;\n/);
   // The room right of "now" and the frame are the page's own without it.

@@ -22,7 +22,7 @@ function written(w: number, u: number): Written[] {
 
 test('its page is shown, listed, searched and counted for a membership that opens it, and for nobody else', () => {
   assert.ok(ids(sectionsShown(true, true)).includes('argus')); for (const shown of [sectionsShown(true), sectionsShown(true, false), sectionsShown(false), sectionsOf('live', true), sectionsOf('macro', true, true)]) assert.ok(!ids(shown).includes('argus'));
-  assert.deepEqual(ids(sectionsShown(true, true)).filter(id => id !== 'argus'), ids(sectionsShown(true, false)), 'and changes nothing else'); assert.equal(bookOf('argus'), 'live');
+  assert.deepEqual(ids(sectionsShown(true, true).filter(s => !s.members)), ids(sectionsShown(true, false)), 'and changes nothing else'); assert.equal(bookOf('argus'), 'live');
   const found = (sections: readonly Section[]): string[] => search(buildIndex(entriesOf(sections)), 'argus').map(f => sections[f.section]!.id); assert.ok(!found(sectionsShown(true, false)).includes('argus')); assert.equal(found(sectionsShown(true, true))[0], 'argus');
 });
 test('nothing else in the Guide or behind a "?" names it, and its own "?" leads to its page', () => {
