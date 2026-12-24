@@ -25,7 +25,7 @@ import type { ProfileWindow, SessionDef } from '../traded/sessions.ts';
 import type { Kernels } from '../kernels.ts';
 import { PALETTES, cautionInk, rgb, textOn, type Palette, paletteOf } from '../theme.ts';
 import { View, niceStep, type Bounds } from '../view.ts';
-import { anchorDate, anchorDay, clock, clockYear, price as fmtPrice, priceDecimals, startOfDay, timeZone, usd, zoneName } from '../format.ts';
+import { anchorDate, anchorDay, clock, clockYear, price as fmtPrice, priceDecimals, axisPrice, startOfDay, timeZone, usd, zoneName } from '../format.ts';
 import { besideKey, momentCentre, timeAxis } from '../time-axis.ts';
 export { timeTicks } from '../time-axis.ts';
 import type { Store, AppState, CandleRow } from '../store.ts';
@@ -61,7 +61,8 @@ import { flowIds, flowLoadIds, instrumentShown, liquidationIds, mapVenues, oiFlo
 import { aggregateIds } from '../cvd/model.ts';
 import { resolvePicks } from '../market-choice.ts';
 import { iconsOf, markLines, markSize, marksCoins, sameMarks, type AbsorptionMark, type MarkIcon } from '../absorption.ts';
-import { diamondRadius, liquidationCoins, liquidationHidden, liquidationLines, type Liquidation } from '../liquidations.ts';
+import { CardFront } from '../card-front.ts';
+import { diamondRadius, forcedMarks, liquidationCoins, liquidationHidden, liquidationLines, type Liquidation } from '../liquidations.ts';
 import { venueLabel } from '../venues.ts';
 import { CellSlot, cellKey, describeSources, type CellAnswer } from '../cell-sources.ts';
 import { anomalies, type Anomalies } from '../anomaly.ts';
@@ -97,7 +98,7 @@ import { TablePicture, wholeHeight } from '../script/table.ts';
 import { TABLES_SHARE_H, gripOf, movedBox, pinnedAt, pulledScale, restBox, settle, shareOut, spotAt, spotNow, tableAt, tableRoom, SIZE_SCALE, type Box as TableBox, type TableAt } from '../script/table-place.ts';
 import { TABLE_PLACES, type ScriptTable, type TablePlace } from '../script/protocol.ts';
 import type { TableSpot } from '../script/types.ts';
-import { dayStartOf, enabledStats, readsRows, coinRunOf } from './bar-stats.ts';
+import { dayStartOf, enabledStats, readsRows, statsShown, coinRunOf } from './bar-stats.ts';
 import { preRollMs } from '../size-history/model.ts';
 import { WARM_IDLE, WARM_LOOK_MS, warmAfter, warmLiquidationSpan, warmNext, type WarmState } from '../size-history/warm.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
@@ -238,6 +239,25 @@ interface VwapPlan {
 
 /** Width of the price axis, the profile column and the traded-volume column. A phone gives them less (and no traded column), so the map keeps most of the screen (see `setCompactGutters`). */
 export let AXIS_W = 64;
+/**
+ * A phone's price scale (Karl, 2026-12-24: its numbers "are taking up a lot of space", so abbreviate them, tilt them, "or perhaps both at the same
+ * time"): a strip whose prices lie on their side, shortened where the last digits say nothing, 40 px narrower than an upright one. What is read as a
+ * number stands upright and reaches over the plot's end: the live price, the price under the finger, a level's name.
+ */
+export let SLIM = false;
+export const SLIM_W = 18;
+/** How far from the right edge a finger takes hold of the scale: the strip alone is narrower than a fingertip. */
+const holdW = (): number => SLIM ? 34 : AXIS_W;
+/** The room a pane under the map has for its own scale: all right of the plot on a phone, whose strip is too narrow for a figure. */
+export const scaleW = (state: AppState): number => SLIM ? gutter(state) : AXIS_W;
+/** A figure on such a pane's scale, at `y`; on a phone it ends at the pane's edge, on a ground of its own where it is wider than the scale. */
+export function scaleText(ctx: CanvasRenderingContext2D, state: AppState, text: string, w: number, y: number, ground: string): void {
+  if (!SLIM) { ctx.fillText(text, w - AXIS_W + 6, y); return; }
+  const ink = ctx.fillStyle, wide = ctx.measureText(text).width, room = gutter(state) - 4;
+  ctx.save(); ctx.textAlign = 'right';
+  if (wide > room) { ctx.fillStyle = ground; ctx.globalAlpha = 0.85; ctx.fillRect(w - wide - 5, y - 7, wide + 5, 14); ctx.globalAlpha = 1; ctx.fillStyle = ink; }
+  ctx.fillText(text, w - 2, y); ctx.restore();
+}
 /** The countdown box under the price tag. */
 const COUNTDOWN_H = 15;
 export let PROFILE_W = 128;
@@ -284,10 +304,11 @@ let PANE_W = Infinity;
  * The one stripe beside such a map since 2026-12-23: the levels are the lanes on the plot (`liqColumnWidth`).
  */
 export const PROFILE_STRIP_W = 16;
+const axisWidth = (compact: boolean): number => isPhone() ? SLIM_W : Math.max(compact ? 58 : 64, axisNeed());
 export function setCompactGutters(compact: boolean, paneW = Infinity): void {
   COMPACT = compact; PANE_W = paneW;
   levelsMap.compact = compact;
-  AXIS_W = Math.max(compact ? 58 : 64, axisNeed()); PROFILE_W = compact ? 84 : 128; TRADED_W = compact ? 0 : 96;
+  SLIM = isPhone(); AXIS_W = axisWidth(compact); PROFILE_W = compact ? 84 : 128; TRADED_W = compact ? 0 : 96;
   COLUMNS_FIT = TRADED_W > 0 ? Math.max(1, Math.floor((paneW / 2 - AXIS_W - PROFILE_W) / TRADED_W)) : 0;
 }
 /** Whether the volume profile columns can be drawn: switched on, and the map is wide enough to have them (a phone has none). */
@@ -477,7 +498,7 @@ export function leftGutter(state: AppState): number { return sideColumns(state).
  * narrowed and the traded ones go, so a narrower pane can have the wider plot (500 px: 90 of gutter; 560 px: 416).
  */
 export function gutterAt(paneW: number, state: AppState): number {
-  const compact = paneW < COMPACT_PANE, axis = Math.max(compact ? 58 : 64, axisNeed()), profile = compact ? 84 : 128, traded = compact ? 0 : 96;
+  const compact = paneW < COMPACT_PANE, axis = axisWidth(compact), profile = compact ? 84 : 128, traded = compact ? 0 : 96;
   const fit = traded > 0 ? Math.max(1, Math.floor((paneW / 2 - axis - profile) / traded)) : 0;
   const liq = liqColumnShown(state);
   const book = !state.show.profile ? 0 : compact && (isPhone() || liq) ? PROFILE_STRIP_W : profile;
@@ -1443,7 +1464,7 @@ export class HeatPane {
   statsReadRows(state: AppState): boolean {
     if (!paneOn(state, 'stats')) return false;
     const totals = this.#statSums.totals, coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
-    return enabledStats(state.barStats).some(def => readsRows(def, totals, coinRun));
+    return enabledStats(statsShown(state)).some(def => readsRows(def, totals, coinRun));
   }
 
   /**
@@ -2435,7 +2456,7 @@ export class HeatPane {
     // From the start of the day only for a running sum read from rows (cvd from an older source, or any in coins from a source whose bars
     // without rows carry no coins): the row statistics read the view alone.
     const coinRun = coinRunOf(inCoins(), state.barStatOptions, this.#statSums.coins);
-    const dayRows = paneOn(state, 'stats') && state.barStatOptions.cvdFrom === 'day' && enabledStats(state.barStats).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
+    const dayRows = paneOn(state, 'stats') && state.barStatOptions.cvdFrom === 'day' && enabledStats(statsShown(state)).some(def => def.running && readsRows(def, this.#statSums.totals, coinRun));
     const from = dayRows ? Math.min(v.t0, dayStartOf(v.t0, resolveZone('page', state.timeZone))) : v.t0;
     const cuts = dayRows && coinRun ? linesToAsk([state.barStatOptions.retailUsd, state.barStatOptions.whaleUsd], scaledUsd) : [];
     // A map zoomed out past drawing its rows reads none of a membership's older history for them (weeks of files, for nothing seen).
@@ -2704,17 +2725,17 @@ export class HeatPane {
     const clockText = mark > 0 && this.#pricePainted(state) ? countdown(pageNow(), tf) : null, clockBelow = markY + 9 + COUNTDOWN_H <= ph;
     const band = { y0: markY - 9 - (clockText && !clockBelow ? COUNTDOWN_H : 0), y1: markY + 9 + (clockText && clockBelow ? COUNTDOWN_H : 0) };
     const keyTags = placeKeyTags([...this.#drawTags, ...this.#valueTags, ...this.#keyTags, ...this.#vwapTags], mark > 0 ? [band] : [], ph);
-    for (let q = Math.ceil(v.p0 / pStep) * pStep; q <= v.p1; q += pStep) { const y = v.yOf(q, ph); if (y > 6 && y < ph - 6 && !underTag(keyTags, y) && !(mark > 0 && y > band.y0 && y < band.y1)) ctx.fillText(fmtPrice(q, pStep), axisX + 6, y); }
-    paintKeyTags(ctx, keyTags, axisX, AXIS_W, p);
+    if (SLIM) this.#paintSlimPrices(ctx, pStep, ph, axisX, y0y1 => keyTags.some(k => k.y > y0y1[0] - 7 && k.y < y0y1[1] + 7) || (mark > 0 && y0y1[1] > band.y0 && y0y1[0] < band.y1));
+    else for (let q = Math.ceil(v.p0 / pStep) * pStep; q <= v.p1; q += pStep) { const y = v.yOf(q, ph); if (y > 6 && y < ph - 6 && !underTag(keyTags, y) && !(mark > 0 && y > band.y0 && y < band.y1)) ctx.fillText(fmtPrice(q, pStep), axisX + 6, y); }
+    paintKeyTags(ctx, keyTags, axisX, AXIS_W, p, SLIM);
     if (mark > 0) {
       const y = Math.min(ph - 8, Math.max(8, v.yOf(mark, ph)));
-      ctx.fillStyle = markColor; ctx.fillRect(axisX + 1, y - 9, AXIS_W - 1, 18);
-      ctx.fillStyle = textOn(markColor, 1, p); ctx.fillText(fmtPrice(mark), axisX + 6, y);
+      const x = this.#axisTag(ctx, this.#tagPrice(mark), y, markColor, textOn(markColor, 1, p));
       if (clockText) {
-        const top = clockBelow ? y + 9 : y - 9 - COUNTDOWN_H;
-        ctx.fillStyle = p.panel; ctx.fillRect(axisX + 1, top, AXIS_W - 1, COUNTDOWN_H);
-        ctx.strokeStyle = markColor; ctx.lineWidth = 1; ctx.strokeRect(axisX + 1.5, top + 0.5, AXIS_W - 2, COUNTDOWN_H - 1);
-        ctx.fillStyle = p.text; ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.fillText(clockText, axisX + 6, top + COUNTDOWN_H / 2 + 0.5);
+        const top = clockBelow ? y + 9 : y - 9 - COUNTDOWN_H, wide = w - x;
+        ctx.fillStyle = p.panel; ctx.fillRect(x + 1, top, wide - 1, COUNTDOWN_H);
+        ctx.strokeStyle = markColor; ctx.lineWidth = 1; ctx.strokeRect(x + 1.5, top + 0.5, wide - 2, COUNTDOWN_H - 1);
+        ctx.fillStyle = p.text; ctx.font = `${SLIM ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`; ctx.fillText(clockText, x + (SLIM ? 4 : 6), top + COUNTDOWN_H / 2 + 0.5, wide - 6);
         ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
       }
     }
@@ -2734,6 +2755,33 @@ export class HeatPane {
     this.#paintDrawEdit();
   }
 
+  /** A price as a tag on the axis writes it: a phone's leaves the cents of a price in the thousands to the figure at the top of the page. */
+  #tagPrice(value: number, step = 0): string { return SLIM && value >= 1000 && step === 0 ? fmtPrice(value, 1) : fmtPrice(value, step); }
+  /**
+   * A price's tag on the axis at `y`; `beyond`: it stands for a price above or below the view, which an arrowhead at its left says. Gives where the tag
+   * begins: on a phone it reaches over the plot's end, as wide as its price.
+   */
+  #axisTag(ctx: CanvasRenderingContext2D, text: string, y: number, fill: string, ink: string, beyond: 'up' | 'down' | null = null): number {
+    const wide = SLIM ? Math.max(AXIS_W, Math.ceil(ctx.measureText(text).width) + (beyond ? 14 : 8)) : AXIS_W, x = this.#w - wide;
+    ctx.fillStyle = fill; ctx.fillRect(x + 1, y - 9, wide - 1, 18);
+    ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.fillText(text, x + (beyond ? 10 : SLIM ? 4 : 6), y);
+    if (beyond) { const up = beyond === 'up'; ctx.beginPath(); ctx.moveTo(x + 3, y + (up ? 2 : -2)); ctx.lineTo(x + 8, y + (up ? 2 : -2)); ctx.lineTo(x + 5.5, y + (up ? -3 : 3)); ctx.closePath(); ctx.fill(); }
+    return x;
+  }
+  /** A phone's scale (`SLIM`): the prices on their side, read from the foot up as the lanes' names are, as many as have room along it. */
+  #paintSlimPrices(ctx: CanvasRenderingContext2D, step: number, ph: number, axisX: number, taken: (y: readonly [number, number]) => boolean): void {
+    const v = this.view, first = Math.ceil(v.p0 / step), last = Math.floor(v.p1 / step), text = (i: number, n: number): string => axisPrice(i * step, step * n);
+    const longOf = (n: number): number => Math.max(ctx.measureText(text(Math.ceil(first / n) * n, n)).width, ctx.measureText(text(Math.floor(last / n) * n, n)).width);
+    const apart = Math.abs(v.yOf(first * step, ph) - v.yOf((first + 1) * step, ph)), every = [1, 2, 5, 10].find(n => n * apart >= longOf(n) + 8) ?? 10, long = longOf(every);
+    const turn = textRunsDown() ? Math.PI / 2 : -Math.PI / 2;
+    ctx.save(); ctx.textAlign = 'center';
+    for (let i = Math.ceil(first / every) * every; i <= last; i += every) {
+      const y = v.yOf(i * step, ph), half = long / 2 + 1; if (y - half < 2 || y + half > ph - 2 || taken([y - half, y + half])) continue;
+      ctx.save(); ctx.translate(axisX + AXIS_W / 2 + 0.5, y); ctx.rotate(turn); ctx.fillText(text(i, every), 0, 0.5); ctx.restore();
+    }
+    ctx.restore();
+  }
+
   /** The block of the next hour, its head under whatever stands over it: a phone's Draw key, or the corner tools where a narrow map keeps them in its corner. */
   #paintBlock(ctx: CanvasRenderingContext2D, pw: number, ph: number): void {
     const at = this.#blockAt; if (!at) return;
@@ -2745,7 +2793,10 @@ export class HeatPane {
    * The pointer's layer (`#hoverCanvas`): the overlay's last strokes before it had one, in their order (the legend, what the map says when it
    * has nothing to draw, the Range box, the book's row, the crosshair and its box). Drawn after the overlay, and alone for a pointer move.
    */
-  #paintHoverLayer(state: AppState): void {
+  #paintHoverLayer(state: AppState): void { this.#front.paint(this.#hoverCtx, this.#dpr, () => this.#paintHover(state)); }
+  /** The cards of that layer in front of the map's own buttons, which are stacked over its canvas. */
+  readonly #front = new CardFront(this.root, this.#hoverCanvas);
+  #paintHover(state: AppState): void {
     const ctx = this.#hoverCtx, pw = this.plotW, ph = this.plotH, p = this.#palette;
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
     ctx.clearRect(0, 0, this.#paneW, this.#h);
@@ -4723,7 +4774,7 @@ export class HeatPane {
       place: (_, item, largest) => {
         const x = v.xOf(item.t, pw), y = v.yOf(item.price, ph);
         if (x < 0 || x > pw || y < 0 || y > ph || item.t >= until) return null;
-        return { x, y, r: isPrint(item) ? radius(item.usd, largest) : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale };
+        return { x, y, r: isPrint(item) ? radius(item.usd, largest) : diamondRadius(item.usd, Math.max(this.#diamondMax, largest)) * l.scale * Math.max(2 / 3, circleScale(pw, isPhone())) };
       },
       hidden: pick => {
         if (!of(pick)) return null;
@@ -7011,12 +7062,9 @@ export class HeatPane {
     if (yLo - yHi >= 3 && yLo > 0 && yHi < ph) { ctx.fillStyle = color; ctx.globalAlpha = 0.1; ctx.fillRect(0, Math.max(0, yHi), axisX, Math.min(ph, yLo) - Math.max(0, yHi)); }
     if (inView) { ctx.strokeStyle = color; ctx.globalAlpha = 0.85; ctx.setLineDash([6, 3]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(axisX, y); ctx.stroke(); ctx.setLineDash([]); }
     ctx.globalAlpha = 1;
-    const ty = Math.min(ph - 9, Math.max(9, y)), ink = textOn(color, 1, p);
-    ctx.fillStyle = color; ctx.fillRect(axisX + 1, ty - 9, AXIS_W - 1, 18);
-    ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText(fmtPrice(b.lo, b.step), axisX + (inView ? 6 : 10), ty);
     // Beyond the view, a small arrowhead at the tag's left says which way.
-    if (!inView) { const up = y < 0; ctx.beginPath(); ctx.moveTo(axisX + 3, ty + (up ? 2 : -2)); ctx.lineTo(axisX + 8, ty + (up ? 2 : -2)); ctx.lineTo(axisX + 5.5, ty + (up ? -3 : 3)); ctx.closePath(); ctx.fill(); }
+    ctx.textBaseline = 'middle'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+    this.#axisTag(ctx, this.#tagPrice(b.lo, b.step), Math.min(ph - 9, Math.max(9, y)), color, textOn(color, 1, p), inView ? null : y < 0 ? 'up' : 'down');
   }
 
   /**
@@ -7130,12 +7178,8 @@ export class HeatPane {
     }
     // The edge's price on the axis, in the side's colour; above or below the view, at that edge with an arrowhead.
     if (edgePrice > 0) {
-      const ty = Math.min(ph - 9, Math.max(9, ey)), on = textOn(ink, 1, p);
-      ctx.save();
-      ctx.fillStyle = ink; ctx.fillRect(axisX + 1, ty - 9, AXIS_W - 1, 18);
-      ctx.fillStyle = on; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
-      ctx.fillText(fmtPrice(edgePrice), axisX + (inView ? 6 : 10), ty);
-      if (!inView) { const up = ey < 0; ctx.beginPath(); ctx.moveTo(axisX + 3, ty + (up ? 2 : -2)); ctx.lineTo(axisX + 8, ty + (up ? 2 : -2)); ctx.lineTo(axisX + 5.5, ty + (up ? -3 : 3)); ctx.closePath(); ctx.fill(); }
+      ctx.save(); ctx.textBaseline = 'middle'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
+      this.#axisTag(ctx, this.#tagPrice(edgePrice), Math.min(ph - 9, Math.max(9, ey)), ink, textOn(ink, 1, p), inView ? null : ey < 0 ? 'up' : 'down');
       ctx.restore();
     }
   }
@@ -7155,8 +7199,7 @@ export class HeatPane {
     if (inX && !block) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, ph); }
     if (ownY && y >= 0 && y <= ph) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(pw, Math.round(y) + 0.5); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    const axisX = this.#w - AXIS_W;
-    if (ownY && y >= 0 && y <= ph) { ctx.fillStyle = p.text; ctx.fillRect(axisX + 1, y - 9, AXIS_W - 1, 18); ctx.fillStyle = p.bg; ctx.textAlign = 'left'; ctx.fillText(fmtPrice(hv.price!), axisX + 6, y); }
+    if (ownY && y >= 0 && y <= ph) this.#axisTag(ctx, this.#tagPrice(hv.price!), y, p.text, p.bg);
     let trapHit: Trap | null = null, rowHit: ReturnType<HeatPane['footprintCellUnder']> = null, measured: ReturnType<TopProfile['readout']> = null, profiled: ProfileRowHit | null = null, stripped = -1;
     let tpoHit: ReturnType<TpoLayer['hit']> = null, rested = false;
     const touch = hv.touch === true;
@@ -7458,6 +7501,18 @@ export class HeatPane {
     return [...byVenue].sort((a, b) => b[1] - a[1]).map(([venue, value]) => `${venue} $${usd(value)}`).join(' · ');
   }
 
+  /** How the liquidations' diamonds are drawn at this zoom (liquidations.ts `forcedMarks`). */
+  #forcedLook(state: AppState): { size: number; alpha: number } {
+    const v = this.view, pw = this.plotW;
+    return forcedMarks((v.t1 - v.t0) / pw, state.liquidations.near, circleScale(pw, isPhone()));
+  }
+  /** Switched on while the map is too far out for them, the key would seem to do nothing: the map says what brings them (as for a timeframe with no room). */
+  #forcedOn: boolean | null = null;
+  #tellForced(state: AppState): void {
+    const on = state.liquidations.on, was = this.#forcedOn; this.#forcedOn = on;
+    if (on && was === false && !this.#forcedLook(state).size) this.#say(t('Zoom in to see the liquidations'));
+  }
+
   /**
    * Liquidations as diamonds where the market was when they came: in the sell colour where longs were closed (the exchange sold them), the
    * buy colour where shorts were, as every mark on the page; the diamond and its hard edge say forced. The area is in proportion to the USD
@@ -7467,24 +7522,26 @@ export class HeatPane {
    */
   #paintLiquidations(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     this.#diamonds = []; this.#diamondMax = 0;
+    this.#tellForced(state);
     // Over Skiron's hourly maps whatever their own switch says: whether they landed where a map was dark is what that layer shows.
     const s = state.liquidations; if (!s.on && state.layer !== 'skiron') return;
-    const v = this.view, p = this.#palette, shown = instrumentShown(state);
+    const v = this.view, p = this.#palette, shown = instrumentShown(state), look = this.#forcedLook(state);
+    if (!look.size) return;
     const hidden = (l: Liquidation): boolean => liquidationHidden(l, s) || !shown(l.id);
     const visible = this.#printsInView(this.#liquidationsHeld, this.hub.liquidations, `${scaledUsd(s.minUsd)}|${s.side}|${shownKey(state)}`, pw, Math.max(30, Math.min(300, Math.round(pw / 10))), hidden);
     if (!visible.length) return;
-    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = this.#diamondMax = ordered[ordered.length - 1]!.usd, edge = p.dark ? '#ffffff' : '#14171c', back = this.#dim;
+    const ordered = [...visible].sort((a, b) => a.usd - b.usd), largest = this.#diamondMax = ordered[ordered.length - 1]!.usd, edge = p.dark ? '#ffffff' : '#14171c', back = this.#dim * look.alpha;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     for (const l of ordered) {
-      const x = v.xOf(l.t, pw), y = v.yOf(l.price, ph), r = diamondRadius(l.usd, largest) * s.scale;
+      const x = v.xOf(l.t, pw), y = v.yOf(l.price, ph), r = diamondRadius(l.usd, largest) * s.scale * look.size;
       if (x < -r || x > pw + r) continue;
       ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
       ctx.globalAlpha = 0.8 * back; ctx.fillStyle = l.side === 'long' ? p.ask : p.bid; ctx.fill();
-      ctx.globalAlpha = back; ctx.lineWidth = r >= 8 ? 1.6 : 1.2; ctx.strokeStyle = edge; ctx.stroke();
+      ctx.globalAlpha = (r >= 8 ? 1 : 0.75) * back; ctx.lineWidth = r >= 8 ? 1.4 : r >= 5 ? 1 : 0.7; ctx.strokeStyle = edge; ctx.stroke();
       if (r >= 10) drawVenueMark(ctx, l.id, x, y, Math.min(14, Math.round(r * 0.85)));
       this.#diamonds.push({ x, y, r, liq: l });
     }
-    if (s.labels && back === 1) {
+    if (s.labels && this.#dim === 1 && look.alpha === 1) {
       // The size beside the larger diamonds, the largest first; one that would run into a diamond or a label already written is left to the box.
       const taken = this.#diamonds.map(d => ({ x0: d.x - d.r, y0: d.y - d.r, x1: d.x + d.r, y1: d.y + d.r }));
       ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
@@ -7877,7 +7934,7 @@ export class HeatPane {
         if (p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH && this.#takeTable(p, true)) { this.#touchTable = true; return; }
         if (!this.range?.armed && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH && this.draw?.down(p, true)) { this.#touchDraw = true; return; }
         if (this.range?.armed && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH) { this.#touchSelect = { start: p, at: p }; this.range.begin(this.#rangePoint(p.x, p.y)); return; }
-        this.#panKind = p.y > this.plotH ? 'time' : p.x > this.#w - AXIS_W ? 'price' : 'map';
+        this.#panKind = p.y > this.plotH ? 'time' : p.x > this.#w - holdW() ? 'price' : 'map';
         this.#axisDrag = this.#panKind === 'map' ? null : { view: this.view.clone(), x: 0, y: 0 };
       },
       pan: (d, at) => { if (this.#touchTable) { this.#pullTable(at); return; } if (this.#touchDraw) { this.draw?.move(at, false, true); return; } if (this.#touchSelect) { this.#touchSelect.at = at; this.range?.move(this.#rangePoint(at.x, at.y)); return; } this.#touchPan(d); },

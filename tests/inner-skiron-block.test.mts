@@ -19,6 +19,7 @@ import { View } from '../src/app/view.ts';
 import { paintVwap } from '../src/app/vwap/paint.ts';
 import { VWAP_DEFAULTS } from '../src/app/vwap/settings.ts';
 
+(globalThis as { Path2D?: unknown }).Path2D ??= class { /* its mark's lines: nothing is drawn */ };
 const HOUR = 3_600_000, DAY = 24 * HOUR, D0 = Date.UTC(2026, 11, 22), T = D0 + 14 * HOUR, p = paletteOf('daylight'), dark = paletteOf('nightfall');
 /** A made-up map of `steps` steps round 50,000: forced selling below the price, forced buying above it, each with a peak and a few small steps on the other's side. */
 function mapOf(steps: number, t = T, tilt = 1): SkironMap {
@@ -38,7 +39,7 @@ function surface(letter = 0.46) {
     beginPath: () => { path = null; }, rect: (x: number, y: number, w: number, h: number) => { path = [x, y, w, h]; }, clip: () => { if (path) clips.push(path); },
     fillRect: (x: number, y: number, w: number, h: number) => { boxes.push({ x, y, w, h, ink: state.fillStyle, alpha: state.globalAlpha }); }, strokeRect: () => { /* a frame */ },
     fillText: (text: string, x: number, y: number) => { const w = wide(text), x0 = state.textAlign === 'right' ? x - w : state.textAlign === 'center' ? x - w / 2 : x; said.push({ text, x0, x1: x0 + w, y: state.textBaseline === 'top' ? y + 5 : y, ink: state.fillStyle, alpha: state.globalAlpha }); },
-    moveTo: () => { /* a line */ }, lineTo: () => { /* its other end */ }, stroke: () => { /* drawn */ }, createPattern: () => { patterns.push(0); return { setTransform: (m: { e?: number }) => { starts.push(m.e ?? 0); } }; }, translate: () => { /* moved */ }, createLinearGradient: () => { const stops: [number, string][] = []; ramps.push(stops); return { addColorStop: (at: number, ink: string) => { stops.push([at, ink]); } }; }, drawImage: (of: object, x: number, y: number, w: number, h: number) => { pictures.push({ of, x, y, w, h }); },
+    moveTo: () => { /* a line */ }, lineTo: () => { /* its other end */ }, stroke: () => { /* drawn */ }, createPattern: () => { patterns.push(0); return { setTransform: (m: { e?: number }) => { starts.push(m.e ?? 0); } }; }, translate: () => { /* moved */ }, scale: () => { /* sized */ }, setLineDash: () => { /* whole lines */ }, fill: () => { /* filled */ }, createLinearGradient: () => { const stops: [number, string][] = []; ramps.push(stops); return { addColorStop: (at: number, ink: string) => { stops.push([at, ink]); } }; }, drawImage: (of: object, x: number, y: number, w: number, h: number) => { pictures.push({ of, x, y, w, h }); },
   });
   return { ctx: ctx as unknown as CanvasRenderingContext2D, said, boxes, pictures, clips, patterns, starts, ramps };
 }

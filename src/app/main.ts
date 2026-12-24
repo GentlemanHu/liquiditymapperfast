@@ -96,7 +96,7 @@ import { browserStore } from './draw/storage.ts';
 import { openedSheet } from './sheet.ts';
 import { dismissToast, toast } from './toast.ts';
 import { topShown } from './measures/strip.ts';
-import { enabledStats, tableHeight } from './panes/bar-stats.ts';
+import { enabledStats, statsShown, tableHeight } from './panes/bar-stats.ts';
 import { Layout, type LayoutPane } from './layout.ts';
 import { LayoutActions } from './layouts/actions.ts';
 import { PANE_SHOW_KEY } from './layouts/dock-model.ts';
@@ -109,6 +109,7 @@ import { BarsRangeSummary } from './range/bars-lines.ts';
 import { deltaIds } from './delta/flows.ts';
 import { startDevice, onLayoutMode, isCoarse, isPhone, layoutMode, compactBar } from './device.ts';
 import './styles.css';
+import './guide/figure.css';
 import './levels-control.css';
 import './plus/key.css';
 import './mobile.css';
@@ -116,6 +117,8 @@ import './chrome.css';
 import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
+import { greetPlus } from './plus/button.ts';
+import { takePicture } from './screenshot/button.ts';
 import { COMPASS_SECTION, PLUS_ENT, PLUS_LEVELS_FROM, loopbackPage, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { innerFeeds } from './inner/feeds.ts';
@@ -150,6 +153,7 @@ import { ViewSwitch, asksForMacro } from './macro/switch.ts';
 import './chrome/panels.css';
 import './chrome/dialogs.css';
 import './chrome/panes.css';
+import './pane-head.css';
 import './chrome/studio.css';
 import './chrome/studio-preview.css';
 import { onNicknames } from './trader-names.ts';
@@ -737,7 +741,7 @@ async function main(): Promise<void> {
   const barsSummary = new BarsRangeSummary();
   range.useProvider({
     pane: 'bars', title: () => t('Bar stats'), shown: () => paneOn(store.state, 'stats'), barMs: () => TIMEFRAMES[store.state.timeframe] ?? 3_600_000,
-    lines: (sel, shown) => barsSummary.lines(sel, bars.rangeHeld, shown, barStatsHeldKey(store.state, heat.footprintMarkets(store.state)), pageNow(), store.state.timeZone, !enabledStats(store.state.barStats).length),
+    lines: (sel, shown) => barsSummary.lines(sel, bars.rangeHeld, shown, barStatsHeldKey(store.state, heat.footprintMarkets(store.state)), pageNow(), store.state.timeZone, !enabledStats(statsShown(store.state)).length),
   });
   // A drag in the Long/Short pane sums up each venue's readings over the stretch (range/ls-lines.ts), as the pane draws them.
   const lsSummary = new LsRangeSummary();
@@ -839,6 +843,7 @@ async function main(): Promise<void> {
     trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
     compass: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.compass.set({ on: true }); }); },
     horizon: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.horizon.show(); }); },
+    skiron: () => { store.set({ layer: 'skiron' }); dock.show('map'); }, argus: () => { toolbar.openInner('argus'); }, data: () => { toolbar.openData(); },
   });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
@@ -1115,7 +1120,7 @@ async function main(): Promise<void> {
   window.setTimeout(() => preload(() => import('./screenshot/editor.ts')), 5_000);
   // The Plus window too while Plus is sold: pressed while the page's own server sent the chart's history, it opened 11 s later (2026-12-07).
   if (plusTiers()) window.setTimeout(() => preload(() => import('./plus/sheet-entry.ts')), 5_000);
-  if (plusTiers()) window.setTimeout(() => toolbar.greetPlus(), 4_000);
+  if (plusTiers()) window.setTimeout(greetPlus, 4_000);
   // A tab goes on with the build it was opened with: when the site serves a newer one, the page says so, quietly prewarms its changed
   // startup assets into the browser cache, and only the person reloads (update-check.ts, update-notice.ts).
   const update = watchBuild((meaning, deployed) => toolbar.answerBuild(meaning, deployed), document, {
@@ -1174,7 +1179,7 @@ async function main(): Promise<void> {
     else if (a.kind === 'draw') drawBar.toggle();
     else if (a.kind === 'goto') toolbar.openGoTo();
     else if (a.kind === 'maximize') { const id = arrange.maximized ?? arrange.pointed; if (id) arrange.toggleMax(id); }
-    else if (a.kind === 'screenshot') { toolbar.noteControlUse('shot'); void lazy(() => import('./screenshot/editor.ts')).then(m => m?.startScreenshot()); }
+    else if (a.kind === 'screenshot') { toolbar.noteControlUse('shot'); takePicture(); }
     else if (a.kind === 'show') {
       store.set(showPatch(store.state, a.key));
       const id = a.key === 'script' ? 'scripts' : paneControlId(a.key);
@@ -1292,7 +1297,7 @@ async function main(): Promise<void> {
     if (changed.has('depthBands') || changed.has('liqBands')) depth.settingsChanged();
     // What the levels show (liquidations, stops, both; whose; take profits) is the Depth pane's Liquidation levels too.
     if (changed.has('depthSource') || changed.has('liqLevels')) depth.refresh();
-    if (changed.has('absorption') || changed.has('tradeBubbles') || changed.has('liquidations') || changed.has('keyLevels') || changed.has('traded') || changed.has('vwap') || changed.has('tpo') || changed.has('vwapAnchoring') || changed.has('profileAnchoring') || changed.has('footprint') || changed.has('customMarkets') || changed.has('barStatOptions') || changed.has('barStats')) heat.invalidate();
+    if (changed.has('absorption') || changed.has('tradeBubbles') || changed.has('liquidations') || changed.has('keyLevels') || changed.has('traded') || changed.has('vwap') || changed.has('tpo') || changed.has('vwapAnchoring') || changed.has('profileAnchoring') || changed.has('footprint') || changed.has('customMarkets') || changed.has('barStatOptions') || changed.has('barStats') || changed.has('phoneStats')) heat.invalidate();
     // Placing a VWAP anchor, selecting a Range and placing a drawing all take the next press on the map: arming one ends the others.
     if (changed.has('rangeTool') && state.rangeTool && state.vwapAnchoring) store.set({ vwapAnchoring: false });
     // Placing ended, however it ended (placed, Esc, Cancel, another tool): the anchor being moved, if any, is no longer.
@@ -1359,7 +1364,7 @@ async function main(): Promise<void> {
     // The pane is sized again only when its rows change (which, or grouped and folded), not for every option: a height set by hand stays.
     const shape = `${state.barStats.join(',')}|${state.barStatOptions.grouped}|${state.barStatOptions.folded.join(',')}`;
     if (shape !== tableShape) { tableShape = shape; arrange.setPaneHeight('bars', tableHeight(state.barStats, state.barStatOptions)); }
-    if (changed.has('barStatOptions') || changed.has('footprint') || changed.has('barStats')) bars.refresh();
+    if (changed.has('barStatOptions') || changed.has('footprint') || changed.has('barStats') || changed.has('phoneStats') || changed.has('sounds')) bars.refresh();
     if (changed.has('sizeBars') || changed.has('sizesTable') || changed.has('footprint')) sizes.settingsChanged();
     if (changed.has('grouping') || changed.has('ladderMode') || changed.has('ladderShow') || changed.has('ladderCurves') || changed.has('cvd') || changed.has('pullStack') || changed.has('ladderVenue') || changed.has('ladderVenues') || changed.has('disabledVenues') || changed.has('scope')) { ladder.invalidate(); ladder.syncControls(); }
     if (changed.has('range')) {
@@ -1420,7 +1425,7 @@ async function main(): Promise<void> {
       void lazy(() => import('./inner/live.ts')).then(m => {
         if (!m) { begun = false; store.offerSkiron(false); led.offer(false); return; }
         m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); },
-          led, barSwitch: of => { toolbar.innerSwitch = of; }, live: () => views.go('live') });
+          led, barSwitch: of => { toolbar.innerSwitch = of; }, studioPart: of => { toolbar.innerStudio = of; }, live: () => views.go('live') });
         toolbar.syncPositionsAccess(); heat.invalidate();
       });
       // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.

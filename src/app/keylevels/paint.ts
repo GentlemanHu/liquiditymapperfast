@@ -96,20 +96,24 @@ export const placeKeyTags = (tags: readonly KeyTag[], blocked: readonly Band[], 
 /** Whether a price label on the axis at `y` would sit under one of the tags (it is then left out, so no half-covered number shows). */
 export const underTag = (tags: readonly KeyTag[], y: number): boolean => tags.some(k => Math.abs(k.y - y) < TAG_H / 2 + 6);
 
+/** The widest a tag on a phone's narrow scale is drawn, px. */
+const SLIM_TAG_W = 74;
 /** Draw the tags `placeKeyTags` kept, in their colour (outlined for a level of an earlier period). */
-export function paintKeyTags(ctx: CanvasRenderingContext2D, tags: readonly KeyTag[], axisX: number, axisW: number, p: Palette): void {
+export function paintKeyTags(ctx: CanvasRenderingContext2D, tags: readonly KeyTag[], scaleX: number, scaleW: number, p: Palette, slim = false): void {
   if (!tags.length) return;
   ctx.save();
   ctx.font = '600 10px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   for (const tag of tags) {
     const y = Math.round(tag.y), color = tag.color ?? p.level;
+    // A phone's scale is narrower than a name: the tag is as wide as its own and reaches over the plot's end.
+    const axisW = slim ? Math.max(scaleW, Math.min(SLIM_TAG_W, Math.ceil(ctx.measureText(tag.text).width) + 9)) : scaleW, axisX = scaleX + scaleW - axisW, pad = slim ? 4 : 6;
     if (tag.older) { // outlined: a level of an earlier period still running on
       ctx.fillStyle = p.panel; ctx.fillRect(axisX + 1, y - TAG_H / 2, axisW - 1, TAG_H);
       ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(axisX + 1.5, y - TAG_H / 2 + 0.5, axisW - 2, TAG_H - 1);
       ctx.fillStyle = color;
     } else { ctx.fillStyle = color; ctx.fillRect(axisX + 1, y - TAG_H / 2, axisW - 1, TAG_H); ctx.fillStyle = p.bg; }
     // A name wider than the axis (RVWAP 365D, a long translation) is drawn a little narrower rather than cut at the edge.
-    ctx.fillText(tag.text, axisX + 6, y + 0.5, Math.max(12, axisW - 8));
+    ctx.fillText(tag.text, axisX + pad, y + 0.5, Math.max(12, axisW - 8));
   }
   ctx.restore();
 }

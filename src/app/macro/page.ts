@@ -21,7 +21,7 @@ import { costOf, loadChain, loadCost, loadPrices, newerChain, newerDays, origins
 import { knownDay, lastOf, standing, times } from './math.ts';
 import { turnSizes, turnsOf, type Turn } from './turns.ts';
 import { daysAbove, restOf } from './record.ts';
-import { coinsText, dayWords, isoDay, macroPrice, multipleText } from './dates.ts';
+import { coinsText, dayWords, isoDay, multipleText } from './dates.ts';
 import { MOST_ON, MOST_PINS, MacroStore, isMacroCoin, type MacroCoin, type MacroSettings } from './state.ts';
 import { Cards } from './cards.ts';
 import { Replay } from './replay.ts';
@@ -48,6 +48,12 @@ import { MacroDraw } from './draw.ts';
 import { pressed } from './keys.ts';
 import { TourDoor } from './tour/door.ts';
 import { CourseDoor } from './course/door.ts';
+import { macroShot } from './shot.ts';
+import { plusKey } from '../plus/button.ts';
+import { plusPlaced } from '../plus/config.ts';
+import { takePicture } from '../screenshot/button.ts';
+import type { ShotView } from '../screenshot/targets.ts';
+import { sharpens } from '../pixel-ratio.ts';
 
 /** What the Macro view needs of the page around it. */
 export interface MacroDeps {
@@ -89,7 +95,7 @@ export class MacroPage {
   /** The indicators worked out for the days as they are, and as they were before the last change: those stand in until the new ones are made. */
   #ready = new Map<string, Ready>(); #before = new Map<string, Ready>(); #cost: CostMap | null = null; #turns: Turn[] = []; #bubbles: Bubble[] = [];
   #asOf: number | null = null; #pointed = -1; #timer = 0; #shown = false; #palette: Palette;
-  #knob: HTMLElement | null = null;
+  #knob: HTMLElement | null = null; #plusKey: HTMLElement | null = null;
   /** Whether a coin was chosen here: the live view follows it then, and stays as it was otherwise. */
   #picked = false;
   #lineOwner = new Map<string, string>();
@@ -115,9 +121,15 @@ export class MacroPage {
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: (id, back) => this.reading(id, back), look: () => this.look, dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
-      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, picture: () => this.picture(), appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, compassOwn: () => compass.state !== 'locked', turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
+      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, shoot: () => this.shoot(), plus: () => plusPlaced() ? this.#plusKey ??= plusKey() : null, appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, compassOwn: () => compass.state !== 'locked', turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
       horizon: () => horizon.offered ? far : null, all: () => this.#coin === 'BTC' ? all.button : null, turnAll: () => { all.turn(); for (const f of this.#told) f(); },
     });
+    this.#shot = macroShot({ chart, folded: () => this.folded ? this.#fold.root : null, course: () => this.course.run?.panel.root ?? null, note: this.#legend.note, said: () => {
+      const last = this.#cut.n - 1; if (last < 0 || !this.#sources(true)) return [];
+      const head = `${this.#coin} · ${dayWords(this.#cut.from + last * DAY)}`; return [`${head} · ${this.#sources(false)}`, `${head} · ${this.#sources(true)}`];
+    } });
+    // The bar's lamps are drawn as sharp as the chart in a picture of the page.
+    sharpens({ resize: () => { /* drawn in the size asked for */ }, paint: () => { if (this.#shown) this.bar.lampsAgain(); } });
     chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
     this.#stage.append(this.drawing.rail, chart.root, this.#fold.root); this.root.append(this.bar.root, this.#stage, this.drawing.root);
     chart.onPoint = day => { this.#pointed = day; this.bar.needles(); this.#say(); };
@@ -556,19 +568,9 @@ export class MacroPage {
     const top = from[0]; if (top) toast(t('{day}: {n} coins moved that had been still for five years or more, most of them since {from}.', { day: dayWords(at), n: coinsText(old.reduce((s, q) => s + q.coins, 0)), from: dayWords(this.#days.from + top.day * DAY) }), { ms: 8000 });
   }
 
-  /** The chart as a picture, with its legend, to save. */
-  picture(): void {
-    const c = this.chart, d = this.drawing.draw, held = d.selected; d.selected = null; c.still(); d.selected = held; c.invalidate();
-    const out = document.createElement('canvas'); out.width = c.base.width; out.height = c.base.height;
-    const g = out.getContext('2d')!; g.drawImage(c.base, 0, 0); g.drawImage(c.over, 0, 0);
-    const k = out.width / Math.max(1, c.width); g.scale(k, k); g.font = '600 12px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'top'; g.fillStyle = this.#palette.text;
-    const last = this.#cut.n - 1; g.fillText(`${this.#coin} ${macroPrice(this.#cut.c[last]!)} · ${dayWords(this.#cut.from + last * DAY)}`, 10, 8);
-    const named = c.lines.filter(l => !l.ghost); named.forEach((l, i) => { g.fillStyle = l.color; g.fillRect(10, 28 + i * 16, 9, 9); g.fillStyle = this.#palette.text; g.fillText(l.by === 1 ? l.name : l.home === 1 ? t('{name} {k} (dotted: the line itself)', { name: l.name, k: multipleText(l.by) }) : `${l.name} ${multipleText(l.by)}`, 24, 26 + i * 16); });
-    const { caption } = this.horizon, rows = named.length + (caption ? 1 : 0); if (caption) { const y = 28 + named.length * 16; g.fillStyle = this.#palette.text; g.globalAlpha = 0.18; g.fillRect(10, y, 9, 9); g.fillRect(10, y + 2.5, 9, 4); g.globalAlpha = 1; g.fillText(caption, 24, y - 2); }
-    // Where the figures are from goes with the picture.
-    g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.fillStyle = this.#palette.muted; g.fillText(this.#sources(false), 10, 30 + rows * 16);
-    out.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${this.#coin}-macro-${isoDay(Date.now())}.png`; a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 10_000); });
-  }
+  /** The page's screenshot tool, on what this view shows. */
+  shoot(): void { takePicture(this.#shot); }
+  readonly #shot: ShotView;
 }
 /** Every indicator a coin can have, for the catalogue. */
 export const offered = (coin: MacroCoin): readonly Indicator[] => INDICATORS.filter(i => hasFor(i, coin));

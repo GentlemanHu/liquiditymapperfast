@@ -34,8 +34,8 @@ function headline({ kind, side }: ArgusNews): readonly [string, string] {
 }
 const agoWords = ({ n, unit }: Ago): readonly [string, string] => unit === 'min' ? [t('last alert {n} min ago', { n }), t('{n} min ago', { n })] : unit === 'h' ? [t('last alert {n} h ago', { n }), t('{n} h ago', { n })]
   : [tn(n, 'last alert {n} day ago', 'last alert {n} days ago'), tn(n, '{n} day ago', '{n} days ago')];
-/** What the stripe says, the fullest first: it shows the first of these that it has the room for. In capitals, as its lamps write them. */
-export function stripeWords(s: Stands): string[] {
+/** What the stripe says, the fullest first: it shows the first of these that it has the room for. */
+export function stripeTexts(s: Stands): string[] {
   const all = ((): string[] => {
     switch (s.what) {
       case 'news': { const [long, short] = headline(s.news), change = changeWords(s.news, true); return [joined(long, change), joined(short, change), long, short]; }
@@ -45,7 +45,13 @@ export function stripeWords(s: Stands): string[] {
       default: return [NAME];
     }
   })();
-  return [...new Set(all.map(capitals))];
+  return [...new Set(all)];
 }
+/** The same in capitals, as its lamps write them. */
+export const stripeWords = (s: Stands): string[] => [...new Set(stripeTexts(s).map(capitals))];
+/** What the Design Studio's pictures of it say: a price move that nobody measured, with nothing in it that sounds like advice. */
+export const exampleWords = (): { readonly words: readonly string[]; readonly plain: readonly string[] } => {
+  const move = { t: 0, kind: 'flow-perp', side: 'up', coin: 'BTC', change: 0.004, span: 1 } as const, plain = [joined('BTC', changeWords(move, true)), joined('BTC', moveOf(move, true))]; return { plain, words: plain.map(capitals) };
+};
 /** As the page's language writes them: a Turkish i keeps its dot. */
 const capitals = (text: string): string => text.toLocaleUpperCase(language());

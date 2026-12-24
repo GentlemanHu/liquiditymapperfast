@@ -1,3 +1,4 @@
+import { horizonInPlus } from '../plus/config.ts';
 import { t } from '../i18n.ts';
 import { compactBar } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
@@ -18,7 +19,7 @@ export function openHorizon(view: HorizonView, page: MacroPage, at: HTMLElement)
   let off = (): void => {};
   openPanel(at, { title: t('Horizon'), width: 480, align: 'left', stays: true, onClose: () => off() }, (_tools, body) => {
     const figure = new HorizonFigure(() => page.palette), said = el('p', { class: 'mc-hz-stand' }), held = note(''), keys = el('div', { class: 'mc-choices' }), foot = el('p', { class: 'panel-note mc-foot-note' }), draw = toggle(t('Draw it'), view.on, on => view.set(on));
-    const see = el('button', { type: 'button', textContent: t('See the year ahead') }), plus = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds') }); see.onclick = () => { if (compactBar()) closePanel(); view.show(); }; plus.onclick = () => view.seePlus(plus); keys.append(draw, see, plus);
+    const see = el('button', { type: 'button', textContent: t('See the year ahead') }), plus = el('button', { type: 'button', class: 'pos-plus-link', textContent: horizonInPlus() ? t('See what Plus adds') : t('See what Pro adds') }); see.onclick = () => { if (compactBar()) closePanel(); view.show(); }; plus.onclick = () => view.seePlus(plus); keys.append(draw, see, plus);
     const fill = (): void => {
       const { file, state } = view, locked = state === 'locked'; figure.show(file);
       const stands = file ? [view.late ? t('No newer one has arrived yet: this is the latest available.') : '', trustWords(file.trust)].filter(Boolean) : [], made = !file?.lines.p50; said.textContent = stands.join(' '); setHidden(said, !stands.length);

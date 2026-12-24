@@ -112,8 +112,6 @@ export class HorizonView {
     if (this.page.asOf !== null) return only(t('Horizon is made for today only')); if (this.page.chart.flat !== 0) return only(t('Horizon is drawn in dollars only')); if (!file) return only(stateWords(this.state), true);
     return saidOf(file, this.#at, this.late, this.page.days.from + this.page.days.n * DAY, compactBar());
   }
-  /** What a picture of the chart says of it, where it is drawn: its name and what its row says with no pointer on it. */
-  get caption(): string { const f = this.drawn; return f ? [t('Horizon'), ...saidOf(f, null, this.late, this.page.days.from + this.page.days.n * DAY).words.map(w => w.text)].join(' · ') : ''; }
   /** Write its row in the legend, where something of it changed. */
   say(): void {
     const { said } = this, row = this.page.horizonLine, slim = compactBar(), see = said !== null && this.drawn !== null && !this.#at && !this.#seen, key = said ? `${slim}|${see}|${said.named}|${said.words.map(w => `${w.lit ? '*' : ''}${w.text}`).join('|')}` : ''; if (key === this.#said) return; this.#said = key;

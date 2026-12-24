@@ -42,6 +42,8 @@ export interface LookPreviewOptions {
   onLive?: () => void;
   /** Another view's picture of itself (look-view.ts), in the miniature's place in the mode `view`. */
   view?: StudioMini;
+  /** Something that stands in the middle of its bottom bar (look-view.ts `StudioPart`). */
+  foot?: HTMLElement;
 }
 
 export interface LookPreviewController {
@@ -487,6 +489,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     el('div', { class: 'fps-meter ls-mini-fps' }, fpsCanvas),
     connItem,
     venuesItem,
+    ...(opts.foot ? [opts.foot] : []),
     el('span', { class: 'spacer' }),
     markItem,
   );

@@ -71,5 +71,6 @@ export function paintLevel(ctx: CanvasRenderingContext2D, p: Palette, l: Level, 
     ctx.globalAlpha = 0.95; ctx.strokeStyle = p.text; ctx.lineWidth = 1.6; for (let i = 0; i < xs.length; i++) { if (!beyond(ys[i]!)) continue; let j = i; while (j + 1 < xs.length && beyond(ys[j + 1]!)) j++; line(ctx, xs[i]! - 0.6, y, Math.max(xs[j]!, xs[i]! + 1.2) + 0.6, y); i = j; }
   }
   ctx.globalAlpha = 0.9; ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); line(ctx, 0, y, pane.axisX, y); ctx.setLineDash([]); ctx.restore();
-  const x = pane.axisX, at = clamp(l.y, pane.top + 9, pane.top + pane.h - 9); ctx.fillStyle = p.text; ctx.fillRect(x + 1, at - 8, pane.w - x - 1, 16); ctx.fillStyle = p.bg; ctx.font = BOLD; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(l.text, x + 6, at + 0.5, pane.w - x - 9);
+  // On a phone's narrow axis the figure is wider than it is, and reaches over the plot's end.
+  ctx.font = BOLD; const x = Math.min(pane.axisX, pane.w - Math.ceil(ctx.measureText(l.text).width) - 9), at = clamp(l.y, pane.top + 9, pane.top + pane.h - 9); ctx.fillStyle = p.text; ctx.fillRect(x + 1, at - 8, pane.w - x - 1, 16); ctx.fillStyle = p.bg; ctx.font = BOLD; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(l.text, x + 6, at + 0.5, pane.w - x - 9);
 }

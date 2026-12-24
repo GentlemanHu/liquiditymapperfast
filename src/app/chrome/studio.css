@@ -38,8 +38,8 @@
 .look-studio-backdrop[data-glass] > .sg-light { opacity: 1; }
 /* Another view's bar over the Studio (look-view.ts) is left clear, so that what is tried shows on it. A mask hides the dim there and still takes the press. */
 .look-studio-backdrop[data-clear="1"] {
-  -webkit-mask-image: linear-gradient(to bottom, transparent var(--ls-clear, 0px), #000 0);
-  mask-image: linear-gradient(to bottom, transparent var(--ls-clear, 0px), #000 0);
+  -webkit-mask-image: linear-gradient(to bottom, transparent var(--ls-clear, 0px), #000 0, #000 calc(100% - var(--ls-clear-foot, 0px)), transparent 0);
+  mask-image: linear-gradient(to bottom, transparent var(--ls-clear, 0px), #000 0, #000 calc(100% - var(--ls-clear-foot, 0px)), transparent 0);
 }
 .look-studio {
   position: fixed; z-index: 95;

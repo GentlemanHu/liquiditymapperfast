@@ -79,7 +79,7 @@ test('its two shares stand upright beside it; a low chart has room for the large
 
 test('a finger finds it from a little beside it, a mouse only on it, and neither takes a strip or the dates for it', () => chart(412, 700, c => {
   const left = c.plotW, axis = 412 - c.axisW; assert.equal(axis - left, 16);
-  for (const x of [left - 6, left, axis - 1, axis + 9]) assert.equal(c.regionAt(x, 200, true), 'ladder', `${x}`); assert.equal(c.regionAt(left - 7, 200, true), 'plot'); assert.equal(c.regionAt(axis + 10, 200, true), 'axis');
+  for (const x of [left - 6, left, axis - 1, axis + 3]) assert.equal(c.regionAt(x, 200, true), 'ladder', `${x}`); assert.equal(c.regionAt(left - 7, 200, true), 'plot'); assert.equal(c.regionAt(axis + 4, 200, true), 'axis');
   assert.deepEqual([left - 1, left, axis - 1, axis].map(x => c.regionAt(x, 200)), ['plot', 'ladder', 'ladder', 'axis']); assert.equal(c.regionAt(left + 4, 699, true), 'foot');
   c.ladder = false; assert.equal(c.regionAt(412 - c.axisW - 3, 200, true), 'plot', 'nothing to find where it is off');
 }));

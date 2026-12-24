@@ -60,4 +60,6 @@ html[data-bar="compact"] .panel div.ar-row { min-height: 40px; }
 /* Its stripe in the bottom bar (argus-stripe.ts), in the place the bar keeps for it (status-led.ts). */
 .ar-stripe { display: block; width: 100%; height: 100%; cursor: pointer; contain: strict; border-radius: 2px; }
 .ar-stripe canvas { display: block; width: 100%; height: 100%; }
+/* Plain words stand on the bar itself. */
+.statusbar .status-led.bare { background: none; }
 .ar-stripe:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }

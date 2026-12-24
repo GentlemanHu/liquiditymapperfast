@@ -3,9 +3,11 @@ import { huePreservingInk } from '../colour.ts';
 import { t } from '../i18n.ts';
 import type { ArgusFigureKit } from './argus-figure.ts';
 import { AFTER_ARROW, ARROWS, BEFORE, GLASS, PITCH, PRINT, PRINT_SPACE, ROWS, TONES, written } from './argus-lamps.ts';
-import type { Stands } from './argus-news.ts';
-import { changeWords, stripeWords } from './argus-stripe-words.ts';
+import { arrowOf, type Stands } from './argus-news.ts';
+import { changeWords, stripeTexts, stripeWords } from './argus-stripe-words.ts';
 import type { ArgusNews } from './files.ts';
+import type { StripePainter } from './stripe/painter.ts';
+import { worn } from './stripe/worn.ts';
 
 /**
  * The moving figure of Argus's stripe (guide/figures.ts, on its Guide page): the price falls and the news runs in, something else happens and the lamp lights
@@ -74,8 +76,19 @@ export function stripeScene(k: StripeFigureKit, words: () => StripeFigureWords):
   } };
 }
 
+/** Of the kind the page's own is (stripe/worn.ts): drawn by its own code on a canvas of its own, in the device's pixels, and only when it says or shows something else. */
+let own: { readonly key: string; readonly canvas: HTMLCanvasElement; readonly painter: StripePainter; at: string; said: string } | null = null;
+function chosen(g: Ctx, left: number, top: number, wide: number, stands: Stands, run: number, lit: boolean): boolean {
+  if (!worn.make || typeof document === 'undefined') { own = null; return false; }
+  const r = Math.max(1, Math.min(4, g.getTransform().a)), key = `${worn.key}|${wide}|${r}`; if (own?.key !== key) { const canvas = document.createElement('canvas'), w = canvas.width = Math.round(wide * r), h = canvas.height = Math.round(GLASS_HIGH * r); own = { key, canvas, painter: worn.make({ w, h, r, wide }), at: '', said: '' }; }
+  const words = stripeWords(stands), said = words[0]!, at = `${said}|${lit}|${run}`;
+  if (at !== own.at) { own.painter.say({ words, plain: stripeTexts(stands), arrow: stands.what === 'news' ? arrowOf(stands.news) : null, tone: stands.what === 'news' || stands.what === 'warning' ? stands.what : 'idle', lamp: lit }, said !== own.said); own.painter.draw(own.canvas.getContext('2d')!, run); own.at = at; own.said = said; }
+  g.drawImage(own.canvas, left, top, wide, GLASS_HIGH); return true;
+}
+
 /** The stripe as it stands in the bar (argus-stripe.ts), `run` of its way in, with its lamp dark or lit. */
 function stripe(g: Ctx, left: number, top: number, wide: number, stands: Stands, run: number, lit: boolean, th: Theme): void {
+  if (chosen(g, left, top, wide, stands, run, lit)) return;
   const columns = Math.floor((wide - 2 - LAMP_ROOM) / PITCH), y = top + 1, tone = TONES[stands.what === 'news' || stands.what === 'warning' ? stands.what : 'idle'], down = stands.what === 'news' ? ARROWS.down : [], before = down.length ? down.length + AFTER_ARROW : 0;
   if (arrow.of !== th.ask) arrow = { of: th.ask, ink: huePreservingInk(th.ask, [GLASS], 5.5) };
   g.save(); g.fillStyle = '#020302'; g.beginPath(); g.roundRect(left, top, wide, GLASS_HIGH, 2); g.fill(); g.fillStyle = GLASS; g.fillRect(left + 1, y, wide - 2, GLASS_HIGH - 2);

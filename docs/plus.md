@@ -6,7 +6,7 @@ store or buy can be (a copy of the code cannot remove a lock the server keeps).
 
 ## What is Plus today
 
-Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through Patreon, and included in the $100 "Inner Circle" tier
+Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through Patreon, and included in Pro, the $100 tier
 (`config.ts` `PATREON`). The levels service's `Gate::Tiers` decides what a pass of level 10 opens; the page knows the rule to say it.
 
 | What | Who |
@@ -19,7 +19,8 @@ Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through 
 | The PnL positions, on a computer (the Chart deck's "PnL positions"): a dot per BTC position still open at its day's closing snapshot, at average entry price and recorded opening minute, and a pane of the new positions per 6 hours; the +PnL traders' by default, the −PnL traders' and everyone's too (the levels service's `/v1/plus/btc/positions*` routes) | Plus |
 | The trade history on the chart: BTC's footprint, Bar stats, flow and delta, Flow history, volume, large trades and liquidations from before what the page holds itself, back to early November 2026 (`src/app/archive/`; the history recorder's files behind secret links, `/v1/data/btc/latest.json`) | Plus |
 | The Compass, in the Macro view: how far Bitcoin's price stands from a balance of its own, for every day since 2011, in seven zones (`/v1/plus/btc/compass.json`) | Plus |
-| Horizon, in the Macro view: the range Bitcoin's price could move in over the next year, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | The $100 tier |
+| Horizon, in the Macro view: the range Bitcoin's price could move in over the next year, made anew after every daily close, with its record (`/v1/plus/btc/horizon.json`) | Pro |
+| Skiron (where liquidations would land in the next hour), Argus's warnings and the strip of lights with its news, the recorded data to download | Pro |
 
 Before the launch (Plus free, 2026-11-24 to the launch) everything above was open to everyone, except the PnL positions, which came with
 the tiers.
@@ -206,6 +207,13 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
   Paddle's Merchant-of-Record line right under it, and in its place a waiting payment's note and "Set up Plus", or the words of a tab or
   browser that cannot buy (`page-flow.ts` `topRow`); nothing is sold further down. While it is not on sale the hero keeps "Gift keys only
   today" and "Activate a key", and the "Not on sale yet" section stays under it.
+- **Plus | Pro** (Karl, 2026-12-24: one button with a sub menu inside, "so that people don't have to endlessly scroll in plus and then are
+  confused where plus ends and Pro starts"). Under the tiers the sheet's head is a switch (`present.ts` `sideSwitch`), one side in sight at
+  a time, each with its own hero, sections, price and place in its scroll; the Plus page has the same (`#pro` in the address opens it on
+  Pro). Pro's side (`proFeatures`, its pictures `pro-pictures.ts`) says first that all of Plus is included. The order is the view's it is opened
+  from: in the Macro view the Compass comes first on Plus's side and Horizon first on Pro's, in the Live view the next hour does. A section
+  asked for that is one of Pro's (`PRO_SECTIONS`, Horizon while it is not in Plus) opens the sheet on that side; a member of Plus is not
+  asked to log in there again, and their status pop-up has "See what Pro adds" beside "See what Plus adds". A member of Pro reads Pro as its title, with Skiron, Argus and the data to download first in its list, each a way to it.
 - **A key entered in the app** or on the Plus page goes to the renewal (`POST /v1/pass/renew`), in the same masked field with Reveal (the
   page's key box is the app's form, kept through the page's redraws and fresh each time the box comes back).
   Its grant is taken only for the membership it was sent under (`Plus.capture` when it is sent, `Plus.acceptIf` when the grant comes), so a
@@ -504,7 +512,7 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   computer reads these files alone from there, without a pass; any other page or address is left out (`livesPreview`).
 - **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three
   things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the PnL positions, named as the Chart deck's
-  button; no section for stops and take profits, which are free), give the offer with the Inner Circle tier and a "Join on Patreon" link to
+  button; no section for stops and take profits, which are free), give the offer with Pro and a "Join on Patreon" link to
   the membership page (a new tab, on the visitor's click) beside "Already a member?" and the login, and list what stays free; the foot says
   payments and refunds are Patreon's. Off the tiers the app's words are those of Plus free ("Free for now"). The About panel, the toolbar's
   Plus tip and the help say the split in either state. The terms, privacy and refund pages, the guide's Plus section and the README

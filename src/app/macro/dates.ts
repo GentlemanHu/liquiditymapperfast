@@ -75,9 +75,10 @@ export function macroPrice(p: number): string {
 }
 const fixed: Intl.NumberFormat[] = [];
 const numbers = (decimals: number): Intl.NumberFormat => fixed[decimals] ??= new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-/** An axis price: no more decimals than the step between its lines needs. */
-export function axisPrice(p: number): string {
+/** An axis price: no more decimals than the step between its lines needs; `slim`: for a phone's narrow axis, in thousands from the first on, to three figures. */
+export function axisPrice(p: number, slim = false): string {
   if (p >= 1e6) return `${Number((p / 1e6).toPrecision(3))}M`;
+  if (slim && p >= 1000) return `${Number((p / 1e3).toPrecision(3))}K`;
   if (p >= 10_000) return `${Number((p / 1e3).toPrecision(4))}K`;
   if (p >= 1) return numbers(Number.isInteger(Number(p.toFixed(6))) ? 0 : p < 10 ? 2 : p < 100 ? 1 : 0).format(p);
   return String(Number(p.toPrecision(3)));

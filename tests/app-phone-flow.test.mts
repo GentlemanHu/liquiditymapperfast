@@ -34,10 +34,11 @@ test('the Flow tab shows its three keys in sight and a press sets the phone\'s o
   assert.match(css, /html\[data-layout="phone"\] \.pane\.cvd:not\(\[data-view="trades"\]\) \.cvd-seg \{ order: 3; flex: 1 0 100%; \}/, 'the spans a row of their own under the keys');
 });
 
-test('the Tape tab\'s head keeps the room above its keys below them too, held upright (Karl, 2026-11-30: no space between the buttons and the bottom of the row)', () => {
-  const css = fs.readFileSync('src/app/mobile.css', 'utf8');
+test('the Tape tab\'s head keeps the room above its keys below them too (Karl, 2026-11-30: no space between the buttons and the bottom of the row)', () => {
+  const css = fs.readFileSync('src/app/mobile.css', 'utf8'), head = fs.readFileSync('src/app/pane-head.css', 'utf8');
   assert.match(css, /html\[data-layout\^="phone"\] \.pane\.cvd \.pane-head \{[^}]*padding: 6px var\(--ph-edge\) 0;/, '6 px above the keys of every view');
-  assert.match(css, /html\[data-layout="phone"\] \.pane\.cvd\[data-view="trades"\] \.pane-head \{ padding-bottom: 6px; \}/, 'and the Tape tab\'s 6 px below them');
+  // The Tape wears the row every panel of a phone shares: keys of 40 px in 44, the same 2 px above and below them.
+  assert.match(head, /html\[data-layout\^="phone"\] \.pane \.pane-head\.ph-row \{[^}]*box-sizing: border-box; height: 44px;[^}]*padding: 2px var\(--ph-edge\);/);
 });
 
 test('By trader on a phone: its groups a row of the header, the gear\'s place kept, the keys\' names in three steps, and no settings of its own (Karl, 2026-12-23)', () => {
