@@ -174,6 +174,6 @@ export const chapter: Chapter = {
   end: c => t('The wall around $84,000 held for two days. By {day}, the price was {f} % below it.', { day: day(c.T, c.T.x), f: pct(1 - c.T.now / WALL.lo) }),
   own: () => t('Many coins last moved here. The chain doesn’t say who moved them, and Bitcoin’s price has passed such walls as often as any other level.'),
   names: () => t('Grouping coins by the price when they last moved is often called “cost basis distribution”, or URPD.'),
-  on: () => t('One count or one wall tells you little on its own. What if 28 signals all say the same thing on the same day?'),
+  on: () => t('Some coins lie still for years. When they finally move, people read a message into it.'),
 };
 function inside(c: Ctx, q: { lo: number; hi: number }): number { let n = 0; for (let i = 0; i <= at(c, DAY0); i++) if (c.T.close(i) >= q.lo && c.T.close(i) <= q.hi) n++; return n; }

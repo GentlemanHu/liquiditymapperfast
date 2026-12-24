@@ -186,10 +186,10 @@ function scaleOf(r: Room, m: Low, part?: Stretch): Scale {
   const { top, foot } = floorOf(r), on = (lo: number, hi: number, as = (v: number): number => v) => (v: number): number => foot - (foot - top) * clamp((as(v) - as(lo)) / (as(hi) - as(lo)), 0, 1);
   if (m.k === 'strip') return { y: on(0, 100), ticks: [0, 50, 100].map(n => [n, String(n)]) }; if (m.k === 'gauge') return { y: on(m.lo, m.hi, m.log ? Math.log : undefined), ticks: m.ticks.map(v => [v, m.says(v)]) };
   const of = m.of.flatMap(([day, v]) => part && !inside(day, part) ? [] : [v]), hi = Math.max(...of, 1e-9), lo = Math.min(...of, 0) * 1.05;
-  return { y: on(lo, hi), ticks: rounds(Math.max(hi, -lo)).flatMap(v => v && lo < 0 ? [v, -v] : [v]).filter(v => v >= lo && v <= hi).map(v => [v, m.says(v)]) };
+  return { y: on(lo, hi), ticks: rounds(Math.max(hi, -lo), (foot - top) / (hi - lo)).flatMap(v => v && lo < 0 ? [v, -v] : [v]).filter(v => v >= lo && v <= hi).map(v => [v, m.says(v)]) };
 }
-/** Round numbers from nothing up towards the largest, three at most. */
-function rounds(most: number): number[] { const ten = 10 ** Math.floor(Math.log10(most)), step = [0.5, 1, 2, 5].map(k => k * ten).find(v => most / v < 3)!; return [0, step, 2 * step].filter(v => v <= most); }
+/** Round numbers from nothing up towards the largest, three at most, and only two where the middle one would stand too close to its neighbours. `each`: how many px one is. */
+function rounds(most: number, each: number): number[] { const ten = 10 ** Math.floor(Math.log10(most)), step = [0.5, 1, 2, 5].map(k => k * ten).find(v => most / v < 3)!, all = [0, step, 2 * step].filter(v => v <= most); return all.length === 3 && step * each < 17 ? [0, 2 * step] : all; }
 /** A hairline at each number of the scale. */
 function rules(r: Room, of: Scale, x0 = 0, x1 = r.w): void { const { g, p } = r; g.save(); g.globalAlpha *= 0.7; g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); for (const [v] of of.ticks) { const y = Math.round(of.y(v)) - 0.5; g.moveTo(x0, y); g.lineTo(x1, y); } g.stroke(); g.restore(); }
 /** What stands under the price has nothing to do with dollars, so the price axis ends where it begins, and the numbers of its own scale stand there. */
@@ -246,7 +246,7 @@ const total = (c: Column): number => c.of.reduce((n, s) => n + s.value, 0);
 /** Where they stand: names under them, as many rows as the longest one takes, and numbers over them. */
 function frame(r: Room, m: Of<'columns'>): { x0: number; cell: number; top: number; foot: number; names: readonly (readonly string[])[]; y: (v: number) => number; ticks: readonly number[] } {
   const { g } = r, x0 = Math.max(0, Math.round(r.x(m.from))), cell = (r.w - x0) / m.of.length; g.save(); g.font = SMALL; const names = m.of.map(c => wrapped(g, c.words, cell - 6)); g.restore();
-  const top = 52, foot = r.h - 10 - 14 * Math.max(...names.map(q => q.length)), most = Math.max(...m.of.map(total)); return { x0, cell, top, foot, names, y: v => foot - (foot - top) * v / most, ticks: rounds(most) };
+  const top = 52, foot = r.h - 10 - 14 * Math.max(...names.map(q => q.length)), most = Math.max(...m.of.map(total)); return { x0, cell, top, foot, names, y: v => foot - (foot - top) * v / most, ticks: rounds(most, (foot - top) / most) };
 }
 function columns(r: Room, m: Of<'columns'>, k: number): void {
   const { g, p } = r, { x0, cell, foot, names, y, ticks } = frame(r, m), wide = Math.min(m.of.length === 1 ? 128 : 74, cell * 0.62), all = stands(m) ? 1 : k; g.fillStyle = p.panel; g.fillRect(x0, 0, r.w - x0, r.h); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(x0 + 0.5, 0); g.lineTo(x0 + 0.5, r.h); g.stroke();

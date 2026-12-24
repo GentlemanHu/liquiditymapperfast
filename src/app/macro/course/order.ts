@@ -8,7 +8,7 @@ import { t } from '../../i18n.ts';
 export const PARTS = [
   { name: () => t('The price alone'), of: ['heat', 'line'] },
   { name: () => t('The price on each coin'), of: ['loss', 'worst', 'worth', 'half'] },
-  { name: () => t('The coins that move'), of: ['fewer', 'wall'] },
+  { name: () => t('The coins that move'), of: ['fewer', 'wall', 'old'] },
   { name: () => t('The pieces put together'), of: ['lamps', 'hindsight'] },
 ] as const satisfies readonly { name: () => string; of: readonly string[] }[];
 export type ChapterId = (typeof PARTS)[number]['of'][number];
@@ -27,6 +27,7 @@ export const IDEAS: Readonly<Record<ChapterId, readonly string[]>> = {
   half: ['exhaust'],
   fewer: ['sopr', 'sthsopr', 'lthsopr', 'taken', 'exposed'],
   wall: ['whales', 'small', 'sthcost'],
+  old: ['woke', 'lth', 'lthcost', 'liveliness', 'cdd', 'reserve', 'rhodl', 'vaulted', 'active', 'cointime', 'tmm'],
   lamps: ['together'],
   hindsight: ['swing'],
 };

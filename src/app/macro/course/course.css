@@ -86,7 +86,7 @@
 .mc-course-chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .mc-course-chip { min-height: 32px; padding: 0 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .mc-course-years { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .mc-course-years > button { min-height: 34px; padding: 0; }
-.mc-course-years > button.on { color: #fff; background: var(--c-loss); border-color: var(--c-loss); }
+.mc-course-years > button.on { color: #fff; background: var(--c-loss); border-color: var(--c-loss); } .mc-course-years.own > button.on { color: var(--on-ui, #fff); background: var(--ui); border-color: var(--ui); }
 .mc-course-chips > button.on, .mc-course-cards > button.on { color: var(--on-ui, #fff); background: var(--ui); border-color: var(--ui); }
 .mc-course-lamps { gap: 5px; } .mc-course-lamps > button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 9px 0 7px; font-size: 12.5px; }
 :is(.mc-course-lamps, .mc-board-lamps) i { flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 1.5px solid var(--muted); border-radius: 2px; }

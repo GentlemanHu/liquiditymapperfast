@@ -164,7 +164,8 @@ function pick(k: Of<'pick'>, h: Host): Asked {
 
 /** Years to colour: keys here, and the same years as columns on the chart. */
 function years(k: Of<'years'>, h: Host): Asked {
-  const b = h.board, { T } = h.c, on = new Set<string>(), keysOf = new Map<string, HTMLButtonElement>(); let under = ''; // One more than are asked for, and the one chosen first goes.
+  const b = h.board, { T } = h.c, on = new Set<string>(), keysOf = new Map<string, HTMLButtonElement>(); let under = '';
+  // One more than are asked for, and the one chosen first goes.
   const press = (id: string): void => { if (!on.delete(id)) on.add(id); if (k.choose && on.size > k.choose) on.delete([...on][0]!); say(); };
   const say = (): void => { const ids = k.years.map(String).filter(id => on.has(id)); for (const [id, q] of keysOf) { q.classList.toggle('on', on.has(id)); q.ariaPressed = String(on.has(id)); } h.draft(ids.length && (!k.choose || ids.length === k.choose) ? { a: { kind: 'set', ids }, words: tn(ids.length, 'Go with this year', 'Go with these {n} years'), said: list(ids) } : null); b.live(k.live(ids, h.c)); };
   for (const y of k.years) keysOf.set(String(y), key(String(y), () => press(String(y)), 'mc-course-chip')); const yearOf = (q: Point): string => String(T.year(q.day));
@@ -172,7 +173,7 @@ function years(k: Of<'years'>, h: Host): Asked {
     cursor: 'pointer', over: q => { const now = q ? yearOf(q) : ''; if (now !== under) { under = now; b.repaint(); } }, down: q => press(yearOf(q)), up: () => {}, pull: () => {},
     draw: r => { r.g.save(); r.g.font = '600 11px ui-sans-serif, system-ui, sans-serif'; r.g.textAlign = 'center'; r.g.textBaseline = 'middle'; for (const y of k.years) { const x0 = Math.max(0, r.x(T.at(`${y}-01-01`) - 0.5)), x1 = Math.min(r.w, r.x(T.at(`${y + 1}-01-01`) - 0.5)), id = String(y); if (id === under) { r.g.globalAlpha = 0.09; r.g.fillStyle = r.p.text; r.g.fillRect(x0, 0, x1 - x0, r.h); r.g.globalAlpha = 1; } r.g.strokeStyle = r.p.line; r.g.beginPath(); r.g.moveTo(Math.round(x0) + 0.5, r.h - 20); r.g.lineTo(Math.round(x0) + 0.5, r.h); r.g.stroke(); r.g.fillStyle = on.has(id) ? ink(r.p, k.tone ?? 'loss') : r.p.muted; r.g.fillText(r.narrow ? id.slice(2) : id, (x0 + x1) / 2, r.h - 10); } r.g.restore(); },
   };
-  say(); return { root: el('div', { class: 'mc-course-years' }, ...keysOf.values()), first: [...keysOf.values()][0]!, end: () => { b.hand = null; } };
+  say(); return { root: el('div', { class: `mc-course-years${k.tone === 'accent' ? ' own' : ''}` }, ...keysOf.values()), first: [...keysOf.values()][0]!, end: () => { b.hand = null; } };
 }
 
 /** A lamp to tap, over the chart or here by its name; those that are lit stand first. */
