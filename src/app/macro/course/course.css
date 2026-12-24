@@ -98,7 +98,7 @@
 
 /* The sentence, word by word. */
 .mc-course-sentence { margin: 0; font-size: 21px; line-height: 1.7; font-weight: 600; }
-.mc-course button.mc-course-word { height: auto; min-height: 0; padding: 0 2px; font: inherit; color: inherit; background: none; border: 0; border-bottom: 2px dashed color-mix(in srgb, var(--ui) 70%, transparent); border-radius: 0; box-shadow: none; }
+.mc-course button.mc-course-word { height: auto; min-height: 0; padding: 0 2px; font: inherit; text-align: start; color: inherit; background: none; border: 0; border-bottom: 2px dashed color-mix(in srgb, var(--ui) 70%, transparent); border-radius: 0; box-shadow: none; }
 .mc-course button.mc-course-word:hover { border-bottom-style: solid; } .mc-course button.mc-course-word.now { background: color-mix(in srgb, var(--ui) 16%, transparent); }
 .mc-course button.mc-course-word.far { border-bottom: 2px solid var(--ui); text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--ui); } .mc-course button.mc-course-word.fits { border-bottom: 2px solid var(--line); }
 .mc-course-why { min-height: 4.5em; margin: 8px 0 0; }

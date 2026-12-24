@@ -44,7 +44,7 @@ export function answers(q: Question, c: Ctx, step = 1): Answer[] {
     case 'price': for (const price of grid(k.lo, k.hi, Math.ceil(300 / step))) if (!k.until || k.until(price)) out.push({ kind: 'price', price }); break;
     case 'keys': for (const { key } of k.keys) out.push({ kind: 'key', key }); break;
     case 'pick': if (k.many) for (const ids of subsets(k.of.map(p => p.id))) out.push({ kind: 'set', ids }); else for (const { id } of k.of) out.push({ kind: 'key', key: id }); break;
-    case 'years': { const y = k.years.map(String), add = (ids: string[]): void => { out.push({ kind: 'set', ids }); }; for (let i = 0; i < y.length; i++) for (let j = i; j < y.length; j++) { add(y.slice(i, j + 1)); if (j > i) add([y[i]!, y[j]!]); } for (const s of subsets(y.slice(9))) if (s.length) add(s); break; }
+    case 'years': { if (k.choose) { for (const ids of subsets(k.years.map(String), k.choose)) out.push({ kind: 'set', ids }); break; } const y = k.years.map(String), add = (ids: string[]): void => { out.push({ kind: 'set', ids }); }; for (let i = 0; i < y.length; i++) for (let j = i; j < y.length; j++) { add(y.slice(i, j + 1)); if (j > i) add([y[i]!, y[j]!]); } for (const s of subsets(y.slice(9))) if (s.length) add(s); break; }
     case 'lamps': for (const key of k.ids) out.push({ kind: 'key', key }); break;
     case 'cards': for (const ids of subsets(k.cards.map(p => p.id), k.choose)) out.push({ kind: 'set', ids }); if (k.none) out.push(NONE); break;
     case 'edges': for (const lo of k.only === 'hi' ? [k.from] : grid(k.from, 0.99, 12)) for (const hi of k.only === 'lo' ? [k.to] : grid(1.01, k.to, 14)) out.push({ kind: 'edges', lo, hi }); break;
@@ -64,7 +64,7 @@ export function guess(k: Control, r: () => number): Answer {
     case 'price': return { kind: 'price', price: k.lo * (k.hi / k.lo) ** (k.until ? 1 : r()) };
     case 'keys': return { kind: 'key', key: of(k.keys).key };
     case 'pick': return k.many ? { kind: 'set', ids: some(k.of.map(q => q.id), int(0, k.of.length)) } : { kind: 'key', key: of(k.of).id };
-    case 'years': return { kind: 'set', ids: some(k.years.map(String), int(1, 6)) };
+    case 'years': return { kind: 'set', ids: some(k.years.map(String), k.choose ?? int(1, 6)) };
     case 'lamps': return { kind: 'key', key: of(k.ids) };
     case 'cards': return k.none && r() < 0.15 ? NONE : { kind: 'set', ids: some(k.cards.map(q => q.id), k.choose) };
     case 'edges': return { kind: 'edges', lo: k.only === 'hi' ? k.from : Number((k.from * (1 / k.from) ** (r() * 0.95)).toFixed(3)), hi: k.only === 'lo' ? k.to : Number((1.02 * (k.to / 1.02) ** r()).toFixed(3)) };

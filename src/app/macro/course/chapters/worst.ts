@@ -31,11 +31,11 @@ const under = (c: Ctx): string => pct(c.T.underSticker(c.T.x));
 
 export const chapter: Chapter = {
   id: 'worst', belief: () => t('More coins at a loss than ever. The worst crash ever.'), first: 'worst',
-  about: () => t('Six crashes, and more than one way to measure them.'),
+  about: () => t('Six falls, measured in more than one way. Do they agree on the worst?'),
   needs: { chain: ['supply_in_profit_share', 'circulating_supply', 'realized_price'], cost: true },
   questions: {
     worst: {
-      lead: c => join(c.m.coin === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. If that’s more than the price now, the coin is at a loss.'), t('On {day}, the number of coins at a loss reached {coins}, higher than at any low before.', { coins: many(c.T.lost(c.T.x)), day: day(c.T, c.T.x) })),
+      lead: c => join(c.m.coin === undefined && t('Every coin wears a sticker with the price from the day it last moved. If that’s above the price now, the coin is at a loss.'), t('On {day}, the number of coins at a loss reached {coins}, higher than at any low before.', { coins: many(c.T.lost(c.T.x)), day: day(c.T, c.T.x) })),
       ask: () => t('The chart marks the lows of six major falls. Which one would you call the worst?'),
       control: c => ({ do: 'pick', of: rings(c) }), scene: c => all(c),
       judge(a, c) {
@@ -198,6 +198,6 @@ export const chapter: Chapter = {
   end: c => { const a = c.m.worst, b = c.m.worst2, named = c.m.by !== undefined && first(c, c.m.by) === (b ?? a); return !a && !b ? t('You left the question open, since the answer depends on the measure.') : a && b && a !== b ? t('You started with {a} as the worst and ended with {b}.', { a: lowMonth(c.T, a), b: lowMonth(c.T, b) }) : named ? t('You picked {a} as the worst, and now you can name your measure.', { a: lowMonth(c.T, (a ?? b)!) }) : t('You called {a} the worst, though the measure is still open.', { a: lowMonth(c.T, (a ?? b)!) }); },
   own: () => t('More coins were at a loss than at any low before, but the price fell further below the average sticker in 2011, 2015, 2018 and 2022.'),
   names: c => t('Many call the average sticker “realized price”, and the price divided by it “MVRV”, which was {x} on {day}.', { x: (c.T.now / c.T.sticker(c.T.x)).toFixed(2), day: day(c.T, c.T.x) }),
-  on: () => t('Even so, more than half of all coins were at a loss at each of these six lows. Wouldn’t that be a sign worth having?'),
+  on: () => t('You can count losses in coins or in dollars, and most people reach for dollars. When all coins together gain a hundred billion in a day, did that much money really come in?'),
 };
 export { all as history, place as rank };

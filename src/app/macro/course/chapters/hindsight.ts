@@ -77,7 +77,7 @@ export const watched = (c: Ctx): string => c.m.now ? join(t('Your edges for the 
 
 export const chapter: Chapter = {
   id: 'hindsight', belief: () => t('Looking back, it was obvious.'), first: 'three',
-  about: () => t('An unknown day, three questions, and the year that followed.'),
+  about: () => t('A day with no date, three questions, and the year that followed.'),
   needs: { chain: ['supply_in_profit_share', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h'] }, open: true,
   questions: {
     three: {
@@ -231,7 +231,7 @@ export const chapter: Chapter = {
       scene: c => blind(c, a1(c), { open: true }), judge: (): Verdict => ({ tag: 'done', next: END, say: '' }),
     },
   },
-  end: () => t('That was the last of the chapters.'),
+  end: () => t('That was the last chapter.'),
   own: () => t('Looking back, it seems obvious. On the day itself, nearly the same readings led to opposite years.'),
   names: () => t('Elsewhere, people call this “hindsight bias”.'),
   on: () => '',

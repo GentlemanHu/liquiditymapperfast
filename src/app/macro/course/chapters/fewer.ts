@@ -25,11 +25,11 @@ const known = (): string => t('We know this about those weeks. Upbit moved its o
 
 export const chapter: Chapter = {
   id: 'fewer', belief: () => t('Fewer coins at a loss: people are recovering.'), first: 'same',
-  about: () => t('Where a loss goes when its coin moves.'),
+  about: () => t('A rising price can lower that count. What else can?'),
   needs: { chain: ['supply_in_profit_share', 'circulating_supply', 'realized_loss_sum_24h'], left: true }, open: true,
   questions: {
     same: {
-      lead: c => join(c.m.coin === undefined && !c.m.worst && c.m.limit === undefined && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. If that’s more than the price now, the coin is at a loss.'), t('A coin costs {price} on {day}, with {n} of 100 coins at a loss.', { day: day(c.T, at(c, P)), price: price(c, P), n: counts(c).a })),
+      lead: c => join(c.m.coin === undefined && !c.m.worst && c.m.limit === undefined && t('Every coin wears a sticker with the price from the day it last moved. If that’s above the price now, the coin is at a loss.'), t('A coin costs {price} on {day}, with {n} of 100 coins at a loss.', { day: day(c.T, at(c, P)), price: price(c, P), n: counts(c).a })),
       ask: c => t('Fifteen months later, on {day}, the price is back where it was, at {price}. How many of 100 are at a loss now?', { day: day(c.T, at(c, Q)), price: price(c, Q) }),
       control: c => ({ do: 'coins', mark: { at: counts(c).a, words: short(c.T, at(c, P)) } }), scene: c => pair(c, [], false),
       judge(a, c) {

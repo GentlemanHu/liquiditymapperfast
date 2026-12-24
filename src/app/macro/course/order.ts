@@ -7,9 +7,9 @@ import { t } from '../../i18n.ts';
  */
 export const PARTS = [
   { name: () => t('The price alone'), of: ['heat', 'line'] },
-  { name: () => t('What the coins cost'), of: ['loss', 'worst', 'half'] },
-  { name: () => t('Coins that move'), of: ['fewer', 'wall'] },
-  { name: () => t('All of it together'), of: ['lamps', 'hindsight'] },
+  { name: () => t('The price on each coin'), of: ['loss', 'worst', 'worth', 'half'] },
+  { name: () => t('The coins that move'), of: ['fewer', 'wall'] },
+  { name: () => t('The pieces put together'), of: ['lamps', 'hindsight'] },
 ] as const satisfies readonly { name: () => string; of: readonly string[] }[];
 export type ChapterId = (typeof PARTS)[number]['of'][number];
 export const ORDER: readonly ChapterId[] = PARTS.flatMap(p => [...p.of]);
@@ -23,6 +23,7 @@ export const IDEAS: Readonly<Record<ChapterId, readonly string[]>> = {
   line: ['sma200w', 'bmsb', 'power', 'floors', 'rainbow', 'ahr999', 'cvdd', 'balanced', 'delta'],
   loss: ['lossshare'],
   worst: ['fall', 'realized', 'median'],
+  worth: ['mvrv', 'mvrvz', 'nupl', 'sth', 'lthmvrv', 'aviv', 'nvt', 'thermo'],
   half: ['exhaust'],
   fewer: ['sopr', 'sthsopr', 'lthsopr', 'taken', 'exposed'],
   wall: ['whales', 'small', 'sthcost'],

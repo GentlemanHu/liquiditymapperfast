@@ -100,7 +100,7 @@ test('the first page: a newcomer starts, others go on where they were, and nothi
     const all = new Play(T, { ...NEW, done: Object.fromEntries(ORDER.map(id => [id, 'in the words of yesterday'])) }); d.panel.cover(all); assert.deepEqual(beliefs(), CHAPTERS.map(c => `✓${c.own(all.ctx)}`), 'said in the words of today'); assert.equal(d.key().textContent, 'Your sentences'); d.key().click(); assert.equal(d.calls.pop(), 'last');
     // At the end of a chapter the next one that is not done: what the chapter leads to where that is the one after it, its sentence where it is not.
     const half = new Play(T, { ...NEW, done: { fewer: 'done before' } }), leads = (): string => d.find('.mc-course-ask')[0]!.textContent, through = (id: (typeof ORDER)[number]): void => { half.open(id); for (let q = half.question; q; q = half.question) { half.answer({ kind: q.control(half.ctx).do === 'words' ? 'none' : 'dk' }); half.on(); } d.panel.end(half); };
-    through('worst'); assert.equal(leads(), CHAPTERS[of('worst')]!.on(half.ctx)); d.key().click(); assert.equal(d.calls.pop(), 'open half');
+    through('worst'); assert.equal(leads(), CHAPTERS[of('worst')]!.on(half.ctx)); d.key().click(); assert.equal(d.calls.pop(), `open ${ORDER[of('worst') + 1]!}`);
     through('half'); assert.equal(leads(), `“${CHAPTERS[of('wall')]!.belief()}”`); assert.equal(d.key().textContent, `On to chapter ${place('wall')}`); d.key().click(); assert.equal(d.calls.pop(), 'open wall');
   });
 });

@@ -2,7 +2,7 @@ import { t } from '../../i18n.ts';
 import type { Palette } from '../../theme.ts';
 import { LOSS, PROFIT } from '../scale.ts';
 import type { Coin, Truth } from './truth.ts';
-import type { Mark, Stretch, Tone } from './types.ts';
+import type { Column, Mark, Stretch, Tone } from './types.ts';
 
 /**
  * What a scene of the course draws on the chart: lines, rings, coins with their stickers, a hundred coins where they last moved, a strip of the coins at a
@@ -70,6 +70,8 @@ function plate(r: Room, b: Box, rows: readonly string[], tone?: Tone): void {
 export function caption(r: Pick<Room, 'g' | 'p'>, text: string, x: number, y: number, o: { readonly tone?: Tone | undefined; readonly align?: CanvasTextAlign; readonly muted?: boolean } = {}): void {
   const { g, p } = r; g.save(); g.font = SMALL; g.textAlign = o.align ?? 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = p.bg; g.strokeText(text, x, y); g.fillStyle = o.muted ? p.muted : ink(p, o.tone); g.fillText(text, x, y); g.restore();
 }
+/** Words on a filled ground of a colour of their own. */
+function filled({ g, p }: Pick<Room, 'g' | 'p'>, text: string, x: number, y: number): void { g.save(); g.font = SMALL; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = p.bg; g.fillText(text, x, y); g.restore(); }
 /** How wide a caption is. */
 const wideOf = ({ g }: Pick<Room, 'g'>, text: string): number => { g.save(); g.font = SMALL; const w = g.measureText(text).width; g.restore(); return w; };
 /** A ring on the price line. */
@@ -99,12 +101,13 @@ export function ground(r: Room, m: Mark): readonly Box[] {
     case 'flag': return m.day > r.last ? [] : [about(r.x(m.day), r.y(T.close(m.day)), 7)];
     case 'coin': return [about(r.x(m.day), r.y(T.close(m.day)), r.narrow ? 7 : 8.5)];
     case 'drop': { const x = r.x(m.day), a = r.y(m.from), b = r.y(m.to); return [{ x0: x - 7, y0: Math.min(a, b) - 1, x1: x + 7, y1: Math.max(a, b) + 1 }]; }
+    case 'columns': return [{ x0: r.x(m.from), y0: 0, x1: r.w, y1: r.h }];
     default: return [];
   }
 }
 
 export function over(r: Room, m: Mark, k: number): void {
-  if (k <= 0) return; const { g, p, T } = r; g.save(); g.globalAlpha = k;
+  if (k <= 0 && !stands(m)) return; const { g, p, T } = r; g.save(); g.globalAlpha = k;
   switch (m.k) {
     case 'line': {
       const y = Math.round(r.y(m.price)) + 0.5; if (y < -20 || y > r.h + 20) break; g.strokeStyle = ink(p, m.tone); g.lineWidth = m.dashed ? 1.4 : 1.8; if (m.dashed) g.setLineDash([5, 4]); g.beginPath(); g.moveTo(0, y); g.lineTo(r.w * Math.min(1, k * 1.2), y); g.stroke(); g.setLineDash([]);
@@ -135,6 +138,7 @@ export function over(r: Room, m: Mark, k: number): void {
     case 'bars': bars(r, m, k); break;
     case 'strip': strip(r, m); break;
     case 'gauge': gauge(r, m); break;
+    case 'columns': g.globalAlpha = 1; columns(r, m, k); break;
     case 'signs': posts(r, m.of.map(q => ({ ...q, tone: q.up ? 'profit' : 'loss', strong: true }))); break;
     case 'stickers': stickers(r, m, k); break;
     // In a corner that is free: over the price, or under it.
@@ -190,7 +194,7 @@ function rounds(most: number): number[] { const ten = 10 ** Math.floor(Math.log1
 function rules(r: Room, of: Scale, x0 = 0, x1 = r.w): void { const { g, p } = r; g.save(); g.globalAlpha *= 0.7; g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); for (const [v] of of.ticks) { const y = Math.round(of.y(v)) - 0.5; g.moveTo(x0, y); g.lineTo(x1, y); } g.stroke(); g.restore(); }
 /** What stands under the price has nothing to do with dollars, so the price axis ends where it begins, and the numbers of its own scale stand there. */
 export function beside(r: Room, m: Mark, k: number): void {
-  if (k <= 0 || !isLow(m)) return; const { g, p } = r, { edge } = floorOf(r), { y, ticks } = scaleOf(r, m, m.k === 'bars' ? m.parts?.[m.parts.length - 1] : undefined); g.save(); g.globalAlpha = k; g.fillStyle = p.panel; g.fillRect(r.axisX + 1, edge, r.axisW - 1, r.h - edge); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(r.axisX, edge + 0.5); g.lineTo(r.axisX + r.axisW, edge + 0.5); g.stroke();
+  if (m.k === 'columns' && (k > 0 || stands(m))) besideColumns(r, m); if (k <= 0 || !isLow(m)) return; const { g, p } = r, { edge } = floorOf(r), { y, ticks } = scaleOf(r, m, m.k === 'bars' ? m.parts?.[m.parts.length - 1] : undefined); g.save(); g.globalAlpha = k; g.fillStyle = p.panel; g.fillRect(r.axisX + 1, edge, r.axisW - 1, r.h - edge); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(r.axisX, edge + 0.5); g.lineTo(r.axisX + r.axisW, edge + 0.5); g.stroke();
   // The number of a line with a name stands in the line's colour, and one of the scale's own that is too near gives way to it.
   const lines = m.k === 'gauge' ? m.lines ?? [] : [], put = (v: number, text: string): void => g.fillText(text, r.axisX + 6, Math.min(r.h - 7, y(v)));
   g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const [v, text] of ticks) if (!lines.some(q => Math.abs(y(q.at) - y(v)) < 12)) put(v, text);
@@ -200,7 +204,7 @@ function bars(r: Room, m: Of<'bars'>, k: number): void {
   const { g, p } = r, { top } = floor(r, m.words, m.tone), { span = 1, parts = [] } = m, wide = Math.max(1.5, Math.min(26, (r.x(span) - r.x(0)) * 0.72)), signed = m.of.some(q => q[1] < 0);
   for (const part of parts.length ? parts : [undefined]) {
     const scale = scaleOf(r, m, part), zero = scale.y(0), x0 = part ? Math.max(0, r.x(part.from)) : 0; rules(r, scale, x0, part ? Math.min(r.w, r.x(part.to)) : r.w); if (signed) { g.globalAlpha = k; g.strokeStyle = p.muted; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, Math.round(zero) - 0.5); g.lineTo(part ? Math.min(r.w, r.x(part.to)) : r.w, Math.round(zero) - 0.5); g.stroke(); }
-    for (const [day, value] of m.of) { const x = r.x(day - (span - 1) / 2), tall = (zero - scale.y(value)) * k; if (x < -wide || x > r.w + wide || day > r.last || (part && !inside(day, part))) continue; g.globalAlpha = k * (m.at === undefined || m.at === day ? 1 : 0.45); g.fillStyle = fill(p, signed ? value < 0 ? 'loss' : 'profit' : m.tone); g.fillRect(x - wide / 2, zero - Math.max(0, tall), wide, Math.max(1, Math.abs(tall))); }
+    for (const [day, value] of m.of) { const x = r.x(day - (span - 1) / 2), tall = (zero - scale.y(value)) * k; if (x < -wide || x > r.w + wide || day > r.last || (part && !inside(day, part))) continue; g.globalAlpha = k * ((m.at === undefined || m.at === day) && (!m.on || m.on(day)) ? 1 : 0.45); g.fillStyle = fill(p, signed ? value < 0 ? 'loss' : 'profit' : m.tone); g.fillRect(x - wide / 2, zero - Math.max(0, tall), wide, Math.max(1, Math.abs(tall))); }
     g.globalAlpha = k; if (part?.words) caption(r, part.words, x0 + 8, top - 11);
     // The last stretch is read against the axis; one before it against numbers at its own left edge, and a line parts it from the next.
     if (part && part !== parts[parts.length - 1]) { for (const [v, text] of scale.ticks) caption(r, text, x0 - 5, scale.y(v), { muted: true, align: 'right' }); const x = Math.round(r.x(part.to)) + 0.5; g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, r.h); g.stroke(); }
@@ -232,6 +236,35 @@ function stickers(r: Room, m: Of<'stickers'>, k: number): void {
   const most = Math.max(0, ...all.map(b => b.n)); if (!most) return;
   for (const b of all) { const on = m.lo === undefined || (b.hi > m.lo * 1.002 && b.lo < m.hi! * 0.998), wide = room * b.n / most * k; g.globalAlpha = k * (on ? 0.95 : 0.4); g.fillStyle = m.lo !== undefined && on ? p.ui : Math.sqrt(b.lo * b.hi) > price ? LOSS : PROFIT; g.fillRect(r.w - wide, b.y0 + 0.4, wide, Math.max(1, b.y1 - b.y0 - 0.8)); }
   g.globalAlpha = k; words(r, t('coins by their sticker price'), r.w - 6, 6, { off: 0, sides: ['down'], key: 'stickers' });
+}
+
+// ---- sums beside the price ---------------------------------------------------------------------------------------------------------
+
+/** Columns of which only a part is new: the rest stands there before it comes. */
+const stands = (m: Mark): boolean => m.k === 'columns' && m.of.some(c => c.of.some(s => s.fresh));
+const total = (c: Column): number => c.of.reduce((n, s) => n + s.value, 0);
+/** Where they stand: names under them, as many rows as the longest one takes, and numbers over them. */
+function frame(r: Room, m: Of<'columns'>): { x0: number; cell: number; top: number; foot: number; names: readonly (readonly string[])[]; y: (v: number) => number; ticks: readonly number[] } {
+  const { g } = r, x0 = Math.max(0, Math.round(r.x(m.from))), cell = (r.w - x0) / m.of.length; g.save(); g.font = SMALL; const names = m.of.map(c => wrapped(g, c.words, cell - 6)); g.restore();
+  const top = 52, foot = r.h - 10 - 14 * Math.max(...names.map(q => q.length)), most = Math.max(...m.of.map(total)); return { x0, cell, top, foot, names, y: v => foot - (foot - top) * v / most, ticks: rounds(most) };
+}
+function columns(r: Room, m: Of<'columns'>, k: number): void {
+  const { g, p } = r, { x0, cell, foot, names, y, ticks } = frame(r, m), wide = Math.min(m.of.length === 1 ? 128 : 74, cell * 0.62), all = stands(m) ? 1 : k; g.fillStyle = p.panel; g.fillRect(x0, 0, r.w - x0, r.h); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(x0 + 0.5, 0); g.lineTo(x0 + 0.5, r.h); g.stroke();
+  rules(r, { y, ticks: ticks.map(v => [v, '']) }, x0); r.taken.push({ x0, y0: 0, x1: r.w, y1: r.h }); caption(r, m.words, x0 + 10, 16, { muted: true });
+  m.of.forEach((c, i) => {
+    const mid = x0 + cell * (i + 0.5), x = mid - wide / 2, over: { text: string; tone: Tone | undefined }[] = []; let sum = 0; names[i]!.forEach((q, j) => caption(r, q, mid, foot + 12 + 14 * j, { align: 'center' })); if (c.ask) { g.save(); g.font = '600 26px ui-sans-serif, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = p.ui; g.fillText('?', mid, c.of.length ? y(total(c)) - 30 : foot - 24); g.restore(); }
+    for (const s of c.of) {
+      const come = s.fresh ? k : all, y0 = y(sum + s.value * come), y1 = y(sum), tall = Math.max(1.5, y1 - y0 - (sum ? 1 : 0)), ink2 = s.tone && s.tone !== 'plain' ? fill(p, s.tone) : p.muted; g.save();
+      if (s.gone) { g.globalAlpha = come; g.strokeStyle = ink(p, s.tone); g.lineWidth = 1.4; g.setLineDash([4, 3]); g.strokeRect(x + 0.7, y0 + 0.7, wide - 1.4, Math.max(1, tall - 1.4)); } else { g.globalAlpha = (s.tone && s.tone !== 'plain' ? 0.9 : 0.55) * (s.fresh ? come : 1); g.fillStyle = ink2; g.fillRect(x, y1 - (sum ? 1 : 0) - tall, wide, tall); } g.restore();
+      // Inside its part where there is the height and the width for it, or else over the column.
+      if (s.words) { const long = wideOf(r, s.words); if (tall >= 18 && long <= cell - 4) { g.save(); g.globalAlpha = come; if (!s.gone && s.tone && s.tone !== 'plain' && long <= wide - 6) filled(r, s.words, mid, (y0 + y1) / 2); else caption(r, s.words, mid, (y0 + y1) / 2, { tone: s.gone ? s.tone : undefined, align: 'center' }); g.restore(); } else if (come > 0.5) over.unshift({ text: s.words, tone: s.tone }); } sum += s.value * come;
+    }
+    over.reverse().forEach((q, j) => caption(r, q.text, mid, y(sum) - 11 - 15 * j, { tone: q.tone, align: 'center' }));
+  });
+}
+/** Their scale takes the place of the price's, which has nothing to say of them. */
+function besideColumns(r: Room, m: Of<'columns'>): void {
+  const { g, p } = r, { y, ticks } = frame(r, m); g.save(); g.fillStyle = p.panel; g.fillRect(r.axisX + 1, 0, r.axisW - 1, r.h); g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const v of ticks) g.fillText(m.says(v), r.axisX + 6, y(v)); g.restore();
 }
 
 // ---- days to be told apart ---------------------------------------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import { sma } from '../math.ts';
  * One rule for the count of coins at a loss: what a person sees is always the share in whole coins of a hundred (`seen`), and everything that is said
  * about it, a bell that rings at a number included, goes by that same rounded count.
  */
-export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h', 'burger_power_law_floor'] as const;
+export const SERIES = ['supply_in_profit_share', 'circulating_supply', 'realized_price', 'sth_realized_price', 'lth_realized_price', 'realized_loss_sum_24h', 'realized_profit_sum_24h', 'burger_power_law_floor', 'thermo_cap', 'coindays_destroyed', 'liveliness', 'lth_supply'] as const;
 export type Series = (typeof SERIES)[number];
 /** What a chapter stands on besides the price: series, the coins by their sticker, and what is left of each day's coins. */
 export interface Needs { readonly chain?: readonly Series[]; readonly cost?: true; readonly left?: true }
@@ -160,6 +160,18 @@ export class Truth {
   /** All losses on paper of a day in dollars: the coins at a loss, each by as much as it stands under its sticker. */
   paper(day: number): number { const k = this.#column(day), p = this.close(day), { cost } = this; let sum = 0; for (let r = 0; r < cost.rows; r++) { const s = cost.price(r); if (s > p) sum += cost.coins(k, r) * (s - p); } return sum; }
   worth(day: number): number { return this.coins(day) * this.close(day); }
+  /** All stickers of a day added up, and how many times that sum all coins were worth. */
+  allStickers(day: number): number { return this.coins(day) * this.sticker(day); }
+  get multiples(): Float64Array { return this.#keep('multiples', () => this.of('realized_price').map((s, i) => this.close(i) / s)); }
+  multiple(day: number): number { return this.multiples[day]!; }
+  /** The days from one to another on which that multiple was highest. */
+  widest(from: number, to: number): number { let k = from; for (let i = from; i <= to; i++) if (this.multiple(i) > this.multiple(k)) k = i; return k; }
+  /** Every coin at the price of the day it was made. */
+  minted(day: number): number { return this.of('thermo_cap')[day]!; }
+  /** The day by which half of a day's coins had been made. */
+  halfMade(day: number): number { return this.#keep(`half made ${day}`, () => { let i = 0; while (this.coins(i) < this.coins(day) / 2) i++; return i; }); }
+  /** Gains taken after one day up to another, in dollars. */
+  gains(from: number, to: number): number { return this.#keep(`gains ${from} ${to}`, () => { let sum = 0; for (let i = from + 1; i <= to; i++) sum += this.of('realized_profit_sum_24h')[i]!; return sum; }); }
   /** The coins with a sticker between two prices, by the newest week known on a day. */
   between(day: number, lo: number, hi: number): number { const k = this.#column(day), { cost } = this; let sum = 0; for (let r = 0; r < cost.rows; r++) sum += cost.coins(k, r) * (cost.under(r, hi) - cost.under(r, lo)); return sum; }
 
@@ -176,6 +188,24 @@ export class Truth {
   }
   /** Of all coins, the share that last moved from one day to another, by the table of a third. */
   moved(from: number, to: number, day = this.x): number { return this.#keep(`moved ${from} ${to} ${day}`, () => { const m = this.month(day); let sum = 0; for (let i = Math.max(from, -this.#shift); i <= to; i++) sum += this.leftOf(i, m); return sum / this.left.supply[m]!; }); }
+  /** Of a hundred coins, how many moved on a day at a month's end, and how many had moved in the year up to the month's end before a day. */
+  movedOn(day: number): number { return 100 * this.leftOf(day, this.month(day)) / this.coins(day); }
+  movedInYear(day: number): number { return this.#keep(`year up to ${day}`, () => { const m = this.month(day), end = this.left.at[m]! - this.#shift; return 100 * this.moved(end - 364, end, day); }); }
+  /** The days of silence that ended on a day, all coins together, and in a year, for every coin there is. */
+  ended(day: number): number { return this.of('coindays_destroyed')[day]!; }
+  endedIn(year: number): number { return this.#keep(`ended in ${year}`, () => { let sum = 0; for (let i = this.at(`${year}-01-01`); i <= this.at(`${year}-12-31`); i++) sum += this.ended(i) / this.coins(i); return sum; }); }
+  /** The ten days from 2012 to 2023 on which the most silence ended for every coin there was; whether the price stood lower thirty days after a day, and on how many of a hundred days of those years. */
+  get loudest(): readonly number[] { return this.#keep('loudest', () => this.#counted().sort((a, b) => this.ended(b) / this.coins(b) - this.ended(a) / this.coins(a)).slice(0, 10).sort((a, b) => a - b)); }
+  lowerLater(day: number): boolean { return this.close(day + 30) < this.close(day); }
+  get lowerAfter(): number { return this.#keep('lower after', () => { const all = this.#counted(); return 100 * all.filter(i => this.lowerLater(i)).length / all.length; }); }
+  #counted(): number[] { const from = this.at('2012-01-01'); return Array.from({ length: this.at(COUNTED) - 30 - from + 1 }, (_, i) => from + i); }
+  /** The same date ten years before a day; and the average sticker of the coins that have moved since then, on every day from the start of 2023 on. */
+  tenBefore(day: number): number { const d = new Date(this.time(day)); return Math.round((Date.UTC(d.getUTCFullYear() - 10, d.getUTCMonth(), d.getUTCDate()) - this.days.from) / DAY); }
+  get awake(): Float64Array {
+    return this.#keep('awake', () => { const out = new Float64Array(this.days.n).fill(NaN); for (let day = this.at('2023-01-01'); day <= this.x; day++) { const m = this.month(day); let n = 0, sum = 0; for (let i = this.tenBefore(day); i >= -this.#shift; i--) { const q = this.leftOf(i, m); n += q; if (i >= 0) sum += q * this.close(i); } out[day] = (this.allStickers(day) - sum) / (this.coins(day) - n); } return out; });
+  }
+  /** Of a hundred coins, how many had lain still for five months, on every day. */
+  get aged(): Float64Array { return this.#keep('aged', () => this.of('lth_supply').map((n, i) => 100 * n / this.coins(i))); }
   /** What became of the coins of one day: how many had last moved on it at that month's end, and how many of them were still there on the course's. Null where the table knows no later month. */
   fate(day: number): { then: number; now: number; share: number } | null {
     const first = this.born(day), m = this.month(this.x); if (!(first < m)) return null;

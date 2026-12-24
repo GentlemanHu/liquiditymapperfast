@@ -22,7 +22,7 @@ const own = (c: Ctx): readonly { at: number; words: string }[] => c.m.sure1 === 
 
 export const chapter: Chapter = {
   id: 'lamps', belief: () => t('28 signals say low. They can’t all be wrong.'), first: 'sure',
-  about: () => t('When 28 readings agree, how many witnesses is that?'),
+  about: () => t('Are 28 readings that agree really separate witnesses?'),
   needs: {}, open: true,
   questions: {
     sure: {
@@ -41,10 +41,10 @@ export const chapter: Chapter = {
       ask: c => t('What did those extra lamps see? Put only the price back to {price}, what a bitcoin cost on {day}. No coin moves, and nobody lets go. How many of the {n} stay lit?', { day: near(c.T, at(c, NOV)), price: about(nov(c)), n: ALL }),
       control: () => ({ do: 'bar', min: 0, max: ALL, says: lampCount }), scene: c => sceneOf(c, '2026-08-01', c.T.x, c.T.x, [lamps(IDS), { k: 'line', price: c.T.now, words: usd(c.T.now) }], { reach: [100_000] }),
       judge(a, c) {
-        const n = litAt(nov(c)).length, w = { n }, shown = { next: 'pull', truth: n, look: pulled(c, nov(c)) }, tail = t('Half the lamps go out, even though nothing changed except the price.');
-        if (a.kind !== 'count') return { tag: 'dk', ...shown, say: join(t('{n} of them stay lit.', w), tail) };
+        const n = litAt(nov(c)).length, w = { n }, shown = { next: 'pull', truth: n, look: pulled(c, nov(c)) }, tail = t('Half the lamps go out, even though only the price changed.');
+        if (a.kind !== 'count') return { tag: 'dk', ...shown, say: join(t('That leaves {n} still lit.', w), tail) };
         if (a.n > n + 7) return { tag: 'too many', ...shown, say: join(t('You thought those lamps were looking at more than the price, yet only {n} stay lit.', w), tail) };
-        return a.n >= n - 3 ? { tag: 'about right', ...shown, say: join(t('{n} of them stay lit.', w), tail) } : { tag: 'too few', ...shown, say: t('Not so fast. For now, {n} lamps stay lit. The other half goes out, even though only the price changed.', w) };
+        return a.n >= n - 3 ? { tag: 'about right', ...shown, say: join(t('That leaves {n} still lit.', w), tail) } : { tag: 'too few', ...shown, say: t('Not so fast. For now, {n} lamps stay lit. The other half goes out, even though only the price changed.', w) };
       },
     },
     pull: {

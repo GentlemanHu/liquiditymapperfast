@@ -38,7 +38,7 @@ const coinbase = (): string => t('Coinbase said that day it was moving coins int
 
 export const chapter: Chapter = {
   id: 'wall', belief: () => t('So many people bought here. This price will hold.'), first: 'most',
-  about: () => t('Prices where many coins last moved, and whether they hold.'),
+  about: () => t('Test whether falls stop more often at a wall of coins than anywhere else.'),
   needs: { cost: true, left: true },
   questions: {
     most: {
@@ -133,9 +133,9 @@ export const chapter: Chapter = {
       ask: c => t('Do walls last? In February and March 2021, {n} coins got stickers between {lo} and {hi}. How many of 100 were still left there on {day}?', { n: (Math.round(remain(c).then / 1e4) * 1e4).toLocaleString('en-US'), lo: usd(OLD.lo), hi: usd(OLD.hi), day: day(c.T, c.T.x) }),
       control: () => ({ do: 'coins', of: still }), scene: melt,
       judge(a, c) {
-        const n = remain(c).share, w = { n }, shown = { truth: n, look: melt(c) }, tail = t('The other coins moved later and now wear another sticker.');
-        if (a.kind !== 'count') return { tag: 'dk', next: 'month', ...shown, say: join(t('Only {n} are left.', w), tail) };
-        if (a.n <= n + 5) return { tag: 'about right', next: 'yours', ...shown, say: join(t('Only {n} are left.', w), tail, t('While you wait for the price to come back, the wall thins out.')) };
+        const n = remain(c).share, w = { n }, shown = { truth: n, look: melt(c) }, tail = t('The rest moved later and now wear another sticker.');
+        if (a.kind !== 'count') return { tag: 'dk', next: 'month', ...shown, say: join(t('Only {n} stayed there.', w), tail) };
+        if (a.n <= n + 5) return { tag: 'about right', next: 'yours', ...shown, say: join(t('Only {n} stayed there.', w), tail, t('While you wait for the price to come back, the wall thins out.')) };
         return a.n >= 40 ? { tag: 'far too many', next: 'month', ...shown, say: join(t('Far fewer, just {n}.', w), tail) } : { tag: 'too many', next: 'month', ...shown, say: join(t('Fewer, just {n}.', w), tail) };
       },
     },

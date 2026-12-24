@@ -42,9 +42,9 @@ export function many(v: number, most = 1): string {
   const own = MYRIADS[language()]; if (v < 1e6) { const n = v < 1e4 ? Math.round(v) : Math.round(v / 1e4) * 1e4; return own && n >= 1e4 ? myriads(n, own) : plain(n); }
   const n = inUnits(v, 1e6, most); return own ? myriads(n * 1e6, own) : t('{n} million', { n: spare(n, 1) });
 }
-/** The same on the chart, where there is no room for words: 12.2M, and with a sign before it $35B. */
-export function tight(v: number, sign = ''): string {
-  const own = MYRIADS[language()]; if (v < 1e6) return sign + (own && v >= 1e4 ? myriads(v, own) : spare(v, v < 100 ? 2 : 0)); const u = unitOf(v), n = inUnits(v, u);
+/** The same on the chart, where there is no room for words: 12.2M, and with a sign before it $35B. `unit`: as above, $0.9B. */
+export function tight(v: number, sign = '', unit?: Unit): string {
+  const own = MYRIADS[language()]; if (v < 1e6 && !unit) return sign + (own && v >= 1e4 ? myriads(v, own) : spare(v, v < 100 ? 2 : 0)); const u = unit ?? unitOf(v), n = inUnits(v, u);
   return sign + (own ? myriads(n * u, own) : `${spare(n, 1)}${u === 1e9 ? 'B' : 'M'}`);
 }
 /** A price rounded to so many figures: $51,900. */

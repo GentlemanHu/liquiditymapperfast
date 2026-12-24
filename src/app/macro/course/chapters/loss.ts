@@ -27,7 +27,7 @@ const dots = (c: Ctx): Mark[] => [now(c), { k: 'hundred', day: c.T.x }, { k: 'no
 
 export const chapter: Chapter = {
   id: 'loss', belief: () => t('The price has crashed. Almost everyone must be at a loss.'), first: 'coin',
-  about: () => t('What a coin’s price sticker tells you, and how many coins are at a loss.'),
+  about: () => t('Every coin wears a price sticker. Count how many are still in profit.'),
   needs: { chain: ['supply_in_profit_share', 'circulating_supply'], left: true },
   questions: {
     coin: {

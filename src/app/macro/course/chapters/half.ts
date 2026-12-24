@@ -62,11 +62,11 @@ const purple = (c: Ctx): Mark => ({ k: 'paint', tone: i => i >= c.T.at('2011-06-
 
 export const chapter: Chapter = {
   id: 'half', belief: () => t('When half of all coins are at a loss, the low is in.'), first: 'limit',
-  about: () => t('Set a bell for the low and try it on every fall.'),
+  about: () => t('If you set an alarm like that, on which days of each fall would it have rung?'),
   needs: { chain: ['supply_in_profit_share'], cost: true, left: true },
   questions: {
     limit: {
-      lead: c => join(c.m.coin === undefined && !c.m.worst && t('Every coin wears a price sticker with the day it last moved and what a coin cost then. If that’s more than the price now, the coin is at a loss.'), t('Since 2011, all six great lows came with more than half of all coins at a loss. Many people read that as the sign.')),
+      lead: c => c.m.coin === undefined && !c.m.worst ? join(t('Every coin wears a sticker with the price from the day it last moved. If that’s above the price now, the coin is at a loss.'), t('Since 2011, all six great lows came with more than half of all coins at a loss.')) : t('Since 2011, all six great lows came with more than half of all coins at a loss. Many people read that as the sign.'),
       ask: () => t('Before we test the sign, decide what makes a sign good. Suppose it appears and the price still drops. How much further at most?'),
       control: () => ({ do: 'bar', min: 0, max: 100, says: n => t('{n} % lower, from $43,000 to {price}', { n, price: about(43_000 * (1 - n / 100), 2) }) }),
       scene: c => history(c, rings(c).map(q => ({ k: 'flag', day: q.day, words: t('{n} of 100', { n: c.T.seen[q.day]! }) }))),

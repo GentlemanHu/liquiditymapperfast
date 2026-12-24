@@ -8,6 +8,7 @@ import * as heat from '../src/app/macro/course/chapters/heat.ts';
 import { FIRST, SECOND } from '../src/app/macro/course/chapters/hindsight.ts';
 import * as line from '../src/app/macro/course/chapters/line.ts';
 import { WALL } from '../src/app/macro/course/chapters/wall.ts';
+import * as worth from '../src/app/macro/course/chapters/worth.ts';
 import { BEFORE, HIGHS_LIT, LAMPS, LOWS_LIT, LOW_2018, litAt } from '../src/app/macro/course/lamps.ts';
 import { ORDER, place, type ChapterId } from '../src/app/macro/course/order.ts';
 import { CHAPTERS, NEW, Play, type Kept } from '../src/app/macro/course/play.ts';
@@ -117,8 +118,12 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/at each of these six lows|all six great lows came with more than half|At every great low, the count landed between 53 and 61|at a loss at every great low|At every great low, more than half/, () => { const n = LOW_IDS.map(id => T.seen[low(id)]!); return Math.min(...n) === 53 && Math.max(...n) === 61; }],
   [/less than \$10 of every \$100/, () => T.now < T.close(x - 1) && 1 - T.now / T.close(x - 1) < 0.1],
   [/more than \$50 of every \$100/, () => 1 - T.now / close('2025-10-06') > 0.5],
-  [/the lows of six major falls|At which of the six lows|Which of the six was the worst|six lows|^Six crashes/, () => LOW_IDS.length === 6 && LOW_IDS.every(id => T.falls.some(f => f.low === low(id)))],
+  [/the lows of six major falls|At which of the six lows|Which of the six was the worst|six lows|^Six falls, measured/, () => LOW_IDS.length === 6 && LOW_IDS.every(id => T.falls.some(f => f.low === low(id)))],
   [/January 2026\. First the price dropped/, () => true],
+  // worth
+  [/^not even 1$|^There’s a third way to count/, () => true],
+  [/\bten made-up coins\b|^At the last price, what do all ten add up to|\$(20|110|200)(?!,?\d)/, () => worth.TEN.length === 10 && worth.TEN.filter(v => v === 10).length === 9 && worth.TEN[9] === worth.LAST && worth.LAST === 20 && sum(worth.TEN) === 110],
+  [/^Now back to coins at a loss\. At six big lows/, () => LOW_IDS.length === 6 && LOW_IDS.every(id => T.seen[low(id)]! > 50)],
   // half
   [/Since 2011, the price fell by half or more eight times\. The bell rang six times|all eight falls|of 8 falls/, () => T.falls.length === 8 && bells(HALF).filter(Boolean).length === 6 && !T.bell(fall('spring2013'), HALF) && !T.bell(fall('spring2021'), HALF)],
   [/^All six show how much further|\{k\} of 6\b|^All six stayed within/, () => bells(HALF).filter(Boolean).length === 6],
@@ -190,7 +195,8 @@ test('every number written into a sentence of the course has a fact behind it, a
   const loose = SENTENCES.filter(q => NUMBER.test(bare(q.text)) && !CLAIMS.some(([words]) => words.test(q.text)));
   assert.deepEqual(loose.map(q => `${q.n}: ${q.text}`), [], 'a number nobody has checked');
   // A chapter's number is its place in the order, so no sentence names one by hand; and what is large has its unit inside its own hole, for the languages that count otherwise.
-  assert.deepEqual(SENTENCES.filter(q => /chapter \d|\b(million|billion|trillion)s?\b|\}[MB]\b/i.test(q.text)).map(q => `${q.n}: ${q.text}`), [], 'typed by hand');
+  // "A hundred billion" is a saying: that belief is about those words, and each language has its own for them.
+  assert.deepEqual(SENTENCES.filter(q => /chapter \d|\b(million|billion|trillion)s?\b|\}[MB]\b/i.test(q.text.replace(/\ba hundred billion\b/g, ''))).map(q => `${q.n}: ${q.text}`), [], 'typed by hand');
   // Records are told as of their own day: the next one, whenever it comes, makes no sentence false.
   assert.deepEqual(SENTENCES.filter(q => /\b(highest|lowest|largest|most|deepest|longest)\b[^.?!]*\b(ever|so far|in (Bitcoin’s )?history)\b/i.test(q.text)).map(q => `${q.n}: ${q.text}`), [], 'true only until the next record');
   for (const [words, holds] of CLAIMS) { assert.ok(SENTENCES.some(q => words.test(q.text)), `no sentence says ${words} any more`); assert.ok(holds(), `the data no longer says ${words}`); }
@@ -204,6 +210,14 @@ test('the numbers the story hangs on are the ones the script was written from', 
   assert.equal(iso(T.firstOver(T.now)), '2021-02-08'); assert.equal(iso(T.lastUnder(T.now)), '2024-02-05');
   assert.deepEqual([T.daysWith(HALF).days.length, T.daysWith(HALF).ahead, T.stretches().flat().length], [497, 204, 455]);
   const w = T.walls(), came = w.walls.filter(q => q.came); assert.deepEqual([w.walls.length, came.length, came.filter(q => q.broke).length, Math.round(w.any)], [55, 36, 29, 81]);
+  // What all coins came to when the price jumped by a seventh, and in the fall of December 2026: at the last price, by their stickers and when they were new.
+  const eve = at(worth.EVE), jump = at(worth.JUMP), bn = (v: number): number => round(v / 1e9, 0.1), all3 = (i: number): number[] => [T.worth(i), T.allStickers(i), T.minted(i)].map(bn).map(v => Number(v.toFixed(1)));
+  assert.deepEqual([usd(T.close(eve)), usd(T.close(jump)), all3(eve), all3(jump), Math.round(T.movedOn(jump))], ['$37,699', '$43,160', [715.2, 456.3, 37.7], [818.8, 457.2, 37.7], 3]);
+  assert.ok(near((T.worth(jump) - T.worth(eve)) / 1e9, 100, 5)); assert.ok(near(worth.rose(T), 1520, 30), String(worth.rose(T))); assert.deepEqual([iso(T.halfMade(jump)).slice(0, 7), usd(T.close(T.halfMade(jump)))], ['2012-07', '$9.00']);
+  assert.deepEqual(worth.PEAKS.map(d => T.multiple(at(d)).toFixed(2)), ['8.17', '6.20', '4.77', '3.98', '2.78']); assert.equal(iso(T.widest(at('2011-01-01'), x)), worth.PEAKS[0]);
+  // Each of them is the highest of its own rise: from the low before to the low after.
+  worth.PEAKS.forEach((d, i) => { const low = [at('2011-01-01'), at('2011-11-19'), at(LOWS[2015]), at(LOWS[2018]), at(LOWS[2022]), x]; assert.equal(iso(T.widest(low[i]!, low[i + 1]!)), d); });
+  assert.equal(T.most(at('2025-01-01'), x), at(worth.TOP)); assert.deepEqual([worth.EVE, worth.JUMP].map(d => at(d)), [jump - 1, jump]);
   const made = T.makers(at('2026-01-25'), Math.sqrt(WALL.lo * WALL.hi)), all = made.reduce((n, q) => n + q[1], 0); assert.equal(Math.round(100 * made.find(q => q[0] === at('2025-11-22'))![1] / all), 60);
   assert.deepEqual([FIRST, SECOND].map(d => [seen(d), Math.round(100 * T.underSticker(at(d))), Math.round(T.lossPart(at(d)))]), [[55, 4, 74], [54, 4, 73]]);
 });
@@ -291,6 +305,8 @@ function works(where: string, k: Control): void {
 }
 
 for (const ch of CHAPTERS) test(`${ch.id}: every answer to every question is understood, answered in a sentence of its own, and leads on`, () => {
+  // Whoever has taken no other chapter finds everything the first question takes.
+  { const q = ch.questions[ch.first]!, c = { T, m: { dk: 0 }, tries: 0 }; reads(`${ch.id} first of all`, `${q.lead?.(c) ?? ''} ${q.ask(c)}`.trim(), 340); }
   for (const [id, q] of Object.entries(ch.questions)) {
     const key = `${ch.id}.${id}`, places = crowd.get(key) ?? []; assert.ok(places.length, `${key}: nobody ever comes to it`);
     const long = places.reduce((a, b) => b.tries > a.tries ? b : a), some = [...new Set([...places.filter((_, i) => i % Math.ceil(places.length / 8) === 0), long])], said = new Map<string, Set<string>>();
