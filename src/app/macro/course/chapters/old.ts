@@ -1,4 +1,4 @@
-import { t } from '../../../i18n.ts';
+import { t, tc } from '../../../i18n.ts';
 import { at, flag, price, sceneOf } from '../scenes.ts';
 import { about, day, join, many, month, near, pct, short, tight, usd } from '../say.ts';
 import { TODAY } from '../truth.ts';
@@ -192,7 +192,7 @@ export const chapter: Chapter = {
     words: {
       ask: () => t('Let’s revisit the sentence. Tap the words that claim too much.'),
       control: c => ({ do: 'words', parts: [
-        { id: 'old', text: t('Old coins'), far: 'no', say: t('How long a coin has lain still is right there on the chain, down to the day.') },
+        { id: 'old', text: tc('Old coins', 'a sentence begins'), far: 'no', say: t('How long a coin has lain still is right there on the chain, down to the day.') },
         { id: 'moving', text: t('are moving:'), far: 'no', say: t('Old coins really do move, and most often when the price is climbing.') },
         { id: 'owners', text: t('the early owners'), far: 'yes', say: t('Out of those six loud days, only one was an early owner. The chain records coins, never people.') },
         { id: 'out', text: t('are getting out.'), far: 'yes', say: t('A move isn’t proof of a sale. That the coins of {day} were sold, we know from a company’s announcement three weeks later, not from the chain.', { day: day(c.T, at(c, WOKE)) }) },
