@@ -35,10 +35,10 @@ async function onPage(run: (p: ReturnType<typeof parts>) => Promise<void>, o: { 
   const p = parts(page, data, o); try { await run(p); } finally { p.feeds.stop(); stopReplay(); useClocks(() => performance.now(), () => Date.now()); uninstall(); if (had) Object.defineProperty(g, 'localStorage', had); else delete g.localStorage; }
 }
 function parts(page: FakePage, data: Map<string, string>, o: { layer?: Layer; pass?: string | null }) {
-  const s = { now: T + 60_000, pass: o.pass === undefined ? 'A' : o.pass, asked: [] as string[], drawn: 0, passes: [] as (() => void)[], live: map(T) as unknown, gone: false, keyed: 0, read: 0 };
+  const s = { now: T + 60_000, pass: o.pass === undefined ? 'A' : o.pass, asked: [] as string[], drawn: 0, passes: [] as (() => void)[], live: map(T) as unknown, gone: false, broken: false, keyed: 0, read: 0 };
   useClocks(() => 0, () => s.now);
   const reader = new FeedReader({ pass: () => { s.read++; return s.pass; }, refused: () => { /* kept */ }, levelsUrl: () => 'https://levels.example/v1/btc/liquidations.json', near: () => null }, async url => {
-    const name = url.replace(AT, ''), day = /^skiron-maps\/(.*)\.json$/.exec(name)?.[1]; s.asked.push(name); if (s.gone) return { status: 404, body: null };
+    const name = url.replace(AT, ''), day = /^skiron-maps\/(.*)\.json$/.exec(name)?.[1]; s.asked.push(name); if (s.gone) return { status: 404, body: null }; if (s.broken) throw new Error('no answer');
     return { status: 200, body: day ? { v: 1, day, maps: Array.from({ length: 24 }, (_, h) => map(Date.parse(`${day}T00:00:00Z`) + h * HOUR, 49 + h % 2)).filter(m => (m.t as number) !== T - 3 * HOUR), none: day === '2026-12-22' ? [T - 3 * HOUR] : [] } : s.live };
   }, async () => { throw new Error('nothing beside'); }, () => s.now);
   const feeds = new InnerFeeds(reader), store = new Store({ ...initialState(), layer: o.layer ?? 'liquidity' }), root = new FakeElement('DIV'), legendRows: ((c: CanvasRenderingContext2D, room: number) => LegendBlock | null)[] = [], placed: FakeElement[] = []; page.body.append(root);
@@ -117,6 +117,16 @@ test('in replay the block shows the map written down for that hour, and rests wh
     p.start(); const chart = p.heat.skiron!; p.s.now = T + 5 * HOUR; startReplay(T - HOUR + 10 * 60_000); pauseReplay(); assert.ok(chart.block('liquidity', false), 'its day is on the way'); await settled(); assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 }); assert.ok(!p.s.asked.includes('skiron.json'), 'not the map of the real hour'); assert.match(p.legend(), /as written down then · if liquidations come: /);
     const c = ctx(); chart.paintBlock(c, { x0: 900, x1: 972, pw: 972, ph: 600, under: null, view: { t0: T - DAY, t1: T, p0: 48_000, p1: 52_000 } as Parameters<SkironOnChart['paintBlock']>[1]['view'], board: new LabelBoard() }); assert.ok(c.said.includes('That hour') && !c.said.includes('Next hour')); assert.ok(!c.said.join(' ').includes('late'));
     stopReplay(); startReplay(T - 3 * HOUR + 10 * 60_000); pauseReplay(); assert.equal(chart.block('liquidity', false), null); assert.equal(p.legend(), 'Skiron · no map was written down for this hour');
+  });
+});
+
+test('a day that could not be read is asked for again while replay stands still on it', async () => {
+  await onPage(async p => {
+    const real = performance.now; let at = 100_000; performance.now = () => at;
+    try {
+      p.start(); const chart = p.heat.skiron!; p.s.now = T + 5 * HOUR; p.s.broken = true; startReplay(T - HOUR + 10 * 60_000); pauseReplay(); chart.block('liquidity', false); await settled(); assert.equal(chart.block('liquidity', false), null); assert.equal(p.legend(), 'Skiron · cannot be reached right now', 'not that there was none');
+      const n = p.s.asked.length; p.s.broken = false; p.s.now += 31_000; at += 31_000; chart.block('liquidity', false); await settled(); assert.equal(p.s.asked.length, n + 1); assert.deepEqual(chart.block('liquidity', false), { w: 72, gap: 6 });
+    } finally { performance.now = real; }
   });
 });
 
