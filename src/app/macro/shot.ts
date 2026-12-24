@@ -31,11 +31,11 @@ export function macroShot(page: ShotPage): ShotView {
   return {
     begin: () => { chart.bare(true); }, end: () => { chart.bare(false); },
     targets: () => {
-      const fold = page.folded(), course = page.course(), at = boxOf(chart.root), out = course ? target(boxOf(course), t('Click to pick {name}', { name: t('Course') })) : [];
+      const fold = page.folded(), course = page.course(), at = boxOf(chart.root), out = course ? target(boxOf(course), t('Click to take {name}', { name: t('Course') })) : [];
       if (fold) return [...target(boxOf(fold), t('Click to take the chart')), ...out];
       // The chart counts in whole pixels; its box may end on part of one.
       const inPage = (q: Rect): Rect => { const x = at.x + q.x, y = at.y + q.y; return { x, y, w: Math.min(q.w, at.x + at.w - x), h: Math.min(q.h, at.y + at.h - y) }; };
-      return [...chart.parts().flatMap(q => target(inPage(q), q.is === 'price' ? t('Click to take the chart') : q.is === 'all' ? t('Click to pick the chart with its panels') : t('Click to pick {name}', { name: q.name }))), ...out];
+      return [...chart.parts().flatMap(q => target(inPage(q), q.is === 'price' ? t('Click to take the chart') : q.is === 'all' ? t('Click to take the chart with its panels') : t('Click to take {name}', { name: q.name }))), ...out];
     },
     credit: area => {
       const fold = page.folded(); if (!meets(area, boxOf(fold ?? chart.root))) return [];
