@@ -1669,7 +1669,8 @@ export class HeatPane {
     // visit was framed on the minutes since it opened, one candle of an hourly chart (Karl, 2026-12-07).
     const since = this.hub.framedSince();
     if (since > 0 && now - since < span * 0.7) span = Math.max(75 * 60_000, (now - since) * 1.35);
-    this.#liveMargin = span * this.#liveShare(span);
+    this.#liveMargin = span * this.#liveShare();
+    if (this.skiron) this.#liveMargin = this.#liveRoom(span);
     this.view.set({ t0: now + this.#liveMargin - span, t1: now + this.#liveMargin, p0: prices.p0, p1: prices.p1 });
     this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.store.set({ followLive: true });
     this.#rasteredKey = ''; this.onView(); this.invalidate();
@@ -1684,10 +1685,12 @@ export class HeatPane {
   }
   #lanesSeen = 0;
   /** The share of the map a recentre leaves right of the live edge: 8 %, or the room several lanes of levels need to be read (44 px each), a quarter at most. */
-  #liveShare(span = this.view.t1 - this.view.t0): number {
-    const lanes = replaying() ? 1 : this.#lanesAsked(this.store.state), share = lanes > 1 && this.plotW > 0 ? Math.max(0.08, Math.min(0.25, lanes * 44 / this.plotW)) : 0.08;
-    return this.skiron && this.plotW > 0 ? Math.max(share, this.#blockRoom(this.store.state, span) / this.plotW) : share;
+  #liveShare(): number {
+    const lanes = replaying() ? 1 : this.#lanesAsked(this.store.state);
+    return lanes > 1 && this.plotW > 0 ? Math.max(0.08, Math.min(0.25, lanes * 44 / this.plotW)) : 0.08;
   }
+  /** What it leaves there in a view `span` wide: that share of it, or the room the block of the next hour asks where that is more. */
+  #liveRoom(span: number): number { return span * Math.max(this.#liveShare(), this.plotW > 0 ? this.#blockRoom(this.store.state, span) / this.plotW : 0); }
 
   /** The block of the next hour as this map has it: the narrow one on a phone and on a map as narrow; none on a map with no room to read it, or not laid out yet. */
   #blockSize(state: AppState): { w: number; gap: number } | null { const pw = this.plotW; return pw < 140 ? null : this.skiron?.block(state.layer, COMPACT || pw < NARROW_PLOT) ?? null; }
@@ -1744,7 +1747,7 @@ export class HeatPane {
     const v = this.view;
     if (!(v.t1 > v.t0)) { this.fit(); return; }
     const span = v.t1 - v.t0, pSpan = v.p1 - v.p0, now = pageNow(), mark = this.#displayState().mark.price, mid = mark > 0 ? mark : (v.p0 + v.p1) / 2;
-    this.#liveMargin = span * this.#liveShare();
+    this.#liveMargin = this.#liveRoom(span);
     v.set({ t0: now + this.#liveMargin - span, t1: now + this.#liveMargin, p0: mid - pSpan / 2, p1: mid + pSpan / 2 });
     this.#priceHeld = false; this.#panDx = 0; this.#panDy = 0; this.#settlePending = false; this.#followPaused = false; this.store.set({ followLive: true });
     this.#rasteredKey = ''; this.onView(); this.invalidate();
@@ -2237,7 +2240,7 @@ export class HeatPane {
   /** Replay: its moment becomes the map's live edge (at the span the map has), followed as it moves on. */
   placeAt(t: number): void {
     this.#demo = null; this.#stopFling();
-    const v = this.view, span = v.t1 - v.t0, margin = span * (this.skiron ? this.#liveShare(span) : 0.08);
+    const v = this.view, span = v.t1 - v.t0, margin = this.skiron ? this.#liveRoom(span) : span * 0.08;
     let lo = Infinity, hi = -Infinity;
     const tf = TIMEFRAMES[this.store.state.timeframe] ?? 3_600_000;
     for (const c of this.store.state.candles) if (c[0] + 1 > t - span && c[0] + tf <= t) { lo = Math.min(lo, c[3]); hi = Math.max(hi, c[2]); }
@@ -2612,7 +2615,7 @@ export class HeatPane {
     this.#paintProfileAnchor(ctx, pw, ph, this.#tradedPalette(state));
     this.#paintLayers(ctx, state, pw, ph);
     this.#laneEdge = null;
-    if (state.liqLevels.on) this.#paintLiquidationLevels(ctx, state, pw, ph); else this.#placeLiqPhone(null);
+    if (state.liqLevels.on) this.#paintLiquidationLevels(ctx, state, this.#plotEnd(pw), ph); else this.#placeLiqPhone(null);
     if (this.#blockAt) this.#laneEdge = Math.min(this.#laneEdge ?? Infinity, this.#blockAt.x0);
     // The corner tools' row follows the lanes (`#fitCorner`, at the next frame's start): where this frame's lanes want it elsewhere, one more frame.
     if (this.#toolsLive) { const at = this.#cornerAt(pw); if (at.right !== this.#toolsAt.right || at.anchored !== this.#toolsAt.anchored) this.invalidate(); }
@@ -3145,7 +3148,7 @@ export class HeatPane {
     // above it moves when it comes or goes, with a sample of the dashed line that marks the moment on the map where the scripts have their
     // swatches. Left out of `#legendNeed`, so the corner tools never change their look as a drag brings the line in or out.
     const namesH = scriptRows ? scriptRows * lineH + 2 : 0;
-    const depthTop = 6 + textH + positionsH + namesH, since = this.#mapRecordedFrom(state), levels = state.layer === 'skiron' ? 'skiron' : state.layer === 'liquidation';
+    const depthTop = 6 + textH + positionsH + namesH, since = this.#mapRecordedFrom(state), levels = state.layer === 'liquidation' || (state.layer === 'skiron' && 'skiron');
     const depth = depthStartShown(since, this.view.t0, this.view.t1) ? this.#depthRow(wide, since, room, dy, levels) : null;
     const depthLines = depth?.lines ?? [], depthW = depth?.width ?? 0;
     // The scripts' tables, at the legend's foot: of the newest candle, whatever the pointer is on, so they are laid out once an answer. None
@@ -3827,7 +3830,8 @@ export class HeatPane {
   /**
    * Liquidation levels (the Chart deck's Liq levels): the prices that would liquidate Hyperliquid's open BTC positions (the levels file,
    * from HyperTracker's snapshots), as a stripe right of the live edge so the heatmap's past keeps its own colours: what waits ahead of the
-   * price, gone once price trades through it; a note under the legend says where they come from and how old they are.
+   * price, gone once price trades through it; a note under the legend says where they come from and how old they are. `pw`: where all of it ends, at
+   * the plot's edge or before the block of the next hour.
    */
   #paintLiquidationLevels(ctx: CanvasRenderingContext2D, state: AppState, pw: number, ph: number): void {
     const src = this.hub.liqLevels, p = this.#palette, v = this.view, view = liveView(state.liqLevels);
@@ -3842,7 +3846,7 @@ export class HeatPane {
     // Under a split of liquidations beside stops the stripe draws both (a lane each), so the note says both, and when their orders stood.
     // A split of traders draws a lane a group where the stripe has room for them (`laneViews`), from the groups chosen for
     // the lanes, the profiles' own or others (`stripeLanesOf`).
-    const x0 = this.#liqStripeLeft(pw), end = this.#plotEnd(pw), { plan, pair } = stripeLanesOf(state, view, end - x0, COMPACT);
+    const x0 = this.#liqStripeLeft(this.plotW), { plan, pair } = stripeLanesOf(state, view, pw - x0, COMPACT);
     // A phone's button says what they are and whose (`#placeLiqPhone`), so the note under it is the venue, the time and whose data.
     const phone = isPhone() && liqColumnW(state) < PROFILE_W, button = phone ? this.#placeLiqPhone(view, pair) : this.#placeLiqPhone(null);
     let note = stripeNote(src, view, pair, plan, phone);
@@ -3856,12 +3860,13 @@ export class HeatPane {
     // room below it (`noteMostLines`), and never down to the volume strip's names (`layNote`).
     const under = this.#legendBox.bottom + 6 + button, measure = (words: string): number => ctx.measureText(words).width;
     const foot = state.show.volume && this.candlesDrawn(state).length ? stripNamesTop(ph, volumeBand(ph)) : ph;
-    const { lines, top } = layNote(measure, note, Math.max(40, pw - this.#blockTakes - 24), { ph, under, foot });
+    // Beside the block of the next hour also while that goes out of view with "now", so that no word changes its line as a hand moves the map.
+    const laid = (pw: number): ReturnType<typeof layNote> => layNote(measure, note, Math.max(40, pw - 24), { ph, under, foot }), { lines, top } = laid(this.plotW - this.#blockTakes);
     ctx.restore();
     this.#liqNoteBox = { x0: 8, x1: 8 + Math.max(0, ...lines.map(measure)), top, bottom: top + 13 * lines.length };
     if (stands) {
       // What was painted is all that answers the pointer and all that is captioned (liq-stripe.ts `paintStripe`).
-      const painted = paintStripe(ctx, { src, plan, x0, pw: end, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state), shared: state.liqLevels.laneStrength === 'shared', shading: state.liqLevels.laneShading ?? 'balanced' });
+      const painted = paintStripe(ctx, { src, plan, x0, pw, ph, view: v, colors: p, held: this.#liqHeld, takesInColumn: !state.takesLane && this.#takesInColumn(state), shared: state.liqLevels.laneStrength === 'shared', shading: state.liqLevels.laneShading ?? 'balanced' });
       if (painted) {
         this.#liqLanes = painted;
         if (painted.captions) this.#placeLiqCaptions(ctx, painted.captions, pw);
@@ -3906,7 +3911,7 @@ export class HeatPane {
    */
   #placeLiqCaptions(ctx: CanvasRenderingContext2D, items: readonly LaneCaption[], pw: number): void {
     ctx.save();
-    const narrow = pw < NARROW_PLOT, title = nameFont(rowNameSize(narrow)), SAMPLE = 12;
+    const narrow = this.plotW < NARROW_PLOT, title = nameFont(rowNameSize(narrow)), SAMPLE = 12;
     const wide = (font: string, words: string): number => { ctx.font = font; return ctx.measureText(words).width; };
     // A phone or a narrow plot names every lane upright (Karl, 2026-12-22), through the same `laneNames` as a wide map's thin lanes: they keep
     // their height while a hand moves the map. Where the plot is too low for the words (a phone held sideways), rows pinned to its right edge
@@ -3934,7 +3939,7 @@ export class HeatPane {
       // A title's plate is as wide as its title; the out-of-date line under the titles is a plate of its own (`#paintLiqPlates`).
       const need = item.words ? SAMPLE + wide(title, item.words) + 12 : wide(bodyFont(10), t('Out of date')) + 12;
       const w = Math.min(Math.max(40, pw - 16), Math.ceil(need));
-      return { ...item, ...(this.#liqPinned ? { x: Math.max(2, this.#plotEnd(pw) - 2 - w), w } : captionPlace(item.lane, w)), rank: item.dashed ? 1 : 0 };
+      return { ...item, ...(this.#liqPinned ? { x: Math.max(2, pw - 2 - w), w } : captionPlace(item.lane, w)), rank: item.dashed ? 1 : 0 };
     });
     ctx.restore();
   }
@@ -3948,25 +3953,25 @@ export class HeatPane {
    * levels are out of date says so under it in the theme's caution words (Karl, 2026-11-24).
    */
   #paintLiqPlates(ctx: CanvasRenderingContext2D): void {
-    const plates = this.#liqPlates, p = this.#palette, pw = this.plotW, end = this.#plotEnd(pw);
+    const plates = this.#liqPlates, p = this.#palette, wide = this.plotW, pw = this.#plotEnd(wide);
     this.#liqPlates = null;
     if (this.#laneNames) { this.#paintLaneNames(ctx, this.#laneNames); this.#laneNames = null; return; }
     if (!plates?.length) return;
-    const look = document.documentElement.dataset.frame, size = rowNameSize(pw < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date');
-    const keep = captionKeepOut({ corner: this.#cornerTools(pw), legend: this.#legendBox, note: this.#liqNoteBox, names: this.#stripNames });
+    const look = document.documentElement.dataset.frame, size = rowNameSize(wide < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date');
+    const keep = captionKeepOut({ corner: this.#cornerTools(wide), legend: this.#legendBox, note: this.#liqNoteBox, names: this.#stripNames });
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     // Titled lanes out of date say so under their titles (Karl, 2026-11-24): one plate under them all where all are (one snapshot), else one under
     // each. The plates are placed with the titles (`placeCaptions`, after them, last where room is short), so none lands on a title, a note or past
     // the plot's foot (review r1, P2).
     ctx.font = bodyFont(10);
-    const need = Math.ceil(ctx.measureText(warn).width) + 12, titled = plates.filter(pl => pl.words), fitX = (x: number, w: number): number => Math.max(2, Math.min(x, end - 2 - w));
+    const need = Math.ceil(ctx.measureText(warn).width) + 12, titled = plates.filter(pl => pl.words), fitX = (x: number, w: number): number => Math.max(2, Math.min(x, pw - 2 - w));
     const warns = titled.length && titled.every(pl => pl.old) ? [{ x: fitX(Math.min(...titled.map(pl => pl.x)), need), w: need, rank: 2 }]
       : titled.filter(pl => pl.old).map(pl => ({ x: fitX(pl.x, Math.max(pl.w, need)), w: Math.max(pl.w, need), rank: 2 }));
     // Pinned (a phone, a narrow plot): right-aligned rows in the lanes' order, the out-of-date line a row of its own under them.
     let ys: (number | null)[];
     if (this.#liqPinned) {
-      const spots = pinnedCaptions([...plates.map(pl => ({ w: pl.w })), ...warns.map((wn, i) => ({ w: wn.w, row: i === 0 }))], keep, plateTop(look), PLATE_H, end - 2, this.plotH);
+      const spots = pinnedCaptions([...plates.map(pl => ({ w: pl.w })), ...warns.map((wn, i) => ({ w: wn.w, row: i === 0 }))], keep, plateTop(look), PLATE_H, pw - 2, this.plotH);
       spots.forEach((spot, i) => { if (spot) (i < plates.length ? plates[i]! : warns[i - plates.length]!).x = spot.x; });
       ys = spots.map(spot => spot?.y ?? null);
     } else ys = placeCaptions([...plates, ...warns], keep, plateTop(look), PLATE_H, this.plotH);
@@ -3998,14 +4003,14 @@ export class HeatPane {
    * back up at every pan to the left. The legend keeps its width meanwhile too, so the names keep their height and pass under it.
    */
   #paintLaneNames(ctx: CanvasRenderingContext2D, { step, items }: { step: 'rows' | 'upright'; items: readonly (LaneCaption & LaneName)[] }): void {
-    const p = this.#palette, pw = this.plotW, size = rowNameSize(pw < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(pw), named = this.#laneNamed, down = step === 'upright' && textRunsDown();
+    const p = this.#palette, wide = this.plotW, pw = this.#plotEnd(wide), size = rowNameSize(wide < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(wide), named = this.#laneNamed, down = step === 'upright' && textRunsDown();
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = bodyFont(10);
-    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, packed: pw < NARROW_PLOT || isPhone(), keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
-      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: this.#plotEnd(pw), bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
+    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, packed: wide < NARROW_PLOT || isPhone(), keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
+      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
     if (named) named.y = y;
     if (held) {
-      ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.rect(0, 0, this.#legendBox.right, this.#legendBox.bottom); if (note) ctx.rect(note.x0, note.top, note.x1 - note.x0, note.bottom - note.top);
+      ctx.beginPath(); ctx.rect(0, 0, wide, this.plotH); ctx.rect(0, 0, this.#legendBox.right, this.#legendBox.bottom); if (note) ctx.rect(note.x0, note.top, note.x1 - note.x0, note.bottom - note.top);
       ctx.clip('evenodd');
     }
     // On the panel's colour first, so it reads over the lanes in every theme.
@@ -4568,7 +4573,7 @@ export class HeatPane {
     const hovered = hy >= top && hy <= ph ? bars.findIndex(b => at >= b.t && at < b.t + tf) : -1;
     // The candles' part named ≈ while any of its bars is an estimate (its volume at its typical price), plainly where all are as reported.
     const estimated = bars.some(b => b.source === 'candle' && !b.exact);
-    this.#stripNames = paintVolumeStrip(ctx, bars, { pw, ph, height, palette: this.#tradedPalette(state), bars: state.traded.bars, emphasis: state.traded.emphasis, highlights,
+    this.#stripNames = paintVolumeStrip(ctx, bars, { pw: this.#plotEnd(pw), ph, height, palette: this.#tradedPalette(state), bars: state.traded.bars, emphasis: state.traded.emphasis, highlights,
       recorded: `${t('Volume')} · ${tfName}`, candles: estimated ? t('≈ {market} {tf} candles', { market, tf: tfName }) : t('{market} {tf} candles', { market, tf: tfName }), hovered,
       // The note under the legend, where a short map's one line reaches the names (`layNote`): a name under it is left out.
       clear: state.liqLevels.on && this.#liqNoteBox ? { x0: this.#liqNoteBox.x0 - 4, x1: this.#liqNoteBox.x1 + 4, y0: this.#liqNoteBox.top, y1: this.#liqNoteBox.bottom } : null });
@@ -7704,7 +7709,7 @@ export class HeatPane {
     if (state.cellDetails === 'off' || gone || pin.coin !== currentCoin().coin) { this.#unpinCard(); return; }
     if (!this.#pinShown(pw, ph)) return;
     const { x, y } = this.#pinPoint(pin, pw, ph);
-    if (pin.layer === 'liquidation' && !pin.ahead) { this.#paintLiqPin(ctx, pin, x, y, pw, ph); return; }
+    if (!pin.ahead && pin.layer === 'liquidation') { this.#paintLiqPin(ctx, pin, x, y, pw, ph); return; }
     if (pin.ahead || pin.layer === 'skiron') {
       const read = pin.ahead ? this.skiron?.ahead(pin.price, y) : this.skiron?.past(pin.t, pin.price, { view: this.view, pw, ph });
       // Its day read again, or a new map on its way: the pin waits.

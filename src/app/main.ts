@@ -1406,13 +1406,13 @@ async function main(): Promise<void> {
     const told: (() => void)[] = []; let begun = false;
     const begin = (): void => {
       if (begun || !inner.open) return; begun = true;
-      // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.
-      store.offerSkiron(true);
       void lazy(() => import('./inner/live.ts')).then(m => {
         if (!m) { begun = false; store.offerSkiron(false); return; }
         m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); } });
         toolbar.syncPositionsAccess(); heat.invalidate();
       });
+      // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.
+      store.offerSkiron(true);
     };
     toolbar.innerOffered = () => inner.open;
     plus().subscribe(() => { begin(); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });
