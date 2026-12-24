@@ -8,6 +8,18 @@ const MINUTE = 60_000;
 /** When it has not looked for this long, the page says when it last did. */
 export const OVERDUE_MS = 20 * MINUTE;
 
+interface Span { readonly t0: number; readonly t1: number }
+/**
+ * Where in the width of the chart a moment is brought to, from 0 to 1: its middle, or, where the panel it was chosen in stands over that, the middle of the wider
+ * part beside it. One of just now goes no further than near the right end, since the chart would be half empty else, and where it is to be seen already the chart stays as it is (null).
+ */
+export function placeOf(at: number, now: number, { t0, t1 }: Span, plot: { readonly x: number; readonly w: number }, panel: { readonly left: number; readonly right: number } | null): number | null {
+  const near = 24, late = now - at < 0.2 * (t1 - t0), end = plot.x + plot.w, x = plot.x + (at - t0) / (t1 - t0) * plot.w, under = (place: number): boolean => panel !== null && place > panel.left - near && place < panel.right + near;
+  if (late && x > plot.x + near && x <= end && !under(x)) return null; let from = plot.x, to = end;
+  if (panel && under((from + to) / 2) && Math.max(panel.left - from, to - panel.right) > 2 * near) { if (panel.left - from > to - panel.right) to = panel.left; else from = panel.right; }
+  return (from + (to - from) * (late ? 0.8 : 0.5) - plot.x) / plot.w;
+}
+
 /**
  * The time by the clock the warnings are written with. On a device whose own clock is wrong no warning may show that is over, nor one with more than its hour
  * left: `skew` is what the pass knows of that clock (the service's less this one's). And it is never earlier than Argus's last look, counted on from

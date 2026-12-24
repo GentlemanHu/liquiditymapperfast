@@ -41,6 +41,13 @@
 .ar-row > .ar-size { grid-column: 4; font-size: 11px; }
 .ar-row > .before { grid-row: 1; }
 .ar-row > .after { grid-row: 2; }
+/* A row of the news: which way, what and when, and at the right how far the price went and in what time. */
+.panel .ar-told { grid-template: auto 15px / 9px minmax(0, 1fr) auto; }
+div.ar-row { display: grid; align-items: center; box-sizing: border-box; }
+html[data-bar="compact"] .panel div.ar-row { min-height: 40px; }
+.ar-told > span:nth-child(2) { white-space: normal; }
+.ar-told > .ar-size { grid-area: 1 / 3; }
+.ar-told > .ar-size.muted { grid-area: 2 / 3; }
 .panel .ar-more { margin-top: 6px; }
 .ar-one { margin: 10px 0 0; }
 .ar-bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 0 10px; align-items: center; margin: 10px 0 8px; }
@@ -49,3 +56,8 @@
 .ar-bars .ar-size { font-size: 12px; }
 .ar-size.after { font-weight: 600; }
 .ar-end { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; line-height: 1.45; }
+
+/* Its stripe in the bottom bar (argus-stripe.ts), in the place the bar keeps for it (status-led.ts). */
+.ar-stripe { display: block; width: 100%; height: 100%; cursor: pointer; contain: strict; border-radius: 2px; }
+.ar-stripe canvas { display: block; width: 100%; height: 100%; }
+.ar-stripe:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }

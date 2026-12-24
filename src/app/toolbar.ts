@@ -25,7 +25,7 @@ import {
   type BarDeckSpec, type BarDiffSummary, type BarSpec,
 } from './bar/spec.ts';
 import { BarUsageTracker, computeBarSuggestions, usageSummaryForAi } from './bar/usage.ts';
-import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid } from './bar/editor.ts';
+import { BarEditor, buildOffBarPanel, deckTitleOf, markSegGrid, type BarSwitch } from './bar/editor.ts';
 import type { BarFitSnapshot } from './bar/prompt.ts';
 import { lazy } from './lazy.ts';
 import { alignRows } from './ui/fit-grid.ts';
@@ -1412,10 +1412,13 @@ export class Toolbar {
   /** My data (backup-panel.ts), from the Layouts panel, a touch screen's Settings or the Run locally panel. */
   openBackup(anchor: HTMLElement): void { openMyData(anchor); }
 
+  /** The status bar's words on the recording, where they have no room in it (status-led.ts): its Data button says them, and the window it opens. */
+  sayOnData(words: readonly { readonly text: string; readonly tip: string }[]): void { this.#onData = words; setTip(this.#data, [t('Download the recorded data'), ...words.map(word => word.text)].join('\n')); }
+  #onData: readonly { readonly text: string; readonly tip: string }[] = [];
   /** The Data window: from its button, or a pane's own at that pane's set. Its anchor is the status bar's button, or the Plus button for someone looking at the samples. */
   openData(set?: SetId, from?: HTMLElement): void {
     const anchor = from ?? (this.#data.isConnected && !this.#data.hidden ? this.#data : this.#plus);
-    void lazy(() => import('./data/panel.ts')).then(m => m?.openData(anchor, set));
+    void lazy(() => import('./data/panel.ts')).then(m => m?.openData(anchor, set, this.#onData));
   }
   /** The switches a key can have too (main.ts), as their buttons press them. */
   toggleSounds(): void {
@@ -1587,6 +1590,8 @@ export class Toolbar {
   /** The $100 plan's two (inner/): Skiron's split button and Argus's clock, in the same deck, for its members alone; set by the page. */
   #inner: Record<InnerControl, HTMLElement | null> = { skiron: null, argus: null };
   innerOffered: (() => boolean) | null = null;
+  /** What those features add to the list of the Bar button: the switch of what they show in the bottom bar. */
+  innerSwitch: (() => BarSwitch | null) | null = null;
   #plusDeckShown = '';
   /** Whether this visitor has the PnL positions (a Plus member, on a desktop): gates the dedicated Plus deck and what the coin picker says of them; set by the page. */
   positionsOffered: (() => boolean) | null = null;
@@ -3122,6 +3127,7 @@ export class Toolbar {
         this.setCollapsed(editing ? false : this.store.state.barCollapsed);
         this.#syncBarStatus();
       },
+      below: () => this.innerSwitch?.() ?? null,
       getShareUsageWithAgent: () => this.#shareUsageWithAgent,
       setShareUsageWithAgent: on => { this.#shareUsageWithAgent = on; },
     });

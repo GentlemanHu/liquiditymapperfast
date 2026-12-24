@@ -28,6 +28,11 @@ export function markIcon(form: Mark['form']): SVGElement {
   if (form === 'half') root.append(shape('path', { d: 'M4.5 1a3.5 3.5 0 0 0 0 7z', fill: 'currentColor' })); return root;
 }
 
+/** Which way, for a row of the news: up in the colour of buying, down in that of selling, a dot where it is not plain. */
+export function arrowIcon(way: 'up' | 'down' | null): SVGElement {
+  const root = shape('svg', { class: 'ar-mark ar-way', viewBox: '0 0 9 9', 'aria-hidden': 'true' }); root.append(way ? shape('path', { d: way === 'up' ? 'M4.5 1.2 8.4 7.6H.6z' : 'M4.5 7.8.6 1.4h7.8z', fill: `var(--${way === 'up' ? 'bid' : 'ask'})` }) : shape('circle', { cx: '4.5', cy: '4.5', r: '1.6', fill: 'currentColor' })); return root;
+}
+
 /** Its place in the bar: one button, as wide whatever it says, which opens all of it. */
 export class ArgusKey {
   readonly button = el('button', { type: 'button', class: 'ar-key' }); readonly root = el('span', { class: 'split ar-split' }, this.button);
