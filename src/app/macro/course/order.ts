@@ -16,3 +16,17 @@ export const ORDER: readonly ChapterId[] = PARTS.flatMap(p => [...p.of]);
 /** The number a chapter is called by. */
 export const place = (id: ChapterId): number => ORDER.indexOf(id) + 1;
 export const isChapter = (id: unknown): id is ChapterId => (ORDER as readonly unknown[]).includes(id);
+
+/** The indicators whose idea each chapter puts to the test: their cards have a line that leads to it. */
+export const IDEAS: Readonly<Record<ChapterId, readonly string[]>> = {
+  heat: ['rsiw', 'rsim', 'mayer', 'sma200d'],
+  line: ['sma200w', 'bmsb', 'power', 'floors', 'rainbow', 'ahr999', 'cvdd', 'balanced', 'delta'],
+  loss: ['lossshare'],
+  worst: ['fall', 'realized', 'median'],
+  half: ['exhaust'],
+  fewer: ['sopr', 'sthsopr', 'lthsopr', 'taken', 'exposed'],
+  wall: ['whales', 'small', 'sthcost'],
+  lamps: ['together'],
+  hindsight: ['swing'],
+};
+export const chapterOf = (indicator: string): ChapterId | undefined => ORDER.find(id => IDEAS[id].includes(indicator));

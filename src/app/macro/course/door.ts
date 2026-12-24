@@ -1,9 +1,10 @@
 import { t } from '../../i18n.ts';
+import { el } from '../../dom.ts';
 import { lazy, preload } from '../../lazy.ts';
 import { dismissToast, toast } from '../../toast.ts';
 import { loadLeft } from '../load.ts';
 import type { MacroPage } from '../page.ts';
-import type { ChapterId } from './order.ts';
+import { chapterOf, type ChapterId } from './order.ts';
 import type { MacroCourse } from './run.ts';
 
 /** Fetch the course before it is asked for; `all`: with the one file of the coins' past that the view itself does not open with. */
@@ -18,6 +19,8 @@ export class CourseDoor {
   constructor(private page: MacroPage) {}
   get running(): boolean { return this.run !== null; }
   ahead(): void { courseAhead(); }
+  /** For an indicator's window: a line that leads to the chapter which puts its idea to the test. */
+  lineTo(indicator: string): HTMLButtonElement[] { const id = chapterOf(indicator); return id ? [el('button', { type: 'button', class: 'more mc-in-course', textContent: t('Test the idea behind it in the course →'), onclick: () => { void this.take(id); } })] : []; }
 
   /** Open it: where it was left, or at one of its chapters. It is about Bitcoin; a view that shows another coin comes back to that coin afterwards. */
   async take(chapter?: ChapterId): Promise<void> {

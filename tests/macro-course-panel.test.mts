@@ -2,14 +2,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Board, Hand } from '../src/app/macro/course/board.ts';
+import { INDICATORS } from '../src/app/macro/catalog.ts';
 import { watched } from '../src/app/macro/course/chapters/hindsight.ts';
 import { makeControl, type Asked } from '../src/app/macro/course/controls.ts';
 import { readKept } from '../src/app/macro/course/kept.ts';
-import { ORDER, PARTS, place } from '../src/app/macro/course/order.ts';
+import { CourseDoor } from '../src/app/macro/course/door.ts';
+import { IDEAS, ORDER, PARTS, chapterOf, place } from '../src/app/macro/course/order.ts';
 import { Panel } from '../src/app/macro/course/panel.ts';
 import { CHAPTERS, NEW, Play } from '../src/app/macro/course/play.ts';
 import { Truth } from '../src/app/macro/course/truth.ts';
 import { END, type Answer, type Control, type Scene } from '../src/app/macro/course/types.ts';
+import type { MacroPage } from '../src/app/macro/page.ts';
+import { TOGETHER } from '../src/app/macro/together.ts';
 import { rng, truth } from './course-walk.mts';
 import { FakeElement, FakePage } from './fake-dom.mts';
 
@@ -105,6 +109,15 @@ test('Enter takes what is chosen, but a key that has the keyboard answers for it
   await withPanel(d => {
     const play = new Play(T, NEW); play.open('loss'); put(d, play, ''); assert.equal(d.page.activeElement, d.table.glass, 'the first question is asked of the chart'); assert.equal(d.panel.enter(), false, 'nothing is chosen yet');
     d.table.hand!.key!({ key: 'ArrowRight', shiftKey: false } as KeyboardEvent); assert.equal(d.panel.enter(), true); assert.equal(d.took.length, 1); assert.match(d.took[0]!.said, /\d{4}/); d.key().focus(); assert.equal(d.panel.enter(), false, 'the key has it, and is pressed by the browser');
+  });
+});
+
+test('the card of an indicator leads to the chapter that puts its idea to the test, and every chapter is led to by one', async () => {
+  const cards = [...INDICATORS.map(i => i.id), TOGETHER], named = ORDER.flatMap(id => IDEAS[id]); assert.deepEqual(named.filter(id => !cards.includes(id)), [], 'an indicator that is not there'); assert.equal(new Set(named).size, named.length, 'one that is named twice');
+  await withPanel(d => {
+    const door = new CourseDoor({} as MacroPage), opened: unknown[] = []; door.take = id => { opened.push(id); return Promise.resolve(); };
+    for (const id of cards) { const of = door.lineTo(id) as unknown as FakeElement[]; assert.equal(of.length, chapterOf(id) ? 1 : 0, id); for (const b of of) { assert.equal(b.tagName, 'BUTTON'); assert.ok(b.textContent.length <= 46, 'it has one line on a phone'); d.page.body.append(b); b.click(); assert.equal(opened.at(-1), chapterOf(id)); } }
+    assert.deepEqual(ORDER.filter(id => !opened.includes(id)), []);
   });
 });
 
