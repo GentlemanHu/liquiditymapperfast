@@ -2,7 +2,8 @@ import { t, tc, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
-import { PLUS_NAME } from '../plus/name.ts';
+import { horizonInPlus } from '../plus/config.ts';
+import { PLUS_NAME, PRO_NAME } from '../plus/name.ts';
 import { setTip } from '../tip.ts';
 import { dayWords } from './dates.ts';
 import { EXAMPLE } from './horizon-dots.ts';
@@ -10,6 +11,9 @@ import { madeOn } from './horizon-file.ts';
 import { fanPaths } from './horizon-paint.ts';
 import { stateWords, trustWords, type HorizonView } from './horizon-view.ts';
 import { svg, type GaugeLook } from './meter.ts';
+
+/** The plan whose name a lock on Horizon wears. */
+const opensWith = (): string => horizonInPlus() ? PLUS_NAME : PRO_NAME;
 
 /**
  * Horizon's place in the bar: a window as the Compass beside it has (compass-key.ts), with the range of the year ahead in it as it stands today, on a
@@ -23,7 +27,7 @@ export class HorizonKey {
   readonly more = el('button', { type: 'button' });
   #now = svg('path', { class: 'mc-fan-now' }); #wide = svg('path', { class: 'mc-fan-wide' }); #narrow = svg('path', { class: 'mc-fan-narrow' }); #mid = svg('path', { class: 'mc-fan-mid' });
   #dial = svg('svg', { class: 'mc-dial mc-fan', viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' }, this.#wide, this.#narrow, this.#now, this.#mid);
-  #read = el('b', {}); #lock = el('span', { class: 'plus-tag locked', textContent: PLUS_NAME, hidden: true }); #card: HoverCard | null = null; #under = false; #drawn = '';
+  #read = el('b', {}); #lock = el('span', { class: 'plus-tag locked', textContent: opensWith(), hidden: true }); #card: HoverCard | null = null; #under = false; #drawn = '';
   constructor(private view: HorizonView, private look: () => GaugeLook, private about: (at: HTMLElement) => void) {
     const b = this.button; b.append(el('span', { class: 'mc-cname', textContent: t('Horizon') }), this.#dial as unknown as Node, this.#read, this.#lock); b.onclick = () => { if (view.state === 'locked') view.seePlus(b); else view.set(!view.on); this.#hide(); };
     b.oncontextmenu = e => { e.preventDefault(); this.#hide(); about(b); }; b.onpointerenter = e => { if (e.pointerType !== 'touch') { this.#under = true; this.#say(); } }; b.onpointerleave = () => this.#hide(); this.more.onclick = () => about(this.more);
@@ -37,7 +41,7 @@ export class HorizonKey {
     const p = file || locked ? fanPaths(file ?? EXAMPLE, W, H) : null; for (const [path, d] of [[this.#wide, p?.wide], [this.#narrow, p?.narrow], [this.#mid, p?.mid], [this.#now, p && file ? `M0 ${p.now}H${W}` : '']] as const) path.setAttribute('d', d ?? '');
     const d = this.#dial, lit = on ? 'on' : 'off'; d.dataset.face = face; d.dataset.trust = file?.trust ?? ''; setHidden(this.#lock, !locked); setHidden(this.#read, locked); b.classList.toggle('locked', locked); this.#read.textContent = p && !locked ? late ? tc('late', 'a range') : tn(1, '{n} year', '{n} years') : state === 'loading' ? '···' : '–';
     if (b.dataset.state !== lit) b.dataset.state = lit; b.setAttribute('aria-pressed', String(on)); if (state === 'loading') b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
-    b.setAttribute('aria-label', locked ? `${t('Horizon')}, ${PLUS_NAME}` : t('Horizon')); const more = this.#moreWords(locked); this.more.className = locked ? 'help' : 'split-cfg'; this.more.setAttribute('aria-label', more); setTip(this.more, more); if (this.#under) this.#say();
+    b.setAttribute('aria-label', locked ? `${t('Horizon')}, ${opensWith()}` : t('Horizon')); const more = this.#moreWords(locked); this.more.className = locked ? 'help' : 'split-cfg'; this.more.setAttribute('aria-label', more); setTip(this.more, more); if (this.#under) this.#say();
   }
 
   #moreWords = (locked: boolean): string => `${locked ? t('What this shows') : t('Settings')}: ${t('Horizon')}`;
@@ -54,7 +58,7 @@ export class HorizonKey {
   /** The same for a phone's sheet: a key that draws it (or shows what Plus adds), what it is, and the way to the year ahead. `done`: the chart is wanted, the sheet may go. */
   row(done: () => void): HTMLElement[] {
     const { view } = this, locked = view.state === 'locked', draw = el('button', { type: 'button', class: 'led-btn mc-hz-draw', textContent: t('Horizon') }), more = el('button', { type: 'button', class: locked ? 'help' : 'split-cfg', ariaLabel: this.#moreWords(locked) }); more.onclick = () => this.about(more);
-    if (locked) { draw.classList.add('locked'); draw.append(el('span', { class: 'plus-tag locked', textContent: PLUS_NAME })); draw.onclick = () => view.seePlus(draw); return [el('span', { class: 'mc-hz-pair' }, draw, more)]; }
+    if (locked) { draw.classList.add('locked'); draw.append(el('span', { class: 'plus-tag locked', textContent: opensWith() })); draw.onclick = () => view.seePlus(draw); return [el('span', { class: 'mc-hz-pair' }, draw, more)]; }
     const show = (): void => { draw.dataset.state = view.on ? 'on' : 'off'; draw.setAttribute('aria-pressed', String(view.on)); }, year = el('button', { type: 'button', textContent: t('See the year ahead') }); show(); draw.onclick = () => { view.set(!view.on); show(); }; year.onclick = () => { done(); view.show(); };
     return [el('span', { class: 'split' }, draw, more), year];
   }

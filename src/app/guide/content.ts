@@ -923,7 +923,7 @@ export const SECTIONS: readonly Section[] = [
         '**It changes nothing.** Nothing an app asks changes the recorder, the page or your settings, and the door answers only programs on this computer.',
         '**Keep the recorder running**: the app reads it while its window is open. An app in WSL, a container or a virtual machine does not reach a recorder that runs outside it.',
         '**No door?** A recorder started before its last update has none: stop it with [[Ctrl]] + [[C]] in its window and start it again with `npm run live`.',
-        '**With a membership**, log in with the **Plus** button on your copy and switch on **Let my AI use my membership** in this panel. Your AI can then read the history of the liquidation levels, the trader groups, the PnL positions and Bitcoin\'s older trades; in Inner Circle it can also download the data files, into one folder on your computer. Your login stays in your browser, and the access ends when you switch it off, or at most a day after the page was last open.',
+        '**With a membership**, log in with the **Plus** button on your copy and switch on **Let my AI use my membership** in this panel. Your AI can then read the history of the liquidation levels, the trader groups, the PnL positions and Bitcoin\'s older trades; in Pro it can also download the data files, into one folder on your computer. Your login stays in your browser, and the access ends when you switch it off, or at most a day after the page was last open.',
       ] },
     ],
   },
@@ -931,7 +931,7 @@ export const SECTIONS: readonly Section[] = [
     // Plus through Patreon (the tiers, `PLUS_TIERS`, launched 2026-12): what it costs, what it adds, what stays free, and how to log in.
     id: 'plus', title: 'Plus',
     blocks: [
-      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in the Inner Circle tier. It pays for the servers that record and serve the levels. It adds six things: the whole history, trader groups side by side, trade history on the chart, PnL positions, the Compass, and self-healing local history.' },
+      { t: 'p', text: '**Plus** is the paid part of the page: $10 a month through Patreon, and included in Pro. It pays for the servers that record and serve the levels. It adds six things: the whole history, trader groups side by side, trade history on the chart, PnL positions, the Compass, and self-healing local history.' },
       { t: 'p', text: '**What stays free.** The map and all its tools are free. You can see live liquidation levels, stops and take profits. You can put liquidation levels beside stops and view any trader group on its own. The free levels history covers today and the previous seven days, counted in UTC. The free BTC trade history covers the last 24 hours.' },
       { t: 'p', text: '**The whole history.** At each BTC price, the levels show the dollars of positions that would be forced to close there: shorts above the price, in the buy colour, and longs below it, in the sell colour. The site saves a snapshot about every half hour. With Plus you can go back to the first one, on October 28, 2026. Views wider than 120 days show the levels in four-hour steps.' },
       { t: 'fig', id: 'plus-history', caption: 'The whole history, back to October 28, 2026.' },
@@ -944,7 +944,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: '**Compass.** In the Macro view, it shows how far Bitcoin\'s price is from its own balance on every day since 2011, and what any price you point at would read. The Macro chapters explain how to use it.' },
       { t: 'p', text: '**Self-healing local history.** When you run your own local copy (see “Run locally”), shutting down or sleeping your computer stops its recorder and leaves a gap in the heatmap and flat lines in CVD. With Plus, your local recorder automatically pulls missed BTC hours from the last 48 hours and writes them straight into its local database: heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations.' },
       { t: 'fig', id: 'plus-heal', caption: 'Downtime gaps in a local copy fill themselves into your local database, up to 48 hours back.' },
-      { t: 'p', text: 'Because the missed minutes are stored locally, reloading the page is instant and **Connect AI** queries read a continuous history. You can switch self-healing on or off in the **Plus** button on your local copy. Bulk historical downloads stay in the Inner Circle tier.' },
+      { t: 'p', text: 'Because the missed minutes are stored locally, reloading the page is instant and **Connect AI** queries read a continuous history. You can switch self-healing on or off in the **Plus** button on your local copy. Bulk historical downloads stay in Pro.' },
       { t: 'p', text: '**Getting Plus.** Join on Patreon from the **Plus** button or the Plus page, then log in with Patreon there. Log in once in each browser you use. This site\'s Plus server receives your Patreon account id and checks it against its list of paying members.' },
       { t: 'p', text: 'Payments are Patreon\'s. A refund is asked for in Patreon\'s **Billing History**, where the creator reviews it.' },
     ],

@@ -6,7 +6,7 @@ store or buy can be (a copy of the code cannot remove a lock the server keeps).
 
 ## What is Plus today
 
-Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through Patreon, and included in the $100 "Inner Circle" tier
+Since the launch of the tiers (`PLUS_TIERS`, below) Plus is $10 a month through Patreon, and included in Pro, the $100 tier
 (`config.ts` `PATREON`). The levels service's `Gate::Tiers` decides what a pass of level 10 opens; the page knows the rule to say it.
 
 | What | Who |
@@ -504,7 +504,7 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   computer reads these files alone from there, without a pass; any other page or address is left out (`livesPreview`).
 - **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three
   things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the PnL positions, named as the Chart deck's
-  button; no section for stops and take profits, which are free), give the offer with the Inner Circle tier and a "Join on Patreon" link to
+  button; no section for stops and take profits, which are free), give the offer with Pro and a "Join on Patreon" link to
   the membership page (a new tab, on the visitor's click) beside "Already a member?" and the login, and list what stays free; the foot says
   payments and refunds are Patreon's. Off the tiers the app's words are those of Plus free ("Free for now"). The About panel, the toolbar's
   Plus tip and the help say the split in either state. The terms, privacy and refund pages, the guide's Plus section and the README
