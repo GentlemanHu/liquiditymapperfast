@@ -113,14 +113,14 @@ export function proFeatures(samples: (() => void) | null): ProFeatures {
   const hosts: ProFeatures['hosts'] = { skiron: host(' px-moves'), argus: host(' px-moves'), stripe: host(' px-moves'), horizon: horizonInPlus() ? null : host(), data: host() };
   // Skiron with its mark (inner/skiron-mark.ts) before the name.
   const skiron = sectionOf(PRO_SECTIONS.skiron, 'Skiron', [
-    el('p', { textContent: t('If liquidations happen in the next hour, at which prices would they land? Skiron draws the answer for Bitcoin beside the price, forced buying and forced selling apart, and renews it every minute.') }),
+    el('p', { textContent: t('If liquidations happen in the next hour, at what prices would they land? Skiron draws the answer for Bitcoin beside the price, separating forced buying and selling, and updates it every minute.') }),
     el('p', { textContent: t('The map of every past hour is kept: look back and see where the liquidations really landed.') })], hosts.skiron);
   const mark = el('span', { class: 'px-mark', ariaHidden: 'true' }), title = skiron.querySelector('h2'); mark.innerHTML = skironMark(24); title?.replaceChildren(mark, 'Skiron');
   const argus = sectionOf(PRO_SECTIONS.argus, t('Argus warnings'), [
     el('p', { textContent: t('Argus warns when the price is likely to move more in the next hour than in the last.') }),
     el('p', { textContent: t('It never says which way. Each earlier warning stays on the time axis: filled if it came true, hollow if it did not.') })], hosts.argus);
   const stripe = sectionOf(PRO_SECTIONS.stripe, t('Argus news'), [
-    el('p', { textContent: t('A strip of lights in the bottom bar runs what is unusual right now: heavy buying or selling, many liquidations at once, the whole market moving together.') }),
+    el('p', { textContent: t('A strip of lights in the bottom bar shows what is unusual now: heavy buying or selling, many liquidations at once, the whole market moving together.') }),
     el('p', { textContent: t('On a computer. The Design Studio has seven looks for it, from round lamps to a split-flap board.') })], hosts.stripe);
   const data = sectionOf(PRO_SECTIONS.data, t('Recorded data to download'), [
     el('p', { textContent: t('Seven sets of recorded data, by the day, as CSV files in a ZIP.') }),

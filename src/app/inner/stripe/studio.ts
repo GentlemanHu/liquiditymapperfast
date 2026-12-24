@@ -14,8 +14,8 @@ import { inksOf } from './painter.ts';
  * what it really says. The choice is kept with the rest of the look.
  */
 const KIND: Readonly<Record<StripeStyle, { name(): string; says(): string }>> = {
-  lamps: { name: () => t('Round lamps'), says: () => t('Lamps behind dark glass. News runs in from the right.') },
-  ticker: { name: () => t('Exchange ticker'), says: () => t('The whole line lights up in the colour of the side that leads. News runs in from the right.') },
+  lamps: { name: () => t('Round lamps'), says: () => t('Lamps behind dark glass. News scrolls from the right.') },
+  ticker: { name: () => t('Exchange ticker'), says: () => t('The whole line lights up in the colour of the leading side. News scrolls from the right.') },
   flap: { name: () => t('Split-flap board'), says: () => t('As in an old railway station: every letter flips until it is the right one.') },
   tube: { name: () => t('Hi-fi display'), says: () => t('The blue-green light of an old stereo. The letters flash up one after another.') },
   crystal: { name: () => t('LCD'), says: () => t('Dark letters on a pale screen, as on a calculator. Goes well with light themes.') },
@@ -45,7 +45,7 @@ export function stripePart(tell: StudioPartTell, host: StripeHost): StudioPart {
   });
   const leave = (): void => { if (pointed === null) return; pointed = null; tell.attempt(null); }; group.onpointerleave = leave;
   const section = el('section', { class: 'ls-sec ls-surface-section ls-stripe-part' }, el('div', { class: 'ls-anat-head' }, el('span', { class: 'ls-anat-k', textContent: t('Argus stripe') }), readout), group, says), away = host.stands();
-  if (away !== 'shown') section.append(el('div', { class: 'ls-waves-desc', textContent: away === 'off' ? t('The stripe is off. Its switch is in the Argus panel.') : t('This window is too narrow for the stripe.') }));
+  if (away !== 'shown') section.append(el('div', { class: 'ls-waves-desc', textContent: away === 'off' ? t('The stripe is off. Turn it on in the Argus panel.') : t('This window is too narrow for the stripe.') }));
   const small = new StripeCanvas(STRIPE_DEFAULT, k => inksOf(k, theme, look!, material)), mini = el('span', { class: 'ls-mini-stripe' }, small.canvas);
   // Each is sized where it stands, once it has a place there: its tab may not be the one that opens first.
   const sizes = new ResizeObserver(() => { if (!look) return; for (const { pic, shown } of keys) shown.resize(pic.getBoundingClientRect()); small.resize(mini.getBoundingClientRect()); });

@@ -59,9 +59,9 @@ const PARTS: ChartPart[] = [{ is: 'price', name: '', x: 0, y: 0, w: 1558, h: 591
 
 test('each part is offered where it stands on the page, by its name; the pointer takes the smallest under it, the dates all of the chart', () => {
   const { shot } = view(PARTS), targets = shot.targets(), under = (x: number, y: number): string | undefined => targetUnder(targets, { x, y })?.label;
-  assert.deepEqual(targets.map(q => q.label), ['Click to take the chart', 'Click to take Coins’ cost', 'Click to take Compass', 'Click to take All signals', 'Click to take the chart with its panels']);
+  assert.deepEqual(targets.map(q => q.label), ['Click to take the chart', 'Click to take Coins’ cost', 'Click to take Compass', 'Click to take All signals', 'Click to pick the chart with its panels']);
   assert.deepEqual(targets[2]!.rect, { x: 42, y: 78 + 591, w: 1558, h: 92 });
-  assert.equal(under(500, 300), 'Click to take the chart'); assert.equal(under(1500, 300), 'Click to take Coins’ cost'); assert.equal(under(500, 700), 'Click to take Compass'); assert.equal(under(500, 800), 'Click to take All signals'); assert.equal(under(500, 870), 'Click to take the chart with its panels'); assert.equal(under(500, 30), undefined, 'the bar is the tool\'s own: the whole page');
+  assert.equal(under(500, 300), 'Click to take the chart'); assert.equal(under(1500, 300), 'Click to take Coins’ cost'); assert.equal(under(500, 700), 'Click to take Compass'); assert.equal(under(500, 800), 'Click to take All signals'); assert.equal(under(500, 870), 'Click to pick the chart with its panels'); assert.equal(under(500, 30), undefined, 'the bar is the tool\'s own: the whole page');
   // What is too thin to point at is no target.
   assert.equal(view([{ is: 'strip', name: 'Thin', x: 0, y: 0, w: 1558, h: 18 }]).shot.targets().length, 0);
 });
