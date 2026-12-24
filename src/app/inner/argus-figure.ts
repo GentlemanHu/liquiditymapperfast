@@ -1,8 +1,8 @@
+import { CONTROL_BY_ID } from '../bar/catalog.ts';
 import { t } from '../i18n.ts';
 import type { Scene, Theme } from '../guide/figures.ts';
 import { paintMark } from './argus-mark.ts';
 import type { Mark } from './argus-state.ts';
-import { ARGUS } from './argus-words.ts';
 
 /**
  * Argus's moving figure (guide/figures.ts, shown behind its "?" and on its Guide page): a calm hour, the clock starts, and then, one after another, three hours
@@ -25,6 +25,8 @@ export interface ArgusFigureWords {
   readonly moved: string; readonly names: readonly [string, string, string];
 }
 
+/** From the bar's catalogue, which every page has: the Guide need not load Argus's words for it (argus-words.ts). */
+const NAME = CONTROL_BY_ID.get('argus')!.label();
 const MS = 24_000, STEPS = 12, STRIP = 44, CHART = 108, HEAD = 40, ROW = 17, HEIGHT = STRIP + 2 + CHART + HEAD + 4 * ROW + 8;
 /** The closes of an hour, five minutes apart, in per cent of the price at which the warning came; and how much the price moved in it. */
 const BEFORE = { closes: [0.02, -0.07, 0.03, 0.1, 0.02, -0.06, 0.05, -0.02, 0.07, 0.01, -0.05, 0], size: 0.4 };
@@ -63,7 +65,7 @@ export function argusScene(k: ArgusFigureKit, words: () => ArgusFigureWords): Sc
     pale(0.5 * on, () => { g.fillStyle = th.text; g.fillRect(mid, cy, 1, foot - cy); }); g.fillStyle = th.panel; g.beginPath(); g.arc(mid + 0.5, cy, 14, 0, Math.PI * 2); g.fill();
     pale(left > 0 ? 0.25 : 0.5, () => { g.strokeStyle = th.text; g.lineWidth = 1.4; g.beginPath(); g.arc(mid + 0.5, cy, 11, 0, Math.PI * 2); g.stroke(); });
     if (minutes > 0) { g.strokeStyle = th.text; g.lineWidth = 3; g.beginPath(); g.arc(mid + 0.5, cy, 11, (1.5 - 2 * left) * Math.PI, 1.5 * Math.PI); g.stroke(); k.note(g, String(minutes), mid + 0.5, cy + 0.5, th, 'center', th.text, 10.5, 700); }
-    k.note(g, ARGUS, mid - 19, cy, th, 'right', th.text, 11, 600);
+    k.note(g, NAME, mid - 19, cy, th, 'right', th.text, 11, 600);
     // Its mark on the time axis: half until the hour is over, then filled or hollow.
     pale(on, () => paintMark(g, mid + 0.5, foot, wound > 0.5 ? 'half' : form(under), false, th.text, th.bg));
     const before = t('The hour before'), after = t('The hour after'), half = mid - x0 - 16;
