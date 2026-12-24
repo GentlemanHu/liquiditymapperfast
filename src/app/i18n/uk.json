@@ -519,12 +519,7 @@
  "Open interest at the end of the candle, and how far it moved since the end of the one before.": "Відкритий інтерес на кінець свічки та на скільки він змінився від кінця попередньої.",
  "Average price": "Середня ціна",
  "Prices reached": "Досягнуті ціни",
- "{n} min": {
-  "one": "{n} хв",
-  "few": "{n} хв",
-  "many": "{n} хв",
-  "other": "{n} хв"
- },
+ "{n} min": "{n} хв",
  "{n} h": "{n} год",
  "{n} days": "{n} дн.",
  "Every price": "Кожна ціна",
