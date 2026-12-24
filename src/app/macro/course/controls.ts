@@ -5,7 +5,7 @@ import { INDICATORS, indicator } from '../catalog.ts';
 import type { Board, Hand, Point } from './board.ts';
 import { ink, posts, ring, words as plate, type Room, type Spot } from './marks.ts';
 import { change, list, short, times, usd } from './say.ts';
-import type { Answer, Control, Ctx, Edges, Verdict } from './types.ts';
+import type { Answer, Control, Ctx, Edges, Reach, Verdict } from './types.ts';
 
 /**
  * How the course's questions are answered. What is answered on the chart takes the board's hand and has only its reading here, with a key to go a step
@@ -52,7 +52,7 @@ function stepper(less: string, more: string, step: (by: -1 | 1) => void, signs: 
 export function makeControl(k: Control, h: Host): Asked {
   switch (k.do) {
     case 'coins': return coins(k, h); case 'bar': return bar(k, h); case 'day': return day(k, h); case 'price': return price(k, h); case 'keys': return keys(k, h);
-    case 'pick': return pick(k, h); case 'years': return years(k, h); case 'lamps': return lamps(k, h); case 'cards': return cards(k, h); case 'edges': return edges(k, h); case 'words': return sentence(k, h);
+    case 'pick': return pick(k, h); case 'years': return years(k, h); case 'lamps': return lamps(k, h); case 'cards': return cards(k, h); case 'edges': return edges(k, h); case 'pad': return pad(k, h); case 'words': return sentence(k, h);
   }
 }
 
@@ -164,7 +164,8 @@ function pick(k: Of<'pick'>, h: Host): Asked {
 
 /** Years to colour: keys here, and the same years as columns on the chart. */
 function years(k: Of<'years'>, h: Host): Asked {
-  const b = h.board, { T } = h.c, on = new Set<string>(), keysOf = new Map<string, HTMLButtonElement>(); let under = ''; // One more than are asked for, and the one chosen first goes.
+  const b = h.board, { T } = h.c, on = new Set<string>(), keysOf = new Map<string, HTMLButtonElement>(); let under = '';
+  // One more than are asked for, and the one chosen first goes.
   const press = (id: string): void => { if (!on.delete(id)) on.add(id); if (k.choose && on.size > k.choose) on.delete([...on][0]!); say(); };
   const say = (): void => { const ids = k.years.map(String).filter(id => on.has(id)); for (const [id, q] of keysOf) { q.classList.toggle('on', on.has(id)); q.ariaPressed = String(on.has(id)); } h.draft(ids.length && (!k.choose || ids.length === k.choose) ? { a: { kind: 'set', ids }, words: tn(ids.length, 'Go with this year', 'Go with these {n} years'), said: list(ids) } : null); b.live(k.live(ids, h.c)); };
   for (const y of k.years) keysOf.set(String(y), key(String(y), () => press(String(y)), 'mc-course-chip')); const yearOf = (q: Point): string => String(T.year(q.day));
@@ -172,7 +173,7 @@ function years(k: Of<'years'>, h: Host): Asked {
     cursor: 'pointer', over: q => { const now = q ? yearOf(q) : ''; if (now !== under) { under = now; b.repaint(); } }, down: q => press(yearOf(q)), up: () => {}, pull: () => {},
     draw: r => { r.g.save(); r.g.font = '600 11px ui-sans-serif, system-ui, sans-serif'; r.g.textAlign = 'center'; r.g.textBaseline = 'middle'; for (const y of k.years) { const x0 = Math.max(0, r.x(T.at(`${y}-01-01`) - 0.5)), x1 = Math.min(r.w, r.x(T.at(`${y + 1}-01-01`) - 0.5)), id = String(y); if (id === under) { r.g.globalAlpha = 0.09; r.g.fillStyle = r.p.text; r.g.fillRect(x0, 0, x1 - x0, r.h); r.g.globalAlpha = 1; } r.g.strokeStyle = r.p.line; r.g.beginPath(); r.g.moveTo(Math.round(x0) + 0.5, r.h - 20); r.g.lineTo(Math.round(x0) + 0.5, r.h); r.g.stroke(); r.g.fillStyle = on.has(id) ? ink(r.p, k.tone ?? 'loss') : r.p.muted; r.g.fillText(r.narrow ? id.slice(2) : id, (x0 + x1) / 2, r.h - 10); } r.g.restore(); },
   };
-  say(); return { root: el('div', { class: 'mc-course-years' }, ...keysOf.values()), first: [...keysOf.values()][0]!, end: () => { b.hand = null; } };
+  say(); return { root: el('div', { class: `mc-course-years${k.tone === 'accent' ? ' own' : ''}` }, ...keysOf.values()), first: [...keysOf.values()][0]!, end: () => { b.hand = null; } };
 }
 
 /** A lamp to tap, over the chart or here by its name; those that are lit stand first. */
@@ -223,6 +224,24 @@ function edges(k: Of<'edges'>, h: Host): Asked {
   return { root, first: grips.get(wants[0]!)!, end: () => { b.hand = null; for (const f of away) f(); } };
 }
 const times2 = (m: number): string => m < 1 ? String(Number(m.toFixed(2))) : times(m);
+
+// ---- two lengths at once -----------------------------------------------------------------------------------------------------------
+
+/** A point on a field, one length across it and the other up it. The chart follows the hand, and how many pairs were looked at on the way is counted: that is what it is about. */
+function pad(k: Of<'pad'>, h: Host): Asked {
+  let [a, b] = k.start, moved = false, held = false; const seen = new Set<string>(), at = (r: Reach, v: number): number => (v - r.min) / (r.max - r.min), on = (r: Reach, v: number): number => clamp(r.min + Math.round((v - r.min) / r.step) * r.step, r.min, r.max);
+  const field = el('div', { class: 'mc-pad', tabIndex: 0, role: 'slider', ariaLabel: t('Two lengths in days') }, ...[k.b, k.a].map((r, i) => el('span', { textContent: `${r.words}, ${tn(r.min, '{n} day', '{n} days')} ${i ? '→' : '↑'} ${r.max}` })), el('i')), reading = el('p', { class: 'mc-pad-reads' });
+  const steps = ([[k.a, (by: number): void => set(a + by * k.a.step, b)], [k.b, (by: number): void => set(a, b + by * k.b.step)]] as const).map(([r, step]) => stepper(t('{what}: fewer days', { what: r.words }), t('{what}: more days', { what: r.words }), step));
+  const say = (): void => {
+    field.style.setProperty('--x', String(at(k.a, a))); field.style.setProperty('--y', String(at(k.b, b))); [a, b].forEach((n, i) => steps[i]!.value.replaceChildren(el('small', { textContent: [k.a, k.b][i]!.words }), tn(n, '{n} day', '{n} days'))); reading.textContent = k.reads(a, b, h.c); field.ariaValueText = `${t('{a} and {b} days', { a, b })}. ${reading.textContent}`; field.ariaValueNow = String(a);
+    h.board.live(k.live(a, b, h.c)); h.draft(moved ? { a: { kind: 'pair', a, b, looked: seen.size }, words: t('That’s my signal'), said: t('{a} and {b} days', { a, b }) } : null);
+  };
+  const set = (x: number, y: number): void => { const was = `${a} ${b}`; [a, b] = [on(k.a, x), on(k.b, y)]; if (moved && was === `${a} ${b}`) return; moved = true; seen.add(`${a} ${b}`); say(); };
+  const point = (e: PointerEvent): void => { const z = field.getBoundingClientRect(); set(k.a.min + (k.a.max - k.a.min) * (e.clientX - z.left) / z.width, k.b.min + (k.b.max - k.b.min) * (z.bottom - e.clientY) / z.height); };
+  field.onpointerdown = e => { if (e.button > 0) return; held = true; try { field.setPointerCapture(e.pointerId); } catch { /* gone already */ } point(e); }; field.onpointermove = e => { if (held) point(e); }; field.onpointerup = field.onpointercancel = () => { held = false; };
+  field.onkeydown = e => { const by = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1], PageUp: [0, 10], PageDown: [0, -10], End: [10, 0], Home: [-10, 0] }[e.key]; if (!by) return; e.preventDefault(); const far = e.shiftKey ? 5 : 1; set(a + by[0]! * k.a.step * far, b + by[1]! * k.b.step * far); };
+  say(); return { root: el('div', { class: 'mc-course-pad' }, field, reading, el('div', { class: 'mc-pad-steps' }, ...steps.map(s => s.root))), first: field, end: () => {} };
+}
 
 // ---- a sentence --------------------------------------------------------------------------------------------------------------------
 

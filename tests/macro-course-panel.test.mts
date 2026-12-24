@@ -44,10 +44,11 @@ async function withPanel(look: (d: Desk) => Promise<void> | void): Promise<void>
 /** Put the open question as the course does (run.ts). */
 function put(d: Desk, play: Play, you: string): { k: Control; asked: Asked } {
   const q = play.question!, c = play.ctx, k = q.control(c); let asked: Asked | null = null; d.table.scene = q.scene(c);
-  d.panel.question(play, { you, reply: play.reply, lead: q.lead?.(c) ?? '', ask: q.ask(c), dk: k.do === 'words' ? '' : q.dk ? q.dk(c) : 'I don’t know', opening: play.met === 1 && !play.reply }, () => asked = makeControl(k, {
+  d.panel.question(play, { you, reply: play.reply, read: false, lead: q.lead?.(c) ?? '', ask: q.ask(c), dk: k.do === 'words' ? '' : q.dk ? q.dk(c) : 'I don’t know', opening: play.met === 1 && !play.reply }, () => asked = makeControl(k, {
     c, board: d.table as unknown as Board, draft: x => d.panel.draft(x), take: (a, said) => { d.took.push({ a, said }); }, sentence: { tapped: play.words, tap: id => { play.tap(id); return play.word(id); }, passed: () => play.passed() },
   })); return { k, asked: asked! };
 }
+const of4 = ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'] as const;
 /** Answer it with keys alone: those of the question first, then the one that takes it. */
 async function work(d: Desk, k: Control, r: () => number): Promise<{ a: Answer; said: string }> {
   const one = (selector: string): FakeElement => { const of = d.find(selector); assert.ok(of.length, `there is ${selector}`); return of[Math.floor(r() * of.length)]!; }, times = 1 + Math.floor(r() * 6), hand = (key: string): void => { assert.ok(d.table.hand?.key?.({ key, shiftKey: false } as KeyboardEvent), `the chart knows ${key}`); };
@@ -62,6 +63,7 @@ async function work(d: Desk, k: Control, r: () => number): Promise<{ a: Answer; 
     case 'years': for (let i = 0; i < times; i++) one('.mc-course-chip').click(); if (d.key().disabled) one('.mc-course-chip').click(); go(); break;
     case 'cards': assert.equal(d.key().disabled, true); d.find('.mc-course-card').slice(0, k.choose).forEach(c => c.click()); go(); break;
     case 'edges': assert.equal(d.key().disabled, true); for (const g of d.table.pins) pressed(g, g.classList.contains('hi') ? 'PageUp' : 'PageDown'); go(); break;
+    case 'pad': assert.equal(d.key().disabled, true); for (let i = 0; i < times; i++) pressed(one('.mc-pad'), of4[Math.floor(r() * 4)]!); go(); break;
     case 'words': if (r() < 0.5) one('.mc-course-word').click(); go(); if (!d.took.length) { assert.ok(d.find('.mc-course-why')[0]!.textContent, 'a word let pass is named'); go(); } break;
   }
   assert.equal(d.took.length, 1, `${k.do}: one answer`); return d.took.shift()!;
@@ -86,7 +88,7 @@ test('every chapter can be worked with keys alone, and every question gives back
       }
       d.panel.last(play, watched(play.ctx)); assert.equal(d.find('.mc-course-pairs li').length, ORDER.length); assert.ok(d.find('.mc-course-pairs .mc-course-own').every(n => Object.values(play.done).includes(n.textContent))); alive(d, 'the last page'); d.key().click(); assert.equal(d.calls.pop(), 'leave');
     }
-    assert.deepEqual([...kinds].sort(), ['bar', 'cards', 'coins', 'day', 'edges', 'keys', 'lamps', 'pick', 'price', 'words', 'years'], 'every way to answer has been used');
+    assert.deepEqual([...kinds].sort(), ['bar', 'cards', 'coins', 'day', 'edges', 'keys', 'lamps', 'pad', 'pick', 'price', 'words', 'years'], 'every way to answer has been used');
   });
 });
 

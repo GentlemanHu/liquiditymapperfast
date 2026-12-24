@@ -13,13 +13,13 @@ export const OLD_KEY = 'hlm-macro-course-v1';
 const OLD: readonly ChapterId[] = ['loss', 'worst', 'half', 'fewer', 'wall', 'lamps', 'hindsight'];
 type Raw = Record<string, unknown>;
 const object = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v), number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v), text = (v: unknown): v is string => typeof v === 'string';
-const COUNTS = ['fall', 'hands', 'g1', 'limit', 'bell', 'sure1', 'sure2', 'sure3', 'witnesses', 'half'] as const, DAYS = ['called', 'coin', 'moved'] as const, YES = ['old', 'near', 'knew'] as const, EDGES = ['first', 'second', 'five', 'now'] as const, PRICES = ['line1', 'line2'] as const;
+const COUNTS = ['fall', 'hands', 'g1', 'limit', 'bell', 'sure1', 'sure2', 'sure3', 'witnesses', 'half', 'trust'] as const, DAYS = ['called', 'coin', 'moved'] as const, YES = ['old', 'near', 'knew'] as const, EDGES = ['first', 'second', 'five', 'now'] as const, PRICES = ['line1', 'line2'] as const, WHOLE = ['short', 'long', 'looked'] as const;
 const MEASURES: readonly Measure[] = ['number', 'sticker', 'high'], CARDS: readonly CardId[] = ['loss', 'sticker', 'high', 'recent', 'long', 'taken', 'lamps', 'bell'];
 
 /** `days`: how many days there are; a day beyond them is not one. */
 export function readMemory(v: unknown, days: number): Memory {
   const r = object(v) ? v : {}, m: Memory = { dk: number(r.dk) && r.dk > 0 ? Math.floor(r.dk) : 0 };
-  for (const k of COUNTS) if (number(r[k]) && r[k] >= 0 && r[k] <= 100) m[k] = r[k]; for (const k of DAYS) if (Number.isInteger(r[k]) && (r[k] as number) >= 0 && (r[k] as number) < days) m[k] = r[k] as number; for (const k of YES) if (typeof r[k] === 'boolean') m[k] = r[k]; for (const k of PRICES) if (number(r[k]) && r[k] >= 1 && r[k] <= 1e9) m[k] = r[k];
+  for (const k of COUNTS) if (number(r[k]) && r[k] >= 0 && r[k] <= 100) m[k] = r[k]; for (const k of DAYS) if (Number.isInteger(r[k]) && (r[k] as number) >= 0 && (r[k] as number) < days) m[k] = r[k] as number; for (const k of YES) if (typeof r[k] === 'boolean') m[k] = r[k]; for (const k of PRICES) if (number(r[k]) && r[k] >= 1 && r[k] <= 1e9) m[k] = r[k]; for (const k of WHOLE) if (Number.isInteger(r[k]) && (r[k] as number) >= 1 && (r[k] as number) < 10_000) m[k] = r[k] as number;
   for (const k of EDGES) { const e = r[k]; if (object(e) && number(e.lo) && number(e.hi) && e.lo > 0 && e.hi > e.lo) m[k] = { lo: e.lo, hi: e.hi } satisfies Edges; }
   for (const k of ['worst', 'worst2'] as const) if (LOW_IDS.includes(r[k] as Low)) m[k] = r[k] as Low; if (MEASURES.includes(r.by as Measure)) m.by = r.by as Measure; if (CARDS.includes(r.held as CardId)) m.held = r.held as CardId;
   if (Array.isArray(r.picked) && r.picked.every(text)) m.picked = r.picked; if (Array.isArray(r.bells) && r.bells.every(n => number(n) && n >= 0 && n <= 100)) m.bells = r.bells; if (Array.isArray(r.three) && r.three.every(c => CARDS.includes(c as CardId))) m.three = r.three as CardId[];

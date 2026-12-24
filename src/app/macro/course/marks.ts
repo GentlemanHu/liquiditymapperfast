@@ -76,6 +76,13 @@ function filled({ g, p }: Pick<Room, 'g' | 'p'>, text: string, x: number, y: num
 const wideOf = ({ g }: Pick<Room, 'g'>, text: string): number => { g.save(); g.font = SMALL; const w = g.measureText(text).width; g.restore(); return w; };
 /** A ring on the price line. */
 export function ring(r: Room, x: number, y: number, tone: Tone = 'plain', size = 5.5): void { const { g, p } = r; g.beginPath(); g.arc(x, y, size, 0, 2 * Math.PI); g.fillStyle = p.bg; g.fill(); g.lineWidth = 2.4; g.strokeStyle = ink(p, tone); g.stroke(); }
+/** The shape of a bell in the colour that is set, by the middle of its dome. */
+export function chime(g: CanvasRenderingContext2D, x: number, y: number, k = 1): void { g.beginPath(); g.moveTo(x - 7 * k, y + 6.5 * k); g.quadraticCurveTo(x - 4.6 * k, y + 4 * k, x - 4.6 * k, y); g.arc(x, y, 4.6 * k, Math.PI, 0); g.quadraticCurveTo(x + 4.6 * k, y + 4 * k, x + 7 * k, y + 6.5 * k); g.closePath(); g.fill(); g.beginPath(); g.arc(x, y + 8.1 * k, 1.9 * k, 0, 2 * Math.PI); g.fill(); }
+/** A bell on the day it rings, over a line down to the dates. */
+function bell(r: Room, m: Of<'bell'>): void {
+  const { g, p } = r, x = Math.round(r.x(m.day)) + 0.5, whole = g.globalAlpha; if (x < -8 || x > r.w + 8) return; g.strokeStyle = g.fillStyle = ink(p, m.tone); g.globalAlpha = whole * 0.5; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, 21); g.lineTo(x, r.h); g.stroke(); g.globalAlpha = whole; chime(g, x, 10.5);
+  if (m.words) words(r, m.words, x, 13, { tone: m.tone, sides: ['right', 'left', 'down'], key: `bell ${m.day}` });
+}
 /** A coin: a disc in its colour, with a rim so that two that touch are two. */
 export function disc(g: CanvasRenderingContext2D, p: Palette, x: number, y: number, size: number, loss: boolean): void { g.beginPath(); g.arc(x, y, size, 0, 2 * Math.PI); g.fillStyle = loss ? LOSS : PROFIT; g.fill(); g.lineWidth = 1; g.strokeStyle = p.bg; g.stroke(); }
 
@@ -100,6 +107,7 @@ export function ground(r: Room, m: Mark): readonly Box[] {
     case 'curve': { const out: Box[] = []; let last: Spot | null = null; for (const q of along(r, m, 24)) { if (last) out.push({ x0: last.x, y0: Math.min(last.y, q.y) - 1.5, x1: q.x, y1: Math.max(last.y, q.y) + 1.5, thin: true }); last = q; } return out; }
     case 'flag': return m.day > r.last ? [] : [about(r.x(m.day), r.y(T.close(m.day)), 7)];
     case 'coin': return [about(r.x(m.day), r.y(T.close(m.day)), r.narrow ? 7 : 8.5)];
+    case 'bell': return m.day > r.last ? [] : [about(r.x(m.day), 13, 9)];
     case 'drop': { const x = r.x(m.day), a = r.y(m.from), b = r.y(m.to); return [{ x0: x - 7, y0: Math.min(a, b) - 1, x1: x + 7, y1: Math.max(a, b) + 1 }]; }
     case 'columns': return [{ x0: r.x(m.from), y0: 0, x1: r.w, y1: r.h }];
     default: return [];
@@ -129,6 +137,7 @@ export function over(r: Room, m: Mark, k: number): void {
       const mid = (x0 + x1) / 2, tall = y1 - y0; if (m.words) words(r, m.words, tall > 60 ? [mid, x0 + (x1 - x0) * 0.25, x0 + (x1 - x0) * 0.75] : mid, tall > 60 ? Math.max(0, y0) : (y0 + y1) / 2, { tone: m.tone, off: tall > 60 ? 6 : tall > 30 ? -PLATE / 2 : tall / 2 + 4, sides: tall > 60 ? ['down'] : ['up', 'down'], key: `band ${m.words}` }); break;
     }
     case 'days': if (m.words) words(r, m.words, (Math.max(0, r.x(m.from)) + Math.min(r.w, r.x(m.to))) / 2, 6, { tone: m.tone, off: 2, sides: ['down'], key: `days ${m.from}` }); break;
+    case 'bell': bell(r, m); break;
     case 'paint': painted(r, m); break;
     case 'drop': {
       const x = r.x(m.day), y0 = r.y(m.from), y1 = y0 + (r.y(m.to) - y0) * k, way = Math.sign(y1 - y0) || 1; g.strokeStyle = p.bg; g.lineCap = 'round';
@@ -186,10 +195,10 @@ function scaleOf(r: Room, m: Low, part?: Stretch): Scale {
   const { top, foot } = floorOf(r), on = (lo: number, hi: number, as = (v: number): number => v) => (v: number): number => foot - (foot - top) * clamp((as(v) - as(lo)) / (as(hi) - as(lo)), 0, 1);
   if (m.k === 'strip') return { y: on(0, 100), ticks: [0, 50, 100].map(n => [n, String(n)]) }; if (m.k === 'gauge') return { y: on(m.lo, m.hi, m.log ? Math.log : undefined), ticks: m.ticks.map(v => [v, m.says(v)]) };
   const of = m.of.flatMap(([day, v]) => part && !inside(day, part) ? [] : [v]), hi = Math.max(...of, 1e-9), lo = Math.min(...of, 0) * 1.05;
-  return { y: on(lo, hi), ticks: rounds(Math.max(hi, -lo)).flatMap(v => v && lo < 0 ? [v, -v] : [v]).filter(v => v >= lo && v <= hi).map(v => [v, m.says(v)]) };
+  return { y: on(lo, hi), ticks: rounds(Math.max(hi, -lo), (foot - top) / (hi - lo)).flatMap(v => v && lo < 0 ? [v, -v] : [v]).filter(v => v >= lo && v <= hi).map(v => [v, m.says(v)]) };
 }
-/** Round numbers from nothing up towards the largest, three at most. */
-function rounds(most: number): number[] { const ten = 10 ** Math.floor(Math.log10(most)), step = [0.5, 1, 2, 5].map(k => k * ten).find(v => most / v < 3)!; return [0, step, 2 * step].filter(v => v <= most); }
+/** Round numbers from nothing up towards the largest, three at most, and only two where the middle one would stand too close to its neighbours. `each`: how many px one is. */
+function rounds(most: number, each: number): number[] { const ten = 10 ** Math.floor(Math.log10(most)), step = [0.5, 1, 2, 5].map(k => k * ten).find(v => most / v < 3)!, all = [0, step, 2 * step].filter(v => v <= most); return all.length === 3 && step * each < 17 ? [0, 2 * step] : all; }
 /** A hairline at each number of the scale. */
 function rules(r: Room, of: Scale, x0 = 0, x1 = r.w): void { const { g, p } = r; g.save(); g.globalAlpha *= 0.7; g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); for (const [v] of of.ticks) { const y = Math.round(of.y(v)) - 0.5; g.moveTo(x0, y); g.lineTo(x1, y); } g.stroke(); g.restore(); }
 /** What stands under the price has nothing to do with dollars, so the price axis ends where it begins, and the numbers of its own scale stand there. */
@@ -246,7 +255,7 @@ const total = (c: Column): number => c.of.reduce((n, s) => n + s.value, 0);
 /** Where they stand: names under them, as many rows as the longest one takes, and numbers over them. */
 function frame(r: Room, m: Of<'columns'>): { x0: number; cell: number; top: number; foot: number; names: readonly (readonly string[])[]; y: (v: number) => number; ticks: readonly number[] } {
   const { g } = r, x0 = Math.max(0, Math.round(r.x(m.from))), cell = (r.w - x0) / m.of.length; g.save(); g.font = SMALL; const names = m.of.map(c => wrapped(g, c.words, cell - 6)); g.restore();
-  const top = 52, foot = r.h - 10 - 14 * Math.max(...names.map(q => q.length)), most = Math.max(...m.of.map(total)); return { x0, cell, top, foot, names, y: v => foot - (foot - top) * v / most, ticks: rounds(most) };
+  const top = 52, foot = r.h - 10 - 14 * Math.max(...names.map(q => q.length)), most = Math.max(...m.of.map(total)); return { x0, cell, top, foot, names, y: v => foot - (foot - top) * v / most, ticks: rounds(most, (foot - top) / most) };
 }
 function columns(r: Room, m: Of<'columns'>, k: number): void {
   const { g, p } = r, { x0, cell, foot, names, y, ticks } = frame(r, m), wide = Math.min(m.of.length === 1 ? 128 : 74, cell * 0.62), all = stands(m) ? 1 : k; g.fillStyle = p.panel; g.fillRect(x0, 0, r.w - x0, r.h); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); g.moveTo(x0 + 0.5, 0); g.lineTo(x0 + 0.5, r.h); g.stroke();

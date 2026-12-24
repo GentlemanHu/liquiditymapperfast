@@ -7,7 +7,7 @@ import { lampInks } from '../meter.ts';
 import type { MacroPage } from '../page.ts';
 import { withRoom } from '../scale.ts';
 import { paintBlind, paper, type Paper } from './blind.ts';
-import { paintMade, paintTen } from './made.ts';
+import { paintClimb, paintField, paintMade, paintTen } from './made.ts';
 import { STRIP, TALL, behind, beside, disc, ground, isLow, over, ring, runOf, swarm, words, type Room, type Run, type Spot } from './marks.ts';
 import { short, usd } from './say.ts';
 import type { Coin, Truth } from './truth.ts';
@@ -33,10 +33,12 @@ interface Window4 { t0: number; t1: number; p0: number; p1: number }
 interface Lie { readonly key: string; readonly of: readonly Coin[]; readonly size: number; readonly to: readonly Spot[] }
 /** How long the window moves, a mark takes to come and a year to be uncovered (ms). */
 const MOVE = 760, GROW = 300, OPEN = 3000, HOP = 900;
-const ORDER: readonly Mark['k'][] = ['strip', 'bars', 'gauge', 'columns', 'stickers', 'days', 'band', 'spans', 'line', 'curve', 'paint', 'hundred', 'drop', 'signs', 'note', 'coin', 'flag', 'lamps'];
+const ORDER: readonly Mark['k'][] = ['strip', 'bars', 'gauge', 'columns', 'stickers', 'days', 'bell', 'band', 'spans', 'line', 'curve', 'paint', 'hundred', 'drop', 'signs', 'note', 'coin', 'flag', 'lamps'];
 const ease = (s: number): number => s < 0.5 ? 4 * s ** 3 : 1 - (-2 * s + 2) ** 3 / 2;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const keyOf = (m: Mark): string => m.k === 'paint' ? 'paint' : m.k === 'bars' ? `bars|${m.words}|${m.of.length}|${JSON.stringify(m.parts ?? '')}` : m.k === 'gauge' ? `gauge|${m.id}|${m.upto ?? ''}` : m.k === 'curve' ? `curve|${m.id}|${m.from}|${m.to}` : JSON.stringify(m);
+/** Something of the course's own on paper that covers the chart. */
+const instead = (s: Scene): boolean => !!(s.made || s.ten || s.climb || s.field);
 const strip = (s: Scene): number => s.marks?.some(isLow) ? s.tall ? TALL : STRIP : 0;
 
 export class Board implements ChartGuest {
@@ -132,7 +134,7 @@ export class Board implements ChartGuest {
     // Another size (a turned screen, a panel of another height): the same scene, laid out anew.
     if (size !== this.#size) { this.#size = size; this.#b = this.#fit(s); this.#move = 0; this.#sides.clear(); this.#placed = false; this.#lay(); } if (!this.#placed) this.#settle(box);
     if (s.blind) { paintBlind(r, box, s.blind, !s.blind.open ? 0 : this.#open ? ease(clamp(this.#t / this.#open, 0, 1)) : 1); g.save(); g.beginPath(); g.rect(0, 0, box.w, box.h); g.clip(); this.#words(r, s, () => 1); g.restore(); this.#place(); return; }
-    if (s.made || s.ten) { if (s.made) paintMade(r, box, s.made); if (s.ten) paintTen(r, box, s.ten); this.#place(); return; }
+    if (instead(s)) { if (s.made) paintMade(r, box, s.made); if (s.ten) paintTen(r, box, s.ten); if (s.climb) paintClimb(r, box, s.climb); if (s.field) paintField(r, box, s.field); this.#place(); return; }
     g.save(); g.beginPath(); g.rect(0, 0, box.w, box.h); g.clip(); this.#words(r, s, m => this.#come(m)); if (this.#read) this.#paintRead(r, this.#read); g.restore(); for (const m of s.marks ?? []) beside(r, m, this.#come(m)); this.#place();
   }
   /** The hundred coins of a scene, and where each of them comes to lie. */
@@ -188,7 +190,7 @@ export class Board implements ChartGuest {
   }
   #listen(): void {
     const g = this.glass; let held: { id: number; x: number; y: number; moved: boolean } | null = null;
-    const look = (q: Point | null): void => { if (this.#hand?.over && !q?.touch) { this.#hand.over(q); return; } if (this.#hand?.down || this.#scene?.blind || this.#scene?.made || this.#scene?.ten) return; const was = this.#read?.day; this.#read = q; if (q?.day !== was) this.repaint(); };
+    const look = (q: Point | null): void => { if (this.#hand?.over && !q?.touch) { this.#hand.over(q); return; } if (this.#hand?.down || this.#scene?.blind || (this.#scene && instead(this.#scene))) return; const was = this.#read?.day; this.#read = q; if (q?.day !== was) this.repaint(); };
     g.addEventListener('pointerdown', e => { if (e.button > 0 || held) return; const q = this.#point(e); if (!q) return; e.preventDefault(); if (g.tabIndex >= 0) g.focus({ preventScroll: true }); held = { id: e.pointerId, x: q.x, y: q.y, moved: false }; try { g.setPointerCapture(e.pointerId); } catch { /* gone already */ } if (this.#hand?.down) this.#hand.down(q); else look(q); });
     g.addEventListener('pointermove', e => { const q = this.#point(e); if (!q) return; if (!held) { look(q); return; } if (e.pointerId !== held.id) return; if (Math.hypot(q.x - held.x, q.y - held.y) > (q.touch ? 6 : 3)) held.moved = true; if (this.#hand?.pull) this.#hand.pull(q); else look(q); });
     const end = (e: PointerEvent, lost: boolean): void => { if (!held || e.pointerId !== held.id) return; const q = this.#point(e), { moved } = held; held = null; if (q && this.#hand?.up) this.#hand.up(q, moved || lost); else if (!this.#hand?.down && e.pointerType === 'touch') look(null); };

@@ -1,7 +1,8 @@
 import { t } from '../../i18n.ts';
 import { FOOT_H, type GuestRoom } from '../chart.ts';
-import { caption, disc, fill, ink, type Room } from './marks.ts';
-import { change, usd } from './say.ts';
+import { caption, chime, disc, fill, ink, ring, words as plate, type Room } from './marks.ts';
+import { change, times as fold, usd } from './say.ts';
+import { LONG, SHORT } from './truth.ts';
 import type { Scene } from './types.ts';
 
 /**
@@ -32,4 +33,31 @@ export function paintTen(r: Room, box: GuestRoom, { stickers, last, told }: NonN
   });
   g.strokeStyle = p.ui; g.lineWidth = 1.8; g.beginPath(); g.moveTo(0, Math.round(y(last)) + 0.5); g.lineTo(box.w, Math.round(y(last)) + 0.5); g.stroke(); caption(r, t('the last price: {price}', { price: dollars(last) }), 10, y(last) - 11, { tone: 'accent' });
   caption(r, t('ten made-up coins and their stickers'), 10, 16, { muted: true }); if (told) { caption(r, t('at the last price: {sum}', { sum: dollars(last * stickers.length) }), 10, 36, { tone: 'accent' }); caption(r, t('by their stickers: {sum}', { sum: dollars(sum) }), 10, 53); } g.restore();
+}
+
+/**
+ * A year of a price nobody ever paid: it climbs by the same share every day. The average of its last few days follows close behind, that of many days far behind, so
+ * it depends on the pace alone which lies on top, the one or twice the other.
+ */
+export function paintClimb(r: Room, box: GuestRoom, { times, short, long }: NonNullable<Scene['climb']>): void {
+  const { g, p } = r, wide = box.axisX + box.axisW, pace = Math.log(times) / 365, mean = (n: number): number => pace ? (1 - Math.exp(-pace * n)) / (n * (1 - Math.exp(-pace))) : 1, top = 78, foot = box.h - 30, hi = 260, lo = 1.6;
+  const x = (day: number): number => box.w * (0.03 + 0.94 * day / 365), y = (v: number): number => foot - (foot - top) * Math.log(v / lo) / Math.log(hi / lo), at = (day: number): number => 100 * Math.exp(pace * (day - 365)), rings = mean(short) > 2 * mean(long);
+  g.save(); g.fillStyle = p.bg; g.fillRect(0, 0, wide, box.h + FOOT_H + 4); g.strokeStyle = p.line; g.lineWidth = 1; g.beginPath(); for (const v of [2, 5, 10, 20, 50, 100, 200]) { g.moveTo(0, Math.round(y(v)) + 0.5); g.lineTo(box.w, Math.round(y(v)) + 0.5); } g.moveTo(box.axisX + 0.5, 0); g.lineTo(box.axisX + 0.5, box.h); g.moveTo(0, box.h + 0.5); g.lineTo(wide, box.h + 0.5); g.stroke();
+  g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const v of [2, 5, 10, 20, 50, 100, 200]) g.fillText(String(v), box.axisX + 6, y(v));
+  for (const [share, color, width] of [[1, p.text, 1.8], [2 * mean(long), p.muted, 2.4], [mean(short), ink(p, 'accent'), 2.4]] as const) { g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x(0), y(at(0) * share)); g.lineTo(x(365), y(at(365) * share)); g.stroke(); }
+  g.fillStyle = p.muted; g.textAlign = 'center'; g.fillText(t('a year'), box.w / 2, box.h + FOOT_H / 2 + 0.5); caption(r, t('a made-up price, {times} times as high after a year', { times: fold(times) }), 10, 16, { muted: true });
+  // The upper one of the two has its name over it, the lower one under it.
+  for (const [share, name, tone, up, day] of [[2 * mean(long), t('twice the average of {n} days', { n: long }), 'plain', !rings, 110], [mean(short), t('average of {n} days', { n: short }), 'accent', rings, 235]] as const) plate(r, name, x(day), y(at(day) * share), { tone, off: 7, sides: [up ? 'up' : 'down'], rings: 1, key: `climb ${tone} ${up}` });
+  if (rings) { g.fillStyle = ink(p, 'accent'); chime(g, x(365) - 24, y(100) - 62, 2.6); caption(r, t('it rings'), x(365) - 24, y(100) - 24, { align: 'center', tone: 'accent' }); } g.restore();
+}
+
+/** Every pair of two lengths as a point on a field, the short one across it and the long one up it. What is lit is worked out from the closes (truth.ts); what was lit before stays as a shadow. */
+export function paintField(r: Room, box: GuestRoom, { lit, mine, known }: NonNullable<Scene['field']>): void {
+  const { g, p, T } = r, wide = box.axisX + box.axisW, top = 44, foot = box.h - 12, left = 12, right = box.w - 12, cols = (SHORT.max - SHORT.min) / SHORT.step + 1, rows = (LONG.max - LONG.min) / LONG.step + 1, w = (right - left) / cols, h = (foot - top) / rows;
+  const x = (a: number): number => left + ((a - SHORT.min) / SHORT.step + 0.5) * w, y = (b: number): number => foot - ((b - LONG.min) / LONG.step + 0.5) * h;
+  g.save(); g.fillStyle = p.bg; g.fillRect(0, 0, wide, box.h + FOOT_H + 4); g.fillStyle = p.panel; g.fillRect(left, top, right - left, foot - top); g.strokeStyle = p.line; g.lineWidth = 1; g.strokeRect(left + 0.5, top + 0.5, right - left - 1, foot - top - 1); g.beginPath(); for (const a of [50, 100, 150]) { g.moveTo(Math.round(x(a)) + 0.5, top); g.lineTo(Math.round(x(a)) + 0.5, foot); } for (const b of [300, 400, 500, 600]) { g.moveTo(left, Math.round(y(b)) + 0.5); g.lineTo(right, Math.round(y(b)) + 0.5); } g.moveTo(box.axisX + 0.5, 0); g.lineTo(box.axisX + 0.5, box.h); g.stroke();
+  if (lit !== 'none') for (const q of T.field) { const x0 = Math.round(x(q.a) - w / 2), y0 = Math.round(y(q.b) - h / 2); g.globalAlpha = lit === 'fits' || q.next ? 0.9 : 0.22; g.fillStyle = ink(p, 'accent'); g.fillRect(x0, y0, Math.round(x(q.a) + w / 2) - x0, Math.round(y(q.b) + h / 2) - y0); } g.globalAlpha = 1;
+  g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const b of [200, 300, 400, 500, 600, 700]) g.fillText(String(b), box.axisX + 6, Math.max(8, Math.min(box.h - 6, y(b)))); g.textAlign = 'center'; for (const a of [50, 100, 150, 200]) g.fillText(String(a), x(a), box.h + FOOT_H / 2 + 0.5);
+  caption(r, t('long average, in days ↑'), 10, 16, { muted: true }); caption(r, t('short average, in days →'), box.w - 10, 30, { muted: true, align: 'right' });
+  for (const [pair, name, tone] of [...(known ? [[[111, 350], t('111 and 350 days'), 'plain'] as const] : []), ...(mine ? [[mine, t('yours: {a} and {b} days', { a: mine[0], b: mine[1] }), 'accent'] as const] : [])]) { ring(r, x(pair[0]), y(pair[1]), tone, 6); plate(r, name, x(pair[0]), y(pair[1]), { tone, off: 14, sides: ['down', 'right', 'left', 'up'], key: `pair ${name}`, tie: true }); } g.restore();
 }
