@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { compactBar } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
 import { HORIZON_SECTION, horizonInPlus } from '../plus/config.ts';
@@ -39,7 +39,7 @@ export function saidOf(f: HorizonFile, at: Pointed | null, late: boolean, now: n
     const inner = { low: say('p25'), high: say('p75') }, both = [{ text: slim ? t('inner range {low} to {high}', inner) : t('inner range {low} to {high}, middle {mid}', { ...inner, mid: say('p50') }), lit: at.band === 'narrow' }, ...(p.p10 ? [{ text: t('outer range {low} to {high}', { low: say('p10'), high: say('p90') }), lit: at.band === 'wide' }] : [])];
     return { named: true, words: [{ text: tn(at.n, '{n} day after the close of {day}', '{n} days after the close of {day}', { day }) }, ...(slim ? [both.find(w => w.lit) ?? both.at(-1)!] : both)] };
   }
-  return { named: true, words: [{ text: t('from the close of {day}', { day }), day: true }, ...[late ? t('late') : '', trust].filter(Boolean).map(text => ({ text }))] };
+  return { named: true, words: [{ text: t('from the close of {day}', { day }), day: true }, ...[late ? tc('late', 'a range') : '', trust].filter(Boolean).map(text => ({ text }))] };
 }
 /** A figure of the record on the picture, whole and where there is little room: never without what it aims at. */
 const inWords = (n: number, aim: number): { whole: [string, string]; short: [string, string] } => { const aims = t('aims at {n}', { n: Math.round(aim) }); return { whole: [t('{n} of 100 ended inside', { n: Math.round(n) }), aims], short: [t('{n} of 100', { n: Math.round(n) }), aims] }; };

@@ -1,4 +1,4 @@
-import { t, tn } from '../i18n.ts';
+import { t, tc, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -35,7 +35,7 @@ export class HorizonKey {
   turn(): void {
     const { view } = this, { state, file, on, late } = view, { face } = this.look(), locked = state === 'locked', b = this.button, key = `${state}|${on}|${late}|${file?.asOf}|${face}`; if (key === this.#drawn) return; this.#drawn = key;
     const p = file || locked ? fanPaths(file ?? EXAMPLE, W, H) : null; for (const [path, d] of [[this.#wide, p?.wide], [this.#narrow, p?.narrow], [this.#mid, p?.mid], [this.#now, p && file ? `M0 ${p.now}H${W}` : '']] as const) path.setAttribute('d', d ?? '');
-    const d = this.#dial, lit = on ? 'on' : 'off'; d.dataset.face = face; d.dataset.trust = file?.trust ?? ''; setHidden(this.#lock, !locked); setHidden(this.#read, locked); b.classList.toggle('locked', locked); this.#read.textContent = p && !locked ? late ? t('late') : tn(1, '{n} year', '{n} years') : state === 'loading' ? '···' : '–';
+    const d = this.#dial, lit = on ? 'on' : 'off'; d.dataset.face = face; d.dataset.trust = file?.trust ?? ''; setHidden(this.#lock, !locked); setHidden(this.#read, locked); b.classList.toggle('locked', locked); this.#read.textContent = p && !locked ? late ? tc('late', 'a range') : tn(1, '{n} year', '{n} years') : state === 'loading' ? '···' : '–';
     if (b.dataset.state !== lit) b.dataset.state = lit; b.setAttribute('aria-pressed', String(on)); if (state === 'loading') b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
     b.setAttribute('aria-label', locked ? `${t('Horizon')}, ${PLUS_NAME}` : t('Horizon')); const more = this.#moreWords(locked); this.more.className = locked ? 'help' : 'split-cfg'; this.more.setAttribute('aria-label', more); setTip(this.more, more); if (this.#under) this.#say();
   }
