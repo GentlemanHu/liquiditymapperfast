@@ -5,6 +5,7 @@ import { SKIRON_HOLDS, skironEdge, type SkironMap } from './files.ts';
 import { coinsText, shareText, skironAge, skironPast, skironSides, wholePercents, type SkironBar, type SkironSide } from './skiron-map.ts';
 import type { HourLanded } from './skiron-landed.ts';
 import { SKIRON } from './skiron-chart.ts';
+import { SKIRON_MARK } from './skiron-mark.ts';
 
 /**
  * What Skiron says in words: its line in the live legend, and the cards of a bar of the next hour's block and of a past hour's step. Every sentence
@@ -38,7 +39,7 @@ export function legendWords(s: SkironNow): LegendWords {
 /** The card of a bar of the block. */
 export function blockCard(m: SkironMap, spot: SkironSpot, s: { readonly now: number; readonly then: boolean }): InfoLine[] {
   const lines: InfoLine[] = [
-    { text: `${SKIRON} · ${s.then ? spanClock(m.t, m.t + SKIRON_HOLDS) : spanText(m)}`, bold: true },
+    { text: `${SKIRON} · ${s.then ? spanClock(m.t, m.t + SKIRON_HOLDS) : spanText(m)}`, bold: true, mark: SKIRON_MARK },
     { label: t('Price'), text: priceText(spot) },
     ...(['buy', 'sell'] as const).map((side): InfoLine => ({ label: sideName(side), text: shareText(spot[side]), color: INK[side] })),
     { text: t('Shares of the whole map, if liquidations happen before {time}.', { time: clock(m.t + SKIRON_HOLDS) }), color: 'muted', wrap: true, rule: true },
@@ -52,7 +53,7 @@ export function blockCard(m: SkironMap, spot: SkironSpot, s: { readonly now: num
  * buying and the hour's of what was bought by force, so the two are one measure; a sum the record does not hold whole is not given.
  */
 export function pastCard(m: SkironMap, spot: SkironSpot, landed: HourLanded, now: number): InfoLine[] {
-  const whole = skironSides(m), lines: InfoLine[] = [{ text: `${SKIRON} · ${spanClock(m.t, m.t + SKIRON_HOLDS, now)}`, bold: true }, { label: t('Price'), text: priceText(spot) }];
+  const whole = skironSides(m), lines: InfoLine[] = [{ text: `${SKIRON} · ${spanClock(m.t, m.t + SKIRON_HOLDS, now)}`, bold: true, mark: SKIRON_MARK }, { label: t('Price'), text: priceText(spot) }];
   const sums = landed.state === 'whole' ? landed.sums : null, none = !!sums && sums.all.buy + sums.all.sell <= 0;
   for (const side of ['buy', 'sell'] as const) {
     const map = t('Map {share}', { share: shareText(whole[side] > 0 ? spot[side] / whole[side] : 0) });
@@ -66,4 +67,4 @@ export function pastCard(m: SkironMap, spot: SkironSpot, landed: HourLanded, now
   return lines;
 }
 /** The card of an hour that has no map. */
-export const gapCard = (hour: number, now: number): InfoLine[] => [{ text: `${SKIRON} · ${spanClock(hour, hour + SKIRON_HOLDS, now)}`, bold: true }, { text: t('No map was saved for this hour.'), color: 'muted', wrap: true }];
+export const gapCard = (hour: number, now: number): InfoLine[] => [{ text: `${SKIRON} · ${spanClock(hour, hour + SKIRON_HOLDS, now)}`, bold: true, mark: SKIRON_MARK }, { text: t('No map was saved for this hour.'), color: 'muted', wrap: true }];

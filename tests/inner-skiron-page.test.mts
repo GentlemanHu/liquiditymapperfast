@@ -18,6 +18,7 @@ import { pauseReplay, startReplay, stopReplay, useClocks } from '../src/app/repl
 import { AVAILABLE_LAYERS, Store, initialState, type Layer } from '../src/app/store.ts';
 import { FakeElement, FakePage } from './fake-dom.mts';
 
+(globalThis as { Path2D?: unknown }).Path2D ??= class { /* its mark's lines: nothing is drawn */ };
 /** A page's style sheet is the bundler's: here it is an empty module. */
 const resolve: ResolveHook = async (name, context, next) => name.endsWith('.css') ? { url: 'data:text/javascript,', shortCircuit: true } : next(name, context);
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = ${resolve.toString()};`)}`);
@@ -26,7 +27,7 @@ const { startSkiron, readOn } = await import('../src/app/inner/skiron.ts');
 const HOUR = 3_600_000, DAY = 24 * HOUR, D0 = Date.UTC(2026, 11, 22), T = D0 + 14 * HOUR, KEPT = 'hlm-skiron-v1', AT = 'https://levels.example/v1/plus/btc/';
 const map = (t: number, steps = 49): Record<string, unknown> => { const mid = steps >> 1, sell = Array.from({ length: steps }, (_, k) => k < mid ? 10 + k : 0), buy = Array.from({ length: steps }, (_, k) => k > mid ? 30 : 0), past = [5, 0, 0, 5]; return { v: 1, t, mark: 50_000, first: 50_000 * Math.exp(-0.0025 * (mid + 0.4)), step: 0.0025, sell, buy, past, unit: [...sell, ...buy, ...past].reduce((a, b) => a + b, 0) }; };
 const settled = async (): Promise<void> => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
-const ctx = (): CanvasRenderingContext2D & { said: string[] } => { const said: string[] = [], none = (): void => { /* drawn */ }; return { said, canvas: { offsetLeft: 0, offsetTop: 0 }, font: '', measureText: (s: string) => ({ width: s.length * 5 }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }), save: none, restore: none, beginPath: none, rect: none, clip: none, fillRect: none, strokeRect: none, moveTo: none, lineTo: none, stroke: none, drawImage: none, translate: none, createPattern: () => null, createLinearGradient: () => ({ addColorStop: none }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: none, fillText: (s: string) => { said.push(s); } } as unknown as CanvasRenderingContext2D & { said: string[] }; };
+const ctx = (): CanvasRenderingContext2D & { said: string[] } => { const said: string[] = [], none = (): void => { /* drawn */ }; return { said, canvas: { offsetLeft: 0, offsetTop: 0 }, font: '', measureText: (s: string) => ({ width: s.length * 5 }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }), save: none, restore: none, beginPath: none, rect: none, clip: none, fillRect: none, strokeRect: none, moveTo: none, lineTo: none, stroke: none, drawImage: none, translate: none, scale: none, setLineDash: none, fill: none, createPattern: () => null, createLinearGradient: () => ({ addColorStop: none }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: none, fillText: (s: string) => { said.push(s); } } as unknown as CanvasRenderingContext2D & { said: string[] }; };
 
 /** The live chart as Skiron meets it, with a service, a clock and a pass of the test's. */
 async function onPage(run: (p: ReturnType<typeof parts>) => Promise<void>, o: { kept?: string; layer?: Layer; pass?: string | null } = {}): Promise<void> {
