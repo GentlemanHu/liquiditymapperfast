@@ -652,8 +652,8 @@ export class HeatPane {
   divergences: () => readonly Divergence[] = () => [];
   /** A script's colour for the candle starting at `t` (`$price.color = ...`), or '' for the candle's own (set by the Scripts pane). */
   candleColor: (t: number) => string = () => '';
-  /** The scripts placed on the map draw here, over the candles and the lines, in the map's price and time (set by the Scripts pane). */
-  scriptLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
+  /** The scripts placed on the map draw here, over the candles and the lines, in the map's price and time (set by the Scripts pane); `edge`: where tags and labels at its right end stop. */
+  scriptLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number, edge: number) => void) | null = null;
   /** The PnL positions' dots (positions/, set by the page under the tiers only): drawn first on the overlay, over the heatmap and under everything else, so the candles stay crisp in front. */
   positionsLayer: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
   /** What the Range panel lights of them, over everything drawn on the plot (none at rest). */
@@ -1085,7 +1085,7 @@ export class HeatPane {
   get #tpo(): TpoLayer { return this.#tpoLayer ??= new TpoLayer(this.hub, () => this.invalidate()); }
   /** What the TPO is given each frame. */
   #tpoFrame(state: AppState): TpoFrame {
-    return { state, view: this.view, pw: this.plotW, ph: this.plotH, now: pageNow(), replay: replaying(), peerIds: state.tpo.hollow && state.tpo.source === 'chart' ? flowIds(state, this.hub.flow.ids) : [], nameOf: w => this.#windowName(state, w) };
+    return { state, view: this.view, pw: this.plotW, ph: this.plotH, edge: this.#plotEnd(this.plotW), now: pageNow(), replay: replaying(), peerIds: state.tpo.hollow && state.tpo.source === 'chart' ? flowIds(state, this.hub.flow.ids) : [], nameOf: w => this.#windowName(state, w) };
   }
   /**
    * The small box last drawn for a finger's pinned crosshair that ends by saying a tap opens the map's menu (a touch screen's right click), where
@@ -2478,6 +2478,8 @@ export class HeatPane {
     for (const [a, b] of cover?.instruments[0]?.recovered ?? []) for (let t = Math.floor(a / 60_000) * 60_000; t < b; t += 60_000) { const hour = Math.floor(t / HOUR) * HOUR; minutes.set(hour, (minutes.get(hour) ?? 0) - 1); }
     return { from: bars.from ?? from, minutes };
   }
+  /** The liquidations of [from, to) the page's record keeps, every size: the largest `LIQUIDATIONS_PER_ANSWER` of them at most. */
+  async liquidationsOf(from: number, to: number): Promise<readonly Liquidation[]> { return await this.hub.source.liquidations?.(from, to) ?? []; }
 
   /**
    * One look of the Flow history's warm-up, while it does not show (size-history/warm.ts): once the page's own requests have drained and the
@@ -2659,7 +2661,7 @@ export class HeatPane {
     this.#valueTags = this.#paintValueLines(ctx, state, pw, ph);
     this.#keyTags = state.keyLevels.on ? paintKeyLevels(ctx, this.#keyLevelLines(state), v, pw, ph, p, state.keyLevels, pageNow(), this.#keyLevelContext(state).zone, this.#labels, this.#plotEnd(pw)) : [];
     this.#vwapTags = state.vwap.on ? paintVwap(ctx, this.#vwapLines(state), v, pw, ph, p, state.vwap, this.#labels, state.vwap.anchors[currentCoin().coin] ?? [], this.#plotEnd(pw)) : [];
-    this.scriptLayer?.(ctx, pw, ph);
+    this.scriptLayer?.(ctx, pw, ph, this.#plotEnd(pw));
     this.#drawTags = this.draw ? paintDrawings(ctx, this.draw, this.drawProjection(), p) : [];
     this.positionsOver?.(ctx, pw, ph);
     // Replay: nothing after its moment is shown (the heatmap under this canvas included), and a line marks it.
@@ -3369,13 +3371,13 @@ export class HeatPane {
   #tableToolsKey = '';
   #placeTableTools(): void {
     const box = this.#tableTools, d = this.#tableHand?.moved ? undefined : this.#tablesDrawn.find(x => x.id === this.#tableHover && x.movable);
-    const key = d ? `${d.id}|${Math.round(d.box.x)},${Math.round(d.box.y)},${Math.round(d.box.w)}|${d.cut}|${d.spot !== null}|${this.#left}|${this.plotW}` : '';
+    const key = d ? `${d.id}|${Math.round(d.box.x)},${Math.round(d.box.y)},${Math.round(d.box.w)}|${d.cut}|${d.spot !== null}|${this.#left}|${this.#tablePlot().w}` : '';
     if (key === this.#tableToolsKey) return;
     this.#tableToolsKey = key;
     setHidden(box, !d); if (!d) return;
     setHidden(box.querySelector<HTMLElement>('.table-whole')!, !d.cut); setHidden(box.querySelector<HTMLElement>('.table-back')!, d.spot === null);
     // Beside it, toward the side with room, touching it so the pointer never leaves the two on its way.
-    const w = box.offsetWidth, x = d.box.x + d.box.w + w <= this.plotW ? d.box.x + d.box.w : d.box.x - w;
+    const w = box.offsetWidth, x = d.box.x + d.box.w + w <= this.#tablePlot().w ? d.box.x + d.box.w : d.box.x - w;
     box.style.left = `${Math.round(this.overlay.offsetLeft + this.#left + x)}px`; box.style.top = `${Math.round(this.overlay.offsetTop + d.box.y)}px`;
   }
   /** Where each table stands now, in page pixels, for a check from outside (`__hlm`). */
@@ -3441,7 +3443,7 @@ export class HeatPane {
     const ink = textOn(color, 1, p);
     const pill = (at: number, yRaw: number): void => {
       if (yRaw < 8 || yRaw > ph - 8) return;
-      const text = fmtPrice(at), w = ctx.measureText(text).width + 10, x = pw - 2;
+      const text = fmtPrice(at), w = ctx.measureText(text).width + 10, x = this.#plotEnd(pw) - 2;
       ctx.globalAlpha = 0.92; ctx.fillStyle = color; ctx.fillRect(x - w, yRaw - 8, w, 16);
       ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.fillText(text, x - 5, yRaw + 0.5);
     };
@@ -6256,7 +6258,7 @@ export class HeatPane {
     }
     if (bands) {
       const last = shown.top[shown.top.length - 1], y = last ? last.top + last.height + 3 : this.#legendBox.bottom + BAND_GAP;
-      tag(bands, pw - 156, y, 150);
+      tag(bands, this.#plotEnd(pw) - 156, y, 150);
     }
     ctx.textAlign = 'left'; ctx.font = '11px ui-sans-serif, system-ui, sans-serif';
   }

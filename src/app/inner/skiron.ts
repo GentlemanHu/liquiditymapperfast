@@ -43,7 +43,7 @@ class Skiron implements SkironOnChart {
   constructor(private readonly env: InnerEnv) {
     const { feeds, heat, store } = env;
     this.#past = new SkironPast(feeds.maps);
-    this.#landed = new SkironLandings({ days: () => heat.liquidationDays, ids: () => heat.liquidationMarkets(store.state).join(','), cover: () => heat.liquidationsSince(), hours: (id, from, to) => heat.recordedMinutes(id, from, to) }, () => { heat.invalidateHover(); });
+    this.#landed = new SkironLandings({ days: () => heat.liquidationDays, ids: () => heat.liquidationMarkets(store.state).join(','), cover: () => heat.liquidationsSince(), hours: (id, from, to) => heat.recordedMinutes(id, from, to), orders: (from, to) => heat.liquidationsOf(from, to) }, () => { heat.invalidateHover(); });
     this.#toggle = createSkironToggle({ on: () => this.#on, always: () => store.state.layer === 'skiron', set: on => {
       this.#on = on; try { localStorage.setItem(KEPT, JSON.stringify({ on })); } catch { /* storage unavailable */ }
       this.#toggle.sync(); heat.invalidate();

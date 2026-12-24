@@ -13,6 +13,7 @@ import { newDrawing, type DrawKind, type Drawing } from '../src/app/draw/model.t
 import type { KeyLine } from '../src/app/keylevels/levels.ts';
 import { paintKeyLevels } from '../src/app/keylevels/paint.ts';
 import { LabelBoard } from '../src/app/labels.ts';
+import { paintPlot, type MarkBox } from '../src/app/script/paint.ts';
 import { paletteOf } from '../src/app/theme.ts';
 import { View } from '../src/app/view.ts';
 import { paintVwap } from '../src/app/vwap/paint.ts';
@@ -143,6 +144,17 @@ test('what names itself at the plot\'s right end stops before the block; where t
   const fixed = names.filter(n => !/^(Target|Stop|Short)/.test(n)); assert.deepEqual(fixed.filter(n => free[n]! > edge), fixed.filter(n => free[n]! !== beside[n]!), 'of the rest only what stood there gives way'); assert.ok(fixed.filter(n => free[n]! > edge).length >= 4); for (const n of names) assert.ok(beside[n]! <= edge, `${n} ends at ${beside[n]}`);
   // Where they stood before there was a block: at the plot's end, or at the line's own.
   const at = (price: string): number => free[names.find(n => n.startsWith(`PDH ${price}`))!]!; assert.deepEqual([at('50,500'), at('50,300'), at('50,100'), free.Mine], [pw - 6, pw - 6, Math.round(view.xOf(T - 4 * HOUR, pw)) - 6, pw - 6]);
+});
+
+test('a script\'s label at the newest candle stops before the block, one it draws ahead keeps its moment, and without a block both stand as they did', () => {
+  const pw = 1_000, edge = 920, at = (cx: number, end?: number): MarkBox => {
+    const s = surface(), told: MarkBox[] = [], ctx = Object.assign(s.ctx, { roundRect: () => { /* a plate */ }, fill: () => { /* filled */ } });
+    paintPlot({ ctx, x: t => t, barW: 10, tf: 10, time: Float64Array.from([cx - 5]), from: 0, to: 0, top: 0, height: 100, w: pw, color: '#888', up: '#0a0', down: '#a00', marks: b => { told.push(b); }, ...(end === undefined ? {} : { edge: end }) },
+      { kind: 'mark', title: '', style: { shape: 'label', position: 'above' }, fields: { value: Float64Array.from([50]) }, colors: null, texts: ['a label of some length'], tips: null }, { min: 0, max: 100, margins: { top: 0, bottom: 0 } });
+    assert.equal(told.length, 1); return told[0]!;
+  };
+  const free = at(910), beside = at(910, edge); assert.ok(Math.abs(free.x + free.w / 2 - 910) < 1e-9 && free.x + free.w > edge, 'over its candle where nothing stands beside it'); assert.ok(Math.abs(beside.x + beside.w - edge) < 1e-9); assert.equal(beside.w, free.w);
+  assert.deepEqual(at(950, edge), at(950), 'ahead of now: where the script put it'); assert.deepEqual(at(500, edge), at(500));
 });
 
 test('the pointer reads the bar under it, the gap below a bar included, and what lies past the map\'s ends', () => {
