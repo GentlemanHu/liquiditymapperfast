@@ -6,7 +6,7 @@ import { setTip } from '../tip.ts';
 import { t, tn } from '../i18n.ts';
 import { addTune } from '../pane-tune.ts';
 import { PaneHead, byDefault, leverOf, rowOf, type Answer, type Reading, type Row } from '../pane-head.ts';
-import { oiMarketsText, tableReading, takersLead, whoAnswer, whoReading, whoWidest, toneOf } from '../pane-answers.ts';
+import { oiMarketsText, tableReading, takersLead, takersWidest, whoAnswer, whoReading, whoWidest, toneOf } from '../pane-answers.ts';
 import { isPhone } from '../device.ts';
 import { clock, usd } from '../format.ts';
 import { inCoins, signedAmount, signedFigure, unitFloor, unitName } from '../units.ts';
@@ -160,17 +160,17 @@ export class DeltaPane extends TimePane {
       slot: { label: t('Show'), options: () => [{ value: 'candles', label: 'CVD' }, { value: 'bars', label: t('Delta') }, { value: 'nlns', label: 'NL/NS' }], value: () => d().style, set: v => patch({ style: v === 'bars' || v === 'nlns' ? v : 'candles' }) },
       rows: (): (Row | null)[] => d().style === 'nlns'
         ? [{ kind: 'key', label: t('Markets'), text: oiMarketsText(this.store.state.oiMarkets), press: () => markets.click(), more: true },
-          rowOf(list(t('As')), t('As'), d0.nlns), d().nlns === 'split' ? rowOf(list(t('CVD from')), t('Sums from'), d0.reset) : null]
+          rowOf(list(t('As')), t('As'), d0.nlns), d().nlns === 'split' ? rowOf(list(t('CVD from')), t('CVD from'), d0.reset) : null]
         : [rowOf(list(t('CVD from')), t('CVD from'), d0.reset), leverOf(check, t('Divergences'), d0.divergence), d().divergence ? rowOf(list(t('Swing')), t('Swing'), String(d0.pivot)) : null, leverOf(this.#tableBox, t('Table'), byDefault().deltaTable)],
       reading: () => this.#reading?.() ?? null,
-      widest: () => d().style === 'nlns' ? whoWidest() : [t('Buyers {size}', { size: '+1.29K' }), t('Sellers {size}', { size: '−1.29K' }), t('About even')],
+      widest: () => d().style === 'nlns' ? whoWidest() : takersWidest('+1.29K'),
     });
     this.#sync.push(() => this.#phone.sync());
   }
   /** What the row says, and what opens behind it; nothing drawn: a dash, and nothing to open. */
   #say(answer: Answer | null, reading: (() => Reading) | null): void {
     if (!isPhone()) return;
-    this.#reading = reading; this.#phone.say(answer ?? { lead: { text: '–', tone: 'muted' }, opens: false });
+    this.#reading = reading; if (answer) this.#phone.say(answer); else this.#phone.nothing();
   }
 
   /** Reflect the settings in the header's controls and draw again. */
@@ -358,7 +358,7 @@ export class DeltaPane extends TimePane {
     this.reads(shown.t, shown.t + tf);
     if (hover && this.pointer) this.#lines = nlnsCardLines(shown, state.timeframe, coin, market, count);
     const byPriced = visible.some(c => c.byPrice), open = shown.oiStart > 0 ? shown.oiStart + shown.dOi : null, when = clock(shown.t, true), read = shown;
-    this.#say({ ...whoAnswer(shown, shown.dOi, open), scope: `${aggregated ? t('{n} venues', { n: count }) : market} · ${coin}`, at: hover && shown !== newest ? when : null },
+    this.#say({ ...whoAnswer(shown, shown.dOi, open), scope: `${aggregated ? tn(count, '{n} venue', '{n} venues') : market} · ${coin}`, at: hover && shown !== newest ? when : null },
       () => whoReading(read, read.dOi, open, when, [...(split ? [`${t('Longs')} ${coinText(read.cumLongs, '')}, ${t('Shorts')} ${coinText(read.cumShorts, '')} ${t('since the start')}`] : []), ...(byPriced ? [t('Where a market\'s flow is not recorded, the way the price went decides.')] : [])]));
     const tone = (x: number): string => x > 0 ? 'bid' : x < 0 ? 'ask' : '';
     const byPrice = byPriced ? ` · ${t('side by price where no flow is recorded')}` : '';

@@ -63,7 +63,7 @@ export type Row =
   | { kind: 'choice'; label: string; tip?: string; options: readonly Choice[]; value: string; set(value: string): void; base?: string }
   | { kind: 'list'; label: string; tip?: string; select: HTMLSelectElement; base?: string }
   | { kind: 'lever'; label: string; tip?: string; on: boolean; set(on: boolean): void; base?: boolean }
-  | { kind: 'fader'; label: string; tip?: string; min: number; max: number; step: number; value: number; say(value: number): string; set(value: number): void; base?: number }
+  | { kind: 'fader'; label: string; tip?: string; min: number; max: number; step: number; value: number; say(value: number): string; /** As it moves. */ set(value: number): void; /** Let go of, where that is what writes it. */ done?(value: number): void; base?: number }
   | { kind: 'key'; label: string; tip?: string; text: string; press(anchor: HTMLElement): void; /** Opens a list or a panel (it wears the arrow). */ more?: boolean }
   /** Any of these: keys that are lit in their line's colour. */
   | { kind: 'any'; label: string; tip?: string; keys: readonly { id: string; label: string; color?: string; on: boolean; tip?: string }[]; toggle(id: string): void; reset?: () => void }
@@ -77,7 +77,7 @@ export interface HeadSpec {
   slot?: Slot;
   /** The settings' rows for what is chosen now, in order: what is counted, how it is drawn, the extras. */
   rows(): readonly (Row | null)[];
-  help: HelpId;
+  help: HelpId | (() => HelpId);
   /** The figures behind the answer. A pane without them has no reading: its answer is a line, not a key. */
   reading?(): Reading | null;
   /** The longest answers this pane gives, so that the slot is as wide as it can be beside every one of them. */
@@ -88,10 +88,12 @@ export interface HeadSpec {
   opened?(open: boolean): void;
 }
 
+const helpOf = (spec: HeadSpec): HelpId => typeof spec.help === 'function' ? spec.help() : spec.help;
+
 /* ---- how the row fits ---------------------------------------------------------------------------------------------------------------- */
 
 /** The slot's least key, a finger's; the gaps and keys beside it are the stylesheet's (pane-head.css). */
-export const KEY = 40, GAP = 8, EDGE = 10;
+export const KEY = 40, GAP = 8, EDGE = 10, ROW = 44;
 const PAD_FULL = 12, PAD_TIGHT = 6, ARROW = 18;
 export const LEAD_SIZES = [16, 15, 14] as const;
 export interface RowFit { form: 'full' | 'tight' | 'list'; /** Each key's width, or the one list key's. */ cols: number[]; lead: number }
@@ -272,13 +274,13 @@ class Drawer {
   constructor(readonly head: PaneHead, readonly kind: DrawerKind, private readonly opener: HTMLElement, from: { help?: boolean } = {}) {
     const name = head.spec.name;
     const x = el('button', { type: 'button', class: 'sheet-x ph-x', ariaLabel: t('Close'), onclick: () => this.close() });
-    this.#help = questionButton(HELP[head.spec.help].title);
+    this.#help = questionButton(HELP[helpOf(head.spec)].title);
     this.#help.onclick = () => { if (this.kind === 'help') head.open('settings'); else head.open(head.spec.reading ? 'reading' : 'help', { help: true }); };
     this.#reset.onclick = () => { for (const row of changedRows(head.spec.rows())) reset(row); this.later(); };
     this.root = el('div', { class: 'sheet in ph-drawer', role: 'dialog', tabIndex: -1, ariaLabel: kind === 'settings' ? `${name}: ${t('Settings')}` : name },
       el('div', { class: 'ph-top' }, el('h3', { textContent: name }), this.#when, this.#reset, ...(kind === 'reading' ? [] : [this.#help]), x), this.#body);
     this.root.dataset.kind = kind;
-    if (kind === 'help') { this.#help.classList.add('open'); const box = el('div', { class: 'ph-help' }); explain(box, HELP[head.spec.help]); this.#body.append(box); }
+    if (kind === 'help') { this.#help.classList.add('open'); const box = el('div', { class: 'ph-help' }); explain(box, HELP[helpOf(head.spec)]); this.#body.append(box); }
     if (kind === 'reading') this.#body.append(el('div', { class: 'ph-figures' }), this.#howTo(from.help === true));
     document.body.append(this.#veil, this.root);
     this.place(); this.sync();
@@ -295,7 +297,7 @@ class Drawer {
   /** "How to read this": the page's own explanation, under the figures; folded, so the figures are what is seen first. */
   #howTo(open: boolean): HTMLElement {
     const text = el('div', { class: 'ph-help', hidden: !open }), key = el('button', { type: 'button', class: 'ph-how', ariaExpanded: String(open) }, el('span', { textContent: t('How to read this') }), ARROW_MARK());
-    explain(text, HELP[this.head.spec.help]);
+    explain(text, HELP[helpOf(this.head.spec)]);
     key.onclick = () => { const on = text.hidden; text.hidden = !on; key.ariaExpanded = String(on); if (on) key.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
     return el('div', { class: 'ph-more' }, key, text);
   }
@@ -319,8 +321,8 @@ class Drawer {
     Object.assign(v, { left: `${main.left}px`, width: `${main.width}px`, top: `${main.top}px`, height: `${over}px` });
   }
 
-  /** Read the pane again once its settings and its drawing have settled. */
-  later(): void { if (!this.#frame) this.#frame = requestAnimationFrame(() => { this.#frame = 0; if (drawer === this) this.sync(); }); }
+  /** Read the pane again once its settings and its drawing have settled (the head reads them, and this with it). */
+  later(): void { if (!this.#frame) this.#frame = requestAnimationFrame(() => { this.#frame = 0; if (drawer === this) this.head.sync(); }); }
   sync(): void { if (this.kind === 'settings') this.#settings(); else if (this.kind === 'reading') this.#figures(); }
 
   #settings(): void {
@@ -351,7 +353,8 @@ class Drawer {
       slot.sync(first.options, first.value); root.append(slot.root);
       const room = this.root.clientWidth - 2 * EDGE - 12 - widthOf(first.label, 14, 400, face);
       // The label is this row's answer: keys of one width where there is room for them, tighter ones, then one key with a list.
-      const fit = fitRow(room, slot.labels.map(l => widthOf(l, 13, 600, face)), 0); slot.shape(fit.form, fit.cols); slot.ink();
+      // More than three never stand side by side: a row of the settings is one line.
+      const fit = fitRow(first.options.length > 3 ? 0 : room, slot.labels.map(l => widthOf(l, 13, 600, face)), 0); slot.shape(fit.form, fit.cols); slot.ink();
       return { root, sync: r => { row = r as typeof first; slot.sync(row.options, row.value); } };
     }
     if (first.kind === 'list' || first.kind === 'key') {
@@ -367,7 +370,8 @@ class Drawer {
     }
     if (first.kind === 'fader') {
       let row = first; const range = el('input', { type: 'range', min: String(first.min), max: String(first.max), step: String(first.step), ariaLabel: first.label }), value = el('output', { class: 'ph-value' });
-      range.oninput = () => { row.set(Number(range.value)); write(value, row.say(Number(range.value))); changed(); };
+      range.oninput = () => { row.set(Number(range.value)); write(value, row.say(Number(range.value))); };
+      range.onchange = () => { row.done?.(Number(range.value)); changed(); };
       root.append(el('span', { class: 'ph-fader' }, range, value));
       return { root, sync: r => { row = r as typeof first; if (Number(range.value) !== row.value) range.value = String(row.value); write(value, row.say(row.value)); } };
     }
@@ -429,7 +433,7 @@ function reset(row: Row): void {
   if (row.kind === 'choice' && row.base !== undefined) row.set(row.base);
   else if (row.kind === 'list' && row.base !== undefined) choose(row.select, row.base);
   else if (row.kind === 'lever' && row.base !== undefined) row.set(row.base);
-  else if (row.kind === 'fader' && row.base !== undefined) row.set(row.base);
+  else if (row.kind === 'fader' && row.base !== undefined) { row.set(row.base); row.done?.(row.base); }
   else if (row.kind === 'any') row.reset?.();
 }
 
@@ -483,9 +487,9 @@ export class PaneHead {
   sync(): void {
     if (!isPhone()) return;
     const slot = this.spec.slot;
-    if (slot && this.#slot?.sync(slot.options(), slot.value())) this.#fit();
+    if (slot && this.#slot) { const options = slot.options(); setHidden(this.#slot.root, options.length < 2); if (this.#slot.sync(options, slot.value())) this.#fit(); }
     this.settings.classList.toggle('changed', changedRows(this.spec.rows()).length > 0);
-    if (drawer?.head === this) drawer.later();
+    if (drawer?.head === this) drawer.sync();
   }
 
   /** What the pane reads now (at every drawing): written where it changed. */
@@ -494,6 +498,9 @@ export class PaneHead {
     this.#said = answer; this.#paint(false); this.plate();
     if (drawer?.head === this && drawer.kind === 'reading') drawer.later();
   }
+
+  /** Nothing is drawn, or nothing was recorded at the time read (`at`): a dash, and no figures to open. */
+  nothing(at: string | null = null): void { this.say({ lead: { text: '–', tone: 'muted' }, opens: false, at }); }
 
   /** The plate's words, where this pane's tab is the one open. */
   plate(): void {
@@ -526,7 +533,7 @@ export class PaneHead {
     if (!this.#width) return;
     const others = (this.spec.key && !this.spec.key.hidden ? KEY + GAP : 0) + KEY + GAP, free = this.#width - others;
     this.#leadSize = 16;
-    if (this.#slot) {
+    if (this.#slot && !this.#slot.root.hidden) {
       const longest = Math.max(0, ...(this.spec.widest?.() ?? []).map(w => widthOf(w, 16, 700, this.face))) + (this.spec.reading ? 14 : 0);
       const fit = fitRow(free - GAP, this.#slot.labels.map(l => widthOf(l, 13, 600, this.face)), longest);
       this.#slot.shape(fit.form, fit.cols); this.#leadSize = fit.lead; this.#room = free - GAP - fit.cols.reduce((a, b) => a + b, 0);

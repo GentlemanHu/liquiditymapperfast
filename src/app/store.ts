@@ -309,6 +309,8 @@ export interface AppState {
   ladderLength: LadderLength;
   /** What a phone's Flow tab shows: the flow by exchange (the default), by order size or by trader (`PhoneFlow`, its three keys in the tab's header); kept in this browser, never in a layout. */
   phoneFlow: PhoneFlow;
+  /** What a phone's Stats tab shows: the statistics chosen (`barStats`, the default), or the ones of the order flow, or all of them, which leave that choice as it is (panes/bar-stats.ts `statsShown`); kept in this browser, never in a layout. */
+  phoneStats: PhoneStats;
   /**
    * The take profits' lane by the newest candle also where the liquidation column draws their curve (Levels control; Karl, 2026-11-30: the
    * curve over the profiles by default, the lane off); off by default, kept in this browser, never in a layout.
@@ -380,6 +382,9 @@ export const readCellDetails = (saved: unknown): CellDetails => saved === 'off' 
  */
 export type PhoneFlow = 'flow' | 'sizes' | 'traders';
 export const readPhoneFlow = (saved: unknown): PhoneFlow => saved === 'sizes' || saved === 'traders' ? saved : 'flow';
+/** A phone's Stats tab's view: the statistics chosen, the order flow's, or all. A view of its own, so that a look at all of them never costs the list somebody put together. */
+export type PhoneStats = 'mine' | 'flow' | 'all';
+export const readPhoneStats = (saved: unknown): PhoneStats => saved === 'flow' || saved === 'all' ? saved : 'mine';
 
 /**
  * The page's units from a page save (units.ts): as saved, and coins where the save holds none (a first visit, or a save from before the page
@@ -391,7 +396,7 @@ export function savedUnits(saved: Partial<AppState>): Units {
   return Object.hasOwn(saved, 'units') ? readUnits(saved.units) : 'coin';
 }
 
-const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', 'takesLane', 'levelsPicked', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'wavesKept', 'waveStrength', 'glass', 'hand', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
+const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', 'phoneStats', 'takesLane', 'levelsPicked', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'wavesKept', 'waveStrength', 'glass', 'hand', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
 /**
  * The saved settings: the saved keys only, from an object (a backup can bring any text here, backup.ts). The keys spread into the state as
  * they are, without a reader of their own below, are checked for their type here; every other one is read field by field further on.
@@ -630,7 +635,7 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   const state: AppState = {
     connected: false, status: t('connecting'), markets: [], marketId: '', seriesInstrument: '', mark: { price: 0, asOf: 0 }, levels: null, bookGone: {},
     layers: {}, candles: [], oi: [], oiInstrument: '', oiParts: [], oiPrice: 0, oiReading: false, oiFine: [], sounds: { ...DEFAULT_SOUNDS }, soundState: 'locked', lastSound: 0, vwapAnchoring: false, anchorMove: null, anchorPreview: null, profileAnchoring: false, heatmapSource: 'aggregated', disabledVenues: [],
-    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, look: { ...DEFAULT_LOOK }, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', wavesKept: false, morePane: null, phoneTapeTab: false, ladderLength: 'distance', waveStrength: WAVE_STRENGTH_DEFAULT, glass: { ...GLASS_DEFAULTS }, hand: { ...HAND_DEFAULTS }, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', takesLane: false, levelsPicked: false, cellDetails: 'menu', liqLooks: [], scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'coin', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
+    ladderVenue: '', ladderVenues: [], replay: null, draw: readDrawSettings(undefined), theme: DEFAULT_THEME, look: { ...DEFAULT_LOOK }, themePicked: false, themeSlots: { light: DEFAULT_THEME, dark: PHONE_DARK_THEME }, defaultsRev: DEFAULTS_REV, material: 'solid', wavesKept: false, morePane: null, phoneTapeTab: false, ladderLength: 'distance', waveStrength: WAVE_STRENGTH_DEFAULT, glass: { ...GLASS_DEFAULTS }, hand: { ...HAND_DEFAULTS }, followLive: true, keepAwake: false, tabPrice: true, tabIcon: true, phoneHistory: 'auto', phoneTape: 'list', phoneFlow: 'flow', phoneStats: 'mine', takesLane: false, levelsPicked: false, cellDetails: 'menu', liqLooks: [], scriptBars: readScriptBars(undefined, false), barCollapsed: false, timeZone: 'local', units: 'coin', hover: null, bookHover: null, depthHover: null, range: null, rangeTool: false,
     ...saved, ...readSettings(saved),
   };
   // A save's measure strip was read into the profile along the top (`readSettings`): it is no setting of its own any more.
@@ -708,6 +713,8 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   state.phoneTapeTab = saved.phoneTapeTab === true;
   state.ladderLength = readLadderLength(saved.ladderLength);
   state.phoneFlow = readPhoneFlow(saved.phoneFlow);
+  // New on 2026-12-24: a save from before holds none, and shows the statistics it chose, as it did.
+  state.phoneStats = readPhoneStats(saved.phoneStats);
   // New on 2026-11-30, off: a save from before holds none, so no revision of the defaults is needed.
   state.takesLane = saved.takesLane === true;
   // New on 2026-12-23: in a save from before it other groups than a first visit's were chosen; everyone's cannot be told from that default.

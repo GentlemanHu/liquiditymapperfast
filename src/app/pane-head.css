@@ -39,8 +39,16 @@ html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head.ph-row > .ph-key
 .ph-dot { position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--ui); display: none; }
 .ph-settings.changed > .ph-dot { display: block; }
 
+/* The Depth pane's lens: over the plot on a desktop, a key of the row here, its glass filled while it is on. */
+html[data-layout^="phone"] .pane.phoned > .depth-lens { display: none; }
+.ph-lens svg { width: 20px; height: 20px; overflow: visible; }
+.ph-lens :is(.lens-ring, .lens-handle) { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ph-lens .lens-glass { fill: transparent; } .ph-lens.on .lens-glass { fill: color-mix(in srgb, currentColor 30%, transparent); }
+.ph-lens .lens-glint { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; opacity: 0; } .ph-lens.on .lens-glint { opacity: .9; }
+
 /* ---- one of two or three ------------------------------------------------------------------------------------------------------------------- */
 :is(.ph-row, .ph-drawer) .ph-slot { position: relative; flex: none; display: flex; box-sizing: border-box; height: 40px; border-radius: var(--radius); background: var(--well, var(--bg)); }
+:is(.ph-row, .ph-drawer) .ph-slot[hidden] { display: none; }
 :is(.ph-row, .ph-drawer) .ph-slot::after { content: ""; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--edge, var(--line)) 70%, var(--line)); border-radius: inherit; pointer-events: none; }
 html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot > button.ph-cap { position: absolute; left: 3px; top: 3px; box-sizing: border-box; width: calc(var(--wide, 40px) - 6px); height: 34px; min-height: 0; margin: 0; padding: 0; border-radius: max(0px, calc(var(--radius) - 2px)); transform: translateX(var(--at, 0px)); transition: transform .2s cubic-bezier(.3, .9, .25, 1), width .2s cubic-bezier(.3, .9, .25, 1); pointer-events: none; }
 html[data-layout^="phone"] :is(.ph-row, .ph-drawer) .ph-slot.still > button.ph-cap { transition: none; }

@@ -3,7 +3,7 @@ import { setTip } from '../tip.ts';
 import { helpButton } from '../help.ts';
 import { TIMEFRAMES, type DepthAnswer, type Hub } from '../hub.ts';
 import { DEPTH_DEFAULT, LENS_KINDS, LENS_MAX, LIQ_DEFAULT, bandEditText, bandText, bandsOf, parseBands, presetMenu, presetReadable, type DepthPreset, type DepthSettings, type LensKind } from '../depth-settings.ts';
-import { DEFAULT_BAR_STATS, type Store, type AppState, type OiBar, type CandleRow } from '../store.ts';
+import { DEFAULT_BAR_STATS, readPhoneStats, type Store, type AppState, type OiBar, type CandleRow } from '../store.ts';
 import { chainedOi, heldOiAt, oiChangeByTime, oiDeltas, oiPartsUntil, oiSumOf, oiUsdChangeByTime, oiVenuesAt, type OiPart, type OiVenue } from '../oi-change.ts';
 import { anomalies, type Anomalies, type HighlightOptions } from '../anomaly.ts';
 import { venueLabel } from '../venues.ts';
@@ -14,7 +14,7 @@ import { ASKS, BIDS, DepthBars, fitsBars, neededBars, pixelFlags, sideFlags } fr
 import type { View } from '../view.ts';
 import { clock, price as fmtPrice, usd } from '../format.ts';
 import { gutter, leftGutter, scaleText, scaleW, timeTicks, AXIS_W, SLIM, type HeatPane } from './heat-pane.ts';
-import { BAR_STATS, GROUP_SHORT, GROUP_TITLES, HEAD_H, PRESETS, coverageOf, csvCell, csvHead, statTitle, dayStartOf, deviation, enabledStats, liquidationBuckets, pinnedLines, pinsAfterClick, readsRows, coinRunOf, rowScale, statCellLines, statDef, strength, tableBands, viewCellLines, type StatCell, type StatDef, type StatGroup, type StatInput, type StatTone, type TableBand, type ViewCell } from './bar-stats.ts';
+import { BAR_STATS, GROUP_SHORT, GROUP_TITLES, HEAD_H, PRESETS, coverageOf, csvCell, csvHead, statTitle, dayStartOf, deviation, enabledStats, liquidationBuckets, pinnedLines, pinsAfterClick, readsRows, coinRunOf, rowScale, statCellLines, statDef, statsShown, strength, tableBands, viewCellLines, type StatCell, type StatDef, type StatGroup, type StatInput, type StatTone, type TableBand, type ViewCell } from './bar-stats.ts';
 import { resolveZone } from '../traded/settings.ts';
 import { resetKeys } from '../delta/candles.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
@@ -41,6 +41,8 @@ import { el, setHidden } from '../dom.ts';
 import { addTune, settingsIcon, type Tune } from '../pane-tune.ts';
 import { PaneTable, headed, ratioCell, ratioFigure, sideRatio, tableInk, tableLines, tableRowCap, type TableCell, type TablePlace, type TableRoom } from './pane-table.ts';
 import { isPhone } from '../device.ts';
+import { PaneHead, ROW, byDefault, leverOf, rowOf, type Reading, type Row } from '../pane-head.ts';
+import { depthAnswer, depthWidest, tableReading, takersTimes, takersWidest, whoAnswer, whoReading, whoWidest } from '../pane-answers.ts';
 import { filledColumns, gapText, liqGaps, paintGaps, type LiqGap } from './depth-gaps.ts';
 import { BandLayer, LitPainter, bandUnder, depthLook, paneLit, type LitBand } from './depth-look.ts';
 import { depthZoneOn, ringOf, stripeRing, zoneAfter, type DepthZone } from '../depth-zone.ts';
@@ -56,7 +58,7 @@ import { GestureRecognizer, bindTouch, type GestureHandlers, type Pt } from '../
 import { panelSwitchRow, panelSwitchOn, panelSwitchTip, setPanelSwitch } from '../sound/panel.ts';
 import { t, tn } from '../i18n.ts';
 import { currentCoin, scaledUsd, unscaledUsd } from '../coin.ts';
-import { inCoins, unitFloor, unitName, units as pageUnits } from '../units.ts';
+import { figure, inCoins, signedFigure, unitFloor, unitName, units as pageUnits } from '../units.ts';
 import { fetchOiHistory, webGet } from '../../shared/history.ts';
 import { aggregateOi } from '../../shared/series.ts';
 import { BAR_CUT_H, BAR_CUT_PX, barScale, cutGap } from '../bar-scale.ts';
@@ -296,7 +298,7 @@ export abstract class TimePane {
         if (this.#range?.armed && p.x <= this.plotW) { this.#touchSelect = { start: p, at: p }; this.#range.begin({ t: this.#timeAt(p.x), p: null }, this.#source); return; }
         this.#time?.panStart?.(p);
       },
-      pan: (d, p, v) => { if (this.#touchSelect) { this.#touchSelect.at = p; this.#range?.move({ t: this.#timeAt(p.x), p: null }); return; } this.#time?.pan?.(d, p, v); },
+      pan: (d, p, v) => { this.dragged(d.y); if (this.#touchSelect) { this.#touchSelect.at = p; this.#range?.move({ t: this.#timeAt(p.x), p: null }); return; } this.#time?.pan?.(d, p, v); },
       panEnd: v => {
         const touch = this.#touchSelect;
         if (touch) { this.#touchSelect = null; if (v === null) this.#range?.cancel(); else this.#range?.end({ t: this.#timeAt(touch.at.x), p: null }, Math.abs(touch.at.x - touch.start.x) < DRAG_MIN_PX); return; }
@@ -354,6 +356,8 @@ export abstract class TimePane {
   protected ownsPress(_x: number): boolean { return false; }
   /** Whether a tap at `p` (plot coordinates) is the pane's own (a row of its table), rather than one that pins the readout. */
   protected claimTap(_p: Pt): boolean { return false; }
+  /** A finger dragged across the pane went `dy` px down: what is taller than the pane follows it (a phone's Bar stats). */
+  protected dragged(_dy: number): void {}
   /** A finger's pin was set, moved or let go of: what a tap held for the pane itself goes with it (the Depth pane's row, pane-table.ts `holdTap`). */
   protected pinChanged(): void {}
   /** Header element, the grip target for drag-reordering. */
@@ -569,6 +573,8 @@ function lensIcon(): SVGSVGElement {
 const depthHistory = sharedLiqHistory;
 const depthHistoryChanged = liqHistoryChanged;
 
+/** The levels are read about every half an hour: past two of those a phone's plate says how old they are. */
+const LEVELS_OLD_MIN = 60;
 export class DepthPane extends TimePane {
   #series: { t0: number; t1: number; w: number; radii: readonly number[]; answer: DepthAnswer; ids?: readonly string[]; answeredAt?: number } | null = null;
   /** How far the liquidation history's buckets reach (a fraction of the price), once its index is read: bands past it are not drawn. */
@@ -679,6 +685,9 @@ export class DepthPane extends TimePane {
   /** What a copy lets go of when it is taken off the page (`destroy`): the membership's listener and the header's fold. */
   #offPlus: () => void = () => {};
   #tune: Tune | null = null;
+  /** Its row, plate and drawer on a phone (pane-head.ts), which shows the first Depth pane alone; and the figures behind what the row says. */
+  #phone: PaneHead | null = null;
+  #reading: (() => Reading) | null = null;
   readonly #onHistory = (): void => this.invalidate();
   constructor(host: HTMLElement, store: Store, view: View, private hub: Hub, setup: DepthSetup = firstDepthSetup(store)) {
     super(host, store, view, 'depth', setup.id);
@@ -753,7 +762,7 @@ export class DepthPane extends TimePane {
     this.head.append(source, this.#levelsButton, this.#venues.root, group, scale, bell, table);
     this.root.append(this.#lensRoot);
     this.syncSound(); this.#sync(); this.#placeLens();
-    // On a phone the source stays in the row and the rest waits behind the key (pane-tune.ts); on a desktop the venues fold last.
+    if (setup.first) this.#phone = this.#phoneHead(name);
     this.#tune = addTune(this.head, [this.#venues.root, group, scale, bell, table], name, { fold: true });
     this.#lock.onclick = () => { togglePlus(this.#lock); };
     this.#armDay();
@@ -761,6 +770,34 @@ export class DepthPane extends TimePane {
     // A pass that comes or goes opens or closes the older days: the series is built again from what may now be read.
     this.#offPlus = plus().subscribe(() => { this.#history.accessChanged(); this.#liq = null; this.invalidate(); this.rangeStale(); });
   }
+  /** On a phone: the source is the row's slot, the lens a key beside it, and the settings are those of the source shown. */
+  #phoneHead(name: string): PaneHead {
+    const lens = el('button', { type: 'button', class: 'ph-lens', ariaLabel: t('Lens'), onclick: () => this.#set({ lens: !this.#settings().lens }) }, lensIcon());
+    setTip(lens, t('Lens: the bands near the price drawn larger than the far ones, so a thin inner band has room. The table keeps the money.'));
+    this.#lensKey = lens;
+    const liq = (): boolean => this.setup.source() === 'liq';
+    return new PaneHead(this.root, this.head, {
+      name, tab: 'depth', help: 'depthPane', key: lens,
+      ...(liqLevelsUrl() ? { slot: { label: t('Source'), options: () => [{ value: 'book', label: t('Book') }, { value: 'liq', label: t('Liq') }], value: () => liq() ? 'liq' : 'book', set: (v: string) => this.setup.setSource(v === 'liq' ? 'liq' : 'book') } } : {}),
+      rows: (): (Row | null)[] => {
+        const s = this.#settings(), d = liq() ? LIQ_DEFAULT : DEPTH_DEFAULT;
+        return [
+          ...(liq() ? [{ kind: 'key', label: t('Levels'), text: this.#levelsButton.textContent ?? '', press: () => this.#levelsButton.click(), more: true } satisfies Row] : this.#venues.rows()),
+          rowOf(this.#preset, t('Bands'), d.preset),
+          s.preset === 'custom' ? { kind: 'key', label: t('Your bands'), text: t('Edit…'), press: () => this.#openEdit(), more: true } : null,
+          rowOf(this.#scale, t('Scale'), d.scale),
+          s.lens ? rowOf(this.#lensKind, t('Lens'), d.lensKind, 0) : null,
+          s.lens ? { kind: 'fader', label: t('Lens strength'), min: 0, max: LENS_MAX, step: 0.05, value: this.#lensLive ?? s.lensStrength, say: v => v.toFixed(2), base: d.lensStrength,
+            set: v => { this.#lensLive = v; this.invalidate(); }, done: v => this.#set({ lensStrength: v }) } : null,
+          liq() ? null : leverOf(this.#bell, t('Sound')),
+          leverOf(this.#tableBox, t('Table'), d.table),
+        ];
+      },
+      reading: () => this.#reading?.() ?? null,
+      widest: () => depthWidest(liq() && curveOf(this.setup.view()) !== 'takes'),
+    });
+  }
+  #lensKey: HTMLButtonElement | null = null;
   /** Its name: "Depth", or a copy's "Depth 2". */
   get title(): string { return depthName(this.setup.n); }
   /**
@@ -797,7 +834,7 @@ export class DepthPane extends TimePane {
     }
     if (lock.hidden) lock.hidden = false;
     const w = lock.offsetWidth, x = Math.max(4, Math.min(this.plotW - w - 4, at - w - 8));
-    const left = `${Math.round(leftGutter(this.store.state) + x)}px`, top = `${this.head.offsetHeight + 6 + this.#lensRoot.offsetHeight + 4}px`;
+    const left = `${Math.round(leftGutter(this.store.state) + x)}px`, top = `${this.#headHeight() + 6 + this.#lensRoot.offsetHeight + 4}px`;
     if (lock.style.left !== left) lock.style.left = left;
     if (lock.style.top !== top) lock.style.top = top;
   }
@@ -808,7 +845,7 @@ export class DepthPane extends TimePane {
   /** The settings changed (here, a layout, another tab): the header shows them; only other bands are asked for (they are part of the request's key). */
   settingsChanged(): void { this.#sync(); this.invalidate(); this.rangeStale(); }
   /** Show the depth sound's switch as the settings have it (it is also in the Sounds panel). */
-  syncSound(): void { this.#bell.checked = panelSwitchOn(this.store, 'depthPane'); }
+  syncSound(): void { this.#bell.checked = panelSwitchOn(this.store, 'depthPane'); this.#phone?.sync(); }
   /** The bands of the source shown. */
   #settings(): DepthSettings { return this.setup.bands(this.setup.source()); }
   #sync(): void {
@@ -839,6 +876,8 @@ export class DepthPane extends TimePane {
     if (this.#lensKind.value !== s.lensKind) this.#lensKind.value = s.lensKind;
     if (this.#lensStrength.value !== String(s.lensStrength)) this.#lensStrength.value = String(s.lensStrength);
     this.#lensValue.textContent = s.lensStrength.toFixed(2);
+    if (this.#lensKey) { this.#lensKey.classList.toggle('on', s.lens); this.#lensKey.ariaPressed = String(s.lens); }
+    this.#phone?.sync();
   }
   /**
    * The Bands menu of the source shown, with `current` chosen (`presetMenu`: a preset of the levels' from before 2026-12-03 is listed while it is
@@ -859,10 +898,12 @@ export class DepthPane extends TimePane {
   }
   /** The lens's controls on the plot's top left, under the header (the Plus lock, when shown, goes under them). */
   #placeLens(): void {
-    const left = `${Math.round(leftGutter(this.store.state) + 6)}px`, top = `${this.head.offsetHeight + 6}px`, box = this.#lensRoot.style;
+    const left = `${Math.round(leftGutter(this.store.state) + 6)}px`, top = `${this.#headHeight() + 6}px`, box = this.#lensRoot.style;
     if (box.left !== left) box.left = left;
     if (box.top !== top) box.top = top;
   }
+  /** The header over the plot: the desktop's own, or a phone's row. */
+  #headHeight(): number { return this.#phone && isPhone() ? ROW : this.head.offsetHeight; }
   #set(patch: Partial<DepthSettings>): void {
     const source = this.setup.source();
     this.setup.setBands(source, { ...this.setup.bands(source), ...patch });
@@ -1025,7 +1066,7 @@ export class DepthPane extends TimePane {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h;
     const state = this.store.state, liq = this.setup.source() === 'liq', settings = this.#settings(), radii = bandsOf(settings);
     const readout = this.head.querySelector('.readout');
-    const say = (text: string): void => { ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(text, 12, ph / 2); setHtml(readout, ''); };
+    const say = (text: string): void => { ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(text, 12, ph / 2); setHtml(readout, ''); this.#reading = null; this.#phone?.nothing(); };
     const coin = currentCoin().coin;
     let s: { t0: number; t1: number; w: number; radii: readonly number[]; answer: DepthAnswer } | null;
     let liqHeld: LiqSeries | null = null;
@@ -1236,6 +1277,19 @@ export class DepthPane extends TimePane {
       rows = s.radii.map((r, j) => ({ r, bid: live ? liveFigure('bid', j) : readX >= 0 ? bid[at(readX, j)]! : NaN, ask: live ? liveFigure('ask', j) : readX >= 0 ? ask[at(readX, j)]! : NaN }));
       if (live) { readTime = liveNow!.at; if (pointed) this.cursorT = newestT; }
       foot = Number.isFinite(readTime) ? (pointed && !live ? clock(readTime, true) : `${t('newest')} ${clock(readTime)}`) : '';
+    }
+    if (this.#phone && isPhone()) {
+      const below = rows[top]?.bid ?? NaN, above = rows[top]?.ask ?? NaN, levels = levelsKind !== null && levelsKind !== 'takes', group = liqHeld?.view.group ?? 'all';
+      const old = readRow && !replaying() ? Math.floor((until - readRow.asOf) / MINUTE) : 0, past = pointed && !live && (liq ? hv!.t < until : readX !== lastX);
+      const when = liq ? readRow ? clock(readRow.asOf, true) : '' : Number.isFinite(readTime) ? clock(readTime, true) : '', heads = depthHeads(levelsKind), cells = rows;
+      if (!Number.isFinite(below) || !Number.isFinite(above)) { this.#reading = null; this.#phone.nothing(past ? clock(hv!.t, true) : null); }
+      else {
+        const said = depthAnswer(below, above, levels);
+        this.#reading = () => tableReading(['', ...heads, 'Δ', '×'], depthTableRows(cells, p, sides), when);
+        this.#phone.say({ lead: said.lead, rest: [...said.rest!, { text: `±${bandText(s.radii[top]!)}%` }], at: past ? when : null,
+          scope: liq ? `${group === 'all' ? 'Hyperliquid' : groupTitle(group)} · ${readRow ? clock(readRow.asOf) : ''}` : `${t('{n} markets', { n: live ? liveNow!.present : bookIds(state).length })} · ${unitName()}`,
+          caveat: liq ? !past && old > LEVELS_OLD_MIN ? t('{n} min ago', { n: old }) : null : live && liveShort ? liveShort : null });
+      }
     }
     // The band under the pointer, in this pane, lit with its neighbours and the same band across the price; the table lights its row and its
     // lines speak of it (Karl, 2026-11-22). Over bare ground, past the newest column or in another pane, nothing is lit. A row of the table under
@@ -1470,10 +1524,10 @@ export const oiHeldKey = (state: Pick<AppState, 'marketId' | 'timeframe' | 'oiMa
  * look, nor where the running sums start: the summary adds up each candle's own increment), and in coins the units (units.ts: the table's
  * sizes are worked out in them, so a snapshot of the other units is not this one).
  */
-export const barStatsHeldKey = (state: Pick<AppState, 'marketId' | 'seriesInstrument' | 'timeframe' | 'barStats' | 'barStatOptions' | 'oiMarkets' | 'oiParts' | 'oiInstrument'>, markets: readonly string[]): string => {
+export const barStatsHeldKey = (state: Pick<AppState, 'marketId' | 'seriesInstrument' | 'timeframe' | 'barStats' | 'phoneStats' | 'barStatOptions' | 'oiMarkets' | 'oiParts' | 'oiInstrument'>, markets: readonly string[]): string => {
   const o = state.barStatOptions;
   return [state.marketId, state.seriesInstrument, state.timeframe, markets.join(','), state.oiMarkets, state.oiParts.length > 1 ? state.oiParts.map(part => part.id).join(',') : state.oiInstrument,
-    enabledStats(state.barStats).map(def => def.id).join(','), o.imbRatio, o.imbMinUsd, o.stackedN, o.imbZeros, o.retailUsd, o.whaleUsd, o.oiUnits].join('|') + (inCoins() ? '|coins' : '');
+    enabledStats(statsShown(state)).map(def => def.id).join(','), o.imbRatio, o.imbMinUsd, o.stackedN, o.imbZeros, o.retailUsd, o.whaleUsd, o.oiUnits].join('|') + (inCoins() ? '|coins' : '');
 };
 
 /** The chart market's coin ("BTC"), for amounts of it. */
@@ -1686,12 +1740,27 @@ export class OiPane extends TimePane {
     this.#tableBox.type = 'checkbox'; this.#tableBox.checked = store.state.oiTable; this.#tableBox.onchange = () => store.set({ oiTable: this.#tableBox.checked });
     table.append(this.#tableBox, t('Table'));
     wrap.append(this.#venues); group.append(bars, wrap, this.#choose, table); this.head.append(group);
-    // On a phone the venues stay in the row; the bars' choice and the table wait behind the key (pane-tune.ts).
     addTune(this.head, [bars, table], t('Open Interest'), { fold: true });
+    this.#phone = new PaneHead(this.root, this.head, {
+      name: t('Open interest'), tab: 'oi', help: 'oiPane',
+      slot: { label: t('Bars'), options: () => [{ value: 'who', label: 'NL/NS' }, { value: 'net', label: t('Net') }], value: () => store.state.oiChange, set: v => store.set({ oiChange: v === 'net' ? 'net' : 'who' }) },
+      rows: (): (Row | null)[] => [rowOf(this.#venues, t('Markets'), byDefault().oiMarkets),
+        store.state.oiMarkets === 'custom' ? { kind: 'key', label: t('Chosen markets'), text: t('Choose…'), press: () => this.#choose.click(), more: true } : null,
+        leverOf(this.#tableBox, t('Table'), byDefault().oiTable)],
+      reading: () => this.#reading?.() ?? null,
+      widest: whoWidest,
+    });
   }
+  /** Its row, plate and drawer on a phone (pane-head.ts), and the figures behind what the row says. */
+  readonly #phone: PaneHead;
+  #reading: (() => Reading) | null = null;
 
   /** Reflect the settings in the header's controls and draw again. */
-  settingsChanged(): void { if (this.#bars.value !== this.store.state.oiChange) this.#bars.value = this.store.state.oiChange; this.#tableBox.checked = this.store.state.oiTable; this.invalidate(); }
+  settingsChanged(): void {
+    const s = this.store.state;
+    if (this.#bars.value !== s.oiChange) this.#bars.value = s.oiChange; if (this.#venues.value !== s.oiMarkets) this.#venues.value = s.oiMarkets;
+    this.#tableBox.checked = s.oiTable; this.#phone.sync(); this.invalidate();
+  }
 
   /** The NL/NS candles by start, kept while the model is the same one (it is worked out at most once a second; the pane paints more often). */
   #who: { model: readonly NlnsCandle[]; byStart: Map<number, NlnsCandle> } | null = null;
@@ -1868,7 +1937,7 @@ export class OiPane extends TimePane {
     const tf = grouped ? drawnTf.ms : chartTf, parts = grouped ? grouped.parts : chartParts, oi = grouped ? grouped.oi : chartOi;
     const readout = this.head.querySelector('.readout');
     const say = (html: string): void => setHtml(readout, html);
-    if (!oi.length) { this.#held = null; ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(state.oiReading ? t('Reading open interest…') : t('No open-interest history for this market yet.'), 12, ph / 2); say(''); return; }
+    if (!oi.length) { this.#held = null; ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(state.oiReading ? t('Reading open interest…') : t('No open-interest history for this market yet.'), 12, ph / 2); say(''); this.#reading = null; this.#phone.nothing(); return; }
     const analysis = this.#analysis(oi, highlight, parts, tf, grouped ? grouped.change : null);
     const drawn = grouped ? { ...grouped, name: drawnTf.name } : null;
     // Further back than the readings held, the venues' history goes on from the seam (oi-long.ts): the bars before it, one venue's readings
@@ -1881,7 +1950,7 @@ export class OiPane extends TimePane {
     // A view starting between the last reading's period and the seam: the last reading's level is what the line holds there.
     if (!shownEarly.length && early.length && early[early.length - 1]![0] < v.t0 && v.t0 < oi[seamI]![0]) shownEarly.push(early.length - 1);
     const seam = early.length ? oi[seamI]![0] : null;
-    if (!visible.length && !shownEarly.length) { this.#keep(state, oi, parts, tf, highlight.on ? analysis.flag : null, seam, null, drawn); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(ext && (this.#long.loading || this.#longBinance.loading) ? t('Reading the venues\' open-interest history…') : t('No open-interest samples in view.'), 12, ph / 2); say(''); return; }
+    if (!visible.length && !shownEarly.length) { this.#keep(state, oi, parts, tf, highlight.on ? analysis.flag : null, seam, null, drawn); ctx.fillStyle = p.muted; ctx.textAlign = 'left'; ctx.fillText(ext && (this.#long.loading || this.#longBinance.loading) ? t('Reading the venues\' open-interest history…') : t('No open-interest samples in view.'), 12, ph / 2); say(''); this.#reading = null; this.#phone.nothing(); return; }
     // Geometry: the level on top, the change below (when the pane is tall enough to hold both).
     const split = ph >= 84, lineBottom = split ? Math.round(ph * 0.6) : ph - 6, bandTop = lineBottom + 12, bandBottom = ph - 5, mid = (bandTop + bandBottom) / 2, half = (bandBottom - bandTop) / 2;
     let lo = Infinity, hi = -Infinity;
@@ -2020,8 +2089,8 @@ export class OiPane extends TimePane {
     }
     ctx.restore();
     ctx.fillStyle = p.muted; ctx.textAlign = 'left';
-    // A coin counted in billions (PEPE) would not fit the axis written out in full.
-    const amount = (v: number): string => Math.abs(v) >= 1e6 ? usd(v) : fmtPrice(v, 1);
+    // A coin counted in billions (PEPE) would not fit the axis written out in full, nor would any on a phone's narrow scale.
+    const amount = (v: number): string => isPhone() ? coinSize(v, '') : Math.abs(v) >= 1e6 ? usd(v) : fmtPrice(v, 1);
     this.scaleSays(amount(max), 10); this.scaleSays(amount(min), lineBottom - 4);
     if (split && visible.length) { this.scaleSays(`±${amount(scaleDelta)}`, mid); }
     // Readout: the hovered sample, else the newest, with where the data comes from and how old it is.
@@ -2046,6 +2115,9 @@ export class OiPane extends TimePane {
         const lines = tableLines(card), briefs = oiTableBriefs(lines, { coin: coinOf(state) });
         if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiEstimateTableRows(parts, ext!.at[j], there[4], p), lines, briefs, briefRows: state.oiChange === 'who' ? 4 : 2, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}` })) this.#lines = null;
       }
+      const estimated = clock(there[0], true);
+      this.#reading = () => whoReading(null, change, there[4], estimated, [from]);
+      this.#phone.say({ ...whoAnswer(null, change, there[4]), at: estimated });
       say(`${t('base')} <b>≈ ${fmtPrice(there[4], 1)}</b>${change === null ? '' : ` Δ <b class="${change > 0 ? 'bid' : change < 0 ? 'ask' : ''}">≈ ${sign}${fmtPrice(Math.abs(change), 1)}</b>`} <span class="muted">${from}</span>`);
       return;
     }
@@ -2101,6 +2173,16 @@ export class OiPane extends TimePane {
       const briefs = oiTableBriefs(lines, { coin: coinOf(state), sigma: shownSigma });
       const restLines = !hover && !this.pointer ? oiTableReserve(lines, highlight.on) : undefined;
       if (this.#table.draw(ctx, p, room, { heads: ['', 'OI', 'Δ', t('Share')], minCols: 2, cardCols: 1, focus: -1, foot, rows: oiEstimateTableRows(parts, undefined, bar[4], p), lines, briefs, briefRows: state.oiChange === 'who' ? 4 : 2, restKey: `${state.marketId}\u0001${state.timeframe}\u0001${state.oiChange}\u0001${highlight.on}`, ...(restLines ? { restLines } : {}) })) this.#lines = null;
+    }
+    if (isPhone()) {
+      // As its bar is drawn: by who, unless most of it could not be told from who traded (then it stands as a rise or a fall).
+      const c = who?.get(bar[0]) ?? null, sided = c && takerSidedShare(c) >= 0.5 ? c : null, change = shown > 0 ? d : null, when = clock(bar[0], true);
+      const all = state.oiParts.length, here = venues?.[shown] ?? all, inst = state.oiInstrument || state.marketId;
+      const fewer = all > 1 && here < all ? t('{n} of {m} venues', { n: here, m: all }) : null;
+      this.#reading = () => whoReading(sided, change, bar[4], when, [...(fewer ? [fewer] : []), ...(sided?.byPrice ? [t('Where a market\'s flow is not recorded, the way the price went decides.')] : [])]);
+      this.#phone.say({ ...whoAnswer(sided, change, bar[4]), at: hover && shown !== oi.length - 1 ? when : null,
+        scope: `${all > 1 ? tn(all, '{n} venue', '{n} venues') : `${venueLabel(inst)} ${inst.split(':').slice(1).join(':')}`} · ${coinOf(state)}`,
+        caveat: stale ? t('{n} min ago', { n: Math.round(age / 60_000) }) : fewer });
     }
     say(`${t('base')} <b>${fmtPrice(bar[4], 1)}</b> Δ <b class="${d > 0 ? 'bid' : d < 0 ? 'ask' : ''}">${sign}${fmtPrice(Math.abs(d), 1)}</b>${whoText(who?.get(bar[0]), d)}${sigma}${source}${stale ? ` <span class="ask">${t('last sample {n} min ago', { n: Math.round(age / 60_000) })}</span>` : ''}`);
   }
@@ -2491,6 +2573,10 @@ export function bookNames(ids: readonly string[], markets: AppState['markets']):
 interface RowPaint { scale: { lo: number; hi: number } | null; found: Anomalies | null; strength: Float64Array; fill: (string | null)[] }
 
 /** Strip under the chart with the enabled per-candle statistics, aligned to the candle slots (footprint on); its settings key chooses, orders and configures them. */
+/** What the Bar stats table worked out last (`BarStatsPane.#table`). */
+type StatTable = { key: unknown[]; times: number[]; defs: StatDef[]; values: (number | null)[][]; input: StatInput; inputs: StatInput[]; cover: (Bar | null)[]; shown: (number | null)[][]; shownInput: StatInput; shownInputs: StatInput[]; view: { at: string; cells: (ViewCell | null)[] } | null; /** Bought and sold at market by candle, for a phone's row; worked out when it is first said. */ sides?: { buys: (number | null)[]; sells: (number | null)[] } };
+/** The least height of a row a phone's finger reads. */
+const PHONE_ROW = 20;
 export class BarStatsPane extends TimePane {
   /** A table: the pointer's height is a row, not a value, so it takes no horizontal line. */
   protected override crossY = false;
@@ -2541,11 +2627,43 @@ export class BarStatsPane extends TimePane {
     setTip(this.#button, t('Choose, order and configure the statistics shown for each candle'));
     this.#button.onclick = () => { this.#panel = togglePanel(this.#button, { title: t('Bar stats'), width: 440, align: 'right', onClose: () => { this.#panel = null; } }, (tools, body) => this.#build(tools, body)); };
     this.head.append(this.#button);
+    this.#phone = this.#phoneHead();
     this.canvas.addEventListener('click', e => this.#click(e));
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.#pins.length) { this.#pins = []; this.invalidate(); } });
   }
   /** Redraw after the configuration changed and keep an open panel in step. */
-  refresh(): void { this.#panel?.render((tools, body) => this.#build(tools, body)); this.invalidate(); }
+  refresh(): void { this.#panel?.render((tools, body) => this.#build(tools, body)); this.#phone.sync(); this.invalidate(); }
+
+  /** Its row, plate and drawer on a phone (pane-head.ts), and the figures behind what the row says: every statistic shown, of the candle read. */
+  readonly #phone: PaneHead;
+  #reading: (() => Reading) | null = null;
+  /** On a phone what is shown is a view of its own (`phoneStats`): the list somebody chose, the order flow's, or all of them; only the first is edited here. */
+  #phoneHead(): PaneHead {
+    const store = this.store, options = (): StatOptions => store.state.barStatOptions, set = (change: Partial<StatOptions>): void => store.set({ barStatOptions: { ...options(), ...change } });
+    const d = byDefault(), markets = (): string => store.state.footprint.markets;
+    return new PaneHead(this.root, this.head, {
+      name: t('Bar stats'), tab: 'stats', help: 'stats',
+      slot: { label: t('Show'), options: () => [{ value: 'mine', label: t('Mine') }, { value: 'flow', label: t('Flow') }, { value: 'all', label: t('All') }], value: () => store.state.phoneStats, set: v => store.set({ phoneStats: readPhoneStats(v) }) },
+      rows: (): (Row | null)[] => [
+        { kind: 'choice', label: t('Markets'), options: [{ value: 'all', label: t('All switched on') }, { value: 'chart', label: t('The chart market') }, { value: 'custom', label: t('Chosen markets') }], value: markets(), base: d.footprint.markets,
+          set: v => { store.set({ footprint: { ...store.state.footprint, markets: v === 'chart' || v === 'custom' ? v : 'all' } }); if (v === 'custom') this.#button.click(); } },
+        store.state.phoneStats === 'mine' ? { kind: 'key', label: t('Rows'), text: t('{n} of {total}', { n: enabledStats(store.state.barStats).length, total: BAR_STATS.length }), press: () => this.#button.click(), more: true } : null,
+        { kind: 'choice', label: t('Cells'), options: [{ value: 'filled', label: t('Filled') }, { value: 'unusual', label: t('Unusual (σ)') }, { value: 'line', label: t('Line') }, { value: 'text', label: t('Text only') }], value: options().cells, base: d.barStatOptions.cells, set: v => set({ cells: v as StatOptions['cells'] }) },
+        { kind: 'choice', label: t('CVD from'), options: [{ value: 'view', label: t('The left edge') }, { value: 'day', label: t("Each day's start") }], value: options().cvdFrom, base: d.barStatOptions.cvdFrom, set: v => set({ cvdFrom: v === 'day' ? 'day' : 'view' }) },
+        { kind: 'lever', label: t('Group rows by kind'), on: options().grouped, base: d.barStatOptions.grouped, set: grouped => set({ grouped }) },
+        { kind: 'lever', label: t('Sound'), on: panelSwitchOn(store, 'bars'), set: on => setPanelSwitch(store, 'bars', on) },
+        { kind: 'key', label: t('Export CSV'), text: t('Save'), press: () => this.#export() },
+      ],
+      reading: () => this.#reading?.() ?? null,
+      widest: () => takersWidest('1.29×'),
+    });
+  }
+  /** A phone's pane holds a few rows and all of them are many: a finger's drag up or down moves them. How far they are moved, and how far they can be. */
+  #scroll = 0; #under = 0;
+  protected override dragged(dy: number): void {
+    const to = Math.max(0, Math.min(this.#under, this.#scroll - dy));
+    if (to !== this.#scroll) { this.#scroll = to; this.invalidate(); }
+  }
 
   #build(tools: HTMLElement, body: HTMLElement): void {
     const state = this.store.state, options = state.barStatOptions;
@@ -2635,7 +2753,7 @@ export class BarStatsPane extends TimePane {
    * (what the cells' look, the paint and the ranks read); `shown` in the page's units (what they write: the same rows in dollars), worked out from
    * `shownInput` and `shownInputs`, the same inputs in coins (units.ts).
    */
-  #table: { key: unknown[]; times: number[]; defs: StatDef[]; values: (number | null)[][]; input: StatInput; inputs: StatInput[]; cover: (Bar | null)[]; shown: (number | null)[][]; shownInput: StatInput; shownInputs: StatInput[]; view: { at: string; cells: (ViewCell | null)[] } | null } | null = null;
+  #table: StatTable | null = null;
   /** Where the View column is (plot coordinates), while it is drawn: the pointer there reads it, not a candle. */
   #viewSpan: [number, number] | null = null;
   /**
@@ -2694,11 +2812,12 @@ export class BarStatsPane extends TimePane {
     const { ctx } = this, measure = (line: string): number => ctx.measureText(line).width, lines = wrapText(measure, text, Math.max(40, this.plotW - 24), this.h >= 56 ? 3 : 2);
     ctx.save(); ctx.fillStyle = this.palette.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     lines.forEach((line, i) => ctx.fillText(line, 12, this.h / 2 + (i - (lines.length - 1) / 2) * 14)); ctx.restore();
+    this.#reading = null; this.#phone.nothing();
   }
 
   #strip(): { lines: InfoLine[]; x: number; y: number }[] {
     const { ctx, palette: p, view: v } = this, pw = this.plotW, ph = this.h, state = this.store.state;
-    const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, defs = enabledStats(state.barStats), options = state.barStatOptions;
+    const tfMs = TIMEFRAMES[state.timeframe] ?? 3_600_000, chosen = statsShown(state), defs = enabledStats(chosen), options = state.barStatOptions;
     const readout = this.head.querySelector('.readout'), daily = options.cvdFrom === 'day';
     // The bars without rows (dollars, order statistics, minutes, size lines: quick over any window), and the footprint's bars with rows, loaded
     // and read only for a statistic that reads rows or their markets, or the dollars from a source whose bars without rows carry none.
@@ -2753,7 +2872,7 @@ export class BarStatsPane extends TimePane {
     // In coins (units.ts) the figures are worked out in the coin too, each part at its own price (bar-stats.ts): the units are part of what the
     // table is.
     const coins = inCoins();
-    const key = [sums.version, sums.totals, sums.coins, sums.cuts, anyRows ? rowData.version : -1, anyRows ? rowData.step : 0, state.candles, state.oi, parts, state.oiPrice, state.barStats, options, taker, liquidations, zone, times[0], times[times.length - 1], times.length, tfMs, Math.floor(now / 60_000), perps, coins];
+    const key = [sums.version, sums.totals, sums.coins, sums.cuts, anyRows ? rowData.version : -1, anyRows ? rowData.step : 0, state.candles, state.oi, parts, state.oiPrice, chosen, options, taker, liquidations, zone, times[0], times[times.length - 1], times.length, tfMs, Math.floor(now / 60_000), perps, coins];
     let table = this.#table;
     if (!table || table.key.length !== key.length || table.key.some((k, i) => k !== key[i])) {
       const candles = new Map(state.candles.map(c => [c[0], c] as const));
@@ -2791,8 +2910,9 @@ export class BarStatsPane extends TimePane {
     const labelOf = new Map(defs.map((def, i) => [def.id, def.approx?.(inputs[i]!) ? `≈${def.label}` : def.label]));
     // The bands: rows as chosen, or under a header per kind; the rows share what the headers leave.
     const bands = tableBands(defs, options), rowCount = bands.filter(b => b.kind === 'row').length, top = 3;
-    const rowH = Math.max(15, (ph - 6 - (bands.length - rowCount) * HEAD_H) / Math.max(1, rowCount));
-    let y0 = top;
+    const rowH = Math.max(isPhone() ? PHONE_ROW : 15, (ph - 6 - (bands.length - rowCount) * HEAD_H) / Math.max(1, rowCount));
+    this.#under = isPhone() ? Math.max(0, Math.ceil(6 + (bands.length - rowCount) * HEAD_H + rowCount * rowH - ph)) : 0; this.#scroll = Math.min(this.#scroll, this.#under);
+    let y0 = top - this.#scroll;
     const layout = this.#layout = bands.map(band => { const h = band.kind === 'head' ? HEAD_H : rowH, at = { band, y: y0, h }; y0 += h; return at; });
     const gridBottom = y0, slot = pw * tfMs / (v.t1 - v.t0), cells = options.cells, filled = cells === 'filled' || cells === 'unusual';
     const visible = times.map((_, i) => i).filter(i => times[i]! + tfMs > v.t0 && times[i]! < v.t1);
@@ -2986,6 +3106,8 @@ export class BarStatsPane extends TimePane {
       }
     }
     if (viewHover) this.#viewLines = viewHover;
+    const latest = visible[visible.length - 1]!, read = hoverIdx >= 0 ? hoverIdx : latest, bar = all[read] ?? null;
+    this.#sayCandle(table, read, read !== latest, markets.length, labelOf, shown, toneOf, bar ? coverageOf(bar, times[read]!, tfMs, now) : null);
     // The row names last, over the tints and boxes.
     ctx.textAlign = 'left'; ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
     for (const { band, y, h } of layout) {
@@ -2994,6 +3116,17 @@ export class BarStatsPane extends TimePane {
       ctx.globalAlpha = 0.88; ctx.fillStyle = p.panel; ctx.fillRect(2, y + 2, w, h - 5); ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.fillText(label, 6, y + (h - 1) / 2);
     }
     return pins;
+  }
+
+  /** The candle read, in a phone's row: who traded more at market and by how much, and its volume; the figures behind it are the table's own column. */
+  #sayCandle(table: StatTable, i: number, older: boolean, markets: number, labels: ReadonlyMap<string, string>, says: (def: StatDef, value: number | null | undefined) => string, toneOf: (def: StatDef, value: number) => StatTone, share: number | null): void {
+    if (!isPhone()) return;
+    const sides = table.sides ??= { buys: statDef('buyVol')!.compute(table.shownInput), sells: statDef('sellVol')!.compute(table.shownInput) };
+    const buys = sides.buys[i] ?? null, sells = sides.sells[i] ?? null, when = clock(table.times[i]!, true), scope = `${markets > 1 ? t('{n} markets', { n: markets }) : t('The chart market')} · ${unitName()}`, at = older ? when : null;
+    this.#reading = () => ({ when, notes: share !== null && share < 0.95 ? [t('{share}% recorded', { share: Math.round(share * 100) })] : [], rows: table.defs.map((def, r) => { const value = table.shown[r]![i], tone = value === null || value === undefined ? 'text' : toneOf(def, value);
+      return { name: labels.get(def.id) ?? def.label, cells: [{ text: says(def, value), tone: tone === 'buy' ? 'bid' as const : tone === 'sell' ? 'ask' as const : '' as const }] }; }) });
+    if (buys === null || sells === null) { this.#phone.say({ lead: { text: '–', tone: 'muted' }, scope, at }); return; }
+    this.#phone.say({ lead: takersTimes(buys, sells), rest: [{ text: `${t('Volume')} ${figure(buys + sells)}` }, { text: `Δ ${signedFigure(buys - sells)}` }], scope, at });
   }
 
   /** A kind's header across the table: ▾ open, ▸ folded with how many rows it holds (a click folds or unfolds it), lit while the pointer is on it. */

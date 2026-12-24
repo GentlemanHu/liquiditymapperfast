@@ -1,5 +1,6 @@
 import { volText, type Bar } from './footprint.ts';
-import type { CandleRow, OiBar } from '../store.ts';
+import type { AppState, CandleRow, OiBar } from '../store.ts';
+import { isPhone } from '../device.ts';
 import { price as fmtPrice, usd } from '../format.ts';
 import { SIZE_EDGES } from '../../shared/footprint.ts';
 import { scaledUsd, sizeScale } from '../coin.ts';
@@ -651,6 +652,9 @@ export const PRESETS: Readonly<Record<'default' | 'flow' | 'all' | 'none', reado
   all: BAR_STATS.map(def => def.id),
   none: [],
 };
+
+/** The statistics on the screen: the ones chosen, or what a phone's Stats tab was set to look at instead (`phoneStats`). */
+export const statsShown = (s: Pick<AppState, 'barStats' | 'phoneStats'>): readonly string[] => !isPhone() || s.phoneStats === 'mine' ? s.barStats : PRESETS[s.phoneStats];
 
 const byId = new Map(BAR_STATS.map(def => [def.id, def]));
 

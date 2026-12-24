@@ -26,13 +26,13 @@ export const toneOf = (x: number): Tone => (x > 0 ? 'bid' : x < 0 ? 'ask' : '');
 export function takersLead(delta: number, gross: number): Piece {
   const r = leading((gross + delta) / 2, (gross - delta) / 2);
   if (!r || !r.lead) return evenly();
-  return r.lead > 0 ? { text: t('Buyers {size}', { size: signedFigure(delta) }), tone: 'bid' } : { text: t('Sellers {size}', { size: signedFigure(delta) }), tone: 'ask' };
+  return r.lead > 0 ? { text: t('Buyers {value}', { value: signedFigure(delta) }), tone: 'bid' } : { text: t('Sellers {value}', { value: signedFigure(delta) }), tone: 'ask' };
 }
 /** The same as how many times: "Buyers 1.04×". */
 export function takersTimes(buys: number, sells: number): Piece {
   const r = leading(buys, sells);
   if (!r || !r.lead) return evenly();
-  return r.lead > 0 ? { text: t('Buyers {size}', { size: r.text }), tone: 'bid' } : { text: t('Sellers {size}', { size: r.text }), tone: 'ask' };
+  return r.lead > 0 ? { text: t('Buyers {value}', { value: r.text }), tone: 'bid' } : { text: t('Sellers {value}', { value: r.text }), tone: 'ask' };
 }
 
 /** The four things that can move open interest, each in the colour of its orders. */
@@ -45,11 +45,11 @@ export const whoFour = (c: Pick<NlnsCandle, 'longOpened' | 'shortOpened' | 'long
  * nobody can be named (no readings of who traded that far back), the change alone, in the plain ink: a sign says which way, no side is made up.
  */
 export function whoAnswer(c: NlnsCandle | null, change: number | null, open: number | null): Pick<Answer, 'lead' | 'rest'> {
-  const net: Piece[] = [...(change === null ? [] : [{ text: t('net {size}', { size: signedCoin(change, '') }) }]), ...(open === null ? [] : [{ text: t('{size} open', { size: coinSize(open, '') }) }])];
+  const net: Piece[] = [...(change === null ? [] : [{ text: t('net {value}', { value: signedCoin(change, '') }) }]), ...(open === null ? [] : [{ text: t('{value} open', { value: coinSize(open, '') }) }])];
   const parts = c ? whoFour(c) : [], first = parts.reduce<(typeof parts)[number] | null>((a, b) => (b.size > (a?.size ?? 0) ? b : a), null);
   if (first) return { lead: { text: `${first.name} ${coinSize(first.size, '')}`, tone: first.tone }, rest: net };
   if (change === null || change === 0) return { lead: { text: t('No change') }, rest: net.slice(change === null ? 0 : 1) };
-  return { lead: { text: t('Net {size}', { size: signedCoin(change, '') }) }, rest: net.slice(1) };
+  return { lead: { text: `${t('Net')} ${signedCoin(change, '')}` }, rest: net.slice(1) };
 }
 
 /** The longest things `whoAnswer` says, for the row's fitting. */
@@ -75,22 +75,19 @@ export function tableReading(heads: readonly string[], rows: readonly (readonly 
     ...(last ? [{ ...last, rule: true, strong: true }] : [])] };
 }
 
-/** Bids against asks, or what would be forced to sell against what would be forced to buy, within the furthest band drawn. */
-export function depthAnswer(below: number, above: number, kind: 'book' | 'liq' | 'takes'): Pick<Answer, 'lead' | 'rest'> {
-  const r = leading(below, above), buys: Tone = 'bid', sells: Tone = 'ask';
-  // The book's bids buy. A liquidated long is sold and a liquidated short bought back; take profits do the book's: shorts' below buy, longs' above sell.
-  const [low, high] = kind === 'liq' ? [sells, buys] : [buys, sells];
-  const words = kind === 'book' ? { low: t('Bids {size}', { size: figure(below) }), high: t('Asks {size}', { size: figure(above) }) } : kind === 'takes'
-    ? { low: t('Shorts {size}', { size: figure(below) }), high: t('Longs {size}', { size: figure(above) }) } : { low: t('Longs {size}', { size: figure(below) }), high: t('Shorts {size}', { size: figure(above) }) };
-  const rest: Piece[] = [{ text: words.low, tone: low }, { text: words.high, tone: high }];
+/**
+ * What stands below the price against what stands above it, within the furthest band drawn: bids and asks (`levels` false: the book, and take
+ * profits, which are resting orders too), or the longs that would be sold and the shorts that would be bought back.
+ */
+export function depthAnswer(below: number, above: number, levels: boolean): Pick<Answer, 'lead' | 'rest'> {
+  const r = leading(below, above), [low, high]: [Tone, Tone] = levels ? ['ask', 'bid'] : ['bid', 'ask'], a = { value: figure(below) }, b = { value: figure(above) };
+  const rest: Piece[] = [{ text: levels ? t('Longs {value}', a) : t('Bids {value}', a) }, { text: levels ? t('Shorts {value}', b) : t('Asks {value}', b) }];
   if (!r || !r.lead) return { lead: evenly(), rest };
-  const lowLeads = r.lead > 0, size = r.text;
-  const text = kind === 'book' ? lowLeads ? t('Bids {times} the asks', { times: size }) : t('Asks {times} the bids', { times: size })
-    : lowLeads === (kind === 'liq') ? t('Longs {times} the shorts', { times: size }) : t('Shorts {times} the longs', { times: size });
-  return { lead: { text, tone: lowLeads ? low : high }, rest };
+  const below1 = r.lead > 0, times = { ratio: r.text };
+  const text = levels ? below1 ? t('Longs {ratio} the shorts', times) : t('Shorts {ratio} the longs', times) : below1 ? t('Bids {ratio} the asks', times) : t('Asks {ratio} the bids', times);
+  return { lead: { text, tone: below1 ? low : high }, rest };
 }
-export const depthWidest = (kind: 'book' | 'liq' | 'takes'): string[] => kind === 'book' ? [t('Bids {times} the asks', { times: '1.29×' }), t('Asks {times} the bids', { times: '1.29×' })]
-  : [t('Longs {times} the shorts', { times: '1.29×' }), t('Shorts {times} the longs', { times: '1.29×' })];
+export const depthWidest = (levels: boolean): string[] => { const x = { ratio: '1.29×' }; return levels ? [t('Longs {ratio} the shorts', x), t('Shorts {ratio} the longs', x)] : [t('Bids {ratio} the asks', x), t('Asks {ratio} the bids', x)]; };
 
 /**
  * The long shares of the lines drawn, as one range from the lowest to the highest: "Longs 55–73 %"; all of them under a half, the shorts' shares; on
@@ -100,9 +97,11 @@ export function shareAnswer(shares: readonly number[]): Piece | null {
   const held = shares.filter(Number.isFinite);
   if (!held.length) return null;
   const lo = Math.min(...held), hi = Math.max(...held), range = (a: number, b: number): string => { const x = Math.round(a), y = Math.round(b); return x === y ? `${x} %` : `${x}–${y} %`; };
-  if (lo >= 50 && hi > 50) return { text: t('Longs {size}', { size: range(lo, hi) }), tone: 'bid' };
-  if (hi <= 50 && lo < 50) return { text: t('Shorts {size}', { size: range(100 - hi, 100 - lo) }), tone: 'ask' };
-  return { text: t('Longs {size}', { size: range(lo, hi) }) };
+  if (lo >= 50 && hi > 50) return { text: t('Longs {value}', { value: range(lo, hi) }), tone: 'bid' };
+  if (hi <= 50 && lo < 50) return { text: t('Shorts {value}', { value: range(100 - hi, 100 - lo) }), tone: 'ask' };
+  return { text: t('Longs {value}', { value: range(lo, hi) }) };
 }
+export const shareWidest = (): string[] => [t('Longs {value}', { value: '55–73 %' }), t('Shorts {value}', { value: '55–73 %' })];
+export const takersWidest = (value: string): string[] => [t('Buyers {value}', { value }), t('Sellers {value}', { value }), t('About even')];
 /** Whose open interest is counted, as the OI pane's Venues says it. */
 export const oiMarketsText = (mode: string): string => (mode === 'custom' ? t('Chosen markets') : mode === 'chart' ? t('The chart market') : t('All perpetuals'));
