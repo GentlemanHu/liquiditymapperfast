@@ -10,7 +10,7 @@ import { pageNow, replaying } from '../replay/clock.ts';
 import { paletteOf } from '../theme.ts';
 import { ArgusKey } from './argus-clock.ts';
 import { GLASS } from './argus-lamps.ts';
-import { arrowOf, newOf, newsAt, NEWS_SEEN_KEY, seenUpTo, stripeAt } from './argus-news.ts';
+import { arrowOf, newOf, newsAt, NEWS_SEEN_KEY, seenUpTo, stripeAt, type NoNews } from './argus-news.ts';
 import { stripeTip } from './argus-news-words.ts';
 import { ArgusNotice } from './argus-notice.ts';
 import { ArgusLine, ArgusMarks, type MarksHost } from './argus-paint.ts';
@@ -83,9 +83,9 @@ class Argus implements MarksHost, PanelHost {
   // ---- the stripe in the bottom bar ----
   /** What it says now, and how long that holds by itself (ms). */
   #onStripe(says: Says): number {
-    const file = this.#told(), list = this.news(), news = typeof list === 'string' ? [] : list, warnings = this.known()?.list ?? [], at = this.at(), { stands, missed, wait } = stripeAt(says, warnings, file, list === 'missing', at), fresh = newOf(stands, at);
+    const file = this.#told(), list = this.news(), news = typeof list === 'string' ? [] : list, warnings = this.known()?.list ?? [], at = this.at(), { stands, missed, wait } = stripeAt(says, warnings, file ?? (list as NoNews), at), fresh = newOf(stands, at);
     const now = stands.what, lamp = (this.#missed = Math.max(this.#missed, missed)) > seenUpTo(kept()) && now !== 'rests'; this.#stripe.show({ words: stripeWords(stands), arrow: now === 'news' ? arrowOf(stands.news) : null, tone: now === 'news' || now === 'warning' ? now : 'idle', lamp }, fresh !== '' && !this.#ran.has(fresh)); if (fresh) this.#ran.add(fresh);
-    const told = news.at(-1) ?? null, warned = warnings.at(-1) ?? null, checked = !file || says === 'missing' ? null : Math.min(file.checked, typeof says === 'object' ? says.checked : Infinity);
+    const told = news.at(-1) ?? null, warned = warnings.at(-1) ?? null, checked = says === 'missing' || list === 'missing' ? null : Math.min(file?.checked ?? Infinity, typeof says === 'object' ? says.checked : Infinity);
     this.#stripe.say(stripeTip(stands, says, told && warned ? told.t >= warned.t ? told : warned : told ?? warned, checked, lamp), ARGUS); return wait;
   }
   /** The theme's colours of buying and of selling, as far lifted as the stripe's black glass needs. */
@@ -108,7 +108,7 @@ class Argus implements MarksHost, PanelHost {
   sounds(): boolean { return this.env.store.state.sounds.on; }
   /** The list of news as it was last read; its time counts as the warnings' does. */
   #told(): NewsFile | null { const { feeds } = this.env, file = feeds.news.value; if (file && file !== this.#news) { this.#news = file; this.#time.told(file.checked, skewOf(feeds.reader.pass())); } return file; }
-  news(): readonly ArgusNews[] | 'loading' | 'missing' { const file = this.#told(), { state } = this.env.feeds.news; return file ? newsAt(file, this.at()) : state === 'absent' || state === 'failed' ? 'missing' : 'loading'; }
+  news(): readonly ArgusNews[] | NoNews { const file = this.#told(), { state } = this.env.feeds.news; return file ? newsAt(file, this.at()) : state === 'absent' ? 'absent' : state === 'failed' ? 'missing' : 'loading'; }
   looked(): void { const list = this.news(), t = typeof list === 'string' ? 0 : list.at(-1)?.t ?? 0; if (t <= seenUpTo(kept())) return; try { kept()?.setItem(NEWS_SEEN_KEY, String(t)); } catch { /* the lamp stays lit */ } queueMicrotask(() => { this.refresh(); }); }
   /** On the live chart, whichever view shows, where the panel leaves it free; on a phone further right, where the key of the map's layers does not stand on its mark. */
   async go(at: number, panel: () => { readonly left: number; readonly right: number } | null): Promise<void> {
