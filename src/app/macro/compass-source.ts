@@ -20,8 +20,8 @@ export interface CompassAccess {
   refused(pass: string): void;
   /** The levels file's address: the Compass lies beside it. */
   levelsUrl(): string;
-  /** A file beside the page that stands in where the service has none: on a page served from this computer, else null. */
-  near(): string | null;
+  /** A members' file beside the page that stands in where the service has none (the Compass's, Horizon's): on a page served from this computer, else null. */
+  near(name: 'compass' | 'horizon'): string | null;
 }
 
 /** `…/v1/btc/liquidations.json` → `…/v1/plus/btc/compass.json`. */
@@ -62,7 +62,7 @@ export class CompassSource {
       else if (answer.status === 503) { state = 'waiting'; wait = Math.min(ABSENT_MS, Math.max(5_000, (answer.retryAfter ?? 60) * 1000)); }
       else if (answer.status === 404) { state = 'absent'; wait = ABSENT_MS; }
     } catch { /* no answer: asked again */ } finally { this.#busy = false; }
-    const near = file ? null : this.access.near();
+    const near = file ? null : this.access.near('compass');
     if (near) { this.#busy = true; try { file = readCompass(await this.near(near)); } catch { /* there is none */ } finally { this.#busy = false; } if (this.#pass() !== pass) return; }
     // What is held stays where nothing newer came: a day old, it still says today's reading.
     if (file && (!this.#file || file.asOf >= this.#file.asOf)) this.#file = file;
@@ -70,4 +70,4 @@ export class CompassSource {
   }
   #set(state: CompassState): void { this.#state = state; for (const told of this.#told) told(); }
 }
-const nearby = async (url: string): Promise<unknown> => { const answer = await fetch(url, { cache: 'no-cache' }); if (!answer.ok) throw new Error(String(answer.status)); return answer.json(); };
+export const nearby = async (url: string): Promise<unknown> => { const answer = await fetch(url, { cache: 'no-cache' }); if (!answer.ok) throw new Error(String(answer.status)); return answer.json(); };

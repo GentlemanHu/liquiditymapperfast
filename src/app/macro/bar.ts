@@ -7,6 +7,7 @@ import { closePanel, heading, openPanel, segmented } from '../ui.ts';
 import { GROUPS, INDICATORS, groupAsks, groupName, hasFor, indicator, leansOf, type Group, type Indicator } from './catalog.ts';
 import type { Grain } from './candles.ts';
 import type { FoldBy } from './fold.ts';
+import type { HorizonKey } from './horizon-key.ts';
 import { HIGH, LOW, gauge, lampInks, sameGaugeLook, turnGauge, type GaugeLook, type Reading } from './meter.ts';
 import { viewDeck } from './switch.ts';
 import { MACRO_COINS, PHONE_FIRST, phoneOrder, type MacroCoin, type MacroSettings } from './state.ts';
@@ -53,6 +54,8 @@ export interface BarHost {
   /** The Compass's key (compass-key.ts); null where the coin or the page has none. Turn its dial to what is shown, and open its card. */
   /** The Compass's key, and whether it is the member's own to use. */
   compass(): HTMLElement | null; compassOwn(): boolean; turnCompass(): void; compassCard(at: HTMLElement): void;
+  /** Horizon's, beside it; null where the coin or the page has none. */
+  horizon?(): HorizonKey | null;
   /** The gauge of all signals (together-key.ts), beside the panel of lamps; null where the coin has too few of them. */
   all(): HTMLElement | null; turnAll(): void;
 }
@@ -139,7 +142,7 @@ export class MacroBar {
   readonly #lamps: LampPanel;
   /** The instrument under the pointer: what its card says follows the day. */
   #under = '';
-  #built = ''; #one = false;
+  #built = ''; #one = false; #far: HTMLElement | null = null;
   /** Where a phone's row of instruments stood before the tour slid it, and where it was put. */
   #slid: { was: number; put: number } | null = null;
 
@@ -198,6 +201,7 @@ export class MacroBar {
     }
     const all = h.all(); decks.push(deck('all', t('All {n}', { n: this.#lamps.all }), [this.#lamps.root, ...(all ? [all] : [])])); const compass = h.compass();
     if (compass) decks.push(deck('compass', t('Compass'), [this.#split(compass as HTMLButtonElement, t('Compass'), at => h.compassCard(at))]));
+    const horizon = h.horizon?.(); horizon?.turn(); this.#far = horizon ? deck('horizon', t('Horizon'), [el('span', { class: 'split' }, horizon.button, horizon.more)]) : null; if (this.#far) decks.push(this.#far);
     decks.push(el('fieldset', { class: 'deck deck-tools' }, el('legend', { class: 'tools-legend' }, el('span', { class: 'lmf-plate', textContent: 'LMF', tip: 'LiquidityMapperFast', ariaLabel: 'LiquidityMapperFast' }), el('span', { class: 'tools-legend-rule', ariaHidden: 'true' })),
       el('div', { class: 'deck-row' }, this.#key(t('My data'), t('Everything you made here: save it, copy it, bring it back'), b => h.myData(b)), this.#guide = this.#key(t('Guide'), t('What the Macro view shows and how to use it, with its tour'), () => h.guide())),
       el('div', { class: 'deck-row' }, this.#key(t('Picture'), t('Save the chart as a picture'), () => h.picture()), this.#key(t('Course'), t('Seven sentences many people believe about Bitcoin. You test each of them yourself, on this chart'), () => h.course(), 'tour-btn'))));
@@ -217,7 +221,7 @@ export class MacroBar {
     // The phone's own list opens on a tap; what is seen is the live view's coin key, its name and its sign in the middle. Each browser sets a list's own letters and arrow where it likes.
     const face = this.#coinFace = el('button', { type: 'button', class: 'coin-btn', textContent: coin, tabIndex: -1, ariaHidden: 'true' });
     const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
-    const phone = isHandset(), pinned = this.#pinned(coin), insts = (phone ? phoneOrder(pinned) : pinned).map(id => this.#instrument(id)), compass = h.compass(); if (compass) insts.splice(phone && !h.compassOwn() ? PHONE_FIRST.length : 0, 0, compass as HTMLButtonElement);
+    const phone = isHandset(), pinned = this.#pinned(coin), insts = (phone ? phoneOrder(pinned) : pinned).map(id => this.#instrument(id)), members = [h.compass(), h.horizon?.()?.button].filter(b => !!b) as HTMLButtonElement[]; insts.splice(phone && !h.compassOwn() ? PHONE_FIRST.length : 0, 0, ...members);
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
     const lamps = this.#lamps.root, panel = this.#one ? [] : [lamps], swipe = el('div', { class: 'mc-swipe' }, ...(phone ? [] : panel), ...(h.all() ? [h.all()!] : []), ...insts, ...(phone ? panel : []));
     this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, el('span', { class: 'mc-coin' }, pick, face), this.#spanKeys(), more, ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
@@ -225,7 +229,7 @@ export class MacroBar {
   #sheet(at: HTMLElement): void {
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
     openPanel(at, { title: t('Macro view'), width: 340, align: 'right' }, (_tools, body) => {
-      body.append(heading(t('Chart')), row(this.#log!, this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), a => h.costMenu(a))] : []), this.#key(t('Marks'), '', b => h.marksMenu(b))),
+      body.append(heading(t('Chart')), row(this.#log!, this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), a => h.costMenu(a))] : []), this.#key(t('Marks'), '', b => h.marksMenu(b)), ...(h.horizon?.()?.row(closePanel) ?? [])),
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Tops')], ['low', t('Lows')], ...(h.valueFold() ? [['value', t('Value')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
@@ -235,7 +239,7 @@ export class MacroBar {
 
   /** Make the bar say what is set: rebuilt only where its keys changed. */
   sync(): void {
-    const h = this.host, s = h.state(), coin = h.coin(), one = this.#one = oneRow(), key = `${coin}|${s.pins.join()}|${compactBar()}|${one}|${h.compass() !== null}|${h.compassOwn()}|${isHandset()}`;
+    const h = this.host, s = h.state(), coin = h.coin(), one = this.#one = oneRow(), key = `${coin}|${s.pins.join()}|${compactBar()}|${one}|${h.compass() !== null}|${h.compassOwn()}|${!!h.horizon?.()}|${isHandset()}`;
     if (!sameGaugeLook(this.#look, h.look())) { this.#look = h.look(); for (const [id, k] of this.#inst) { const next = gauge(this.#look, 'key', leansOf(id)); k.gauge.replaceWith(next); k.gauge = next; } }
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
     for (const [c, b] of this.#coins) b.classList.toggle('on', c === coin); if (this.#coinPick && this.#coinPick.value !== coin) this.#coinPick.value = coin; if (this.#coinFace && this.#coinFace.textContent !== coin) this.#coinFace.textContent = coin;
@@ -261,7 +265,7 @@ export class MacroBar {
   spans(): void { const now = this.host.spanNow(); for (const [k, b] of this.#spans) b.classList.toggle('on', k === now); }
   /** Turn every needle, and light every lamp, to the day pointed at. */
   needles(): void {
-    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, back => this.host.reading(id, back)); this.#lamps.paint(); this.host.turnAll(); this.host.turnCompass();
+    for (const [id, { gauge }] of this.#inst) turnGauge(gauge, back => this.host.reading(id, back)); this.#lamps.paint(); this.host.turnAll(); this.host.turnCompass(); this.host.horizon?.()?.turn();
     const under = this.#under && this.#inst.get(this.#under); if (under) this.host.hover(this.#under, under.button);
   }
 
@@ -274,10 +278,11 @@ export class MacroBar {
     const keys = this.#pinned(this.host.coin()).reverse().flatMap(id => { const k = this.#inst.get(id); return k ? [k.button] : []; });
     const decks = [...root.children] as HTMLElement[], one = (): boolean => { const seen = decks.filter(d => d.offsetWidth > 0), a = seen[0], b = seen[seen.length - 1]; return !a || !b || Math.abs(a.offsetTop - b.offsetTop) < 12; };
     const show = (away: number): void => { keys.forEach((k, i) => setHidden(k, i < away)); for (const d of decks) { const own = d.querySelectorAll<HTMLElement>('.mc-inst'); if (own.length) setHidden(d, [...own].every(k => k.hidden)); } };
-    let zoom = 1, away = 0; root.style.setProperty('--bar-zoom', '1'); show(0);
-    while (!one() && zoom > 0.91) { zoom -= 0.03; root.style.setProperty('--bar-zoom', zoom.toFixed(2)); }
-    while (!one() && away < keys.length) show(++away);
-    while (!one() && zoom > 0.85) { zoom -= 0.03; root.style.setProperty('--bar-zoom', zoom.toFixed(2)); }
-    if (!one()) show(0);
+    let zoom = 1, away = 0; const to = (z: number): void => { zoom = z; root.style.setProperty('--bar-zoom', z.toFixed(2)); }, smaller = (least: number, by = 0.03): void => { while (!one() && zoom > least) to(zoom - by); }, far = this.#far;
+    // Horizon's deck comes last: what stands in the bar without it stands there with it, a little smaller where it must be.
+    if (far) setHidden(far, true); to(1); show(0); smaller(0.91); while (!one() && away < keys.length) show(++away); smaller(0.85); if (!one()) show(away = 0); if (!far) return;
+    const was = zoom, line = one(), high = root.offsetHeight, fits = (): boolean => line ? one() : root.offsetHeight <= high; setHidden(far, false); if (fits()) return; if (line) smaller(0.845, 0.01); if (fits()) return;
+    // Where that is not enough, a member's last instruments give it their place; whoever has no pass loses nothing for it, and finds it in the guide.
+    if (this.host.horizon?.()?.own) { if (line) { while (!one() && away < keys.length) show(++away); if (!one()) show(0); } } else { setHidden(far, true); to(was); }
   }
 }
