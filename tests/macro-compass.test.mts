@@ -9,10 +9,11 @@ import {
 import { dialShares, pegY, placeOf, rulerEnds, stripM, stripY } from '../src/app/macro/compass-paint.ts';
 import { earlierStays } from '../src/app/macro/compass-words.ts';
 import { CompassSource, compassUrl } from '../src/app/macro/compass-source.ts';
-import { CompassView, type Members } from '../src/app/macro/compass-view.ts';
+import { CompassView } from '../src/app/macro/compass-view.ts';
 import { nearDay } from '../src/app/macro/dates.ts';
 import type { MacroPage } from '../src/app/macro/page.ts';
 import { MACRO_DEFAULTS, readMacroSettings } from '../src/app/macro/state.ts';
+import { FREE_PASS } from '../src/app/plus/config.ts';
 
 /** A file by a made-up rule (balance grows 0.2 % a day from 1,000, a level at each doubling): how the real one is worked out is the service's business alone. */
 const START = Date.UTC(2020, 0, 1), N = 40, LEVELS = [0.25, 0.5, 1, 2, 4, 8], day = (i: number): string => new Date(START + i * DAY).toISOString().slice(0, 10);
@@ -117,41 +118,37 @@ test('what is kept of it: what it draws, and the fold at its signals', () => {
   const now = Date.UTC(2026, 11, 23); assert.equal(nearDay(Date.UTC(2026, 10, 20), now), 'Nov 20'); assert.equal(nearDay(Date.UTC(2021, 2, 13), now), 'Mar 2021');
 });
 
-const LEVELS_URL = 'https://levels.example/v1/btc/liquidations.json', URL_ = 'https://levels.example/v1/plus/btc/compass.json';
+const LEVELS_URL = 'https://levels.example/v1/btc/liquidations.json', URL_ = 'https://levels.example/v1/plus/btc/compass-open.json';
 const settled = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-/** A source over a clock, a pass and a service that are the test's. */
+/** A source over a clock and a service that are the test's. */
 function source(answer: () => { status: number; body: unknown; retryAfter?: number }, near: unknown = null) {
-  const s = { pass: null as string | null, now: START + N * DAY + 3_600_000, asked: [] as [string, string][], refused: [] as string[], near: 0 };
-  const src = new CompassSource({ pass: () => s.pass, refused: p => { s.refused.push(p); }, levelsUrl: () => LEVELS_URL, near: () => near ? 'macro/compass.json' : null },
-    async (url, pass) => { s.asked.push([url, pass]); return answer(); }, async () => { s.near++; return near; }, () => s.now);
+  const s = { now: START + N * DAY + 3_600_000, asked: [] as [string, string][], near: 0 };
+  const src = new CompassSource({ levelsUrl: () => LEVELS_URL, near: () => near ? 'macro/compass.json' : null }, async (url, pass) => { s.asked.push([url, pass]); return answer(); }, async () => { s.near++; return near; }, () => s.now);
   return { s, src };
 }
-test('nothing is asked for and nothing held without a member’s pass', async () => {
+test('everyone has the Compass: it is asked for once a day, and no pass goes with it', async () => {
   assert.equal(compassUrl(LEVELS_URL), URL_); assert.equal(compassUrl('https://levels.example/other.json'), null);
-  const { s, src } = source(() => ({ status: 200, body: raw() })); src.want(); await settled(); assert.equal(s.asked.length, 0); assert.equal(src.state, 'locked'); assert.equal(src.file, null);
-  s.pass = 'A'; let told = 0; src.listen(() => told++); src.want(); assert.equal(src.state, 'loading'); await settled(); assert.deepEqual(s.asked, [[URL_, 'A']]); assert.equal(src.state, 'ready'); assert.ok(src.file && told >= 2);
-  src.want(); await settled(); assert.equal(s.asked.length, 1, 'it changes once a day');
-  s.pass = null; assert.equal(src.file, null, 'gone with the pass, before anything is asked'); src.want(); assert.equal(src.state, 'locked'); s.pass = 'B'; assert.equal(src.file, null); src.want(); await settled(); assert.equal(s.asked.length, 2);
+  const { s, src } = source(() => ({ status: 200, body: raw() })); let told = 0; src.listen(() => told++); src.want(); assert.equal(src.state, 'loading'); await settled();
+  assert.deepEqual(s.asked, [[URL_, FREE_PASS]]); assert.equal(FREE_PASS, ''); assert.equal(src.state, 'ready'); assert.ok(src.file && told >= 2); src.want(); await settled(); assert.equal(s.asked.length, 1, 'it changes once a day');
 });
 test('a day that ended is asked for until it is in the file, and what is held stays meanwhile', async () => {
-  const { s, src } = source(() => ({ status: 200, body: raw() })); s.pass = 'A'; src.want(); await settled();
+  let status = 200; const { s, src } = source(() => ({ status, body: status === 200 ? raw() : null })); src.want(); await settled();
   s.now = START + (N + 1) * DAY + 20_000; src.want(); await settled(); assert.equal(s.asked.length, 2); src.want(); await settled(); assert.equal(s.asked.length, 2, 'not again at once'); s.now += 5 * 60_000; src.want(); await settled(); assert.equal(s.asked.length, 3); assert.equal(src.state, 'ready');
+  status = 500; s.now += 5 * 60_000; src.want(); await settled(); assert.equal(s.asked.length, 4); assert.equal(src.state, 'ready', 'a read that failed takes nothing away'); assert.ok(src.file);
 });
-test('a refused pass is given back and never used again; a service without a Compass is asked again later', async () => {
-  const { s, src } = source(() => ({ status: 403, body: { error: 'plus_required' } })); s.pass = 'A'; src.want(); await settled(); assert.deepEqual(s.refused, ['A']); assert.equal(src.state, 'locked'); src.want(); await settled(); assert.equal(s.asked.length, 1);
-  const none = source(() => ({ status: 404, body: null })); none.s.pass = 'A'; none.src.want(); await settled(); assert.equal(none.src.state, 'absent'); assert.equal(none.s.near, 0); none.src.want(); await settled(); assert.equal(none.s.asked.length, 1); none.s.now += 31 * 60_000; none.src.want(); await settled(); assert.equal(none.s.asked.length, 2);
-  const soon = source(() => ({ status: 503, body: null, retryAfter: 9 })); soon.s.pass = 'A'; soon.src.want(); await settled(); assert.equal(soon.src.state, 'waiting'); soon.s.now += 10_000; soon.src.want(); await settled(); assert.equal(soon.s.asked.length, 2);
-  const odd = source(() => ({ status: 200, body: { version: 1 } })); odd.s.pass = 'A'; odd.src.want(); await settled(); assert.equal(odd.src.state, 'failed');
+test('a service without a Compass, one that has none yet and one that says something else are asked again later', async () => {
+  const none = source(() => ({ status: 404, body: null })); none.src.want(); await settled(); assert.equal(none.src.state, 'absent'); assert.equal(none.s.near, 0); none.src.want(); await settled(); assert.equal(none.s.asked.length, 1); none.s.now += 31 * 60_000; none.src.want(); await settled(); assert.equal(none.s.asked.length, 2);
+  const soon = source(() => ({ status: 503, body: null, retryAfter: 9 })); soon.src.want(); await settled(); assert.equal(soon.src.state, 'waiting'); soon.s.now += 10_000; soon.src.want(); await settled(); assert.equal(soon.s.asked.length, 2);
+  const odd = source(() => ({ status: 200, body: { version: 1 } })); odd.src.want(); await settled(); assert.equal(odd.src.state, 'failed');
 });
-test('on this computer a file beside the page stands in, for a member too alone', async () => {
-  const { s, src } = source(() => ({ status: 404, body: null }), raw()); src.want(); await settled(); assert.equal(s.near, 0); s.pass = 'A'; src.want(); await settled(); assert.equal(s.near, 1); assert.equal(src.state, 'ready'); assert.ok(src.file);
+test('on this computer a file beside the page stands in', async () => {
+  const { s, src } = source(() => ({ status: 404, body: null }), raw()); src.want(); await settled(); assert.equal(s.near, 1); assert.equal(src.state, 'ready'); assert.ok(src.file);
 });
 test('a card that was opened before the file came hears of it, whether or not the Compass is drawn', async () => {
   const real = globalThis.fetch; globalThis.fetch = async () => Response.json(raw());
   try {
-    const members: Members = { pass: () => 'A', refused: () => {}, levelsUrl: () => 'nowhere', near: () => 'macro/compass.json', listen: () => {}, seePlus: () => {} };
     const page = { coin: 'BTC', days: chart(N + 1), day: N, asOf: null, shown: true, settings: { state: { compass: { ...MACRO_DEFAULTS.compass, on: false } } }, ahead: { supposed: null, kept: null, even: (to: unknown) => to }, chart: { flat: 0 }, refresh: () => { view.refresh(); } };
-    const view: CompassView = new CompassView(page as unknown as MacroPage, members), seen: (number | null)[] = []; view.tell(() => { seen.push(view.shown()?.m ?? null); });
+    const view: CompassView = new CompassView(page as unknown as MacroPage, { levelsUrl: () => 'nowhere', near: () => 'macro/compass.json' }), seen: (number | null)[] = []; view.tell(() => { seen.push(view.shown()?.m ?? null); });
     const is = (): string => view.state;
     view.refresh(); assert.equal(is(), 'loading'); assert.equal(view.shown(), null); for (let i = 0; i < 50 && is() !== 'ready'; i++) await new Promise(done => { setTimeout(done, 5); });
     assert.equal(is(), 'ready'); assert.equal(view.drawn, null); near(seen.at(-1)!, 1100 / even(N)); const told = seen.length; view.refresh(); assert.equal(seen.length, told, 'the same is not told twice');

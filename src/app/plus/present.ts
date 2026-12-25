@@ -64,8 +64,8 @@ export const PHONE_TITLE = 'px-f-groups';
 export function hero(titleId: string, ...extra: HTMLElement[]): HTMLElement {
   const macro = plusTiers() && inMacro();
   return el('header', { class: 'px-hero' },
-    el('h1', { id: titleId, textContent: macro ? t('More context for the long view') : t('More context for Hyperliquid BTC') }),
-    el('p', { class: 'px-sub', textContent: macro ? t('The Compass for every day since 2011 and, in the Live view, the whole BTC liquidation-level history and trader groups side by side.')
+    el('h1', { id: titleId, textContent: macro ? t('Rare signals on your phone') : t('More context for Hyperliquid BTC') }),
+    el('p', { class: 'px-sub', textContent: macro ? t('A message when the Compass signals and, in the Live view, the whole BTC liquidation-level history and trader groups side by side.')
       : plusTiers() ? t('The whole BTC liquidation-level history, trader groups side by side, and the PnL positions on the chart.')
       : t('Full liquidation history, stops, take profits and trader groups.') }),
     el('div', { class: 'px-avail' }, el('span', { class: 'px-pill', textContent: availability() }), ...extra));
@@ -76,7 +76,7 @@ export function proHero(titleId: string, toPlus: () => void, ...extra: HTMLEleme
   return el('header', { class: 'px-hero px-hero-pro' },
     el('h1', { id: titleId, textContent: macro ? t('See the range of the next two years') : t('Be ready for the next hour') }),
     el('p', { class: 'px-sub', textContent: macro ? t('How far Bitcoin\'s price could move over the next two years, with Argus and Skiron watching the next hour.')
-      : t('Where liquidations would land, a warning when a bigger move is likely, and what is unusual right now.') }),
+      : t('Where liquidations would land, a warning on your phone when a bigger move is likely, and what is unusual right now.') }),
     el('div', { class: 'px-avail' }, el('button', { type: 'button', class: 'px-pill px-incl', onclick: toPlus }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: t('Everything in Plus is included') })), ...extra));
 }
 
@@ -126,15 +126,16 @@ export function proFeatures(samples: (() => void) | null): ProFeatures {
     el('p', { textContent: t('Replay a past hour with its saved map and see where the liquidations actually landed.') })], hosts.skiron);
   const mark = el('span', { class: 'px-mark', ariaHidden: 'true' }), title = skiron.querySelector('h2'); mark.innerHTML = skironMark(24); title?.replaceChildren(mark, 'Skiron');
   const argus = sectionOf(PRO_SECTIONS.argus, t('Argus warnings'), [
-    el('p', { textContent: t('Argus warns when the price is likely to move more in the next hour than in the last.') }),
-    el('p', { textContent: t('It never says which way. Each earlier warning stays on the time axis: filled if it came true, hollow if it did not.') })], hosts.argus);
-  const stripe = sectionOf(PRO_SECTIONS.stripe, t('Argus news'), [
+    el('p', { textContent: t('Argus warns when the price is likely to move more in the next hour than in the last. You can also get the warning on your phone by push notification or Telegram, even with the page closed.') }),
+    el('p', { class: 'px-note', textContent: t('It never says which way. Some warnings don\'t come true.') })], hosts.argus);
+  const stripe = sectionOf(PRO_SECTIONS.stripe, t('Argus anomalies'), [
     el('p', { textContent: t('A strip of lights in the bottom bar shows what is unusual now: heavy buying or selling, many liquidations at once, the whole market moving together.') }),
     el('p', { textContent: t('On a computer. The Design Studio has seven looks for it, from round lamps to a split-flap board.') })], hosts.stripe);
   const data = sectionOf(PRO_SECTIONS.data, t('Recorded data to download'), [
     el('p', { textContent: t('Seven sets of recorded data, by the day, as CSV files in a ZIP.') }),
     ...(samples ? [el('p', {}, el('button', { type: 'button', class: 'px-link', textContent: t('See a sample of each'), onclick: samples }))] : [])], hosts.data);
-  const live = part('pro', 'live', skiron, argus), both = part('pro', 'both', stripe, data), year = hosts.horizon ? [part('pro', 'macro', horizonSection(hosts.horizon))] : [];
+  // Argus's two stand one after the other, with nothing else between them: both are in either view (Karl, 2026-12-25).
+  const live = part('pro', 'live', skiron), both = part('pro', 'both', stripe, argus, data), year = hosts.horizon ? [part('pro', 'macro', horizonSection(hosts.horizon))] : [];
   return { hosts, root: macro ? [...year, both, live] : [live, both, ...year] };
 }
 
@@ -157,10 +158,10 @@ export function features(day: (time: number) => string, phone = false, stage: HT
   const section = sectionOf;
   // The older trade history on the chart (archive/chart-history.ts), with its animated footprint/volume/orders visual.
   const trades = (): HTMLElement => section('px-f-trades', t('Trade history on the chart'), [el('p', { textContent: t('BTC\'s footprint, flow, large trades and liquidations back to November 2026, from the eleven markets this site records. Without Plus, the last day.') })], hosts.trades);
-  // The Macro view's Compass (macro/compass-view.ts). Its picture is an example: nothing of the real one is in the page (demo/compass.ts).
-  const compass = (): HTMLElement => section(COMPASS_SECTION, t('Compass'), [
-    el('p', { textContent: t('It shows how far Bitcoin\'s price is from its own balance for every day since 2011, in seven zones from Deep value to Extreme risk.') }),
-    el('p', { textContent: t('Point at any price to see what it would read tonight, or on any day in the next two years. The Compass says where a price stands, never where it goes next.') })], hosts.compass);
+  // The Compass (macro/compass-view.ts) is everyone's; what a membership adds is that its signals come to a phone (away/). The picture is an example (demo/compass-phone.ts).
+  const compass = (): HTMLElement => section(COMPASS_SECTION, t('Compass signals on your phone'), [
+    el('p', { textContent: t('When Bitcoin\'s daily close enters Value, Deep value, Cycle risk or Extreme risk, you can get a message by push notification, Telegram or both, even with the page closed.') }),
+    el('p', { textContent: t('That usually happens once or twice a year. Messages go out shortly after midnight UTC. The Compass itself is free for everyone.') })], hosts.compass);
   // What Plus opens in each view, that of the view on the screen first.
   const demo = stage ? [stage] : [], macro = inMacro(), parted = (...live: HTMLElement[]): Pick<Features, 'root' | 'first'> => {
     const long = part('plus', 'macro', compass(), ...(hosts.horizon ? [horizonSection(hosts.horizon)] : [])), now = part('plus', 'live', ...demo, ...live);
@@ -202,7 +203,7 @@ export function trust(): HTMLElement {
   const s = el('section', { class: 'px-trust' },
     el('h2', { class: 'vh', id, textContent: t('What stays the same') }),
     el('p', { class: 'px-trust-lead' }, el('span', { class: 'px-check', ariaHidden: 'true' }), el('span', { textContent: tiers
-      ? t('Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and today and the previous {n} UTC days of BTC liquidation-level history.', { n: FREE_DAYS })
+      ? t('Everything else stays free: the map and its tools, the Macro view with its Compass, the live levels with stops and take profits, each trader group on its own, and today and the previous {n} UTC days of BTC liquidation-level history.', { n: FREE_DAYS })
       : t('The map, the tools, everyone\'s live liquidations and the last {n} days stay free.', { n: FREE_DAYS }) })),
     el('ul', { class: 'px-trust-list' },
       el('li', {}, el('a', { href: SOURCE, target: '_blank', rel: 'noopener', textContent: t('Open source') })),

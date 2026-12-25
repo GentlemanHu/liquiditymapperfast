@@ -36,11 +36,11 @@ export function plusDoors(h: DoorsHost): PlusDoors & { hush(): void } {
   const live = (at: string | (() => RingBox | null), open: () => void, words?: () => string) => (): void => {
     hush(); open(); void (inMacro() ? views.go('live') : Promise.resolve()).then(() => { if (inMacro()) return; ring(typeof at === 'string' ? boxOf(at) : at); if (words) unsay = say(words()); });
   };
-  /** The Macro view's, all about Bitcoin's days in a row. */
+  /** The Macro view's, all about Bitcoin's days in a row: Horizon on the chart, and the Compass's card, where its signals are switched on for this phone. */
   const macro = (id: 'compass' | 'horizon') => (): void => {
     hush(); void views.go('macro', undefined, false, true).then(async () => {
-      const { page } = views; if (!page || !inMacro()) return; if (page.coin !== 'BTC') await page.setCoin('BTC'); if (page.folded) page.settings.set({ fold: '' });
-      if (id === 'compass') page.compass.set({ on: true }); else page.horizon.show(); ring(() => page.boxOf(id));
+      const { page } = views; if (!page || !inMacro()) return; if (id === 'compass') return page.openCompass();
+      if (page.coin !== 'BTC') await page.setCoin('BTC'); if (page.folded) page.settings.set({ fold: '' }); page.horizon.show(); ring(() => page.boxOf(id));
     });
   };
   /** The map moved back to end at `until`, at the length of time it shows; one that already does stays where it is. */

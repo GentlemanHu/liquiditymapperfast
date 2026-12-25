@@ -32,10 +32,11 @@ import type { StudioView } from '../look-view.ts';
 import { MacroStudio } from './studio.ts';
 import { HereCard } from './here-card.ts';
 import { StreakCard } from './streak-card.ts';
-import { COMPASS, CompassView, type Members } from './compass-view.ts';
+import { COMPASS, CompassView } from './compass-view.ts';
+import type { DailyFiles } from './compass-source.ts';
 import { CompassKey } from './compass-key.ts';
 import { openCompass } from './compass-card.ts';
-import { HORIZON, HorizonView } from './horizon-view.ts';
+import { HORIZON, HorizonView, type Members } from './horizon-view.ts';
 import { HorizonKey } from './horizon-key.ts';
 import { openHorizon } from './horizon-card.ts';
 import { ALL_SIGNALS, TOGETHER, edgesOn, together, type AllOn, type Together } from './together.ts';
@@ -67,7 +68,9 @@ export interface MacroDeps {
   guide(section?: string): void;
   /** Open the page's Design Studio. */
   appearance(): void;
-  /** What Plus opens here (the Compass); null on a page that offers no membership. */
+  /** Where the files made of Bitcoin's daily closes lie. */
+  readonly daily: DailyFiles;
+  /** What a membership opens here; null on a page that offers none. */
   readonly members: Members | null;
   /** Whether this view's tour may start by itself the first time the view is opened. */
   readonly tours: boolean;
@@ -107,7 +110,7 @@ export class MacroPage {
     const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: section => deps.guide(section), hint: () => this.bar.hintTour() }); this.course = new CourseDoor(this);
     this.#cards = new Cards(this);
     this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
-    const compass = this.compass = new CompassView(this, deps.members), key = this.#compassKey = new CompassKey(compass, () => this.#palette, () => this.look, at => this.about(COMPASS, at)); this.horizon = new HorizonView(this, deps.members); this.ahead = chart.guest = new AheadView(this, compass, this.#allStrip, this.horizon); compass.tell(() => key.turn());
+    const compass = this.compass = new CompassView(this, deps.daily), key = this.#compassKey = new CompassKey(compass, () => this.#palette, () => this.look, at => this.about(COMPASS, at)); this.horizon = new HorizonView(this, deps.members); this.ahead = chart.guest = new AheadView(this, compass, this.#allStrip, this.horizon); compass.tell(() => key.turn());
     const { horizon } = this, far = new HorizonKey(horizon, () => this.look, at => this.about(HORIZON, at)); horizon.tell(() => far.turn());
     const all = this.#allKey = new AllKey({ look: () => this.look, on: back => this.allOn(back), ahead: () => this.ahead.all, drawn: () => this.settings.state.on.includes(TOGETHER), toggle: () => this.setOn(TOGETHER, !this.settings.state.on.includes(TOGETHER)), about: at => this.about(TOGETHER, at), dayWords: day => dayWords(this.#days.from + day * DAY) }); this.ahead.tell(() => all.turn());
     this.#legend = new Legend(chart, {
@@ -122,7 +125,7 @@ export class MacroPage {
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: (id, back) => this.reading(id, back), look: () => this.look, dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
-      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, shoot: () => this.shoot(), plus: () => plusPlaced() ? this.#plusKey ??= plusKey() : null, appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, compassOwn: () => compass.state !== 'locked', turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
+      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, shoot: () => this.shoot(), plus: () => plusPlaced() ? this.#plusKey ??= plusKey() : null, appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
       horizon: () => horizon.offered ? far : null, all: () => this.#coin === 'BTC' ? all.button : null, turnAll: () => { all.turn(); for (const f of this.#told) f(); },
     });
     this.#shot = macroShot({ chart, folded: () => this.folded ? this.#fold.root : null, course: () => this.course.run?.panel.root ?? null, note: this.#legend.note, said: () => {
@@ -178,10 +181,12 @@ export class MacroPage {
   get guestLine(): HTMLElement { return this.#legend.guest; }
   /** Horizon's row in it. */
   get horizonLine(): HTMLElement { return this.#legend.horizon; }
-  /** The Compass's card, from a message that was pressed (away/): over Bitcoin's days. Whether there is one to open. */
-  async openCompass(): Promise<boolean> { if (this.#coin !== 'BTC') await this.setCoin('BTC'); if (this.compass.state === 'locked') return false; this.about(COMPASS, this.#compassKey.button); return true; }
+  /** The Compass's card over Bitcoin's days, from a message that was pressed (away/) or from what Plus opened. */
+  async openCompass(): Promise<void> { if (this.#coin !== 'BTC') await this.setCoin('BTC'); this.about(COMPASS, this.#compassKey.button); }
+  /** What a membership opens here, and how one asks what that is. */
+  get members(): Members | null { return this.deps.members; }
   /** The card of an indicator, of the Compass, or of all signals together. */
-  about(id: string, at: HTMLElement): void { if (id === TOGETHER) openAll(this, at); else if (id === HORIZON) openHorizon(this.horizon, this, at); else if (id !== COMPASS) this.#cards.open(id, at); else if (this.compass.state !== 'locked') openCompass(this.compass, this, at); }
+  about(id: string, at: HTMLElement): void { if (id === TOGETHER) openAll(this, at); else if (id === HORIZON) openHorizon(this.horizon, this, at); else if (id === COMPASS) openCompass(this.compass, this, at); else this.#cards.open(id, at); }
   #inks = new Map<string, Pair>();
   colorOf(i: Indicator): string { return (this.#inks.get(i.id) ?? i.color)[this.#palette.dark ? 1 : 0]; }
   /** The multiple a line is drawn at: the one set by hand, the one through today's price where that is how it is shown, or its own. */

@@ -5,11 +5,10 @@ import { HORIZON_SECTION, horizonInPlus } from '../plus/config.ts';
 import type { Box } from './ahead-paint.ts';
 import { DAY } from './candles.ts';
 import type { GuestRoom, Pointer } from './chart.ts';
-import type { Members } from './compass-view.ts';
 import { macroPrice, nearDay } from './dates.ts';
 import { FAR, dayAfter, daysAfter, madeOn, pricesOn, reachIn, reachOf, type Fan, type HorizonFile, type Line, type Trust } from './horizon-file.ts';
 import { bandOf, dayUnder, paintFan, paintLit, paintPlumb, paintRecord, three, xOn, type Band } from './horizon-paint.ts';
-import { HorizonSource, type HorizonState } from './horizon-source.ts';
+import { HorizonSource, type HorizonAccess, type HorizonState } from './horizon-source.ts';
 import type { MacroPage } from './page.ts';
 
 /** The id its card goes by, beside the indicators' own. */
@@ -48,6 +47,14 @@ const inWords = (n: number, aim: number): { whole: [string, string]; short: [str
 const ROW_GAP = 3;
 /** Before a file is here: as far as one reaches. */
 const NONE: Fan = { close: 0, lines: {} };
+
+/** What a membership opens in this view, and how the page around it shows what that is. */
+export interface Members extends HorizonAccess {
+  /** Told when a pass comes or goes. */
+  listen(told: () => void): void;
+  /** Open the sheet that says what Plus adds, at the Compass's messages or at the section named: from a press alone (tests/plus-tiers.test.mts). */
+  seePlus(at: HTMLElement, section?: string): void;
+}
 
 /**
  * Horizon on the chart, for members: the range the price could move in over the next two years, right of today, behind everything else that is drawn. It is

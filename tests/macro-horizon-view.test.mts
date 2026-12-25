@@ -1,11 +1,11 @@
 // Horizon on the chart (macro/horizon-view.ts, macro/horizon-paint.ts), its key in the bar and its card: who sees what, and when. Every number here is made up.
 import test from 'node:test';
+import type { Members } from '../src/app/macro/horizon-view.ts';
 import assert from 'node:assert/strict';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 import { startDevice } from '../src/app/device.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 import type { Pointer } from '../src/app/macro/chart.ts';
-import type { Members } from '../src/app/macro/compass-view.ts';
 import { macroPrice } from '../src/app/macro/dates.ts';
 import { FAR, LINES, dayAfter, pricesOn, readHorizon, type HorizonFile, type Line } from '../src/app/macro/horizon-file.ts';
 import { bandOf, fanPaths, placeMarks, pricesSaid, three, type Mark } from '../src/app/macro/horizon-paint.ts';

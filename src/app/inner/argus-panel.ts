@@ -116,7 +116,7 @@ export class ArgusPanels {
   };
   /** What else it said, the newest first; nothing of it where there is no such list. */
   #news(): HTMLElement[] {
-    const news = this.host.news(), head = heading(t('What just happened')); if (news === 'absent') return []; if (typeof news === 'string') return [head, note(news === 'loading' ? t('Loading…') : t('This list cannot be loaded right now.'))]; this.host.looked();
+    const news = this.host.news(), head = heading(t('Recent anomalies')); if (news === 'absent') return []; if (typeof news === 'string') return [head, note(news === 'loading' ? t('Loading…') : t('This list cannot be loaded right now.'))]; this.host.looked();
     const shown = news.slice(-this.#told).reverse(), rest = news.length - shown.length;
     return [head, shown.length ? el('div', { class: 'ar-table' }, ...shown.map(n => this.#happened(n))) : note(t('None so far.')), ...(rest ? [button(t('Show {n} earlier', { n: Math.min(rest, MORE) }), () => { this.#told += MORE; this.sync(); }, '', 'ar-more')] : [])];
   }

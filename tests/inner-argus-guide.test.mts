@@ -36,13 +36,14 @@ test('the figures\' words keep to their room and to themselves, in a help panel,
     for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) assert.ok(a.right <= b.left || b.right <= a.left || Math.abs(a.y - b.y) >= (a.size + b.size) / 2 - 0.5, `${w} px, ${u.toFixed(2)}: "${a.text}" and "${b.text}" overlap`);
   }
 });
-test('it tells the three hours one after another, and rests with all of them', () => {
-  const names = ['It rises', 'It falls', 'It stays calm'], seen = (u: number): string[] => names.filter(n => written(600, u).some(s => s.text === n)); assert.deepEqual([0.05, 0.2, 0.3, 0.5, 0.7].map(u => seen(u).length), [0, 0, 1, 2, 3]);
-  const rest = written(600, SCENES.argus.rest).map(s => s.text); for (const n of names) assert.ok(rest.includes(n)); assert.deepEqual(rest.filter(s => / %$/.test(s)), ['0.4 %', '1.3 %', '1.3 %', '0.3 %']);
-  assert.ok(!rest.some(s => /^\d+$/.test(s)), 'no minutes are left on the clock'); assert.ok(written(600, 0.14).some(s => s.text === '60')); assert.ok(written(600, 0.455).some(s => /^\d\d$/.test(s.text)), 'wound up again for the next');
+test('it shows a warning and the bigger hour after it, up and then down, and rests with both; it spends no word on a warning that did not come true', () => {
+  const names = ['It rises', 'It falls'], seen = (u: number): string[] => names.filter(n => written(600, u).some(s => s.text === n)); assert.deepEqual([0.05, 0.2, 0.4, 0.7].map(u => seen(u).length), [0, 0, 1, 2]);
+  const rest = written(600, SCENES.argus.rest).map(s => s.text); for (const n of names) assert.ok(rest.includes(n)); assert.deepEqual(rest.filter(s => / %$/.test(s)), ['0.4 %', '1.3 %', '1.3 %']);
+  assert.ok(!rest.some(s => /^\d+$/.test(s)), 'no minutes are left on the clock'); assert.ok(written(600, 0.2).some(s => s.text === '60')); assert.ok(written(600, 0.595).some(s => /^\d\d$/.test(s.text)), 'wound up again for the next');
+  for (let u = 0; u <= 1; u += 0.02) for (const s of written(600, u)) assert.doesNotMatch(s.text, /came true|come true|hollow/i);
 });
 test('the stripe\'s figure tells its six parts in order, and rests with the list open', () => {
   const said = [0.03, 0.15, 0.35, 0.55, 0.75, 0.95].map(u => written(640, u, 'argus-stripe')[0]!.text), at = written(640, SCENES['argus-stripe'].rest, 'argus-stripe').map(s => s.text); assert.equal(new Set(said).size, 6);
-  assert.ok(page.blocks.some(b => b.t === 'fig' && b.id === 'argus-stripe')); for (const text of ['What just happened', 'Many Bitcoin longs liquidated', '−0.60 % in 1 min', 'Heavy Bitcoin selling in perpetuals', '−0.50 % in 1 min']) assert.ok(at.includes(text), text);
-  assert.ok(!written(640, 0.4, 'argus-stripe').some(s => s.text === 'What just happened'), 'shut before the press'); assert.ok(!written(640, 0.8, 'argus-stripe').some(s => s.text === 'What just happened'), 'and once it was read');
+  assert.ok(page.blocks.some(b => b.t === 'fig' && b.id === 'argus-stripe')); for (const text of ['Recent anomalies', 'Many Bitcoin longs liquidated', '−0.60 % in 1 min', 'Heavy Bitcoin selling in perpetuals', '−0.50 % in 1 min']) assert.ok(at.includes(text), text);
+  assert.ok(!written(640, 0.4, 'argus-stripe').some(s => s.text === 'Recent anomalies'), 'shut before the press'); assert.ok(!written(640, 0.8, 'argus-stripe').some(s => s.text === 'Recent anomalies'), 'and once it was read');
 });

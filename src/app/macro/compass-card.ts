@@ -31,8 +31,14 @@ export function openCompass(view: CompassView, page: MacroPage, at: HTMLElement)
       said.replaceChildren(el('b', { textContent: readingText(now.m) }), ` ${[now.supposed ? t('if it closed there') : dayWords(c.days.from + now.day * DAY), stay ? tn(stay.days, '{zone} for {n} day', '{zone} for {n} days', { zone: zoneName(stay.zone) }) : zoneName(zoneOf(now.m, c.file.levels)), ...(way ? [directionName(way)] : [])].join(' · ')}`);
       if (built !== c) { built = c; rest.replaceChildren(...record(c, page)); rare.textContent = rareWords(c); }
     };
-    body.append(el('p', { class: 'mc-asks', textContent: t('How far is the price from its balance? At ×1 it equals the balance. At ×0.5 it is half.') }), zones, said, parts, awayBlock('compass', t('When the Compass signals'), { lead: () => [rare] }), rest, page.inGuide('macro-compass')); fill(); off = view.tell(fill);
+    body.append(el('p', { class: 'mc-asks', textContent: t('How far is the price from its balance? At ×1 it equals the balance. At ×0.5 it is half.') }), zones, said, parts, awayBlock('compass', t('When the Compass signals'), { lead: () => [rare] }), ...plusLine(page), rest, page.inGuide('macro-compass')); fill(); off = view.tell(fill);
   });
+}
+
+/** Where a membership is offered and there is none: that Plus brings the signals to a phone. */
+function plusLine({ members }: MacroPage): HTMLElement[] {
+  if (!members || members.pass(Date.now()) !== null) return []; const see = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds') }); see.onclick = () => members.seePlus(see);
+  return [heading(t('When the Compass signals')), note(t('With Plus, you can get Compass signals on your phone by push notification or Telegram, even with the page closed.')), see];
 }
 
 /** The zones from the highest down, each with the closes it lies between on the day shown and when the reading was last in it, the price in its place among them. */
@@ -61,7 +67,7 @@ function record(c: Compass, page: MacroPage): HTMLElement[] {
   const crests = crestsOf(c, HALVINGS), of = (high: boolean): string => crests.filter(q => q.high === high).map(q => readingText(q.m)).join(', ');
   out.push(heading(t('From one halving to the next')), note(`${t('Its highest readings: {list}.', { list: of(true) })} ${t('Its lowest: {list}.', { list: of(false) })} ${t('The highs have been lower each time, and no risk signal appeared at the last great high. A level the price once passed does not have to be reached again.')}`));
   out.push(heading(t('What if')), note(t('Point at a price on the axis, and everything here shows what a close there tonight would read. Point to the right of today to see what that price would read on that day if the price moved there in equal steps. Press to keep that point, and drag its ring. Point at a reading to the right of today in the strip instead, and the chart shows its price.')), ...(isCoarse() ? [note(t('Press and drag in the strip to the right of today. The price follows your finger.'))] : []));
-  out.push(heading(t('How it is made')), note(`${t('Uses daily closes alone, based on the idea of the AHR999 index. It compares the price against what it cost over recent months and against its long-term growth curve, with its own scale and signals.')} ${t('That curve has been public in this form since {curve}, and the signal rules were written on {rules}. Anything faint or hollow is from before.', { curve: dayWords(file.curveSince), rules: dayWords(file.rulesSince) })} ${t('It says where the price stands, not where it goes.')}`),
+  out.push(heading(t('How it is made')), note(`${t('Uses daily closes alone, based on the AHR999 index. It compares the price against what it cost over recent months and against its long-term growth curve, with its own scale and signals.')} ${t('That curve has been public in this form since {curve}, and the signal rules were written on {rules}. Anything faint or hollow is from before.', { curve: dayWords(file.curveSince), rules: dayWords(file.rulesSince) })} ${t('It says where the price stands, not where it goes.')}`),
     el('p', { class: 'panel-note mc-foot-note', textContent: t('Calculated up to the close of {day} (UTC). The day in progress uses the latest price.', { day: dayWords(file.asOf) }) })); void days; return out;
 }
 function table(c: Compass, marks: Compass['marks'], page: MacroPage, named: boolean): HTMLElement {

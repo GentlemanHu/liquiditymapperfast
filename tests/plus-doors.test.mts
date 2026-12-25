@@ -20,7 +20,7 @@ async function page(from: 'live' | 'macro', run: (s: Stand, press: (row: keyof P
   try {
     if (from === 'macro') root.dataset.view = 'macro'; else delete root.dataset.view;
     const log: string[] = [], view = { t0: NOW - 20 * HOUR, t1: NOW + 4 * HOUR }, state = { liqLevels: defaultLiqLevels(390), show: { ...DEFAULT_SHOW }, depthSource: 'book' } as unknown as AppState;
-    const macro = { coin: 'BTC', folded: false, setCoin: async (coin: string) => { macro.coin = coin; log.push(`coin ${coin}`); }, settings: { set: (s: { fold?: string }) => { macro.folded = s.fold !== ''; log.push('unfold'); } }, compass: { set: () => { log.push('compass on'); } }, horizon: { show: () => { log.push('horizon on'); } }, boxOf: (id: string) => { log.push(`round ${id}`); return null; } };
+    const macro = { coin: 'BTC', folded: false, setCoin: async (coin: string) => { macro.coin = coin; log.push(`coin ${coin}`); }, settings: { set: (s: { fold?: string }) => { macro.folded = s.fold !== ''; log.push('unfold'); } }, openCompass: async () => { log.push('the card'); }, horizon: { show: () => { log.push('horizon on'); } }, boxOf: (id: string) => { log.push(`round ${id}`); return null; } };
     const views = { page: macro, go: async (to: string) => { log.push(`to ${to}`); if (stuck) return; if (to === 'macro') root.dataset.view = 'macro'; else delete root.dataset.view; } };
     const host = { store: { state, set: (p: Partial<AppState>) => { Object.assign(state, p); log.push(`set ${Object.keys(p).join(' ')}`); } }, dock: { show: (tab: string) => { log.push(`tab ${tab}`); } }, heat: { view, goTo: (t: number) => { const half = (view.t1 - view.t0) / 2; view.t0 = t - half; view.t1 = t + half; log.push('back'); }, jumpToNow: () => { log.push('now'); }, skiron: { show: () => { log.push('skiron on'); } }, blockRect: () => { log.push('round the block'); return null; } }, views, argus: () => { log.push('argus'); }, data: () => { log.push('data'); }, ring: (find: () => unknown) => { log.push('ring'); find(); }, say: (text: string) => { log.push(`says ${text}`); return () => { log.push('hushed'); }; }, now: () => NOW } as unknown as DoorsHost;
     const s: Stand = { doors: plusDoors(host), state, view, log, page: macro };
@@ -53,7 +53,7 @@ test('the groups stand side by side, whatever was chosen; two or three chosen st
 
 test('what is found in Macro is shown there on Bitcoin’s days in a row, and ringed where it stands', async () => {
   await page('live', async ({ page: macro }, press) => {
-    assert.deepEqual(await press('compass'), ['to macro', 'compass on', 'ring', 'round compass']); assert.equal(document.documentElement.dataset.view, 'macro');
+    assert.deepEqual(await press('compass'), ['to macro', 'the card'], 'where its signals are switched on'); assert.equal(document.documentElement.dataset.view, 'macro');
     macro.coin = 'ETH'; macro.folded = true; assert.deepEqual(await press('horizon'), ['to macro', 'coin BTC', 'unfold', 'horizon on', 'ring', 'round horizon']);
   });
   // The view that could not be loaded has said so itself.

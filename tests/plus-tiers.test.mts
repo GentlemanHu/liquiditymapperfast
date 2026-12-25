@@ -780,7 +780,7 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
   for (const name of ['togglePlus', 'pressPlus', 'seePlus', 'startPatreon']) reached(name, 0);
   // The callers known today, so that the test cannot pass by finding none.
   for (const want of ['pressPlus ← plus/button.ts', 'togglePlus ← panes/lower-panes.ts', 'togglePlus ← panes/liq-pane.ts', 'locked ← levels-control.ts', '#press ← panes/liq-pane.ts', 'pressLogin ← plus/patreon.ts', 'see ← plus/panel.ts',
-    'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts', 'seePlus ← macro/compass-key.ts', 'seePlus ← macro/horizon-key.ts']) {
+    'togglePlus ← positions/toggle.ts', 'togglePlus ← panes/positions-pane.ts', 'seePlus ← macro/compass-card.ts', 'seePlus ← macro/horizon-key.ts']) {
     assert.ok(traced.includes(want), `${want} not traced: ${traced.join(', ')}`);
   }
   // The return from Patreon calls none of them: what it came to waits for the visitor to look.
@@ -1244,9 +1244,9 @@ test('the list of what a plan opened goes by view, that of the view on the scree
     reset(); const body = document.createElement('div') as unknown as FakeElement; document.body.append(body as unknown as Node); let ent = 10;
     const pop = createStatusPop({ member: member('on', 10) as never, redraw: () => {}, close: () => {}, see: () => {}, tiers: true, ent: () => ent });
     const said = (view: string, level: number): string[][] => { document.documentElement.dataset.view = view; ent = level; body.replaceChildren(); pop.build(body as unknown as HTMLElement); const names = body.querySelectorAll('.pp-in').map(p => p.textContent), rows = body.querySelectorAll('.pp-rows'); return names.map((n, i) => [n, ...rows[i]!.querySelectorAll('li').map(li => li.textContent)]); };
-    const now = ['Trader groups side by side', 'The whole history', 'PnL positions', 'Trade history on the chart', 'Self-healing local history'], plusLong = ['In the Macro view', 'Compass', ...(horizonEnt() <= 10 ? ['Horizon'] : [])];
+    const now = ['Trader groups side by side', 'The whole history', 'PnL positions', 'Trade history on the chart', 'Self-healing local history'], plusLong = ['In the Macro view', 'Compass signals on your phone', ...(horizonEnt() <= 10 ? ['Horizon'] : [])];
     assert.deepEqual(said('live', 10), [['In the Live view', ...now], plusLong]); assert.deepEqual(said('macro', 10), [plusLong, ['In the Live view', ...now]]);
-    assert.deepEqual(said('macro', 100), [['In the Macro view', 'Compass', 'Horizon'], ['In both views', 'Argus news', 'Recorded data to download'], ['In the Live view', 'Skiron', 'Argus warnings', ...now]]);
+    assert.deepEqual(said('macro', 100), [['In the Macro view', 'Compass signals on your phone', 'Horizon'], ['In both views', 'Argus anomalies', 'Argus warnings', 'Recorded data to download'], ['In the Live view', 'Skiron', ...now]]);
     pop.destroy(); body.remove();
   } finally { done(); reset(); }
 });

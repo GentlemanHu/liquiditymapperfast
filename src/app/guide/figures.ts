@@ -1537,14 +1537,13 @@ const scales: Scene = {
 /** Argus's made-up hours (inner/argus-figure.ts); their words stand here, where the packs' list is read from. */
 const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCandle }, () => ({
   calm: tg('A calm hour. The price hardly moves.'), warns: tg('Argus warns: the price is likely to move more next hour. Its clock starts.'),
-  rises: tg('The price may rise.'), rose: tg('The price moved much more than in the hour before: the warning came true.'), falls: tg('Or it may fall just as far. Argus never says which.'),
-  stays: tg('Some hours stay calm all the same.'), stayed: tg('The price moved no more than in the hour before: the warning did not come true.'), marks: tg('A filled mark: the warning came true. A hollow one: it did not.'),
-  moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls'), tg('It stays calm')],
+  moves: tg('The price moves much more in the next hour than in the last.'), falls: tg('It could have fallen just as far. Argus never says which way.'), rest: tg('First the warning, then a bigger move up or down.'),
+  moved: tg('How much the price moved'), names: [tg('It rises'), tg('It falls')],
 }));
 /** Its stripe in the bottom bar (inner/argus-stripe-figure.ts). */
 const argusStripe: Scene = stripeScene({ smooth, note, strip, fitSize, candle: greyCandle, pointer }, () => ({
-  nothing: tg('Nothing new: the stripe says when the last alert came.'), falls: tg('The price falls fast. The news comes in once, then stays still.'), more: tg('Something else happens. The latest news appears, and the lamp at the end lights up.'),
-  press: tg('Press to open the list of both, and the lamp goes out.'), later: tg('After fifteen minutes the news clears. The time of the last alert stays.'), warning: tg('A warning stays visible while it holds.'),
+  nothing: tg('Nothing unusual right now. The stripe says when the last alert came.'), falls: tg('The price falls fast. The anomaly scrolls in once, then stays still.'), more: tg('Something else happens. The latest anomaly appears, and the lamp at the end lights up.'),
+  press: tg('Press to open the list of both, and the lamp goes out.'), later: tg('After fifteen minutes the anomaly clears. The time of the last alert stays.'), warning: tg('A warning stays visible while it holds.'),
 }));
 
 // ---- the gauges of the Macro view ------------------------------------------------------------------------------------------------------

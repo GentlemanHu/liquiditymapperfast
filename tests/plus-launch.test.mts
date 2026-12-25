@@ -70,7 +70,7 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
     assert.equal(access.querySelector('.key-in'), null, 'no key field');
     // What stays free: by name, the map needs no account, cancelled on Patreon.
     const trust = body.querySelector('.px-trust')!;
-    assert.equal(trust.querySelector('.px-trust-lead')!.textContent, 'Everything else stays free: the map and its tools, the live levels with stops and take profits, each trader group on its own, and today and the previous 7 UTC days of BTC liquidation-level history.');
+    assert.equal(trust.querySelector('.px-trust-lead')!.textContent, 'Everything else stays free: the map and its tools, the Macro view with its Compass, the live levels with stops and take profits, each trader group on its own, and today and the previous 7 UTC days of BTC liquidation-level history.');
     assert.deepEqual(trust.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['Open source', 'The map needs no account', 'Cancel anytime on Patreon']);
     assert.ok(!/Paddle|free for now/i.test(body.textContent), 'no seller but Patreon, nothing free for now');
   } finally { done(); }
@@ -85,7 +85,7 @@ test('Plus and Pro are two sides of one sheet under a switch: one side at a time
     proKey!.click();
     assert.deepEqual([plusSide.hidden, proSide.hidden, plusKey!.getAttribute('aria-selected'), proKey!.getAttribute('aria-selected')], [true, false, 'false', 'true']);
     // The Live view's order: the next hour first, the year ahead (the Macro view's) last.
-    assert.deepEqual(proSide.querySelectorAll('.px-feat h2').map(h => h.id), [PRO_SECTIONS.skiron, PRO_SECTIONS.argus, PRO_SECTIONS.stripe, PRO_SECTIONS.data, HORIZON_SECTION]);
+    assert.deepEqual(proSide.querySelectorAll('.px-feat h2').map(h => h.id), [PRO_SECTIONS.skiron, PRO_SECTIONS.stripe, PRO_SECTIONS.argus, PRO_SECTIONS.data, HORIZON_SECTION]);
     assert.equal(page.body.querySelector('.px-access .px-amount')!.textContent, '$100 a month'); assert.ok(page.body.querySelector('.pt-login'), 'a member logs in on either side');
     // "Everything in Plus is included" turns it back.
     proSide.querySelector('.px-incl')!.click(); assert.equal(plusSide.hidden, false); assert.equal(page.body.querySelector('.px-access .px-amount')!.textContent, '$10 a month');
@@ -95,7 +95,7 @@ test('Plus and Pro are two sides of one sheet under a switch: one side at a time
 test('each side is parted by the view its things are found in: every part under that view\'s name, the view on the screen first, and the demo of the levels in the Live view\'s', () => {
   const parts = (page: FakePage, side: string): string[][] => page.body.querySelector(`#px-side-${side}`)!.querySelectorAll('.px-part').map(p => [p.querySelector('.px-part-head h2')!.textContent, ...p.querySelectorAll('.px-feat h2').map(h => h.id)]);
   const now = ['In the Live view', 'px-f-history', 'px-f-groups', 'px-f-positions', 'px-f-trades', 'px-f-heal'], long = ['In the Macro view', 'px-f-compass', ...(horizonInPlus() ? [HORIZON_SECTION] : [])];
-  const hour = ['In the Live view', PRO_SECTIONS.skiron, PRO_SECTIONS.argus], either = ['In both views', PRO_SECTIONS.stripe, PRO_SECTIONS.data], year = horizonInPlus() ? [] : [['In the Macro view', HORIZON_SECTION]];
+  const hour = ['In the Live view', PRO_SECTIONS.skiron], either = ['In both views', PRO_SECTIONS.stripe, PRO_SECTIONS.argus, PRO_SECTIONS.data], year = horizonInPlus() ? [] : [['In the Macro view', HORIZON_SECTION]];
   for (const view of ['live', 'macro'] as const) {
     const { page, done } = sheet(true, nobody, undefined, view);
     try {

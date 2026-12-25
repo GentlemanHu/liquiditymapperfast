@@ -57,7 +57,7 @@ export function stripeScene(k: StripeFigureKit, words: () => StripeFigureWords):
     // The list over it, for as long as it is open.
     const open = k.smooth((u - PRESS) / 0.015) * (1 - k.smooth((u - CLOSE) / 0.015));
     if (open > 0) {
-      const room = Math.min(330, x1 - x0 - 12), px = mid - Math.round(room / 2), high = 90, py = foot - high - 5 + Math.round((1 - open) * 6), head = t('What just happened');
+      const room = Math.min(330, x1 - x0 - 12), px = mid - Math.round(room / 2), high = 90, py = foot - high - 5 + Math.round((1 - open) * 6), head = t('Recent anomalies');
       g.save(); g.globalAlpha = open; g.fillStyle = th.bg; g.strokeStyle = th.muted; g.lineWidth = 1; g.beginPath(); g.roundRect(px + 0.5, py + 0.5, room, high, 5); g.fill(); g.stroke();
       k.note(g, head, px + 10, py + 13, th, 'left', th.muted, k.fitSize(g, head, room - 20, 10.5, 600), 600);
       [t('Many Bitcoin longs liquidated'), t('Heavy Bitcoin selling in perpetuals')].forEach((name, i) => {

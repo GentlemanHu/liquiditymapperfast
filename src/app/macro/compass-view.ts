@@ -7,19 +7,12 @@ import { restAt, type Level, type WayStep } from './ahead-paint.ts';
 import { traceOf, type ChartStrip, type GuestRoom, type Pointer, type StripArt, type StripRoom } from './chart.ts';
 import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
 import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
-import { CompassSource, type CompassAccess, type CompassState } from './compass-source.ts';
+import { CompassSource, type CompassState, type DailyFiles } from './compass-source.ts';
 import { directionName, earlierStays, zoneName } from './compass-words.ts';
 import { axisPrice, changeText, dayWords, macroPrice, nearDay } from './dates.ts';
 import { HALVINGS } from './fold.ts';
 import type { MacroPage, Ready } from './page.ts';
 
-/** What a membership opens in this view, and how the page around it shows what that is. */
-export interface Members extends CompassAccess {
-  /** Told when a pass comes or goes. */
-  listen(told: () => void): void;
-  /** Open the sheet that says what Plus adds, at the Compass or at the section named: from a press alone (tests/plus-tiers.test.mts). */
-  seePlus(at: HTMLElement, section?: string): void;
-}
 /** The id its strip, its line over the price and its settings go by, beside the indicators' own. */
 export const COMPASS = 'compass';
 /** How far its line runs on past today as if the price stood still, in days. */
@@ -38,14 +31,13 @@ const BALANCE: Indicator = {
 };
 
 /**
- * The Compass on the chart, for members: how far the price is from a balance of its own, as one reading a day. Its strip under the price, its balance
+ * The Compass on the chart: how far the price is from a balance of its own, as one reading a day. Its strip under the price, its balance
  * line over it, the ruler beside the axis and the dial in the bar are the same seven zones on the same scale, and they move together: over a day of
  * the past they say that day; over a price of the axis, or a row beside the strip, what a close there tonight would read; and of a price supposed on a
  * day to come (ahead-view.ts) what it would read then, where the strip's line runs on until that day, and by itself as if the price stood still.
- * Without a pass nothing of it is asked for, held or drawn.
  */
 export class CompassView implements StripArt {
-  readonly source: CompassSource | null;
+  readonly source: CompassSource;
   get edge(): number { return this.drawn ? RULER_ROOM : 0; }
   /** Told when something else is shown: the dial in the bar, and the card while it is open. */
   readonly #listeners = new Set<() => void>();
@@ -55,23 +47,20 @@ export class CompassView implements StripArt {
   #still: { c: Compass; price: number; way: readonly Step[] } | null = null; #strip: StripRoom | null = null; #card: HoverCard | null = null; #carded = false; #told = '';
   /** The mark whose card a finger has opened, by its day; -1: none. */
   #tapped = -1;
-  constructor(private page: MacroPage, private members: Members | null) {
-    this.source = members ? new CompassSource(members) : null; const again = (): void => { if (page.shown) page.refresh(); else this.source?.want(); };
-    this.source?.listen(again); members?.listen(again);
-  }
+  constructor(private page: MacroPage, files: DailyFiles) { this.source = new CompassSource(files); this.source.listen(() => { if (page.shown) page.refresh(); else this.source.want(); }); }
 
   // ---- what there is ---------------------------------------------------------------------------------------------------------------
 
-  /** Whether the coin has one and this page offers it: its dial stands in the bar, locked or not. */
-  get offered(): boolean { return this.source !== null && this.page.coin === 'BTC'; }
-  get state(): CompassState { return this.source?.state ?? 'locked'; }
-  /** The Compass on the chart's days, cut where they are; null without a pass or a file. */
+  /** Whether the coin has one: its dial stands in the bar. */
+  get offered(): boolean { return this.page.coin === 'BTC'; }
+  get state(): CompassState { return this.source.state; }
+  /** The Compass on the chart's days, cut where they are; null without a file. */
   get held(): Compass | null {
-    const file = this.offered ? this.source!.file : null, { days } = this.page; if (!file || !days.n) return null;
+    const file = this.offered ? this.source.file : null, { days } = this.page; if (!file || !days.n) return null;
     if (this.#laid?.file !== file || this.#laid.days !== days) { this.#laid = compassOn(file, days); this.#words = this.#line = this.#rails = null; }
     return this.#laid.last >= 0 ? this.#laid : null;
   }
-  get on(): boolean { return this.offered && this.source!.open && this.page.settings.state.compass.on; }
+  get on(): boolean { return this.offered && this.page.settings.state.compass.on; }
   get drawn(): Compass | null { return this.on ? this.held : null; }
   /** Its balance line, for all that draws, names, measures by and pulls a line over the price. */
   get line(): Ready | null {
@@ -82,10 +71,9 @@ export class CompassView implements StripArt {
   set(patch: Partial<{ on: boolean; line: boolean; rails: boolean; stripes: boolean }>): void { const { settings } = this.page; settings.set({ compass: { ...settings.state.compass, ...patch } }); }
 
   /** The page draws again: what is due is asked for. Where nothing of it is drawn, an open card hears from here that its file has come. */
-  refresh(): void { this.source?.want(); if (!this.on || this.page.asOf !== null) this.#row = null; if (!this.on) { this.#hush(); this.#tell(this.shown()); } }
-  want(): void { this.source?.want(); }
+  refresh(): void { this.source.want(); if (!this.on || this.page.asOf !== null) this.#row = null; if (!this.on) { this.#hush(); this.#tell(this.shown()); } }
+  want(): void { this.source.want(); }
   quiet(): void { this.#hush(); this.#row = null; this.#price = null; }
-  seePlus(at: HTMLElement): void { this.members?.seePlus(at); }
 
   // ---- what is shown ---------------------------------------------------------------------------------------------------------------
 

@@ -61,7 +61,7 @@ export class ViewSwitch {
     if (!this.#loading) this.#tourToo();
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
       if (!m) { this.#loading = null; return null; }
-      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), appearance: () => this.host.appearance(), members: this.host.members, tours: this.host.tours, knob: () => this.knob(), barsMoved: () => { this.host.barsMoved(); } });
+      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), appearance: () => this.host.appearance(), daily: this.host.daily, members: this.host.members, tours: this.host.tours, knob: () => this.knob(), barsMoved: () => { this.host.barsMoved(); } });
       document.body.append(page.root); for (const then of this.#told.splice(0)) then(page); return page;
     });
   }
