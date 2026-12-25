@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { DEFAULT_SOUNDS, readSounds } from '../src/app/sound/rules.ts';
 import { CLICK_MOST, CLICK_PEAK, SwitchClick, clickLevel, clickSamples } from '../src/app/sound/switch-click.ts';
 
@@ -34,7 +34,11 @@ const rig = (state: 'running' | 'locked', settings: Record<string, unknown> = {}
     tap: (samples: (rate: number) => Float32Array<ArrayBuffer>, level: number, pace = 1) => { if (engine.state !== 'running') return false; heard.push({ level, pace, length: samples(RATE).length }); return true; } };
   return { heard, out, click: new SwitchClick(engine, () => readSounds({ click: true, ...settings })) };
 };
-const after = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms));
+/** Time that moves only when it is told to: on a busy computer the real one runs on while a test stands still, and a click is left out for coming late. */
+const clock = (t: TestContext) => {
+  let now = 1_000; t.mock.method(performance, 'now', () => now); t.mock.timers.enable({ apis: ['setTimeout'] });
+  return async (ms: number): Promise<void> => { for (let i = 0; i < ms; i += 10) { now += 10; t.mock.timers.tick(10); await Promise.resolve(); await Promise.resolve(); } };
+};
 
 test('a hand hears it at once where sound is let go, a knock softer, and never above the level', async () => {
   const r = rig('running'); r.click.turned('sent', 1, 2); r.click.turned('over', 0, 2); r.click.turned('knock', 0, 2);
@@ -43,13 +47,16 @@ test('a hand hears it at once where sound is let go, a knock softer, and never a
   const none = rig('running', { volume: 0 }); none.click.turned('sent', 1, 2); assert.equal(none.heard.length, 0);
 });
 
-test('where the browser still holds the sound back it is asked, and a click that would come late is left out', async () => {
+test('where the browser still holds the sound back it is asked, and a click that would come late is left out', async t => {
+  const after = clock(t);
   const soon = rig('locked'); soon.click.turned('sent', 1, 2); assert.equal(soon.heard.length, 0); await after(20); assert.equal(soon.heard.length, 1); assert.equal(soon.out.asked, 1);
   const late = rig('locked', {}, 180); late.click.turned('sent', 1, 2); await after(230); assert.equal(late.heard.length, 0);
+  for (const [wait, heard] of [[110, 1], [130, 0]] as const) { const r = rig('locked', {}, wait); r.click.turned('sent', 1, 2); await after(200); assert.equal(r.heard.length, heard, `${wait} ms`); }
   const touched = rig('locked'); touched.click.ready(); await after(20); touched.click.turned('sent', 1, 2); assert.equal(touched.heard.length, 1);
 });
 
-test('the audio device is let go after the last click, unless the page has other sounds on', async () => {
+test('the audio device is let go after the last click, unless the page has other sounds on', async t => {
+  const after = clock(t);
   const alone = rig('running'), beside = rig('running', { on: true }); alone.click.turned('sent', 1, 2); beside.click.turned('sent', 1, 2); await after(700); alone.click.turned('sent', 0, 2);
   await after(1_000); assert.equal(alone.out.rested, 0, 'counted from the last'); await after(700); assert.equal(alone.out.rested, 1); assert.equal(beside.out.rested, 0);
 });

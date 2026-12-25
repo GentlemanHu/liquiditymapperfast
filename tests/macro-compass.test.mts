@@ -150,7 +150,7 @@ test('a card that was opened before the file came hears of it, whether or not th
   const real = globalThis.fetch; globalThis.fetch = async () => Response.json(raw());
   try {
     const members: Members = { pass: () => 'A', refused: () => {}, levelsUrl: () => 'nowhere', near: () => 'macro/compass.json', listen: () => {}, seePlus: () => {} };
-    const page = { coin: 'BTC', days: chart(N + 1), day: N, asOf: null, shown: true, settings: { state: { compass: { ...MACRO_DEFAULTS.compass, on: false } } }, ahead: { supposed: null, kept: null }, chart: { flat: 0 }, refresh: () => { view.refresh(); } };
+    const page = { coin: 'BTC', days: chart(N + 1), day: N, asOf: null, shown: true, settings: { state: { compass: { ...MACRO_DEFAULTS.compass, on: false } } }, ahead: { supposed: null, kept: null, even: (to: unknown) => to }, chart: { flat: 0 }, refresh: () => { view.refresh(); } };
     const view: CompassView = new CompassView(page as unknown as MacroPage, members), seen: (number | null)[] = []; view.tell(() => { seen.push(view.shown()?.m ?? null); });
     const is = (): string => view.state;
     view.refresh(); assert.equal(is(), 'loading'); assert.equal(view.shown(), null); for (let i = 0; i < 50 && is() !== 'ready'; i++) await new Promise(done => { setTimeout(done, 5); });

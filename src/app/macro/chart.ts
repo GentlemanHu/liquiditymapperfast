@@ -77,7 +77,7 @@ export interface ChartGuest {
   heed?(q: Pointer | null): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
-  /** The pointer goes down, along and up again: whether the first was on something of its own. */
+  /** The pointer goes down, along and up again: whether the first was on something of its own, or a finger's right of today in a strip that it answers. One that went down there stays there. */
   grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean): boolean; cursor(x: number, y: number): string;
 }
 /** A day coins that had lain for years moved: how many, and the years they had lain at the least. */
@@ -1003,6 +1003,10 @@ export class MacroChart {
     ctx.restore(); ctx.strokeStyle = p.text; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, R, 0, 2 * Math.PI); ctx.stroke();
   }
 
+  /** Whether a place lies right of today, where a guest has room. */
+  #ahead(x: number): boolean { return !!this.#guest?.ahead && x < this.plotW && this.view.tOf(x, this.plotW) >= this.days.from + this.days.n * DAY; }
+  /** The pointer held in the strip at a height and right of today, however far the hand strays. */
+  #within(y: number): void { const q = this.pointer, i = this.strips.findIndex(s => s === this.stripAt(y)); if (!q || i < 0) return; const top = this.stripTop(i), first = this.view.xOf(this.days.from + (this.days.n + 0.5) * DAY, this.plotW); this.pointer = { ...q, region: 'strip', x: Math.min(Math.max(q.x, first), this.plotW - 1), y: clamp(q.y, top + 1, top + this.stripTall(i) - 1) }; }
   #at(e: { clientX: number; clientY: number }): { x: number; y: number } { const b = this.over.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
   #priced = false;
   #tellPrice(on: boolean): void { const q = this.pointer, at = on && q && this.flat === 0 && this.days.n > 0 && (q.region === 'ladder' || q.region === 'axis') && q.y > 0 && q.y < this.plotH ? q.y : null; if (at === null && !this.#priced) return; this.#priced = at !== null; this.onPrice(at === null ? null : this.view.pOf(at, this.plotH), at ?? 0); }
@@ -1026,13 +1030,14 @@ export class MacroChart {
       this.#stop(); this.#point(e); const q = this.pointer!; held.set(e.pointerId, { x: q.x, y: q.y }); try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ }
       over.focus({ preventScroll: true });
       if (held.size === 2) {
-        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel();
+        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel(); else if (hand?.mode === 'guest') this.guest?.drop();
         hand = null; unaim(); this.#dragging = true; this.#tellPrice(false); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
       }
-      const edge = this.tools?.cursor() ? -1 : this.edgeAt(q.x, q.y, q.touch);
+      // Right of today a strip is as low as a finger is wide, and what a finger does there is point: its edges are taken by what is right on them.
+      const edge = this.tools?.cursor() ? -1 : this.edgeAt(q.x, q.y, q.touch && !this.#ahead(q.x));
       if (edge >= 0) { const top = this.stripTop(edge); this.#edge = edge; hand = { mode: 'edge', region: q.region, x: q.x, y: q.y, moved: false, from: 0, edge: { id: this.strips[edge]!.id, off: q.y - top, end: top + this.stripTall(edge), share: 0 } }; this.#showCursor(); this.invalidateOver(); return; }
       const under = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() ? this.lineUnder(q.x, q.y) : null, pull = under?.ghost ? null : under;
-      const mode: Hand['mode'] = !this.tools?.cursor() && this.#guest?.grab(q.x, q.y, q.touch) ? 'guest' : q.region === 'axis' ? (pull ? 'pull' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
+      const mode: Hand['mode'] = !this.tools?.cursor() && this.#guest?.grab(q.x, q.y, q.touch) ? 'guest' : q.region === 'axis' ? (pull ? 'pull' : q.touch && q.y >= this.plotH ? 'none' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
       hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}) }; speed = { v: 0, at: performance.now() };
       // A finger on the coins' column is told of the price there, as a mouse is; one that goes along it pulls out a band.
       if (q.touch && mode === 'band') this.#tellPrice(true);
@@ -1040,6 +1045,8 @@ export class MacroChart {
       if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'aim'; h.moved = true; this.#aimAt(h.x, h.y); } }, 240); }
       // Without a tool a finger held still takes hold of the days: it leads through them, as a mouse does, where one that moves at once moves the chart.
       else if (q.touch && mode === 'pan') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'read'; h.moved = true; this.invalidateOver(); } }, 240); }
+      // What the guest has under a finger shows as soon as it rests there: a second one may still be on its way, to zoom.
+      else if (q.touch && mode === 'guest') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.moved = true; this.guest?.pull(h.x, h.y); this.invalidate(); } }, 240); }
       this.invalidateOver();
     });
     over.addEventListener('pointermove', e => {
@@ -1048,7 +1055,7 @@ export class MacroChart {
         const at = this.#at(e); if (!(right.moved = travelled(right.moved, right, at))) return;
         dragZoom(v, right.zoom, at, this.plotW, this.plotH, f => this.#allowed(f), this.#top); if (right.zoom.held) this.#take(); this.#hold(); this.#changedView(); return;
       }
-      this.#point(e); const q = this.pointer!, was = held.get(e.pointerId), pw = this.plotW, ph = this.plotH;
+      this.#point(e); if (hand?.mode === 'guest' && hand.region === 'strip') this.#within(hand.y); const q = this.pointer!, was = held.get(e.pointerId), pw = this.plotW, ph = this.plotH;
       if (was) held.set(e.pointerId, { x: q.x, y: q.y });
       if (pinch && held.size >= 2) {
         const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2, span = clamp(pinch.span * pinch.d / Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), SPAN_LEAST * DAY, SPAN_MOST * DAY);
@@ -1058,6 +1065,8 @@ export class MacroChart {
         if (!hand.moved && Math.hypot(q.x - hand.x, q.y - hand.y) < (q.touch ? 8 : 3)) return;
         if (hand.mode === 'edge') { const g = hand.edge!; hand.moved = true; g.share = clamp((g.end - (q.y - g.off)) / this.#h, 0.03, 0.9); this.onTall(g.id, g.share, false); this.invalidate(); return; }
         if (hand.mode === 'aim') { this.#aimAt(q.x, q.y); return; }
+        // A finger that goes up or down in a strip reads it, row by row: nothing moves for it.
+        if (!hand.moved && q.touch && hand.mode === 'pan' && hand.region === 'strip' && Math.abs(q.y - hand.y) > Math.abs(q.x - hand.x)) { hand.mode = 'read'; hand.moved = true; }
         if (hand.mode === 'read') { this.invalidateOver(); return; }
         // A line taken hold of in the plot is pulled by a hand that goes up or down; one that goes along moves the chart.
         if (!hand.moved && hand.mode === 'pan' && hand.line && Math.abs(q.y - hand.y) > 1.5 * Math.abs(q.x - hand.x)) hand.mode = 'pull';
@@ -1065,9 +1074,10 @@ export class MacroChart {
         if (hand.mode === 'tool') { this.tools!.move(q.x, q.y, q.alt, q.touch); this.invalidate(); return; }
         if (hand.mode === 'guest') { this.guest?.pull(q.x, q.y); this.invalidate(); return; }
         if (hand.mode === 'pan') {
-          v.pan(dx, 0, pw, ph); if (!this.auto) { this.#take(); v.pan(0, dy, pw, ph); }
+          // A strip has a scale of its own: a hand in one moves through the time alone, never the prices over it.
+          v.pan(dx, 0, pw, ph); const prices = hand.region !== 'strip'; if (prices && !this.auto) { this.#take(); v.pan(0, dy, pw, ph); }
           // A hand that means up or down takes the prices off the candles' lead.
-          else if (Math.abs(q.y - hand.y) > 46 && Math.abs(q.y - hand.y) > 2 * Math.abs(q.x - hand.x)) this.#take();
+          else if (prices && Math.abs(q.y - hand.y) > 46 && Math.abs(q.y - hand.y) > 2 * Math.abs(q.x - hand.x)) this.#take();
           const now = performance.now(); speed = { v: 0.6 * speed.v + 0.4 * dx / Math.max(1, now - speed.at), at: now };
         } else if (hand.mode === 'price') this.#zoomPrices(Math.exp(dy * 0.006), ph / 2);
         else if (hand.mode === 'time') v.zoomTime(this.#allowed(Math.exp(-dx * 0.005)), pw, pw);

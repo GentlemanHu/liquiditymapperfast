@@ -105,13 +105,13 @@ export class CompassView implements StripArt {
   }
   shown(): Shown | null {
     const c = this.held; if (!c) return null; const { file } = c, can = this.#supposes(c), price = this.#row ? this.#priceOf(c, this.#row) : this.#price;
-    const { ahead } = this.page, place = price === null ? ahead.supposed : null;
+    const { ahead } = this.page, place = price === null ? ahead.even(ahead.supposed) : null, kept = ahead.even(ahead.kept);
     if (can && (price !== null || place)) {
       const way = wayTo(c, place ? (place.at - file.asOf) / DAY : 0, place ? place.price : price!), end = way[way.length - 1];
       if (end) return { c, day: c.last, m: end.m, price: end.price, days: end.days, supposed: true, edges: edgesAhead(c, end.days), balance: end.days <= 1 ? file.tonight.balance : priceAhead(file.ahead, end.days, 1), way };
     }
     const day = toldDay(c, this.page.day), edges = day < 0 ? null : edgesOn(c, day); if (!edges) return null;
-    return { c, day, m: c.reading[day]!, price: c.days.c[day]!, days: 0, supposed: false, edges, balance: day === c.asOf + 1 ? file.tonight.balance : c.balance[day]!, way: can && ahead.kept ? wayTo(c, (ahead.kept.at - file.asOf) / DAY, ahead.kept.price) : null };
+    return { c, day, m: c.reading[day]!, price: c.days.c[day]!, days: 0, supposed: false, edges, balance: day === c.asOf + 1 ? file.tonight.balance : c.balance[day]!, way: can && kept ? wayTo(c, (kept.at - file.asOf) / DAY, kept.price) : null };
   }
   /** Today's price of a row, by a hair beyond it: there its signal comes, or may come again. */
   #priceOf(c: Compass, s: Signal): number | null { const k = SIGNALS.indexOf(s), { gives, again } = doorsToday(c), give = gives[k] ?? null, q = give ?? again[k] ?? null; return q === null ? null : q * (isLow(s) === (give !== null) ? 1 - 1e-7 : 1 + 1e-7); }

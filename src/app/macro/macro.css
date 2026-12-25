@@ -157,7 +157,19 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-candle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-variant-numeric: tabular-nums; padding: 0 4px 1px 2px; align-self: flex-start; background: color-mix(in srgb, var(--bg) 72%, transparent); }
 .mc-candle strong { font-size: 15px; }
 .mc-grain { color: var(--muted); }
-.mc-day { font-weight: 600; } .mc-whole { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.mc-day { font-weight: 600; }
+/* A phone's second line: the key the lines' names lie behind, with a mark in each one's colour, and how far the price is from its high. */
+.mc-lead { display: contents; }
+.mc-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+:is(.mc-under, .mc-candle, .mc-namekey)[hidden] { display: none; }
+.mc-under > .mc-candle { align-self: center; }
+.mc-namekey { position: relative; display: inline-flex; align-items: center; gap: 3px; min-height: 0; height: 24px; padding: 0 7px 0 5px; }
+.mc-namekey::before { content: ""; flex: none; width: 11px; height: 11px; margin-right: 2px; background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
+.mc-namekey[aria-expanded="true"]::before { transform: rotate(180deg); }
+.mc-namekey > .mc-key { width: 9px; } .mc-namekey.many { gap: 2px; } .mc-namekey.many > .mc-key { width: 6px; }
+/* A finger finds it from a little around it; open, the names begin right under it. */
+.mc-namekey::after { content: ""; position: absolute; inset: -7px -8px -8px; } .mc-namekey[aria-expanded="true"]::after { bottom: -1px; }
+.mc-legend.folded :is(.mc-lines, .mc-hz.calm) { display: none; }
 .mc-part { display: inline-flex; gap: 4px; align-items: baseline; }
 .mc-part i { font-style: normal; color: var(--muted); }
 .mc-part b { font-weight: 600; }
@@ -191,16 +203,17 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-note { align-self: flex-start; padding: 0 4px 0 2px; font-size: 10px; color: var(--muted); background: color-mix(in srgb, var(--bg) 72%, transparent); }
 .mc-note.cut { color: var(--text); font-weight: 600; }
 html[data-bar="compact"] .mc-legend { left: 6px; top: 6px; max-width: calc(100% - 156px); font-size: 11px; }
+html[data-bar="compact"] .mc-lead { display: flex; flex-flow: row wrap; align-items: center; gap: 2px 8px; }
 html[data-bar="compact"] .mc-legend .mc-name { min-height: 0; height: 24px; padding: 0 6px; background: none; border-color: transparent; font: inherit; color: var(--text); }
 html[data-bar="compact"] .mc-legend .mc-by { height: 24px; min-width: 32px; }
 html[data-bar="compact"] .mc-legend .mc-home { width: 30px; height: 24px; }
 html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 /* A phone held sideways: the lines' names beside one another, not under one another. */
-/* Upright, the ground behind the candle's words ends with them: how far it is from the high has a line of its own. */
+/* Upright, the ground behind the candle's words ends with them, and each of the head's lines stands by itself. */
 @media (max-width: 680px) {
   html[data-layout="phone"][data-bar="compact"] .mc-candle { display: block; line-height: 1.5; }
   html[data-layout="phone"][data-bar="compact"] .mc-candle > * { margin-right: 10px; }
-  html[data-layout="phone"][data-bar="compact"] .mc-candle > :is(.mc-off, .mc-whole) { display: flex; margin-right: 0; }
+  html[data-layout="phone"][data-bar="compact"] .mc-lead { flex-flow: column; align-items: flex-start; gap: 1px; }
 }
 @media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }

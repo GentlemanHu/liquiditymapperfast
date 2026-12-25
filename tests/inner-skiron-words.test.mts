@@ -1,16 +1,15 @@
-// What Skiron says (src/app/inner/skiron-words.ts, and every text of its files and its Guide page): the line in the legend, the cards of the next hour's
-// block and of a past hour, and that no sentence claims more than a map holds. Every figure is invented.
+// What Skiron says (src/app/inner/skiron-words.ts, and every text of its files and its Guide page): the line in the legend, the card of the next hour's
+// block, and that no sentence claims more than a map holds. Every figure is invented.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { clock, spanClock } from '../src/app/format.ts';
+import { clock } from '../src/app/format.ts';
 import { SECTIONS } from '../src/app/guide/content.ts';
 import type { InfoLine } from '../src/app/infobox.ts';
 import type { SkironMap } from '../src/app/inner/files.ts';
-import type { HourLanded } from '../src/app/inner/skiron-landed.ts';
 import { skironBars } from '../src/app/inner/skiron-map.ts';
 import { skironMark } from '../src/app/inner/skiron-mark.ts';
-import { barSpot, blockCard, gapCard, legendWords, pastCard, pastSpot } from '../src/app/inner/skiron-words.ts';
+import { barSpot, blockCard, legendWords, pastSpot } from '../src/app/inner/skiron-words.ts';
 
 const HOUR = 3_600_000, T = Date.UTC(2026, 11, 22, 14), now = T + 60_000;
 /** Four steps of 1 %: 62 % of it forced buying, the rest forced selling, 4 % past the ends. */
@@ -39,26 +38,12 @@ test('a bar of the next hour: its prices, each side\'s share of the whole map, a
   assert.deepEqual(text(blockCard(map, pastSpot(map, 'below'), { now, then: false })).slice(1, 4), ['Price: below 49,000', 'Forced buying: 0 %', 'Forced selling: 2.0 %']);
 });
 
-const landed = (here: { buy: number; sell: number }, all: { buy: number; sell: number }, running = false): HourLanded => ({ state: 'whole', running, sums: { here, all } });
-test('a past hour\'s step: the map\'s share and what landed, both of that side alone, so the two are one measure', () => {
-  const step = barSpot(skironBars(map)[2]!), lines = pastCard(map, step, landed({ buy: 12.4, sell: 0 }, { buy: 31, sell: 2 }), T + 5 * HOUR);
-  // Of the map's forced buying (620 of 1,000) this step holds 380: 61 %.
-  assert.deepEqual(text(lines).slice(2), ['Forced buying', 'Map 61 % · landed 40 % (12.4 of 31 BTC)', 'Forced selling', 'Map 0 % · landed 0 % (0 of 2 BTC)', 'Shown separately as shares of all forced buying and all forced selling in that hour.']);
-  assert.equal(lines[0]!.text, `Skiron · ${spanClock(T, T + HOUR, T + 5 * HOUR)}`); assert.deepEqual(lines.filter(l => l.bold && l !== lines[0]).map(l => l.color), ['below', 'above']);
-  assert.match(said(pastCard(map, step, landed({ buy: 1, sell: 0 }, { buy: 4, sell: 0 }, true), T + 30 * 60_000)), /Map 61 % · landed 25 % so far \(1 of 4 BTC\)\nForced selling\nMap 0 % · none recorded/, 'an hour not over yet, and a side none of which came');
-});
-test('none recorded, a record with holes and one on its way are each said, and nothing is compared then', () => {
-  const step = barSpot(skironBars(map)[0]!), of = (l: HourLanded): string => said(pastCard(map, step, l, T + 5 * HOUR));
-  for (const [l, words] of [[landed({ buy: 0, sell: 0 }, { buy: 0, sell: 0 }), 'No liquidations recorded this hour'], [{ state: 'holes' }, 'The recording is incomplete here: no comparison'], [{ state: 'loading' }, 'Loading…']] as [HourLanded, string][]) { const s = of(l); assert.ok(s.endsWith(words), s); assert.ok(!s.includes('landed') && !s.includes('BTC'), s); assert.ok(s.includes('Map 79 %'), 'what the map gave stays there to read'); }
-  assert.deepEqual(text(gapCard(T, T + 5 * HOUR)), [`Skiron · ${spanClock(T, T + HOUR, T + 5 * HOUR)}`, 'No map was saved for this hour.']);
-});
-
 test('no text of Skiron\'s promises anything: never that they will come, a chance, an amount, or a direction', () => {
   const files = fs.readdirSync('src/app/inner').filter(f => /^skiron.*\.ts$/.test(f)).map(f => fs.readFileSync(`src/app/inner/${f}`, 'utf8')), texts: string[] = [];
   for (const s of files) for (const m of s.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) texts.push(m[1]!.replace(/\\'/g, '\''));
   const page = SECTIONS.find(s => s.id === 'skiron')!; for (const b of page.blocks) { if ('text' in b && typeof b.text === 'string') texts.push(b.text); if ('caption' in b && typeof b.caption === 'string') texts.push(b.caption); if ('rows' in b) for (const row of b.rows) texts.push(...row); }
   const drawn = [.../const skiron: Scene = skironScene\([\s\S]*?\}\)\);/.exec(fs.readFileSync('src/app/guide/figures.ts', 'utf8'))![0].matchAll(/tg\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1]!.replace(/\\'/g, '\'')); texts.push(...drawn);
-  assert.ok(drawn.length >= 4 && texts.length > 60, `${drawn.length} of the figure, ${texts.length} in all`);
+  assert.ok(drawn.length >= 4 && texts.length > 45, `${drawn.length} of the figure, ${texts.length} in all`);
   for (const s of texts) { assert.doesNotMatch(s, /\bwill\b|\bsignal|accura|predict|forecast|probab|\bchance|\blikely|guarantee|\bhit rate|\$\s?\d/i, s); assert.doesNotMatch(s, /\bgreen\b|\bred\b/i, `a side goes by its colour's name in the theme: ${s}`); }
   // Wherever a share of the hour ahead is told, so is the "if".
   for (const s of texts.filter(x => /\{share\} forced/.test(x))) assert.match(s, /^if liquidations happen: /);

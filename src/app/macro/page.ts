@@ -113,7 +113,7 @@ export class MacroPage {
     this.#legend = new Legend(chart, {
       coin: () => this.#coin, title: () => this.#coin, about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ line: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }),
       measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, home: id => this.sendHome(id), reset: () => this.reset(), light: id => { chart.lit = id ? chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id).map(l => l.id) : []; chart.invalidateOver(); }, sources: short => this.#sources(short),
-      asOf: () => this.#asOf === null ? null : dayWords(this.#days.from + this.#asOf * DAY),
+      asOf: () => this.#asOf === null ? null : dayWords(this.#days.from + this.#asOf * DAY), horizon: () => this.horizon.on, folds: () => { this.#say(); this.#place(); chart.invalidate(); },
     });
     this.#stripTools = new StripTools(chart, { about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ on: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }), tall: id => this.#tall(id, null, true), isTall: id => id in chart.tall,
       dyes: id => id === TOGETHER, dyed: () => this.settings.state.dyed, dye: () => this.settings.set({ dyed: !this.settings.state.dyed }) });
@@ -246,6 +246,11 @@ export class MacroPage {
   // ---- showing and hiding ----------------------------------------------------------------------------------------------------------
 
   get shown(): boolean { return this.#shown; }
+  /** Where a strip, or Horizon's days to come, are on the screen; null while they are not. */
+  boxOf(id: string): { left: number; top: number; width: number; height: number } | null {
+    const { chart, days } = this, at = chart.root.getBoundingClientRect(), i = chart.strips.findIndex(s => s.id === id); if (i >= 0) return { left: at.left, top: at.top + chart.stripTop(i), width: chart.width, height: chart.stripTall(i) };
+    if (id !== 'horizon' || !this.horizon.drawn || !days.n) return null; const from = Math.max(0, chart.view.xOf(days.from + days.n * DAY, chart.plotW)); return { left: at.left + from, top: at.top, width: chart.plotW - from, height: chart.plotH };
+  }
   /** Whether the history is folded: there is no one stretch of time on the screen to go back to then. */
   get folded(): boolean { return this.#fold.by !== ''; }
   /** Show it: resolves once there is a history on the chart. */

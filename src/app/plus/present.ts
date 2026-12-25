@@ -123,7 +123,7 @@ export function proFeatures(samples: (() => void) | null): ProFeatures {
   // Skiron with its mark (inner/skiron-mark.ts) before the name.
   const skiron = sectionOf(PRO_SECTIONS.skiron, 'Skiron', [
     el('p', { textContent: t('If liquidations happen in the next hour, at what prices would they land? Skiron draws the answer for Bitcoin beside the price, separating forced buying and selling, and updates it every minute.') }),
-    el('p', { textContent: t('The map of every past hour is kept: look back and see where the liquidations really landed.') })], hosts.skiron);
+    el('p', { textContent: t('Replay a past hour with its saved map and see where the liquidations actually landed.') })], hosts.skiron);
   const mark = el('span', { class: 'px-mark', ariaHidden: 'true' }), title = skiron.querySelector('h2'); mark.innerHTML = skironMark(24); title?.replaceChildren(mark, 'Skiron');
   const argus = sectionOf(PRO_SECTIONS.argus, t('Argus warnings'), [
     el('p', { textContent: t('Argus warns when the price is likely to move more in the next hour than in the last.') }),

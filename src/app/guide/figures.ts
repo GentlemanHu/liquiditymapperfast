@@ -1695,7 +1695,7 @@ const skiron: Scene = skironScene({ smooth, note, strip, fitSize }, () => ({
   map: tg('A map for the next hour: where forced trades would land, if any happen.'),
   falls: tg('The price falls. Long positions are closed by force where the bars stood out.'),
   quiet: tg('A new map. No forced trades happen this hour, and the map expires.'),
-  kept: tg('Past hours keep their maps behind the candles, with what landed on top.'),
+  next: tg('The next map takes its place.'),
 }));
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, 'argus-stripe': argusStripe, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
