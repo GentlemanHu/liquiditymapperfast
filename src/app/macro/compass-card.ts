@@ -1,5 +1,6 @@
 import { t, tn } from '../i18n.ts';
 import { el } from '../dom.ts';
+import { isCoarse } from '../device.ts';
 import { heading, note, openPanel } from '../ui.ts';
 import { DAY } from './candles.ts';
 import { crestsOf, directionOn, followedBy, isLow, lastIn, stayOn, zoneOf, type Compass, type CompassMark, type Signal, type Zone } from './compass-file.ts';
@@ -52,7 +53,7 @@ function record(c: Compass, page: MacroPage): HTMLElement[] {
   out.push(note(`${t('Days in italics are from before the rules. They were calculated later, knowing what followed.')} ${t('Each line is one stretch of days, not a rule. With so few of them, what followed says little about what comes next.')}`));
   const crests = crestsOf(c, HALVINGS), of = (high: boolean): string => crests.filter(q => q.high === high).map(q => readingText(q.m)).join(', ');
   out.push(heading(t('From one halving to the next')), note(`${t('Its highest readings: {list}.', { list: of(true) })} ${t('Its lowest: {list}.', { list: of(false) })} ${t('The highs have been lower each time, and no risk signal appeared at the last great high. A level the price once passed does not have to be reached again.')}`));
-  out.push(heading(t('What if')), note(t('Point at a price on the axis, and everything here shows what a close there tonight would read. Point to the right of today to see what that price would read on that day if the price moved there in equal steps. Press to keep that point, and drag its ring. Point at a reading to the right of today in the strip instead, and the chart shows its price.')));
+  out.push(heading(t('What if')), note(t('Point at a price on the axis, and everything here shows what a close there tonight would read. Point to the right of today to see what that price would read on that day if the price moved there in equal steps. Press to keep that point, and drag its ring. Point at a reading to the right of today in the strip instead, and the chart shows its price.')), ...(isCoarse() ? [note(t('Press and drag in the strip to the right of today. The price follows your finger.'))] : []));
   out.push(heading(t('How it is made')), note(`${t('Uses daily closes alone, based on the idea of the AHR999 index. It compares the price against what it cost over recent months and against its long-term growth curve, with its own scale and signals.')} ${t('That curve has been public in this form since {curve}, and the signal rules were written on {rules}. Anything faint or hollow is from before.', { curve: dayWords(file.curveSince), rules: dayWords(file.rulesSince) })} ${t('It says where the price stands, not where it goes.')}`),
     el('p', { class: 'panel-note mc-foot-note', textContent: t('Calculated up to the close of {day} (UTC). The day in progress uses the latest price.', { day: dayWords(file.asOf) }) })); void days; return out;
 }

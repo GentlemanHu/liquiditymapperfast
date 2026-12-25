@@ -44,6 +44,8 @@ export function saidOf(f: HorizonFile, at: Pointed | null, late: boolean, now: n
 /** A figure of the record on the picture, whole and where there is little room: never without what it aims at. */
 const inWords = (n: number, aim: number): { whole: [string, string]; short: [string, string] } => { const aims = t('aims for {n}', { n: Math.round(aim) }); return { whole: [t('{n} of 100 ended inside', { n: Math.round(n) }), aims], short: [tc('{n} of 100', 'prices inside a range', { n: Math.round(n) }), aims] }; };
 
+/** Between two rows of the legend (macro.css .mc-legend). */
+const ROW_GAP = 3;
 /** Before a file is here: as far as one reaches. */
 const NONE: Fan = { close: 0, lines: {} };
 
@@ -106,9 +108,12 @@ export class HorizonView {
 
   // ---- in the legend ---------------------------------------------------------------------------------------------------------------
 
-  /** Whether a day to come is pointed at; and how much taller its row is for it (px). The chart leaves no more room for that, or it would move under the pointer. */
+  /**
+   * Whether a day to come is pointed at; and how much taller its row is for it (px), all of it where a phone's folded names show it only then. The chart
+   * leaves no more room for that, or it would move under the pointer.
+   */
   get pointed(): boolean { return this.#at !== null; }
-  get grown(): number { const h = this.page.horizonLine.offsetHeight; if (!this.#at) this.#high = h; return this.#high ? Math.max(0, h - this.#high) : 0; }
+  get grown(): number { const tall = this.page.horizonLine.offsetHeight, h = tall && tall + ROW_GAP; if (!this.#at) this.#high = h; return Math.max(0, h - this.#high); }
   /** What its row says now; null where it has none. */
   get said(): Said | null {
     if (!this.on || !this.page.days.n) return null; const { file } = this, only = (text: string, named = false): Said => ({ named, words: [{ text }] });
@@ -117,7 +122,7 @@ export class HorizonView {
   }
   /** Write its row in the legend, where something of it changed. */
   say(): void {
-    const { said } = this, row = this.page.horizonLine, slim = compactBar(), see = said !== null && this.drawn !== null && !this.#at && !this.#seen, key = said ? `${slim}|${see}|${said.named}|${said.words.map(w => `${w.lit ? '*' : ''}${w.text}`).join('|')}` : ''; if (key === this.#said) return; this.#said = key;
+    const { said } = this, row = this.page.horizonLine, slim = compactBar(); row.classList.toggle('calm', this.drawn !== null && !this.#at); const see = said !== null && this.drawn !== null && !this.#at && !this.#seen, key = said ? `${slim}|${see}|${said.named}|${said.words.map(w => `${w.lit ? '*' : ''}${w.text}`).join('|')}` : ''; if (key === this.#said) return; this.#said = key;
     setHidden(row, !said); if (!said) return; if (!row.childElementCount || row.classList.contains('slim') !== slim) this.#build(row, slim);
     // A phone's row is one line: beside the way ahead there is no room for the day it is from, which stands there once those years are in view.
     const words = said.words.filter(w => !(slim && see && w.day)); setHidden(this.#name, !said.named); setHidden(this.#see, !see); setHidden(this.#words, !words.length); this.#words.replaceChildren(...words.map(w => el(w.lit ? 'b' : 'span', { textContent: w.text })));

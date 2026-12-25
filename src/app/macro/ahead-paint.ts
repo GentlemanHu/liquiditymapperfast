@@ -28,8 +28,8 @@ export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: reado
   if (at.length > 1) {
     const all = new Path2D(); at.forEach((q, i) => { if (i) all.lineTo(q.x, q.y); else all.moveTo(q.x, q.y); }); ctx.globalAlpha = 0.85; ctx.strokeStyle = p.bg; ctx.lineWidth = 5.4; ctx.stroke(all); ctx.globalAlpha = 1; ctx.lineWidth = 2.6;
     for (let i = 1; i < at.length; i++) { ctx.strokeStyle = at[i]!.ink; line(ctx, at[i - 1]!.x, at[i - 1]!.y, at[i]!.x, at[i]!.y); }
-    const dx = end.x - at[0]!.x, dy = end.y - at[0]!.y, len = Math.max(1, Math.hypot(dx, dy)); ctx.strokeStyle = p.text; ctx.lineWidth = 1.5;
-    for (let i = 1; i < at.length; i++) if (at[i]!.part !== at[i - 1]!.part) { const x = (at[i]!.x + at[i - 1]!.x) / 2, y = (at[i]!.y + at[i - 1]!.y) / 2; line(ctx, x - dy / len * 5, y + dx / len * 5, x + dy / len * 5, y - dx / len * 5); }
+    ctx.strokeStyle = p.text; ctx.lineWidth = 1.5;
+    for (let i = 1; i < at.length; i++) if (at[i]!.part !== at[i - 1]!.part) { const x = (at[i]!.x + at[i - 1]!.x) / 2, y = (at[i]!.y + at[i - 1]!.y) / 2, dx = at[i]!.x - at[i - 1]!.x, dy = at[i]!.y - at[i - 1]!.y, len = Math.max(0.01, Math.hypot(dx, dy)); line(ctx, x - dy / len * 5, y + dx / len * 5, x + dy / len * 5, y - dx / len * 5); }
   }
   ctx.restore();
   const R = kept ? touch ? 9 : 6 : 4.5; ctx.fillStyle = p.bg; ctx.strokeStyle = end.ink; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(end.x, end.y, R, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
@@ -39,6 +39,9 @@ export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: reado
   ctx.fillStyle = p.text; ctx.font = BOLD; ctx.fillText(said[0], x + 12, y + 11.5); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(said[1], x + 12, y + 24.5); if (kept) { ctx.fillStyle = p.muted; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.fillText('×', x + wide - 10, y + 11.5); ctx.textAlign = 'left'; }
   return { x: end.x, y: end.y, box: { x, y, w: wide, h: tall } };
 }
+
+/** Where a kept place is, while something else is shown. */
+export function paintRing(ctx: CanvasRenderingContext2D, r: GuestRoom, at: number, price: number): void { const { p, view: v } = r; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, r.w, r.h); ctx.clip(); ctx.globalAlpha = 0.8; ctx.fillStyle = p.bg; ctx.strokeStyle = p.muted; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(v.xOf(at + DAY / 2, r.w), v.yOf(price, r.h), 5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); ctx.restore(); }
 
 /** The prices of a day to come beyond which a signal would be among its lowest or its highest; null where no price within reach does it. */
 export interface Doors { readonly at: number; readonly low: number | null; readonly high: number | null }
@@ -54,7 +57,9 @@ export function paintDoors(ctx: CanvasRenderingContext2D, r: GuestRoom, doors: r
       ctx.globalAlpha = p.dark ? 0.13 : 0.1; ctx.fillStyle = ink; ctx.fill(room); ctx.globalAlpha = 0.9; ctx.strokeStyle = p.bg; ctx.lineWidth = 4; ctx.stroke(path); ctx.globalAlpha = 1; ctx.strokeStyle = ink; ctx.lineWidth = 1.8; ctx.stroke(path);
     }
     const q = at.doors[side]; if (q === null || side === at.led) continue; const px = x(at.doors.at), py = clamp(y(q), 5, ph - 5); ctx.fillStyle = p.bg; ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 3.4, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
-    ctx.font = SMALL_BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const text = at[side], wide = ctx.measureText(text).width, left = px + 9 + wide < pw - 4 ? px + 9 : px - 9 - wide; words(ctx, text, Math.max(4, left), clamp(side === 'low' ? py + 13 : py - 13, 8, ph - 8), p.text, p.bg);
+    ctx.font = SMALL_BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const text = at[side], wide = ctx.measureText(text).width, left = Math.max(4, px + 9 + wide < pw - 4 ? px + 9 : px - 9 - wide), at0 = clamp(side === 'low' ? py + 13 : py - 13, 8, ph - 8);
+    // On a phone they reach over the candles and what is written there: they stand on a ground of their own.
+    if (r.narrow) { ctx.globalAlpha = 0.84; ctx.fillStyle = p.bg; ctx.fillRect(left - 4, at0 - 8, wide + 8, 16); ctx.globalAlpha = 1; } words(ctx, text, left, at0, p.text, p.bg);
   }
   ctx.restore();
 }
