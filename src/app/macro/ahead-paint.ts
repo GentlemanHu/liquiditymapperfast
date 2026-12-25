@@ -1,5 +1,6 @@
 import { tn } from '../i18n.ts';
 import type { Palette } from '../theme.ts';
+import type { Pass } from './ahead-marks.ts';
 import { DAY } from './candles.ts';
 import type { GuestRoom } from './chart.ts';
 import { shareAs } from './dates.ts';
@@ -15,21 +16,21 @@ const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number,
 /** Words over a picture, on a rim of the page's own colour so that a line under them does not cut them. */
 export function words(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ink: string, rim: string): void { ctx.lineJoin = 'round'; ctx.strokeStyle = rim; ctx.lineWidth = 3; ctx.globalAlpha = 0.85; ctx.strokeText(text, x, y); ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.fillText(text, x, y); }
 
-/** A place on the way: the moment, the price, the colour from there on, and the part of the scale it is in (a tick stands where that changes). */
-export interface WayStep { readonly t: number; readonly price: number; readonly ink: string; readonly part: number }
+/** A place on the way: the moment, the price, and the colour of what is read there. */
+export interface WayStep { readonly t: number; readonly price: number; readonly ink: string }
 export interface Box { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
-/** Where its end is, to take hold of, and what it says there. */
-export interface Ring { readonly x: number; readonly y: number; readonly box: Box }
+/** Where its end is, to take hold of, and what it says there; and where the marks across the way are, to be pointed at. */
+export interface Ring { readonly x: number; readonly y: number; readonly box: Box; readonly marks: readonly { readonly x: number; readonly y: number }[] }
 
-/** The way to a price of a day to come, a tick where a part of the scale ends; at its end a ring to take hold of, and what would be read there: over it, or `under` it where something else is said above. */
-export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: readonly WayStep[], said: readonly [string, string], kept: boolean, touch: boolean, under = false): Ring {
-  const { p, view: v, w: pw, h: ph } = r, at = way.map(s => ({ x: v.xOf(s.t, pw), y: v.yOf(s.price, ph), ink: s.ink, part: s.part })), end = at[at.length - 1]!;
+/** The way to a price of a day to come, a mark across it where another range begins (`lit`: the one pointed at); at its end a ring to take hold of, and what would be read there: over it, or `under` it where something else is said above. */
+export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: readonly WayStep[], passes: readonly Pass[], lit: number, said: readonly [string, string], kept: boolean, touch: boolean, under = false): Ring {
+  const { p, view: v, w: pw, h: ph } = r, at = way.map(s => ({ x: v.xOf(s.t, pw), y: v.yOf(s.price, ph), ink: s.ink })), end = at[at.length - 1]!, marks = passes.map(q => ({ x: v.xOf(q.t, pw), y: v.yOf(q.price, ph) }));
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.lineJoin = ctx.lineCap = 'round';
   if (at.length > 1) {
     const all = new Path2D(); at.forEach((q, i) => { if (i) all.lineTo(q.x, q.y); else all.moveTo(q.x, q.y); }); ctx.globalAlpha = 0.85; ctx.strokeStyle = p.bg; ctx.lineWidth = 5.4; ctx.stroke(all); ctx.globalAlpha = 1; ctx.lineWidth = 2.6;
     for (let i = 1; i < at.length; i++) { ctx.strokeStyle = at[i]!.ink; line(ctx, at[i - 1]!.x, at[i - 1]!.y, at[i]!.x, at[i]!.y); }
-    ctx.strokeStyle = p.text; ctx.lineWidth = 1.5;
-    for (let i = 1; i < at.length; i++) if (at[i]!.part !== at[i - 1]!.part) { const x = (at[i]!.x + at[i - 1]!.x) / 2, y = (at[i]!.y + at[i - 1]!.y) / 2, dx = at[i]!.x - at[i - 1]!.x, dy = at[i]!.y - at[i - 1]!.y, len = Math.max(0.01, Math.hypot(dx, dy)); line(ctx, x - dy / len * 5, y + dx / len * 5, x + dy / len * 5, y - dx / len * 5); }
+    ctx.strokeStyle = p.text;
+    marks.forEach((q, k) => { const i = Math.max(1, at.findIndex(s => s.x >= q.x)), dx = at[i]!.x - at[i - 1]!.x, dy = at[i]!.y - at[i - 1]!.y, len = Math.max(0.01, Math.hypot(dx, dy)), half = k === lit ? 8 : 5; ctx.lineWidth = k === lit ? 2.6 : 1.5; line(ctx, q.x - dy / len * half, q.y + dx / len * half, q.x + dy / len * half, q.y - dx / len * half); });
   }
   ctx.restore();
   const R = kept ? touch ? 9 : 6 : 4.5; ctx.fillStyle = p.bg; ctx.strokeStyle = end.ink; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(end.x, end.y, R, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
@@ -37,7 +38,7 @@ export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: reado
   ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const a = ctx.measureText(said[0]).width; ctx.font = SMALL; const wide = Math.max(a, ctx.measureText(said[1]).width) + 20 + (kept ? 16 : 0), tall = 34, x = clamp(end.x + 14 + wide < pw ? end.x + 14 : end.x - 14 - wide, 4, Math.max(4, pw - wide - 4)), above = end.y - tall - 10, below = end.y + 14, y = clamp(under ? below + tall < ph - 4 ? below : above : above > 4 ? above : below, 4, ph - tall - 4);
   ctx.globalAlpha = 0.96; ctx.fillStyle = p.panel; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(wide), tall, 3); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = end.ink; ctx.fillRect(x + 1, y + 1, 4, tall - 1);
   ctx.fillStyle = p.text; ctx.font = BOLD; ctx.fillText(said[0], x + 12, y + 11.5); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(said[1], x + 12, y + 24.5); if (kept) { ctx.fillStyle = p.muted; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.fillText('×', x + wide - 10, y + 11.5); ctx.textAlign = 'left'; }
-  return { x: end.x, y: end.y, box: { x, y, w: wide, h: tall } };
+  return { x: end.x, y: end.y, box: { x, y, w: wide, h: tall }, marks };
 }
 
 /** Where a kept place is, while something else is shown. */

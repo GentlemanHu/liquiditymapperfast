@@ -233,12 +233,12 @@ export function holdingOn(c: Compass, day: number): Compass['marks'][number] | n
 export interface Step { readonly days: number; readonly price: number; readonly m: number }
 /** The way there from the price now; one place alone for a price of today. Empty where the file does not reach, or the chart ends on a day of the past. */
 export function wayTo(c: Compass, days: number, price: number, steps = 72): Step[] {
-  const { tonight, ahead } = c.file, from = Math.max(1, c.last - c.asOf), start = c.days.c[c.last]!, most = ahead.days[ahead.days.length - 1]!;
-  if (c.last < c.asOf || !(price > 0) || !(days <= most)) return [];
-  const at = (d: number, q: number): Step => ({ days: d, price: q, m: d <= 1 ? readingTonight(tonight, q) : readingAhead(ahead, d, q) });
-  if (days <= from + 0.5) return [at(from, price)];
-  return Array.from({ length: steps + 1 }, (_, k) => at(from + (days - from) * k / steps, start * (price / start) ** (k / steps)));
+  const from = firstAhead(c), start = c.days.c[c.last]!, most = c.file.ahead.days[c.file.ahead.days.length - 1]!; if (c.last < c.asOf || !(price > 0) || !(days <= most)) return [];
+  if (days <= from + 0.5) return [stepAt(c, from, price)]; return Array.from({ length: steps + 1 }, (_, k) => stepAt(c, from + (days - from) * k / steps, start * (price / start) ** (k / steps)));
 }
+/** One day of that way. */
+export function dayOnWay(c: Compass, days: number, price: number, day: number): Step { const from = firstAhead(c), start = c.days.c[c.last]!; return stepAt(c, day, start * (price / start) ** Math.max(0, Math.min(1, (day - from) / Math.max(1, days - from)))); }
+const firstAhead = (c: Compass): number => Math.max(1, c.last - c.asOf), stepAt = (c: Compass, days: number, price: number): Step => ({ days, price, m: days <= 1 ? readingTonight(c.file.tonight, price) : readingAhead(c.file.ahead, days, price) });
 /** The prices at which the zones would meet that many days on, for a price that went there straight. */
 export function edgesAhead(c: Compass, days: number): readonly number[] { return days <= 1 ? c.file.tonight.edges : c.file.levels.map(m => priceAhead(c.file.ahead, days, m)); }
 /** By signal: the close today it would come at, and the one that lets it come again. Tonight's own where the file knows yesterday; else the prices with the same readings that many days on. */

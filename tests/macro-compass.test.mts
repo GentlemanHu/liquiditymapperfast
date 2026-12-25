@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { DAY, emptyDays, type Days } from '../src/app/macro/candles.ts';
 import {
-  CARRY_DAYS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, lastIn, openDay, priceAhead, priceTonight, railsOn, readCompass,
+  CARRY_DAYS, SIGNALS, closeDoes, compassOn, crestsOf, dayOnWay, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, lastIn, openDay, priceAhead, priceTonight, railsOn, readCompass,
   readingAhead, readingTonight, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf,
 } from '../src/app/macro/compass-file.ts';
 import { dialShares, pegY, placeOf, rulerEnds, stripM, stripY } from '../src/app/macro/compass-paint.ts';
@@ -92,6 +92,7 @@ test('the stays before a day in words: each of a few, and of more how many, the 
 test('the way to a price of a day to come goes by equal growth, and says what each day of it would read', () => {
   const f = readCompass(raw())!, c = compassOn(f, chart(N + 1)), way = wayTo(c, 200, 5000); assert.equal(way.length, 73); assert.equal(way[0]!.days, 1); near(way[0]!.price, 1100); near(way[72]!.price, 5000); near(way[36]!.price, Math.sqrt(1100 * 5000));
   near(way[72]!.m, 5000 / even(N - 1 + 200)); near(way[0]!.m, 1100 / even(N)); for (let k = 1; k < way.length; k++) assert.ok(way[k]!.days > way[k - 1]!.days && way[k]!.price > way[k - 1]!.price);
+  const mid = way[36]!, day = dayOnWay(c, 200, 5000, mid.days); near(day.price, mid.price); near(day.m, mid.m); near(dayOnWay(c, 200, 5000, 1).price, 1100); near(dayOnWay(c, 200, 5000, 200).price, 5000);
   const tonight = wayTo(c, 0, 900); assert.equal(tonight.length, 1); near(tonight[0]!.m, 900 / even(N));
   assert.deepEqual(wayTo(c, 365, 900), [], 'further than the file goes'); assert.deepEqual(wayTo(c, 100, NaN), []); assert.deepEqual(wayTo(compassOn(f, chart(30)), 100, 900), [], 'nothing is supposed after a day of the past');
   assert.deepEqual(edgesAhead(c, 1), f.tonight.edges); edgesAhead(c, 200).forEach((p, i) => near(p, LEVELS[i]! * even(N - 1 + 200)));

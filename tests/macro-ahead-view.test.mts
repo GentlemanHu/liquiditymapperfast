@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SignalsAhead, moveOf, type Grounds } from '../src/app/macro/ahead.ts';
 import { Fan } from '../src/app/macro/ahead-fan.ts';
+import { passSays, passesOf } from '../src/app/macro/ahead-marks.ts';
 import { restAt } from '../src/app/macro/ahead-paint.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 import type { Input } from '../src/app/macro/catalog.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
 import { MacroView } from '../src/app/macro/scale.ts';
 import { TOGETHER, VOTERS } from '../src/app/macro/together.ts';
+import { FakePage } from './fake-dom.mts';
 
 (globalThis as { window?: unknown }).window ??= globalThis;
 const { AheadView } = await import('../src/app/macro/ahead-view.ts'), { traceOf } = await import('../src/app/macro/chart.ts');
@@ -24,7 +26,7 @@ function stand(row = 'mvrv') {
   const chart = { view, plotW: W, plotH: H, flat: 0, pointer: null, stripAt: (y: number) => y >= H ? { id: TOGETHER } : null, roomOf: () => ({}), regionAt: (_: number, y: number) => y < H ? 'plot' : 'strip', invalidateOver: () => { drawn++; } };
   const page = { days, asOf: null as number | null, day: days.n - 1, maps: true, mapped: true, chart, grounds: () => ({ ...grounds, of: 'one' }), spanNow: () => 'all', span() { /* where it stood */ }, course: { running: false } };
   const compass = { on: false, edge: 0, reaches: null, rowed: false, ahead: () => null, press: () => false }, map = { row, asks: (y: number) => y < H + 100 ? { id: TOGETHER, level: 1 - (y - H) / 100 } : { id: map.row, level: null } };
-  const view_ = new AheadView(page as never, compass as never, map as never); return { page, chart, map, ahead: view_, drawn: () => drawn };
+  const view_ = new AheadView(page as never, compass as never, map as never); return { page, chart, map, compass, ahead: view_, drawn: () => drawn };
 }
 const three = (p: number): boolean => Number(p.toPrecision(3)) === p;
 
@@ -84,4 +86,25 @@ test('the line across a strip rests on the dayâ€™s reading, and has the readingâ
   assert.equal(restAt(100, 104), 104); assert.equal(restAt(100, 106), 100); assert.equal(restAt(100, NaN), 100);
   const view = new MacroView({ t0: days.from + 100 * DAY, t1: days.from + 200 * DAY, p0: 1, p1: 2 }), r = { view, days, plotW: 500 } as never, t = traceOf(r, d => d === 150 ? NaN : d, v => v); assert.equal(t.ys[0], 99); assert.equal(t.ys.at(-1), 200); assert.ok(!t.ys.includes(150)); assert.ok(Math.abs(t.xs[1]! - 2.5) < 1e-9, 'in the middle of its day');
   view.t1 = days.from + 2100 * DAY; const far = traceOf(r, d => d, v => v); assert.ok(far.xs.length > 400 && far.xs.length < 800, `${far.xs.length}`);
+});
+
+test('a mark stands on the first day in another part, however far apart the steps are; a day like the one before has none', () => {
+  const part = (day: number): number => day < 13 ? 1 : day < 40 ? 2 : day < 41 ? 0 : 1; assert.deepEqual(passesOf([1, 10, 20, 30, 39, 40, 60], part), [{ day: 13, from: 1, to: 2 }, { day: 40, from: 2, to: 0 }, { day: 41, from: 0, to: 1 }]);
+  assert.deepEqual(passesOf([1, 1, 2, 2, 3], () => 1), []); assert.deepEqual(passesOf([], part), []); assert.deepEqual(passesOf([12, 13], part), [{ day: 13, from: 1, to: 2 }]);
+});
+test('the marks of a way that is kept: pointed at or tapped, one says which range begins there, when and at what price; the place stays where it is', () => {
+  const g = globalThis as Record<string, unknown>, had = g.Path2D; g.Path2D = class { moveTo(): void { /* nothing is drawn */ } lineTo(): void { /* nor here */ } closePath(): void { /* nor here */ } }; const off = new FakePage().install();
+  try {
+    const { ahead, chart, page, compass } = stand(), ends = { low: 0.2, high: 0.6 }, at = (x: number, y: number) => ({ x, y, region: 'plot' as const, touch: false, alt: false }), ink = '#808080', p = { bg: ink, text: ink, muted: ink, panel: ink, line: ink, bid: ink, ask: ink, dark: true };
+    Object.assign(page, { allOn: () => ({ ends }), palette: p }); Object.assign(compass, { over: () => { /* nothing of it is drawn */ } }); Object.assign(chart, { legendFoot: 0, legendBottom: 0, legendRight: 0, over: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } });
+    const wide = { width: 60 }, ctx = new Proxy({}, { get: () => () => wide, set: () => true }) as never, paint = (): void => { ahead.over(ctx, { p, view: chart.view, w: W, h: H, days, narrow: false } as never); };
+    assert.ok(ahead.click(900, 60, false)); const k = ahead.kept!; paint(); const { way } = ahead.rows!, first = Array.from({ length: way.days }, (_, i) => i + 1).find(d => way.read(d) >= ends.high)!; assert.ok(first > 20 && first < way.days - 20, `${first} of ${way.days}`);
+    const x = chart.view.xOf(days.from + (days.n - 0.5 + first) * DAY, W), y = chart.view.yOf(way.closeOn(first), H); assert.equal(ahead.marked, null, 'nothing points at it'); ahead.heed(at(x + 2, y + 2)); const q = ahead.marked!; assert.ok(q, 'found on the way to the day');
+    assert.equal(q.name, 'All signals'); assert.equal(q.read, String(Math.round(way.read(first) * 100))); assert.equal(q.what, 'in its highest 5 % of days'); assert.match(q.when, /^\$[\d,.]+ on \w+ \d+, \d{4}, at a steady pace$/); assert.ok(Math.abs(q.price / way.closeOn(first) - 1) < 1e-9);
+    const said = passSays(q); assert.deepEqual(said.map(l => l.text).slice(0, 3), [q.read, 'From here: in its highest 5 % of days', q.when]); assert.equal(said[0]!.label, 'All signals');
+    ahead.heed(at(x + 30, y + 30)); assert.equal(ahead.marked, null); assert.ok(ahead.click(x + 3, y, false)); assert.equal(ahead.kept, k, 'a press on a mark moves nothing'); ahead.heed(null); assert.equal(ahead.marked, null);
+    assert.ok(ahead.click(x + 15, y, true)); assert.ok(ahead.marked, 'a finger is wider'); ahead.heed(null); assert.ok(ahead.marked, 'and what it tapped stays'); paint(); assert.ok(ahead.click(x + 15, y, true)); assert.equal(ahead.marked, null, 'tapped again it goes'); assert.equal(ahead.kept, k);
+    ahead.heed({ ...at(x + 15, y), touch: true }); assert.ok(ahead.marked, 'a finger that rests on it sees it too'); ahead.heed(null); assert.equal(ahead.marked, null);
+    ahead.click(x, y, true); assert.ok(ahead.marked); assert.ok(ahead.letGo()); assert.equal(ahead.marked, null); paint(); assert.equal(ahead.click(400, 100, true), false);
+  } finally { off(); if (had === undefined) delete g.Path2D; else g.Path2D = had; }
 });

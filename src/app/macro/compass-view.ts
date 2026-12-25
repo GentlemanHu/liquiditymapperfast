@@ -3,9 +3,10 @@ import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import type { Indicator } from './catalog.ts';
 import { DAY } from './candles.ts';
+import { passesOf, type Pass } from './ahead-marks.ts';
 import { restAt, type Level, type WayStep } from './ahead-paint.ts';
 import { traceOf, type ChartStrip, type GuestRoom, type Pointer, type StripArt, type StripRoom } from './chart.ts';
-import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
+import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, dayOnWay, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
 import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
 import { CompassSource, type CompassState, type DailyFiles } from './compass-source.ts';
 import { directionName, earlierStays, zoneName } from './compass-words.ts';
@@ -81,10 +82,11 @@ export class CompassView implements StripArt {
   #supposes(c: Compass): boolean { return this.on && this.page.asOf === null && c.last >= c.asOf && this.page.chart.flat === 0; }
   /** The last day a price can be supposed on, where one can be at all. */
   get reaches(): number | null { const c = this.drawn, { days } = c?.file.ahead ?? {}; return c && days && this.#supposes(c) ? c.file.asOf + days[days.length - 1]! * DAY : null; }
-  /** What a price would read on a day to come, had it gone there evenly: in words, and as the way there in the zones' colours. */
-  ahead(at: number, price: number): { readonly read: string; readonly zone: string; readonly way: readonly WayStep[] } | null {
-    const c = this.drawn; if (!c || !this.#supposes(c)) return null; const { asOf, levels } = c.file, inks = zoneInks(this.page.palette), way = wayTo(c, (at - asOf) / DAY, price), end = way[way.length - 1]; if (!end) return null;
-    return { read: readingText(end.m), zone: zoneName(zoneOf(end.m, levels)), way: way.map(s => { const z = zoneOf(s.m, levels); return { t: asOf + (s.days + 0.5) * DAY, price: s.price, ink: inks[z]!, part: z }; }) };
+  /** What a price would read on a day to come, had it gone there evenly: in words, and as the way there in the zones' colours, with a mark where a zone begins. */
+  ahead(at: number, price: number): { readonly read: string; readonly zone: string; readonly way: readonly WayStep[]; readonly passes: readonly Pass[] } | null {
+    const c = this.drawn; if (!c || !this.#supposes(c)) return null; const { asOf, levels } = c.file, inks = zoneInks(this.page.palette), days = (at - asOf) / DAY, way = wayTo(c, days, price), end = way[way.length - 1]; if (!end) return null; const on = (day: number): Step => dayOnWay(c, days, price, day);
+    const passes = passesOf(way.map(s => Math.round(s.days)), day => zoneOf(on(day).m, levels)).map((q): Pass => { const s = on(q.day), z = q.to as Zone; return { t: asOf + (q.day + 0.5) * DAY, price: s.price, when: t('{price} on {day}, at a steady pace', { price: macroPrice(Number(s.price.toPrecision(3))), day: dayWords(asOf + q.day * DAY) }), name: t('Compass'), read: readingText(s.m), what: zoneName(z), ink: inks[z]! }; });
+    return { read: readingText(end.m), zone: zoneName(zoneOf(end.m, levels)), way: way.map(s => ({ t: asOf + (s.days + 0.5) * DAY, price: s.price, ink: inks[zoneOf(s.m, levels)]! })), passes };
   }
   /** The price that would read on a day to come what a height in the strip stands for; null on the rows there. */
   priceFor(r: StripRoom, x: number, y: number, at: number): number | null {
