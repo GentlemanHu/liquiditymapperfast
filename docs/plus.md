@@ -175,7 +175,7 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
     sure that the address is still there. There, the address or the chat's number, both encrypted, beside a keyed mark of the membership.
     No name and nothing a person writes to the bot. All of it goes when the last switch of a place goes off, with `/stop` or a blocked bot, and
     about two days after the membership ends. The [privacy page](../src/app/public/privacy/index.html) says it in full, under "Messages while the
-    page is closed"; whoever changes what is kept changes it there too. The Guide's section is "Messages on your phone" (`#guide/messages`).
+    page is closed"; whoever changes what is kept changes it there too. The Guide's section is "Messages with the page closed" (`#guide/messages`).
   - *What browsers do* (measured 2026-12-25, Chrome 159): the first address a browser ever makes takes up to 50 s; and Google's push
     service called about one new address in five gone for its first seconds. So the page waits up to 90 s for an address and 30 s for the
     first example, and the Worker asks again before it believes that an address is gone. Brave needs a setting of its own; `browser.ts`

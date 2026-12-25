@@ -542,7 +542,7 @@ html[data-layout^="phone"] .guide-x { width: 42px; height: 42px; --cross: 16px; 
 html[data-layout^="phone"] .guide-jump { order: 3; flex: 1 1 100%; max-width: none; min-height: 44px; font-size: 15px; border-radius: var(--radius); }
 html[data-layout^="phone"] .guide-article { padding: 0 16px; }
 html[data-layout^="phone"] table.keys, html[data-layout^="phone"] table.keys tbody { display: block; }
-html[data-layout^="phone"] table.keys tr { display: block; padding: 9px 0; border-bottom: 1px solid var(--line); }
+html[data-layout^="phone"] table.keys tr { display: block; padding: 9px 10px; border-bottom: 1px solid var(--line); }
 html[data-layout^="phone"] table.keys td { display: block; padding: 0; border: 0; width: auto; white-space: normal; }
 html[data-layout^="phone"] table.keys td:first-child { width: auto; font-weight: 600; margin-bottom: 3px; }
 

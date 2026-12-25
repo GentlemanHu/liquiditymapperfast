@@ -555,7 +555,7 @@ export const SECTIONS: readonly Section[] = [
     id: 'notify', title: 'Alerts on your phone',
     blocks: [
       { t: 'p', text: '**Notify** sends the page\'s alerts beyond a sound: a **pop-up** on this computer, and **messages to your phone** through your own Telegram bot, an ntfy topic or a Discord webhook. Your browser sends them itself, from the open tab: no server watches your alerts or holds your addresses. Its panel opens from the **bell** beside Highlights in the Alerts deck (on a phone, from Notify under Alerts in Settings).' },
-      { t: 'note', kind: 'warn', text: 'Alerts run in this tab. They stop when the tab is closed or the computer sleeps, so keep both on while you wait for one. Your phone only receives the messages; it does not watch the price itself. With Plus or Pro, some messages can also reach you when the page is closed. See “Messages on your phone”.' },
+      { t: 'note', kind: 'warn', text: 'Alerts run in this tab. They stop when the tab is closed or the computer sleeps, so keep both on while you wait for one. Your phone only receives the messages; it does not watch the price itself. With Plus or Pro, some messages can also reach you when the page is closed. See “Messages with the page closed”.' },
       { t: 'p', text: 'An alert starts with a **bell**. Select a level, a zone or a trend line on the map and press the bell in its bar, or **right-click** the chart or its price scale and choose **Alert at** the price under the pointer. A level goes off when the price reaches it, a zone when the price enters it, a trend line when the price crosses it. A new bell goes off **once** and then switches itself off; the list of bells in the Notify panel can make one go off every time instead.' },
       { t: 'list', items: [
         '**Pop-up on this computer**: switch it on in the Notify panel and allow notifications when the browser asks. The system shows it even when the page is behind other windows.',
@@ -568,14 +568,13 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    // The messages of a membership that come with the page closed (away/). Everybody reads it, so the warnings of Pro go without their name here
-    // (tests/inner-argus-guide.test.mts).
-    id: 'messages', title: 'Messages on your phone',
+    // The messages of a membership that come with the page closed (away/). Everybody reads it, and it names the kinds as their switches do.
+    id: 'messages', title: 'Messages with the page closed',
     blocks: [
       { t: 'p', text: 'With Plus or Pro, messages can reach you even when the page is closed. This site\'s server does the watching, so no tab has to stay open. There are two kinds of message:' },
       { t: 'keys', rows: [
         ['Compass signals', 'with Plus or Pro. If the day\'s closing price triggers one of the Compass\'s four signals, a message comes shortly after midnight UTC. This happens once or twice a year on average'],
-        ['A bigger move is likely', 'with Pro. A message usually comes within a minute when Bitcoin\'s price is likely to move more in the next hour than in the last. It never says which way'],
+        ['Argus warnings', 'with Pro. A message usually comes within a minute when Bitcoin\'s price is likely to move more in the next hour than in the last. It never says which way'],
       ] },
       { t: 'p', text: 'Each can come to this device, to Telegram, or to both:' },
       { t: 'list', items: [
@@ -613,7 +612,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'p', text: 'Point at a mark and its hour lights up on the chart. Press it to open its card, which shows two bars on one scale: how much the price moved in the hour before, and in the hour after. Up and down swings count equally, so an hour that ends where it began can still be a big one.' },
       { t: 'p', text: '**How many came true** is counted on the page across the last thirty warnings, leaving out those with an unknown outcome. Moving just a little more than the hour before does not make a warning come true, and each kind has its own measure.' },
       { t: 'p', text: '**A notice.** **Notify me when Argus warns**, in the Argus panel, is off until you turn it on. Then each warning arrives once while the page is open: a sound if **Sounds** is on, and a message wherever **Notify** sends.' },
-      { t: 'p', text: '**On your phone, with the page closed.** In the same panel, under **Even when the page is closed**, turn on warnings for this device, Telegram, or both. A warning usually arrives within a minute and says until when the bigger move is expected. “Messages on your phone” explains each step.' },
+      { t: 'p', text: '**On your phone, with the page closed.** In the same panel, under **Even when the page is closed**, turn on warnings for this device, Telegram, or both. A warning usually arrives within a minute and says until when the bigger move is expected. “Messages with the page closed” explains each step.' },
       { t: 'p', text: '**Recent anomalies.** Argus also notices what is unusual right now: heavy buying or selling, many liquidations at once, or the whole market moving together. That is an anomaly, not a warning. It says what happened, never what comes next. It makes no sound and sends no messages.' },
       { t: 'fig', id: 'argus-stripe', caption: 'An anomaly comes in, pressing the stripe opens the list, and later a warning appears. The numbers are made up.' },
       { t: 'p', text: '**The stripe.** On a wide enough screen, the latest alert appears in the middle of the bottom bar, written in lamps:' },
@@ -755,7 +754,7 @@ export const SECTIONS: readonly Section[] = [
         '**Right of today** you can point at a price on any day up to two years ahead. The strip draws a path as if the price moved there in equal steps, and the ruler shifts to that day\'s zones. You can also point at a reading in the strip. The chart shows the price that would produce it that day. Press to pin the price and press [[Esc]] to clear it. On a touch screen, press and drag in the strip to the right of today. The price follows your finger.',
         '**The marks across the path** show where the reading would enter a different range. Pin the price, then point at a mark or tap it to see which range starts there, on which day and at what price.',
         '**The balance line** over the candles is the price at which the reading is ×1.',
-        '**Its signals on your phone.** Each disc and each diamond marks a signal. On average, one or two appear each year. With **Plus**, you can get new ones on your phone by push notification or Telegram, even when the page is closed. “Messages on your phone”, in the Live view\'s Guide, explains how to switch this on.',
+        '**Its signals on your phone.** Each disc and each diamond marks a signal. On average, one or two appear each year. With **Plus**, you can get new ones on your phone by push notification or Telegram, even when the page is closed. “Messages with the page closed”, in the Live view\'s Guide, explains how to switch this on.',
       ] },
       { t: 'note', kind: 'warn', text: 'The rules for its signals were written in July 2026, with the whole history already in view. Marks before then are hollow, and only what comes after is a record. So far each great high has reached a lower reading than the one before it, so a high does not have to reach the risk zones at all. The Compass shows where a price stands, never where it goes next.' },
     ],
@@ -973,7 +972,7 @@ export const SECTIONS: readonly Section[] = [
       { t: 'fig', id: 'plus-trades', caption: 'Plus extends BTC trade history back to November 2026.' },
       { t: 'p', text: 'Older days also have the bar statistics and the flow. Their bubbles are each hour\'s largest trades, and a trade size of your own in the bar statistics is read from the nearest recorded one, marked ≈.' },
       { t: 'p', text: '**PnL positions.** Each dot is one BTC position on Hyperliquid, at the time it was first seen open and at its average entry price. The next chapter shows how to read it.' },
-      { t: 'p', text: '**Compass signals on your phone.** The Compass itself is free, in the Macro view. With Plus, you can get its signals on your phone by push notification or Telegram, even when the page is closed. When the daily close triggers a signal, a message goes out shortly afterwards. This happens once or twice a year on average. “Messages on your phone” explains how to switch them on.' },
+      { t: 'p', text: '**Compass signals on your phone.** The Compass itself is free, in the Macro view. With Plus, you can get its signals on your phone by push notification or Telegram, even when the page is closed. When the daily close triggers a signal, a message goes out shortly afterwards. This happens once or twice a year on average. “Messages with the page closed” explains how to switch them on.' },
       { t: 'p', text: '**Self-healing local history.** When you run your own local copy (see “Run locally”), shutting down or sleeping your computer stops its recorder and leaves a gap in the heatmap and flat lines in CVD. With Plus, your local recorder automatically pulls missed BTC hours from the last 48 hours and writes them straight into its local database: heatmap depth, Liquidity Tracker, CVD flow, footprint, large trades and liquidations.' },
       { t: 'fig', id: 'plus-heal', caption: 'Downtime gaps in a local copy fill themselves into your local database, up to 48 hours back.' },
       { t: 'p', text: 'Because missed minutes are stored locally, reloading the page is instant and **Connect AI** queries read a continuous history. You can switch self-healing on or off from the **Plus** button on your local copy. Bulk historical downloads stay in Pro.' },

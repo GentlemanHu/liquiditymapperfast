@@ -148,7 +148,7 @@ test('the Plus page under the tiers: the offer, the join link and "Already a mem
 test('the About panel: the map needs no account, and Plus is a Patreon membership; no checkout', () => {
   const author = read('src/app/author.ts');
   assert.match(author, /t\('LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for\.'\)/);
-  assert.match(author, /nothing you do here is sent anywhere, apart from logging in to Plus and reading its files with your pass\. Plus, an optional paid part, is a Patreon membership: it pays for the servers behind the page and opens more of what they store\./);
+  assert.match(author, /Nothing you do here is sent anywhere except to log in to Plus, read its files with your pass or, if you turn on messages that arrive even when the page is closed, tell this site\\'s server where to send them \(your browser\\'s push address or your Telegram chat\)\. Plus is an optional paid Patreon membership\. It pays for the servers behind the page and gives you access to more of what they store\./);
   assert.ok(!/checkout/.test(author));
 });
 
