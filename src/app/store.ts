@@ -55,15 +55,14 @@ import type { DepthZone } from './depth-zone.ts';
 import { readFlowView, type FlowView } from './tns/model.ts';
 import { TRADES_DEFAULTS, readTrades, tradesRev5Default, type TradesSettings } from './trades/settings.ts';
 
-export type Layer = 'liquidity' | 'liquidation' | 'stopLoss' | 'takeProfit' | 'skiron';
+export type Layer = 'liquidity' | 'liquidation' | 'stopLoss' | 'takeProfit';
 /**
  * Layers that can be chosen today: the order book's heatmap, and the liquidation levels' history as a heat map under the same candles
  * (liq-heat.ts, 2026-12-18), of the kinds and traders the Levels control shows and on its Scales. The others need a data source that is not
  * connected; the Layer menu stands in the Heatmap deck and Settings once two can be chosen (toolbar.ts `LAYER_CHOICE`, 2026-11-12).
  * Today's liquidation levels stay where they are: the column and the lanes at the live edge, from the Chart deck (`liqLevels`).
- * `skiron` (inner/skiron-past.ts) is offered while a membership opens it (`Store.offerSkiron`).
  */
-export const AVAILABLE_LAYERS: readonly Layer[] = ['liquidity', 'liquidation', 'skiron'];
+export const AVAILABLE_LAYERS: readonly Layer[] = ['liquidity', 'liquidation'];
 export type LadderMode = 'aggregated' | 'single' | 'compact';
 export type LadderShow = 'levels' | 'cumulative' | 'both';
 /** Which kind of market the liquidity views draw: spot books, perpetual books, or every enabled venue. */
@@ -739,28 +738,12 @@ export class Store {
   /**
    * The heat map chosen, where the page has no liquidation heat map to draw (every coin but BTC): that page's is the order book's whatever is asked for,
    * and the choice is kept and saved for BTC. Liquidations chosen on BTC used to open every other coin on a map without any heat (Karl, 2026-12-23).
-   * On BTC itself a page saved with Skiron's maps waits the same way while no membership opens them (`offerSkiron`).
    */
   #layerOnBtc: Layer | null = null;
-  #skiron = false;
   /** `liqMap`: whether this page has a liquidation heat map (liq-map.ts `liqMapHere`); its coin is the page's for its whole life. */
   constructor(state: AppState, private readonly liqMap = true) {
     this.state = state;
-    if (!liqMap || state.layer === 'skiron') { this.#layerOnBtc = state.layer; state.layer = 'liquidity'; }
-  }
-  /** Skiron's hourly maps can be drawn here now, or no longer: what was chosen comes back, or the order book's stands in for it. */
-  offerSkiron(on: boolean): void {
-    if (on === this.#skiron) return;
-    this.#skiron = on;
-    if ((this.#layerOnBtc ?? this.state.layer) === 'skiron') this.set({ layer: 'skiron' });
-  }
-  /** Whether they can be chosen here, beside the liquidation heat map. */
-  get skironOffered(): boolean { return this.#skiron && this.liqMap; }
-  /** The heat map this page draws where `layer` is chosen; the choice is kept where that is another. */
-  #layerDrawn(layer: Layer): Layer {
-    const here = layer === 'skiron' ? this.skironOffered : this.liqMap;
-    this.#layerOnBtc = here ? null : layer;
-    return here ? layer : 'liquidity';
+    if (!liqMap) { this.#layerOnBtc = state.layer; state.layer = 'liquidity'; }
   }
   stopSaving(): void { this.#saving = false; }
   get saving(): boolean { return this.#saving; }
@@ -774,7 +757,7 @@ export class Store {
     if (patch.look) patch = { ...patch, look: readLook(patch.look) };
     if (patch.glass) patch = { ...patch, glass: readGlass(patch.glass) };
     if (patch.hand) patch = { ...patch, hand: readHand(patch.hand) };
-    if (patch.layer) patch = { ...patch, layer: this.#layerDrawn(patch.layer) };
+    if (patch.layer && !this.liqMap) { this.#layerOnBtc = patch.layer; patch = { ...patch, layer: 'liquidity' }; }
     for (const key of Object.keys(patch) as (keyof AppState)[]) { (this.state as unknown as Record<string, unknown>)[key] = patch[key]; this.#pending.add(key); }
     if (this.#scheduled) return;
     this.#scheduled = true;

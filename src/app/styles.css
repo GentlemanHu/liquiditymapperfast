@@ -88,25 +88,26 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-row {
   display: none;
 }
+/* The key stands upright under the deck's title (Karl, 2026-12-24): lamp, how many are on, caret, one above the other, as tall as the other decks' two
+   rows and no wider than the title. No word is on it and none is turned, so every language reads as it does along the rest of the bar. */
 .toolbar.cockpit .deck > .deck-collapse-btn {
   display: none;
+  flex: 1 1 46px;
+  flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  white-space: nowrap;
+  gap: 0;
+  min-width: 34px;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 4px 5px;
   font-variant-numeric: tabular-nums;
 }
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack {
-  display: inline-grid;
-  align-items: center;
-}
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack > span {
-  grid-area: 1 / 1;
-}
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-sizer {
-  visibility: hidden;
-  pointer-events: none;
-}
+/* Each lamp style gives a key room at its left (chrome.css). Here the lamp is on top: no such room, or everything on the key stands right of its middle. */
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn.led-btn.led-btn { padding: 6px 4px 5px; }
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn.led-btn.led-btn::before { position: static; flex: none; margin: 0; transform: none; }
+.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-label { font-size: 13px; font-weight: 650; line-height: 14px; }
+.toolbar.cockpit .deck > .deck-collapse-btn[data-state="off"] .deck-collapse-label { font-weight: 500; opacity: .7; }
 .toolbar.cockpit:not(.fitting) .deck.deck-collapsed > .deck-collapse-btn,
 .toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-collapse-btn {
   display: inline-flex;
@@ -858,6 +859,11 @@ pre.fatal { position: fixed; inset: 20px; color: var(--ask); white-space: pre-wr
 .panel.arrive { animation: panel-arrive 1.1s ease-out 1; }
 @keyframes panel-arrive { 0%, 50% { outline: 2px solid var(--ui); outline-offset: 0; } 25%, 75% { outline: 2px solid transparent; outline-offset: 4px; } 100% { outline: 2px solid transparent; outline-offset: 0; } }
 @media (prefers-reduced-motion: reduce) { .panel.arrive { animation: none; } }
+/* So does what a row of the Plus window opened on a phone, wherever on the page it is (plus/ring.ts). */
+.here-ring { position: fixed; z-index: 58; box-sizing: border-box; border: 2px solid var(--ui); border-radius: 8px; box-shadow: 0 0 0 1px var(--bg), 0 0 14px 2px color-mix(in srgb, var(--ui) 60%, transparent), inset 0 0 14px color-mix(in srgb, var(--ui) 34%, transparent); pointer-events: none; animation: here-ring 2.8s ease-out both; }
+@keyframes here-ring { 0% { opacity: 0; scale: 1.12; } 12% { opacity: 1; scale: 1; } 34% { opacity: 0.25; } 48%, 78% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .here-ring { animation-name: here-ring-still; } }
+@keyframes here-ring-still { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px 8px 14px; border-bottom: 1px solid var(--line); flex: 0 0 auto; cursor: grab; user-select: none; touch-action: none; }
 .panel-head button { cursor: pointer; }
 /* A body whose words come and go under a button of its own keeps the scroll bar's room, so the bar's coming moves nothing sideways (range/tool.ts). */
@@ -906,11 +912,23 @@ dialog.coins p { margin: 4px 0; max-width: 46ch; }
 .hovercard .hc-row { display: flex; justify-content: space-between; gap: 14px; }
 .hovercard .hc-label { color: var(--muted); }
 /* A labelled line that may wrap: its text stays beside the label where it fits, and goes under it, wrapped, where it does not. */
-.hovercard .hc-row.hc-wrap { flex-wrap: wrap; }
+.hovercard .hc-row.hc-wrap { flex-wrap: wrap; row-gap: 0; }
 .hovercard .hc-row.hc-wrap .hc-value { white-space: normal; flex: 0 1 auto; margin-left: auto; text-align: left; font-family: inherit; }
 .hovercard .hc-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: right; white-space: nowrap; }
 .hovercard .bold { font-weight: 600; }
 .hovercard .rule { margin-top: 3px; padding-top: 4px; border-top: 1px solid var(--line); }
+/* The colour of what a line of the card is about, and a small chart of lengths: a bar a row on one scale, the first one strong; what came after the day pointed at is
+   outlined, and a hairline from its end runs through the bars under it (infobox.ts `ink`, `bar`). */
+.hovercard .hc-ink { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: 3px; }
+.hovercard .bold .hc-label:has(.hc-ink) { color: var(--text); }
+.hovercard .hc-bar { display: flex; align-items: stretch; gap: 8px; height: 11px; font-size: 10px; line-height: 11px; } .hovercard .hc-bar.bold { height: 15px; margin-top: 3px; font-size: 11px; line-height: 15px; }
+.hovercard .hc-bar .hc-label { flex: none; min-width: 27px; } .hovercard .hc-bar.bold .hc-label { color: var(--text); }
+.hovercard .hc-track { position: relative; flex: none; width: 150px; margin-right: 32px; }
+.hovercard .hc-track > i { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; min-width: 1.5px; color: var(--muted); } .hovercard .hc-bar.bold .hc-track > i { top: 2.5px; bottom: 2.5px; }
+.hovercard .hc-track > .hc-fill { background: currentColor; opacity: .6; } .hovercard .hc-bar.bold .hc-fill { opacity: 1; } .hovercard .hc-bar.bold .hc-fill.dim { opacity: .45; }
+.hovercard .hc-track > .hc-rest { border: 1px dashed currentColor; border-left: 0; }
+.hovercard .hc-track > .hc-at, .hovercard .hc-bar.bold .hc-track > .hc-at { top: 0; bottom: 0; min-width: 0; border-left: 1px dotted var(--text); opacity: .75; }
+.hovercard .hc-num { position: absolute; top: 0; margin-left: 5px; white-space: nowrap; }
 .hovercard .c-above { color: var(--ask); } .hovercard .c-below { color: var(--bid); } .hovercard .c-buy { color: var(--candle-up); } .hovercard .c-sell { color: var(--candle-down); } .hovercard .c-muted { color: var(--muted); }
 .hovercard .c-above .hc-label, .hovercard .c-below .hc-label, .hovercard .c-buy .hc-label, .hovercard .c-sell .hc-label, .hovercard .c-muted .hc-label { color: var(--muted); }
 .tip { position: fixed; inset: auto; margin: 0; max-width: 300px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--text); color: var(--bg); font-size: 11.5px; line-height: 1.4; box-shadow: 3px 3px 0 var(--shadow); white-space: pre-line; pointer-events: none; opacity: 0; transition: opacity .12s ease-out; z-index: 200; }
@@ -1139,8 +1157,11 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 .pane.heat .liq-kind[hidden] { display: none; }
 .pane.heat .liq-kind::after { content: ""; position: absolute; right: 8px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; background: currentColor; -webkit-mask: var(--mark-chevron) center / contain no-repeat; mask: var(--mark-chevron) center / contain no-repeat; }
 .pane.heat .liq-kind.locked { padding-left: 24px; }
-/* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. */
-.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { background-color: var(--face); left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px; }
+/* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. The map shows through it, as through the map's buttons on a
+   desktop: it has no ground of its own, and a halo in the map's colour keeps its words and marks readable over the brightest of the heat. */
+.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px;
+  text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel), 0 0 5px var(--panel), 0 0 8px var(--panel); }
+.pane.heat .liq-kind.liq-phone::before, .pane.heat .liq-kind.liq-phone::after { filter: drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 2px var(--panel)); }
 .pane.heat .liq-kind.liq-phone.locked { padding-left: 28px; }
 .pane.heat .liq-kind.liq-phone::after { right: 11px; }
 .pane.heat .liq-kind.locked::before, .plus-tag.locked::before, .menu-item .tag.locked::before { content: ""; background: currentColor; -webkit-mask: var(--mark-lock) center / contain no-repeat; mask: var(--mark-lock) center / contain no-repeat; }
@@ -1175,11 +1196,16 @@ button.author-link.plus-tile { align-items: flex-start; height: auto; background
 .pp-status.ok .pp-mark { color: var(--ui); }
 /* What a member has, a line each; and Remove, last and quiet. */
 .pp-body .pt-status.ok { font-weight: 650; }
-.pp-list { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 4px; padding: 0 0 0 23px; list-style: none; }
+.pp-list { display: flex; flex-direction: column; margin: -2px 0 4px; }
+/* Each view's own under its name, with the view knob turned there (plus/where.ts). */
+.pp-in { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.pp-in:first-child { margin-top: 0; }
+.pp-in-mark { flex: none; display: block; width: 23px; height: 18px; } .pp-in-mark svg { display: block; width: 100%; height: 100%; }
+.pp-rows { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0 0 0 29px; list-style: none; }
 /* On a phone each line opens its feature (plus/panel.ts `plusDoors`). */
-.pp-list.pp-doors { gap: 0; margin: 0; padding: 0; }
+.pp-rows.pp-doors { gap: 0; padding: 0; }
 .pp-door { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 46px; padding: 0 12px; text-align: left; }
-.pp-list.pp-doors > li + li { margin-top: 8px; }
+.pp-rows.pp-doors > li + li { margin-top: 8px; }
 .pp-quiet { justify-content: center; }
 .pp-body .pp-quiet > .pp-small { border-color: transparent; border-image: none; background: none !important; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .pp-body .pp-quiet > .pp-small:hover { color: var(--text); }
@@ -1345,6 +1371,7 @@ button.install[hidden] { display: none; }
 button.help { width: 16px; height: 16px; padding: 0; margin: 0 6px 0 3px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 10px/14px ui-sans-serif, system-ui, sans-serif; text-align: center; vertical-align: middle; flex: 0 0 auto; }
 button.help:hover, button.help.open { color: var(--bg); background: var(--text); border-color: var(--text); }
 ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
+.share-sign { height: 1.25em; margin: 0 1px; vertical-align: -.22em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .help-body .lead { margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; }
 .help-body .more { margin-top: 10px; align-self: flex-start; }
 /* A "?" inside a panel opens its explanation there, at the top of the body, edge to edge, and scrolls with it (help.ts). */
@@ -1915,6 +1942,8 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .panel .notify-ok { color: var(--text); }
 .panel .notify-warn { color: var(--caution); }
 .sound-state { font-size: 11px; color: var(--muted); }
+.panel .notify-state[data-state="on"] { color: var(--bid); }
+.panel .notify-state[data-state="locked"] { color: var(--caution); }
 .sound-state[data-state="on"] { color: var(--bid); }
 .sound-state[data-state="locked"] { color: var(--caution); }
 .panel .tier-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px var(--row-out, 8px) 6px 8px; margin: 0 calc(-1 * var(--row-out, 8px)) 0 -8px; border-radius: var(--radius); }

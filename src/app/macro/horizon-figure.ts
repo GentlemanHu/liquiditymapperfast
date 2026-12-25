@@ -64,7 +64,7 @@ export class HorizonFigure {
       const cells = (['wide', 'narrow'] as const).map(of => { const bar = el('i', {}), read = el('b', {}); bar.style.setProperty('--aim', String(aims[of])); return { of, bar, read, root: el('span', { role: 'cell', class: 'mc-held-cell' }, bar, read) }; });
       return { days, cells, said: '', root: el('div', { role: 'row' }, el('span', { role: 'rowheader', textContent: daysOn(days) }), ...cells.map(c => c.root)) };
     });
-    this.#table.replaceChildren(el('p', { role: 'caption', textContent: t('How many of 100 prices ended inside') }), el('div', { role: 'row', class: 'mc-held-head' }, el('span', { role: 'columnheader', textContent: t('After') }), head(t('Outer range'), 'wide'), head(t('Inner range'), 'narrow')), ...this.#rows.map(q => q.root));
+    this.#table.replaceChildren(el('p', { role: 'caption', textContent: t('Tested on past prices: how many of 100 ended inside') }), el('div', { role: 'row', class: 'mc-held-head' }, el('span', { role: 'columnheader', textContent: t('After') }), head(t('Outer range'), 'wide'), head(t('Inner range'), 'narrow')), ...this.#rows.map(q => q.root));
   }
   /** The lines of the days it has come past, and the one it is on its way to. */
   #write(): void {
