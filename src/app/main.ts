@@ -94,6 +94,7 @@ import { Notify } from './notify/notify.ts';
 import { DrawBar } from './draw/bar.ts';
 import { browserStore } from './draw/storage.ts';
 import { openedSheet } from './sheet.ts';
+import { closePanel } from './ui.ts';
 import { dismissToast, toast } from './toast.ts';
 import { topShown } from './measures/strip.ts';
 import { enabledStats, statsShown, tableHeight } from './panes/bar-stats.ts';
@@ -1111,6 +1112,21 @@ async function main(): Promise<void> {
       if (s.theme.startsWith('custom-') || slots.light !== s.themeSlots.light || slots.dark !== s.themeSlots.dark) store.set({ theme, themeSlots: slotsFor(slots, theme) });
     }
   });
+
+  // What reaches a member while the page is closed (away/): its code comes with the first pass, and nobody else loads any of it. A press on such a message leads here.
+  let awayBegun = false;
+  const beginAway = (): void => {
+    if (awayBegun || !plus().known) return; awayBegun = true;
+    void lazy(() => import('./away/start.ts')).then(m => {
+      if (!m) { awayBegun = false; return; }
+      m.startAway({ notify, show: {
+        // Argus is Bitcoin's: another coin's page opens again on that, and the address says what to go on with there.
+        argus: async () => { if (currentCoin().coin !== BTC.coin) { history.replaceState(history.state, '', `${location.pathname}${location.search}#ring-argus`); switchCoin(BTC.coin); return true; } await views.go('live'); closePanel(); return toolbar.openInner('argus'); },
+        compass: async () => { await views.go('macro', undefined, false, true); return views.now === 'macro' && await views.page?.openCompass() === true; },
+      } });
+    });
+  };
+  if (plusTiers()) { plus().subscribe(beginAway); beginAway(); }
 
   // An address like #guide/mirror opens the guide there.
   const fromAddress = (): void => { if (/^#guide/.test(location.hash)) void lazy(() => import('./guide/guide.ts')).then(m => m?.openFromAddress()); };

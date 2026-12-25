@@ -44,6 +44,8 @@ export function buildNotifyPanel(notify: Notify, draw: DrawController, store: St
   stateEl.dataset.state = !s.on || !where.length ? 'off' : notify.sender.holder ? 'on' : 'locked';
   tools.append(stateEl);
 
+  // A member's messages that come without this page stand first, with the heading that sets what follows apart from them.
+  if (notify.away) body.append(notify.away());
   body.append(
     switchRow(t('Send alerts'), t('A pop-up and messages to your phone for the alerts chosen below. They come from this tab: they stop when it closes or the computer sleeps. Sounds go their own way.'), s.on, on => { notify.set({ on }); rerender(); }),
     note(t('Alerts run in this tab: keep it open (a pinned tab is not put to sleep) and the computer awake. A phone gets messages; it does not watch the price itself.')),

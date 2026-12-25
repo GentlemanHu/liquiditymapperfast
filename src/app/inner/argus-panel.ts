@@ -1,3 +1,5 @@
+import { lately } from '../away/times.ts';
+import { awayBlock } from '../away/view.ts';
 import type { BarSwitch } from '../bar/editor.ts';
 import { compactBar } from '../device.ts';
 import { el } from '../dom.ts';
@@ -106,7 +108,7 @@ export class ArgusPanels {
   // ---- the panel ----
   #panel: Build = (tools, body) => {
     const { notice } = this.host, says = this.host.says(), list = this.host.known()?.list ?? null; if (!says) return; const again = (): void => { this.sync(); };
-    tools.append(this.#question()); body.append(this.#state(says), notice.row(again)); if (notice.on && !notice.reaches(this.host.sounds())) body.append(note(t('Sounds and Notify are both off now, so nothing comes through.')));
+    tools.append(this.#question()); body.append(this.#state(says), awayBlock('argus', t('When Argus warns'), { lead: () => lately((list ?? []).map(w => w.t), this.host.at()), follows: true }), notice.row(again)); if (notice.on && !notice.reaches(this.host.sounds())) body.append(note(t('Sounds and Notify are both off now, so nothing comes through.')));
     const stripe = this.host.stripeSwitch(); if (stripe) body.append(switchRow(stripe.name, stripe.tip, stripe.on, on => { stripe.set(on); })); body.append(...this.#news());
     if (!list) return; const shown = list.slice(-this.#rows).reverse(), rest = list.length - shown.length, [all, ...kinds] = counts(list), said = [...(list.length ? [] : [t('None so far.')]), ...(all ? [countWords(all)] : []), ...(list.length < ROWS ? [`${sinceWords(this.host.since())}.`] : [])].join(' ');
     body.append(heading(t('Recent warnings')), ...(said ? [note(said)] : []), ...(kinds.length ? [el('p', { class: 'panel-note ar-kinds' }, ...kinds.map(c => el('span', { textContent: kindCount({ ...c, kind: c.kind! }) })))] : []), ...(shown.length ? [this.#table(shown)] : []),

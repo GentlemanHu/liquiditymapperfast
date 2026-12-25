@@ -8,17 +8,18 @@ import { t } from './i18n.ts';
  * head of index.html catches it first and leaves it on `window.__lmfInstall`, where this module finds it when it loads. Browsers that never fire it
  * (Safari, Firefox) get no button; the guide says how to install from their menus. An iPhone or iPad has no prompt at all, so there the
  * button opens a short explanation of Share, then Add to Home Screen. Nothing here needs a service worker: the page is
- * installable as it is, and a worker that cached the build could serve a stale one.
+ * installable as it is, and a worker that cached the build could serve a stale one. (The one there is, away/alert.worker.ts, shows a member's
+ * messages while the page is closed: it caches nothing, and no page is under it.)
  */
 interface InstallEvent extends Event { prompt?: () => Promise<void>; userChoice?: Promise<{ outcome: 'accepted' | 'dismissed' }> }
 
 let pending: InstallEvent | null = null;
 let prompting = false;
 const listeners = new Set<() => void>();
-const standalone = (): boolean => (typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)) || !!(typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone);
+export const standalone = (): boolean => (typeof matchMedia === 'function' && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)) || !!(typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone);
 
 /** iOS and iPadOS, in any browser on them: all of them install a page through the Share menu, and none offers a prompt. */
-const onIos = (): boolean => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+export const onIos = (): boolean => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const manualInstall = (): boolean => onIos() && !standalone();
 
 /**

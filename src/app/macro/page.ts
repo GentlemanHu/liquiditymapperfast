@@ -178,6 +178,8 @@ export class MacroPage {
   get guestLine(): HTMLElement { return this.#legend.guest; }
   /** Horizon's row in it. */
   get horizonLine(): HTMLElement { return this.#legend.horizon; }
+  /** The Compass's card, from a message that was pressed (away/): over Bitcoin's days. Whether there is one to open. */
+  async openCompass(): Promise<boolean> { if (this.#coin !== 'BTC') await this.setCoin('BTC'); if (this.compass.state === 'locked') return false; this.about(COMPASS, this.#compassKey.button); return true; }
   /** The card of an indicator, of the Compass, or of all signals together. */
   about(id: string, at: HTMLElement): void { if (id === TOGETHER) openAll(this, at); else if (id === HORIZON) openHorizon(this.horizon, this, at); else if (id !== COMPASS) this.#cards.open(id, at); else if (this.compass.state !== 'locked') openCompass(this.compass, this, at); }
   #inks = new Map<string, Pair>();
