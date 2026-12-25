@@ -25,8 +25,9 @@ test('its page is shown, listed, searched and counted for a membership that open
   assert.deepEqual(ids(sectionsShown(true, true).filter(s => !s.members)), ids(sectionsShown(true, false)), 'and changes nothing else'); assert.equal(bookOf('argus'), 'live');
   const found = (sections: readonly Section[]): string[] => search(buildIndex(entriesOf(sections)), 'argus').map(f => sections[f.section]!.id); assert.ok(!found(sectionsShown(true, false)).includes('argus')); assert.equal(found(sectionsShown(true, true))[0], 'argus');
 });
-test('nothing else in the Guide or behind a "?" names it, but for the chapter on messages, which calls the warnings what their switch does; its own "?" leads to its page', () => {
-  assert.doesNotMatch(JSON.stringify(SECTIONS.filter(s => s !== page && s.id !== 'messages')), /argus/i); assert.deepEqual(JSON.stringify(SECTIONS.find(s => s.id === 'messages')).match(/argus[^"]*/gi), ['Argus warnings']); assert.doesNotMatch(JSON.stringify(HELP), /argus/i); assert.equal(argusHelp().guide, page.id);
+test('nothing else in the Guide or behind a "?" names it, but for the chapter on messages, which calls the warnings what their switch does and says where that switch is; its own "?" leads to its page', () => {
+  assert.doesNotMatch(JSON.stringify(SECTIONS.filter(s => s !== page && s.id !== 'messages')), /argus/i); const said = SECTIONS.find(s => s.id === 'messages')!.blocks.flatMap(b => b.t === 'list' ? b.items : b.t === 'keys' ? b.rows.map(r => r[0]) : [JSON.stringify(b)]);
+  assert.deepEqual(said.filter(x => /argus/i.test(x)).map(x => x.split('.')[0]), ['Argus warnings', '**Where the switches are']); assert.doesNotMatch(JSON.stringify(HELP), /argus/i); assert.equal(argusHelp().guide, page.id);
   assert.ok(page.blocks.some(b => b.t === 'fig' && b.id === 'argus')); assert.ok(argusHelp().sections!.some(s => s.figure));
 });
 test('neither the page nor a figure promises anything or gives a direction', () => { for (const text of [page.title, ...texts, ...[0, 0.08, 0.13, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.95].flatMap(u => [...written(600, u), ...written(600, u, 'argus-stripe')].map(s => s.text))]) assert.doesNotMatch(text, PROMISES, text); });

@@ -578,7 +578,7 @@ export const SECTIONS: readonly Section[] = [
       ] },
       { t: 'p', text: 'Each can come to this device, to Telegram, or to both:' },
       { t: 'list', items: [
-        '**Where the switches are.** Log in with the **Plus** button first. Then open the **Notify** panel from the bell in the Alerts deck. On a phone, open it from Notify in Settings. At the top, under **Even when the page is closed**, each kind of message has a switch for each place. For the Compass, you can also use its card in the Macro view: right-click its gauge or press the button beside it.',
+        '**Where the switches are.** First, log in with the **Plus** button. On a phone, tap the same button again and choose **Argus** or **Compass signals on your phone**. On a computer, use the bell in the Alerts deck to open the **Notify** panel. The switches are at the top, under **Even when the page is closed**. They are also in the Argus panel and on the Compass\'s card in the Macro view.',
         '**This computer** or **This phone**: switch it on and choose **Allow** when the browser asks. You can then close the page, but on a computer the browser has to keep running.',
         '**Telegram**: switch it on. On a computer, scan the code on the page with your phone. On a phone, press **Open Telegram**. Then press **Start** in Telegram, and an example arrives at once. You do not need a bot of your own.',
         '**On an iPhone or iPad**, Telegram comes first because it is quicker to set up. Apple allows messages from a web page only when that page is on the Home Screen. Press **Show how** for the steps: you then open the page from its new icon and log in once more.',
