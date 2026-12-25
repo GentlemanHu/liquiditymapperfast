@@ -46,7 +46,7 @@ function ladder(root: HTMLElement, s: Shown, page: MacroPage): void {
 /** How seldom it signals, for whoever thinks of being told: the days with one, over the years it has a reading for. */
 function rareWords(c: Compass): string {
   const given = c.marks.filter(m => (SIGNALS as readonly string[]).includes(m.kind)), days = new Set(given.map(m => m.day)).size, last = given.at(-1), first = c.reading.findIndex(m => m > 0); if (!last || first < 0) return '';
-  return `${tn(days, 'By its rules of today, {n} signal in {years} years.', 'By its rules of today, {n} signals in {years} years.', { years: Math.round((c.asOf - first) / 365.25) })} ${t('The last: {signal}, {day}.', { signal: signalName(last.kind as Signal), day: dayWords(c.days.from + last.day * DAY) })}`;
+  return `${tn(days, 'Seldom: {n} signal in {years} years by its rules of today.', 'Seldom: {n} signals in {years} years by its rules of today.', { years: Math.round((c.asOf - first) / 365.25) })} ${t('The last: {signal}, {day}.', { signal: signalName(last.kind as Signal), day: dayWords(c.days.from + last.day * DAY) })}`;
 }
 
 /** What its signals were followed by, told as cases and not as a rate. */

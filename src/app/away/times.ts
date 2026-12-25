@@ -1,6 +1,7 @@
 import { el } from '../dom.ts';
 import { anchorDay } from '../format.ts';
 import { t, tn } from '../i18n.ts';
+import { drawn } from './drawn.ts';
 
 /**
  * When it would have rung lately: a dot a message, a column a day, the day above and the night below, shaded, so that whoever thinks of switching it on sees
@@ -23,12 +24,9 @@ const WIDTH = 352, TALL = 60, LEFT = 2;
 /** The picture and the line that says it in figures; nothing where nothing came. */
 export function lately(times: readonly number[], now = Date.now()): HTMLElement[] {
   const spots = spotsOf(times, now); if (!spots.length) return [];
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), step = (WIDTH - 2 * LEFT) / DAYS, hour = TALL / 24, dusk = (NIGHT.from - NIGHT.to) * hour, nights = spots.filter(s => s.night).length;
-  const add = (tag: string, attrs: Record<string, string | number>): SVGElement => { const node = document.createElementNS(NS, tag); for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value)); svg.append(node); return node; };
-  svg.setAttribute('viewBox', `0 0 ${WIDTH} ${TALL}`); svg.setAttribute('aria-hidden', 'true');
-  add('rect', { class: 'aw-night', x: 0, y: dusk, width: WIDTH, height: TALL - dusk });
-  for (let week = 1; week < WEEKS; week++) add('path', { class: 'aw-week', d: `M${LEFT + week * 7 * step} 0V${TALL}` });
-  for (const s of spots) add('circle', { class: 'aw-spot', cx: (LEFT + (s.day + .5) * step).toFixed(1), cy: (s.hour * hour).toFixed(1), r: 2.4 });
-  const from = now - (DAYS - 1) * DAY, said = `${tn(spots.length, '{n} warning in four weeks', '{n} warnings in four weeks')}${nights ? `, ${t('{n} of them at night, between {from} and {to}', { n: nights, from: `${NIGHT.from}:00`, to: `${NIGHT.to}:00` })}` : `, ${t('none of them at night')}`}.`;
+  const step = (WIDTH - 2 * LEFT) / DAYS, hour = TALL / 24, dusk = (NIGHT.from - NIGHT.to) * hour, nights = spots.filter(s => s.night).length;
+  const svg = drawn('svg', { viewBox: `0 0 ${WIDTH} ${TALL}`, 'aria-hidden': 'true' }, drawn('rect', { class: 'aw-night', x: 0, y: dusk, width: WIDTH, height: TALL - dusk }), ...Array.from({ length: WEEKS - 1 }, (_, week) => drawn('path', { class: 'aw-week', d: `M${LEFT + (week + 1) * 7 * step} 0V${TALL}` })),
+    ...spots.map(s => drawn('circle', { class: 'aw-spot', cx: (LEFT + (s.day + .5) * step).toFixed(1), cy: (s.hour * hour).toFixed(1), r: 2.4 })));
+  const from = now - (DAYS - 1) * DAY, said = nights ? tn(spots.length, '{n} warning in four weeks, {nights} at night ({from} to {to}).', '{n} warnings in four weeks, {nights} of them at night ({from} to {to}).', { nights, from: `${NIGHT.from}:00`, to: `${NIGHT.to}:00` }) : tn(spots.length, '{n} warning in four weeks, not at night.', '{n} warnings in four weeks, none of them at night.');
   return [el('div', { class: 'aw-lately' }, el('span', { textContent: t('Day') }), el('span', { textContent: t('Night') }), svg, el('div', { class: 'aw-days' }, el('span', { textContent: anchorDay(from, now) }), el('span', { textContent: t('Today') }))), el('p', { class: 'panel-note', textContent: said })];
 }

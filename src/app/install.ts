@@ -22,6 +22,22 @@ export const standalone = (): boolean => (typeof matchMedia === 'function' && (m
 export const onIos = (): boolean => typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const manualInstall = (): boolean => onIos() && !standalone();
 
+function node<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>): SVGElementTagNameMap[K] {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+}
+
+/**
+ * How a page gets onto the Home Screen of an iPhone or iPad, step by step, with `last` for what is to be done there. Share is said with its sign, which is
+ * all its button shows; Safari keeps it in the menu beside the address since iOS 26 (Apple's guide to the iPhone, looked up in December 2026).
+ */
+export function homeScreenSteps(add: string, ...last: string[]): HTMLElement {
+  const sign = node('svg', { viewBox: '0 0 16 18', class: 'share-sign', 'aria-hidden': 'true' }), [before = '', after = ''] = t('Tap Share {sign}. If it is not in the bar, it is in the menu beside the address.', { sign: '\n' }).split('\n');
+  sign.append(node('path', { d: 'M5.4 6.6H3.2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2.2M8 11.4V1.6M4.9 4.5 8 1.4l3.1 3.1' }));
+  return el('ol', { class: 'steps' }, el('li', {}, before, sign, after), ...[t('Choose Add to Home Screen. If it is not in sight, scroll down or tap the round arrow that shows more.'), add, ...last].map(text => el('li', { textContent: text })));
+}
+
 /**
  * Faceted-glass LED-meter download arrow (Fable + Karl, 2026-12-06): 6 crisp horizontal bars forming a download arrow & tray (also echoing a
  * miniature liquidity histogram) inside the classic 38 px toolbar button. Each bar has a diagonal glass facet split (`#install-facet`), and a
@@ -29,12 +45,6 @@ const manualInstall = (): boolean => onIos() && !standalone();
  */
 function ledArrowIcon(): HTMLElement | SVGSVGElement {
   if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return el('span', { class: 'install-led' });
-  const NS = 'http://www.w3.org/2000/svg';
-  const node = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>): SVGElementTagNameMap[K] => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    return n;
-  };
   const svg = node('svg', { viewBox: '0 0 20 20', width: '20', height: '20', 'aria-hidden': 'true', class: 'install-led' });
   const defs = node('defs', {});
   const grad = node('linearGradient', { id: 'install-facet', x1: '0', y1: '0', x2: '1', y2: '1' });
@@ -98,10 +108,7 @@ export class InstallButton {
       if (manualInstall()) togglePanel(this.root, { title: t('Add to Home Screen'), width: 340, align: 'right' }, (_tools, body) => {
         body.append(
           el('p', { class: 'lead', textContent: t('On an iPhone or iPad the page is installed from the Share menu:') }),
-          el('ol', { class: 'steps' },
-            el('li', { textContent: t('Tap the Share button (the square with an arrow pointing up) in the browser\'s bar.') }),
-            el('li', { textContent: t('Scroll the list and choose Add to Home Screen.') }),
-            el('li', { textContent: t('Tap Add. It then opens full screen from its own icon, like an app.') })),
+          homeScreenSteps(t('Tap Add. It then opens full screen from its own icon, like an app.')),
           el('p', { class: 'panel-note', textContent: t('Nothing is downloaded or signed up for: it is the same page.') }));
       });
       return;

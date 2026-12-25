@@ -9,7 +9,9 @@ import {
 import { dialShares, pegY, placeOf, rulerEnds, stripM, stripY } from '../src/app/macro/compass-paint.ts';
 import { earlierStays } from '../src/app/macro/compass-words.ts';
 import { CompassSource, compassUrl } from '../src/app/macro/compass-source.ts';
+import { CompassView, type Members } from '../src/app/macro/compass-view.ts';
 import { nearDay } from '../src/app/macro/dates.ts';
+import type { MacroPage } from '../src/app/macro/page.ts';
 import { MACRO_DEFAULTS, readMacroSettings } from '../src/app/macro/state.ts';
 
 /** A file by a made-up rule (balance grows 0.2 % a day from 1,000, a level at each doubling): how the real one is worked out is the service's business alone. */
@@ -143,6 +145,17 @@ test('a refused pass is given back and never used again; a service without a Com
 });
 test('on this computer a file beside the page stands in, for a member too alone', async () => {
   const { s, src } = source(() => ({ status: 404, body: null }), raw()); src.want(); await settled(); assert.equal(s.near, 0); s.pass = 'A'; src.want(); await settled(); assert.equal(s.near, 1); assert.equal(src.state, 'ready'); assert.ok(src.file);
+});
+test('a card that was opened before the file came hears of it, whether or not the Compass is drawn', async () => {
+  const real = globalThis.fetch; globalThis.fetch = async () => Response.json(raw());
+  try {
+    const members: Members = { pass: () => 'A', refused: () => {}, levelsUrl: () => 'nowhere', near: () => 'macro/compass.json', listen: () => {}, seePlus: () => {} };
+    const page = { coin: 'BTC', days: chart(N + 1), day: N, asOf: null, shown: true, settings: { state: { compass: { ...MACRO_DEFAULTS.compass, on: false } } }, ahead: { supposed: null, kept: null }, chart: { flat: 0 }, refresh: () => { view.refresh(); } };
+    const view: CompassView = new CompassView(page as unknown as MacroPage, members), seen: (number | null)[] = []; view.tell(() => { seen.push(view.shown()?.m ?? null); });
+    const is = (): string => view.state;
+    view.refresh(); assert.equal(is(), 'loading'); assert.equal(view.shown(), null); for (let i = 0; i < 50 && is() !== 'ready'; i++) await new Promise(done => { setTimeout(done, 5); });
+    assert.equal(is(), 'ready'); assert.equal(view.drawn, null); near(seen.at(-1)!, 1100 / even(N)); const told = seen.length; view.refresh(); assert.equal(seen.length, told, 'the same is not told twice');
+  } finally { globalThis.fetch = real; }
 });
 test('no reading of the Compass, and nothing it is worked out from, is among what the site serves', () => {
   const all = readdirSync('src/app/public', { recursive: true }).map(String); assert.ok(all.length > 50); assert.deepEqual(all.filter(f => /compass/i.test(f)), []);

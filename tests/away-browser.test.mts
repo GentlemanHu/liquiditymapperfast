@@ -26,6 +26,15 @@ test('an address made for another key of the server is dropped first, whether th
   for (const drops of ['yes', 'fails'] as const) { const held: Held = { key: 'AAAA', dropped: 0, drops }; browser({ held }); assert.equal((await webBrowser.address(KEY)).ok, true, drops); assert.equal(held.dropped, 1); }
   const same: Held = { key: KEY, dropped: 0, drops: 'yes' }; browser({ held: same }); assert.equal((await webBrowser.address(KEY)).ok, true); assert.equal(same.dropped, 0, 'one for this key stays');
 });
+test('an old address is let go before a new one is made, or the worker would be gone from under it', async () => {
+  for (const locks of [false, true]) {
+    const steps: string[] = []; let line: Promise<unknown> = Promise.resolve(), clear = (): void => {}; const cleared = new Promise<void>(done => { clear = done; });
+    const worker = { state: 'activated', addEventListener: () => {} }, old = { options: { applicationServerKey: bytes(KEY) }, unsubscribe: async () => { steps.push('dropping'); await cleared; steps.push('dropped'); return true; } }; let held: typeof old | null = old;
+    const registration = { active: worker, waiting: null, installing: null, unregister: async () => { steps.push('unregistered'); held = null; return true; }, pushManager: { getSubscription: async () => held, subscribe: async () => { steps.push('made'); return { toJSON: () => ({ endpoint: 'https://push.example/new', keys: { p256dh: 'P', auth: 'A' } }) }; } } };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'test', serviceWorker: { register: async () => { steps.push('registered'); return registration; }, getRegistration: async () => registration }, ...(locks ? { locks: { request: (name: string, work: () => Promise<unknown>) => { assert.equal(name, 'lmf.away'); const next = line.then(work); line = next.catch(() => {}); return next; } } } : {}) } });
+    const gone = webBrowser.forget(), made = webBrowser.address(KEY); for (let i = 0; i < 20; i++) await Promise.resolve(); assert.deepEqual(steps, ['dropping'], `locks: ${locks}`); clear(); await gone; assert.equal((await made).ok, true); assert.deepEqual(steps, ['dropping', 'dropped', 'unregistered', 'registered', 'made']);
+  }
+});
 test('a service that is not there yet is asked again; one that says no is not', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

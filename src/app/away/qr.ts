@@ -1,3 +1,5 @@
+import { drawn } from './drawn.ts';
+
 /**
  * A QR code (ISO/IEC 18004) of a short text, so that a phone's camera opens the link a computer shows: bytes, error correction L, versions 1 to 9, which is
  * up to 230 bytes. The mask is the one the standard's own scoring prefers. Pure; tests/away-qr.test.mts reads codes back.
@@ -74,8 +76,6 @@ export function qrCode(text: string): boolean[][] {
 
 /** The code as a picture: dark on white in every look, with its quiet edge, sharp at any size. */
 export function qrPicture(text: string): SVGSVGElement {
-  const NS = 'http://www.w3.org/2000/svg', m = qrCode(text), side = m.length + 8, svg = document.createElementNS(NS, 'svg'), ground = document.createElementNS(NS, 'rect'), dark = document.createElementNS(NS, 'path');
-  svg.setAttribute('viewBox', `0 0 ${side} ${side}`); svg.setAttribute('shape-rendering', 'crispEdges'); svg.setAttribute('aria-hidden', 'true'); ground.setAttribute('width', '100%'); ground.setAttribute('height', '100%'); ground.setAttribute('fill', '#fff');
-  dark.setAttribute('fill', '#000'); dark.setAttribute('d', m.flatMap((row, y) => row.flatMap((v, x) => v && !row[x - 1] ? [`M${x + 4} ${y + 4}h${(row.indexOf(false, x) < 0 ? row.length : row.indexOf(false, x)) - x}v1H${x + 4}z`] : [])).join(''));
-  svg.append(ground, dark); return svg;
+  const m = qrCode(text), side = m.length + 8;
+  return drawn('svg', { viewBox: `0 0 ${side} ${side}`, 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' }, drawn('rect', { width: '100%', height: '100%', fill: '#fff' }), drawn('path', { fill: '#000', d: m.flatMap((row, y) => row.flatMap((v, x) => v && !row[x - 1] ? [`M${x + 4} ${y + 4}h${(row.indexOf(false, x) < 0 ? row.length : row.indexOf(false, x)) - x}v1H${x + 4}z`] : [])).join('') }));
 }

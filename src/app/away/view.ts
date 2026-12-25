@@ -1,25 +1,33 @@
 import { el } from '../dom.ts';
 import { clock } from '../format.ts';
 import { t } from '../i18n.ts';
+import { homeScreenSteps } from '../install.ts';
 import { button, heading, note } from '../ui.ts';
 import type { AwayKind } from './api.ts';
 import { away, type Away, type Place } from './away.ts';
 import { device, webBrowser, type Can, type Device } from './browser.ts';
+import { drawn } from './drawn.ts';
 import { qrPicture } from './qr.ts';
 import { cannotWords, chatWords, closedWords, deviceName, deviceWords, homeWords, kindWords, openWords, otherWords, othersWords, problemWords, sinceWords, tripWords } from './words.ts';
-import './away.css';
 
 /**
  * The switches of the messages that come while the page is closed. In an instrument's own panel (`awayBlock`): this browser and the member's Telegram, each
  * with a switch, and under it what is happening there: the browser's question, the link to scan, the way of the example. In the Notify panel (`awayTable`): the
  * same switches as a table of what comes and where, with the member's other browsers. Nobody sees any of it for whom the server has no such thing.
  */
-interface Shown { readonly model: Away; readonly device: Device; readonly can: Can }
+export interface Shown { readonly model: Away; readonly device: Device; readonly can: Can }
 const shown = (): Shown => ({ model: away(), device: device(), can: webBrowser.can() });
 /** An iPhone and an iPad are led to Telegram first, where it takes two presses; anything else to itself. */
 const order = (d: Device): readonly Place[] => d === 'iPhone' || d === 'iPad' ? ['telegram', 'browser'] : ['browser', 'telegram'];
 const placeName = (place: Place, d: Device): string => place === 'telegram' ? t('Telegram') : deviceName(d);
 const offered = (s: Shown, place: Place): boolean => place === 'browser' || s.model.state?.bot != null || s.model.way('telegram') !== null;
+
+/** The heading of what comes with the page closed, or only while it is open, with where it comes from drawn: a page that is gone and a phone that has it all the same; a page that has it in itself. */
+function whence(closed: boolean): HTMLElement {
+  const page = drawn('path', { class: closed ? 'aw-gone' : '', d: 'M1 2.6A1.6 1.6 0 0 1 2.6 1h13.8A1.6 1.6 0 0 1 18 2.6v8.8a1.6 1.6 0 0 1-1.6 1.6H2.6A1.6 1.6 0 0 1 1 11.4zM1 4.4h17' }), lamp = drawn('circle', { class: 'aw-lit', cx: closed ? 36 : 9.5, cy: closed ? 7 : 8.7, r: 2 });
+  const drawing = drawn('svg', { viewBox: `0 0 ${closed ? 42 : 19} 14`, 'aria-hidden': 'true' }, page, ...(closed ? [drawn('path', { d: 'M21.5 7h6.4M25.7 4.8 27.9 7l-2.2 2.2M33.4.8h5.2A1.4 1.4 0 0 1 40 2.2v9.6a1.4 1.4 0 0 1-1.4 1.4h-5.2a1.4 1.4 0 0 1-1.4-1.4V2.2A1.4 1.4 0 0 1 33.4.8z' })] : []), lamp);
+  const root = heading(closed ? closedWords() : openWords()); root.classList.add('aw-whence'); root.prepend(drawing); return root;
+}
 
 /** Keeps `root` as the model is, for as long as it is on the page. */
 function follow(model: Away, root: HTMLElement, sync: () => void): void {
@@ -30,10 +38,10 @@ function written(root: HTMLElement): (key: unknown, build: () => readonly (Node 
   let was = ''; return (key, build) => { const now = JSON.stringify(key); if (now === was) return; was = now; root.replaceChildren(...build().filter(node => node !== null)); };
 }
 
-/** A switch that shows what is, not what was pressed; half way over while something is still to happen. A press then ends it. */
-function placeSwitch({ model }: Shown, place: Place, kind: AwayKind, name: string): { root: HTMLElement; sync: () => void } {
+/** A switch that shows what is, not what was pressed; half way over while something is still to happen, which `sync` answers. A press then ends it. */
+function placeSwitch({ model }: Shown, place: Place, kind: AwayKind, name: string): { root: HTMLElement; sync: () => boolean } {
   const box = el('input', { type: 'checkbox', ariaLabel: name }), root = el('span', { class: 'switch' }, box, el('i'));
-  const sync = (): void => { const { step } = model.doing(place), waits = step !== null && step.at !== 'late' && step.kind === kind; box.checked = model.comes(place, kind); box.disabled = model.state === null; root.classList.toggle('waits', waits); if (waits) box.setAttribute('aria-busy', 'true'); else box.removeAttribute('aria-busy'); };
+  const sync = (): boolean => { const { step } = model.doing(place), waits = step !== null && step.at !== 'late' && step.kind === kind; box.checked = model.comes(place, kind); box.disabled = model.state === null; root.classList.toggle('waits', waits); if (waits) box.setAttribute('aria-busy', 'true'); else box.removeAttribute('aria-busy'); return waits; };
   box.onchange = () => { void model.turn(place, kind, box.checked); sync(); }; box.dataset.focus = `away|${place}|${kind}`;
   return { root, sync };
 }
@@ -50,7 +58,7 @@ function happening(s: Shown, place: Place, kinds: readonly AwayKind[]): { root: 
     else if (place === 'browser' && model.lost) write('lost', () => [warn(problemWords('gone', s.device))]);
     else write(null, () => []);
     // The line of the example goes on as it does: the same one, so that its lamps come on and are not drawn anew.
-    const line = root.querySelector<HTMLElement>('.aw-trip'); if (!line || !trip) return; line.dataset.at = trip.here !== null || place === 'telegram' && trip.sent !== null ? 'here' : trip.sent !== null ? 'sent' : 'left'; line.lastElementChild!.textContent = tripWords(trip, place);
+    const line = root.querySelector<HTMLElement>('.aw-trip'); if (!line || !trip) return; line.dataset.at = trip.here !== null || place === 'telegram' && trip.sent !== null ? 'here' : trip.sent !== null ? 'sent' : 'left'; line.querySelector('span')!.textContent = tripWords(trip, place);
     if (trip.here !== null && root.childElementCount === 1) root.append(note(t('Nothing to be seen or heard? Your system may be holding it back: look for “Do not disturb”.')));
   } };
 }
@@ -60,28 +68,30 @@ const tripLine = (): HTMLElement => el('div', { class: 'aw-trip' }, el('i'), el(
 function stepOf({ model, device: d }: Shown, step: NonNullable<ReturnType<Away['doing']>['step']>): HTMLElement {
   if (step.at === 'ask') return note(t('Your browser is asking now: choose Allow.')); if (step.at === 'make' || step.at === 'link') return note(t('Connecting…')); if (step.at === 'slow') return note(t('Connecting… The first time this can take a minute.'));
   if (step.at === 'late') return el('div', { class: 'aw-line' }, warn(t('The link has run out.')), button(t('New link'), () => { void model.turn('telegram', step.kind, true); }));
-  const open = (text: string): HTMLElement => el('a', { class: 'aw-open', href: step.link, target: '_blank', rel: 'noopener', textContent: text }), until = t('Good until {time}.', { time: clock(step.until) });
-  const how = d === 'computer' ? el('div', { class: 'aw-scan' }, qrPicture(step.link), el('div', {}, el('p', { textContent: t('Point your phone’s camera at it, then press Start in Telegram.') }), open(t('Open Telegram here')), el('span', { class: 'aw-until', textContent: until })))
+  const open = (text: string): HTMLElement => el('a', { class: 'aw-open', href: step.link, target: '_blank', rel: 'noopener', textContent: text }), until = t('The link works until {time}.', { time: clock(step.until) });
+  const how = d === 'computer' ? el('div', { class: 'aw-scan' }, qrPicture(step.link), el('div', {}, el('p', { textContent: t('Point your phone’s camera at it, then press Start in Telegram.') }), open(t('Or open Telegram here')), el('span', { class: 'aw-until', textContent: until })))
     : el('div', { class: 'aw-go' }, open(t('Open Telegram')), note(`${t('Press Start there, then come back.')} ${until}`));
-  return el('div', { class: 'aw-connect' }, how, note(t('Only the number of the chat is kept, encrypted. /stop in the chat ends it.')));
+  return el('div', { class: 'aw-connect' }, how, note(t('Only the ID of the chat is kept, encrypted: no name, no phone number. Send /stop there to end it.')));
 }
 
 /** The way to the Home Screen, for an iPhone or iPad: its steps unfold under the key. */
 function homeSteps(): { key: HTMLButtonElement; steps: HTMLElement } {
-  const steps = el('ol', { class: 'steps aw-steps', hidden: true }, ...[t('Tap the Share button (the square with an arrow pointing up) in the browser\'s bar.'), t('Scroll the list and choose Add to Home Screen.'), t('Open the page from there, log in to Plus once more and switch it on.')].map(text => el('li', { textContent: text })));
-  const key = button(t('Show how'), () => { steps.hidden = !steps.hidden; key.setAttribute('aria-expanded', String(!steps.hidden)); }); key.setAttribute('aria-expanded', 'false'); return { key, steps };
+  const steps = homeScreenSteps(t('Leave “Open as Web App” on if it is there, and tap Add.'), t('Open the page from its new icon, log in once more and switch it on.')), key = button('', () => { show(steps.hidden); });
+  const show = (open: boolean): void => { steps.hidden = !open; key.textContent = open ? t('Hide') : t('Show how'); key.setAttribute('aria-expanded', String(open)); }; steps.classList.add('aw-steps'); show(false); return { key, steps };
 }
 
 /** One place in an instrument's panel: its name, what it is or since when it is on, its switch, and what is happening there. */
-function placeRow(s: Shown, place: Place, kind: AwayKind): { root: HTMLElement; sync: () => void } {
+interface Row { readonly place: Place; readonly root: HTMLElement; readonly sync: () => void }
+function placeRow(s: Shown, place: Place, kind: AwayKind): Row {
   const { model } = s, name = placeName(place, s.device), desc = el('span', { class: 'desc' }), what = el('span', { class: 'label' }, el('span', { class: 'name', textContent: name }), desc);
   if (place === 'browser' && s.can !== 'yes') {
-    if (s.can === 'no') { desc.textContent = cannotWords(); return { root: el('div', { class: 'field' }, what), sync: () => {} }; }
-    desc.textContent = homeWords(); const { key, steps } = homeSteps(); return { root: el('div', {}, el('div', { class: 'field' }, what, key), steps), sync: () => {} };
+    if (s.can === 'no') { desc.textContent = cannotWords(); return { place, root: el('div', { class: 'field' }, what), sync: () => {} }; }
+    desc.textContent = homeWords(); const { key, steps } = homeSteps(); return { place, root: el('div', {}, el('div', { class: 'field' }, what, key), steps), sync: () => {} };
   }
   const turn = placeSwitch(s, place, kind, name), now = happening(s, place, [kind]), row = el('label', { class: 'field' }, what, turn.root), root = el('div', {}, row, now.root);
-  return { root, sync: () => {
-    const way = model.way(place), on = model.comes(place, kind), said = place === 'telegram' ? chatWords() : deviceWords(s.device); desc.textContent = on && way ? place === 'telegram' ? `${said} ${sinceWords(way)}` : sinceWords(way) : said; root.hidden = !offered(s, place); turn.sync(); now.sync();
+  return { place, root, sync: () => {
+    const way = model.way(place), { connected } = model.doing(place), half = turn.sync(); root.hidden = !offered(s, place); now.sync();
+    desc.textContent = half ? t('Not finished yet.') : way && model.comes(place, kind) ? sinceWords(way, connected ? [] : [kind]) : place === 'telegram' ? chatWords() : deviceWords(s.device);
   } };
 }
 
@@ -110,19 +120,21 @@ const visible = (model: Away, kind: AwayKind): boolean => model.state ? model.ma
  * The switches of one kind, in its instrument's panel. `lead`: what stands above them, made once there is something to switch. `follows`: what comes after it
  * in the panel is the notice of the open page, and is named so.
  */
-export function awayBlock(kind: AwayKind, title: string, { lead, follows = false }: { readonly lead?: () => readonly HTMLElement[]; readonly follows?: boolean } = {}): HTMLElement {
-  const s = shown(), { model } = s, root = el('div', { class: 'away', hidden: true }), rows = order(s.device).map(place => placeRow(s, place, kind)), others = el('p', { class: 'panel-note' });
+export function awayBlock(kind: AwayKind, title: string, { lead, follows = false }: { readonly lead?: () => readonly HTMLElement[]; readonly follows?: boolean } = {}, s = shown()): HTMLElement {
+  const { model } = s, root = el('div', { class: 'away', hidden: true }), rows = order(s.device).map(place => placeRow(s, place, kind)), others = el('p', { class: 'panel-note' });
   const on = (): AwayKind | null => model.comes('browser', kind) || model.comes('telegram', kind) ? kind : null, test = farewell(s, on), late = trouble(s, () => on() ? [kind] : []); let built = false;
   follow(model, root, () => {
-    root.hidden = !visible(model, kind); if (root.hidden) return; if (!built) { built = true; root.append(heading(title), ...(lead?.() ?? []), el('div', { class: 'aw-sub', textContent: closedWords() }), ...rows.map(r => r.root), others, test.root, late.root, ...(follows ? [el('div', { class: 'aw-sub', textContent: openWords() })] : [])); }
+    root.hidden = !visible(model, kind); if (root.hidden) return; if (!built) { built = true; root.append(heading(title), ...(lead?.() ?? []), whence(true), ...rows.map(r => r.root), others, late.root, ...(follows ? [whence(false)] : [])); }
+    // The trial stands under the place it is a trial of: the last one that is on.
+    const tried = rows.filter(r => model.comes(r.place, kind)).at(-1)?.root; if (tried && test.root.parentElement !== tried) tried.append(test.root);
     for (const part of [...rows, test, late]) part.sync(); const n = model.others.filter(way => way.kinds.includes(kind)).length; others.hidden = n === 0; others.textContent = n ? othersWords(n) : '';
   });
   return root;
 }
 
 /** All of it at once, for the Notify panel: a row for each kind, a column for each place, the places themselves below, and the name of what follows there. */
-export function awayTable(): HTMLElement {
-  const s = shown(), { model } = s, root = el('div', { class: 'away', hidden: true }), write = written(root); let parts: { sync: () => void }[] = [];
+export function awayTable(s = shown()): HTMLElement {
+  const { model } = s, root = el('div', { class: 'away', hidden: true }), write = written(root); let parts: { sync: () => unknown }[] = [];
   follow(model, root, () => {
     const may = model.state?.may ?? []; root.hidden = !may.length; if (root.hidden) return; const places = order(s.device).filter(place => offered(s, place) && (place === 'telegram' || s.can === 'yes'));
     write([may, places], () => {
@@ -130,9 +142,9 @@ export function awayTable(): HTMLElement {
       grid.style.gridTemplateColumns = `minmax(0, 1fr) repeat(${places.length}, minmax(64px, max-content))`;
       const now = places.map(place => happening(s, place, may)), list = el('div', { class: 'aw-places' }), listed = written(list), on = (): AwayKind | null => may.find(kind => model.comes('browser', kind) || model.comes('telegram', kind)) ?? null, test = farewell(s, on), late = trouble(s, () => may.filter(kind => model.comes('browser', kind) || model.comes('telegram', kind))), home = s.can === 'home' ? homeSteps() : null;
       parts = [...cells.flat(), ...now, test, late, { sync: () => {
-        const here = places.flatMap(place => { const way = model.way(place); return way ? [{ way, name: placeName(place, s.device) }] : []; }); listed([here, model.others], () => [...here.map(({ way, name }) => el('p', { class: 'panel-note', textContent: `${name}: ${sinceWords(way)}` })), ...model.others.map(way => el('div', { class: 'aw-line' }, note(`${otherWords(way)}: ${way.kinds.map(kindWords).join(', ')}`), button(t('Remove'), () => { void model.remove(way.id); })))]);
+        const here = places.flatMap(place => { const way = model.way(place); return way ? [{ way, name: placeName(place, s.device) }] : []; }); listed([here, model.others, places.map(place => model.doing(place).connected)], () => [...here.map(({ way, name }) => el('p', { class: 'panel-note', textContent: `${name}: ${sinceWords(way, model.doing(way.place).connected ? [] : way.kinds)}` })), ...model.others.map(way => el('div', { class: 'aw-line' }, note(`${otherWords(way)}: ${way.kinds.map(kindWords).join(', ')}`), button(t('Remove'), () => { void model.remove(way.id); })))]);
       } }];
-      return [heading(closedWords()), grid, ...now.map(n => n.root), list, ...(home ? [el('div', { class: 'aw-line' }, note(`${deviceName(s.device)}: ${homeWords()}`), home.key), home.steps] : []), test.root, late.root, heading(openWords())];
+      return [whence(true), grid, ...now.map(n => n.root), list, ...(home ? [el('div', { class: 'aw-line' }, note(`${deviceName(s.device)}: ${homeWords()}`), home.key), home.steps] : []), test.root, late.root, whence(false)];
     });
     for (const part of parts) part.sync();
   });

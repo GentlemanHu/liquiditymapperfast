@@ -21,21 +21,22 @@ export interface AwayState {
   /** When the server last looked for each kind; its clock less this one's. */
   readonly looked: Readonly<Partial<Record<AwayKind, number | null>>>; readonly skew: number;
 }
-/** Why there was no answer to go by: `none`: there is no such thing for this member; `gone`: the place it was about is not there any more; `busy`: asked too often. */
-export type Refusal = 'none' | 'gone' | 'busy' | 'unreachable';
+/** Why there was no answer to go by: `none`: there is no such thing for this member; `gone`: the place it was about is not there any more; `busy`: asked too often; `unfit`: this browser's message service is none the server sends to. */
+export type Refusal = 'none' | 'gone' | 'busy' | 'unfit' | 'unreachable';
 export type Answer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly why: Refusal };
 export type Told = 'sent' | 'gone' | 'later' | 'lost' | 'refused';
 
 /** A question to the server: the answer's status and body, null without one. */
 export type Ask = (path: string, pass: string | null, body: unknown, keepalive: boolean) => Promise<{ readonly status: number; readonly body: unknown } | null>;
-const TIMEOUT_MS = 12_000;
+/** `EXAMPLE_MS`: a browser's service may know a new address only after some seconds, and for so long the server tries. */
+const TIMEOUT_MS = 12_000, EXAMPLE_MS = 30_000;
 export const webAsk: Ask = async (path, pass, body, keepalive) => {
   try {
     return await withTimeout(async signal => {
       const headers = { ...(pass ? { authorization: `Bearer ${pass}` } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) };
       const answer = await fetch(`${plusApi()}/bell${path}`, { method: body === undefined ? 'GET' : 'POST', headers, cache: 'no-store', signal, keepalive, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       return { status: answer.status, body: await answer.json().catch(() => null) as unknown };
-    }, undefined, TIMEOUT_MS);
+    }, undefined, path === '/test' ? EXAMPLE_MS : TIMEOUT_MS);
   } catch { return null; }
 };
 
@@ -82,6 +83,6 @@ export class AwayApi {
   async #say(path: string, body: unknown, leaving = false): Promise<{ said: unknown; why: Refusal }> {
     const pass = this.pass(); if (pass === null) return { said: null, why: 'none' };
     const answer = await this.ask(path, pass, body, leaving); if (answer?.status === 200) return { said: answer.body, why: 'unreachable' };
-    const error = record(answer?.body)?.error; return { said: null, why: error === 'no_such_way' ? 'gone' : answer?.status === 404 || answer?.status === 403 ? 'none' : answer?.status === 429 ? 'busy' : 'unreachable' };
+    const error = record(answer?.body)?.error; return { said: null, why: error === 'no_such_way' ? 'gone' : answer?.status === 404 || answer?.status === 403 ? 'none' : answer?.status === 429 ? 'busy' : answer?.status === 400 && path === '/push' ? 'unfit' : 'unreachable' };
   }
 }

@@ -1,6 +1,10 @@
 /* The messages that come while the page is closed (away/view.ts): in Argus's panel, on the Compass's card and in the Notify panel. */
 .away[hidden], .aw-line:empty, .aw-now:empty, .aw-steps[hidden] { display: none; }
-.aw-sub { margin: 14px 0 2px; font-size: 12px; font-weight: 600; color: var(--text); }
+/* Where a message comes from, drawn before the words: a page that is gone and a phone with the lamp lit; a page with the lamp in it. */
+.panel h4.aw-whence { display: flex; align-items: center; gap: 9px; }
+.aw-whence > svg { flex: none; height: 14px; width: auto; fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round; stroke-linecap: round; }
+.aw-whence .aw-gone { stroke-dasharray: 1.7 2; }
+.aw-whence .aw-lit { fill: var(--bid); stroke: none; }
 .panel .field > button { flex: none; }
 /* A switch half way over: something is still to happen, in the browser's question or in Telegram. Its colour lies on the switch's own, which every design sets for itself. */
 .panel .switch.waits i::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--ui); opacity: .5; animation: aw-waits 1.1s ease-in-out infinite alternate; }

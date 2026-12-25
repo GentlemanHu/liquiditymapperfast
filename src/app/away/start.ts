@@ -1,3 +1,4 @@
+import './away.css';
 import type { Notify } from '../notify/notify.ts';
 import type { AwayKind } from './api.ts';
 import { away, AWAY_KEY } from './away.ts';

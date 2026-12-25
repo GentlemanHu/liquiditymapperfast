@@ -43,6 +43,16 @@ const within = async <T>(work: Promise<T>, ms: number): Promise<T> => { let time
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array): boolean => { const x = a ? new Uint8Array(a) : null; return x !== null && x.length === b.length && x.every((v, i) => v === b[i]); };
 
+/**
+ * One thing at a time, in every tab of this browser: an old address is let go together with its worker, and a new one made meanwhile would be gone with it.
+ * A browser without locks keeps the order within the tab.
+ */
+let last: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if ('locks' in navigator) return navigator.locks.request('lmf.away', work) as Promise<T>;
+  const next = last.then(work); last = next.catch(() => {}); return next;
+}
+
 export const webBrowser: AwayBrowser = {
   can() {
     if (onIos() && !standalone()) return 'home';
@@ -50,7 +60,7 @@ export const webBrowser: AwayBrowser = {
   },
   allowed: () => typeof Notification === 'function' && Notification.permission === 'granted',
   async allow() { const said = await Notification.requestPermission(); return said === 'default' ? 'dismissed' : said; },
-  async address(key) {
+  address: key => inTurn(async () => {
     try {
       const raw = bytesOf(key), worker = await navigator.serviceWorker.register(WORKER, { scope: SCOPE }); await active(worker);
       // An address made for another key of the server is of no use to this one.
@@ -61,9 +71,12 @@ export const webBrowser: AwayBrowser = {
       if (refused(error)) return { ok: false, why: 'denied' };
       return { ok: false, why: 'brave' in navigator ? 'brave' : 'service' };
     }
-  },
+  }),
   async addressed() { try { const worker = await navigator.serviceWorker.getRegistration(SCOPE); return this.allowed() && worker != null && await worker.pushManager.getSubscription() !== null; } catch { return false; } },
-  async forget() { try { const worker = await navigator.serviceWorker.getRegistration(SCOPE); await (await worker?.pushManager.getSubscription())?.unsubscribe(); await worker?.unregister(); } catch { /* there is nothing left of it, or the browser keeps it to itself: the server has deleted the address */ } },
+  forget: () => inTurn(async () => {
+    // What cannot be let go now is no address of the server any more either.
+    try { const worker = await navigator.serviceWorker.getRegistration(SCOPE); if (!worker) return; await within((async () => (await worker.pushManager.getSubscription())?.unsubscribe())(), START_MS).catch(() => {}); await worker.unregister(); } catch { /* this browser has no such thing */ }
+  }),
   listen(then) {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return () => {};
     const heard = (event: MessageEvent): void => { const told = event.data as Partial<Told> | null; if (told && (told.lmf === 'rang' || told.lmf === 'open')) then({ lmf: told.lmf, tag: String(told.tag), to: String(told.to) }); };

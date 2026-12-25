@@ -1365,6 +1365,7 @@ button.install[hidden] { display: none; }
 button.help { width: 16px; height: 16px; padding: 0; margin: 0 6px 0 3px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 10px/14px ui-sans-serif, system-ui, sans-serif; text-align: center; vertical-align: middle; flex: 0 0 auto; }
 button.help:hover, button.help.open { color: var(--bg); background: var(--text); border-color: var(--text); }
 ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
+.share-sign { height: 1.25em; margin: 0 1px; vertical-align: -.22em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .help-body .lead { margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; }
 .help-body .more { margin-top: 10px; align-self: flex-start; }
 /* A "?" inside a panel opens its explanation there, at the top of the body, edge to edge, and scrolls with it (help.ts). */
@@ -1935,6 +1936,8 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .panel .notify-ok { color: var(--text); }
 .panel .notify-warn { color: var(--caution); }
 .sound-state { font-size: 11px; color: var(--muted); }
+.panel .notify-state[data-state="on"] { color: var(--bid); }
+.panel .notify-state[data-state="locked"] { color: var(--caution); }
 .sound-state[data-state="on"] { color: var(--bid); }
 .sound-state[data-state="locked"] { color: var(--caution); }
 .panel .tier-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px var(--row-out, 8px) 6px 8px; margin: 0 calc(-1 * var(--row-out, 8px)) 0 -8px; border-radius: var(--radius); }

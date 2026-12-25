@@ -81,8 +81,8 @@ export class CompassView implements StripArt {
   strip(): ChartStrip | null { const c = this.drawn; return c ? { id: COMPASS, name: t('Compass'), color: '', data: c.reading, log: true, place: new Float64Array(0), marks: [], since: 0, say: readingText, art: this } : null; }
   set(patch: Partial<{ on: boolean; line: boolean; rails: boolean; stripes: boolean }>): void { const { settings } = this.page; settings.set({ compass: { ...settings.state.compass, ...patch } }); }
 
-  /** The page draws again: what is due is asked for. */
-  refresh(): void { this.source?.want(); if (!this.on || this.page.asOf !== null) this.#row = null; if (!this.on) this.#hush(); }
+  /** The page draws again: what is due is asked for. Where nothing of it is drawn, an open card hears from here that its file has come. */
+  refresh(): void { this.source?.want(); if (!this.on || this.page.asOf !== null) this.#row = null; if (!this.on) { this.#hush(); this.#tell(this.shown()); } }
   want(): void { this.source?.want(); }
   quiet(): void { this.#hush(); this.#row = null; this.#price = null; }
   seePlus(at: HTMLElement): void { this.members?.seePlus(at); }
@@ -163,8 +163,9 @@ export class CompassView implements StripArt {
     const c = this.drawn; if (!c) return; this.#strip = r; this.#see(q, r, c); const s = this.shown(); if (!s) return;
     const bay = bayOf(r, c.last); if (bay && (bay[0] >= r.plotW || !s.way || s.way.length < 2)) paintRows(ctx, r, c.file.levels, bay, this.rows(s), this.#row);
     paintStripOver(ctx, r, c, { day: s.day, m: s.m, head: this.#head(s, r.narrow), way: s.way, supposed: s.supposed, still: this.#supposes(c) && !(bay && bay[0] < r.plotW) ? { way: this.#stillOf(c), text: t('if the price stayed the same') } : null });
-    const told = `${s.day}|${s.m}|${s.supposed}`; if (told !== this.#told) { this.#told = told; for (const f of [...this.#listeners]) f(); }
+    this.#tell(s);
   }
+  #tell(s: Shown | null): void { const told = s ? `${s.day}|${s.m}|${s.supposed}` : this.state; if (told !== this.#told) { this.#told = told; for (const f of [...this.#listeners]) f(); } }
   /** The line at the pointer's height, with what it reads there: over the days there are. */
   level(r: StripRoom, q: Pointer): Level | null {
     const c = this.drawn; if (!c) return null; const { levels } = c.file, y = stripY(r, levels), [lo, hi] = rulerEnds(levels), head = y(hi), foot = y(lo), day = toldDay(c, this.page.day); if (q.y < head || q.y > foot || q.x > r.view.xOf(c.days.from + (c.last + 1) * DAY, r.plotW)) return null;

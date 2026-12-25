@@ -10,7 +10,7 @@ import { webBrowser, type AwayBrowser, type NoAddress } from './browser.ts';
  * person's presses. Switching one on sends an example there at once. tests/away.test.mts.
  */
 export type Place = Way['place'];
-export type Problem = NoAddress | 'unreachable' | 'busy' | 'gone' | 'lost';
+export type Problem = NoAddress | 'unreachable' | 'busy' | 'unfit' | 'gone' | 'lost';
 /** What has to happen next at a place: the browser asks the person (`ask`), its address is made (`make`, and `slow` when that takes long), a link is on its way (`link`), Start is waited for (`start`), or the link has run out (`late`). */
 export interface Step { readonly kind: AwayKind; readonly at: 'ask' | 'make' | 'slow' | 'link' | 'start' | 'late'; readonly link: string; readonly until: number }
 /** An example on its way: when it was asked for, and after how many milliseconds the message service had it and this browser got it. */
