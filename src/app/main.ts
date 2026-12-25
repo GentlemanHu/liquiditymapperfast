@@ -117,6 +117,7 @@ import './chrome.css';
 import { language, t } from './i18n.ts';
 import { entOf, plus, plusEnt } from './plus/pass.ts';
 import { setPlusDoors, setPlusHeal, togglePlus } from './plus/panel.ts';
+import { plusDoors } from './plus/doors.ts';
 import { greetPlus } from './plus/button.ts';
 import { takePicture } from './screenshot/button.ts';
 import { COMPASS_SECTION, PLUS_ENT, PLUS_LEVELS_FROM, loopbackPage, plusTiers } from './plus/config.ts';
@@ -835,16 +836,9 @@ async function main(): Promise<void> {
     go: t => heat.goTo(t),
     live: () => { if (replaying()) replayBar.stop(); else toolbar.onRecenter(); },
   };
-  // A phone's member pop-up opens what it lists: the groups' buttons (Liq), the levels' history (Depth, on levels), and the map at the hours
-  // before the free last 24. All are BTC's, so on another coin the lines are words.
-  setPlusDoors(() => !isPhone() || currentCoin().coin !== BTC.coin ? null : {
-    groups: () => { if (!store.state.liqLevels.on) store.set({ liqLevels: { ...store.state.liqLevels, on: true } }); dock.show('liq'); },
-    history: () => { store.set({ depthSource: 'liq', depthFirst: true }); dock.show('depth'); },
-    trades: () => { dock.show('map'); heat.goTo(Date.now() - 24 * 3_600_000 - (heat.view.t1 - heat.view.t0) / 2); },
-    compass: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.compass.set({ on: true }); }); },
-    horizon: () => { void views.go('macro', undefined, false, true).then(() => { views.page?.horizon.show(); }); },
-    skiron: () => { store.set({ layer: 'skiron' }); dock.show('map'); }, argus: () => { toolbar.openInner('argus'); }, data: () => { toolbar.openData(); },
-  });
+  // A phone's member pop-up opens what it lists, in the view it is found in (plus/doors.ts). All are BTC's, so on another coin the lines are words.
+  const doors = plusDoors({ store, dock, heat, views, argus: () => { toolbar.openInner('argus'); }, data: () => { toolbar.openData(); } });
+  setPlusDoors(() => !isPhone() || currentCoin().coin !== BTC.coin ? null : doors);
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
   toolbar.onVenuesApplied = () => { void hub.refreshMarkets(); window.setTimeout(() => void hub.refreshMarkets(), 15_000); };

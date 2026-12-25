@@ -142,7 +142,7 @@ const LABELS: Record<PopAction, () => string> = {
 
 /**
  * A phone's way into what Plus opened (Karl, 2026-12-08: the lines named features and led nowhere): what each line of the member's pop-up does
- * there, given by the page (main.ts). Absent (a computer, the Plus page), the lines are words. A feature a phone does not have (PnL positions)
+ * there, given by the page (doors.ts). Absent (a computer, the Plus page), the lines are words. A feature a phone does not have (PnL positions)
  * has no line on one.
  */
 export interface PlusDoors { groups(): void; history(): void; trades(): void; compass(): void; horizon(): void; skiron(): void; argus(): void; data(): void }

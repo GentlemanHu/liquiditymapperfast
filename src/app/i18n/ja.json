@@ -3331,6 +3331,8 @@
  "Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.": "{date} 以降、約 30 分ごとのすべてのスナップショット。Plus がなければ直近 {n} 日分です。",
  "Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.": "記録の開始以降、約 30 分ごとのすべてのスナップショット。Plus がなければ直近 {n} 日分です。",
  "The whole history": "全履歴",
+ "Liquidation levels go back to {date}. Drag the map to see earlier days.": "清算レベルは{date}から確認できます。マップをドラッグすると、過去の日付を表示できます。",
+ "Trade history goes back to November 2026. Drag the map to see earlier days.": "取引履歴は2026年11月から確認できます。マップをドラッグすると、過去の日付を表示できます。",
  "Stops and take profits": "ストップと利益確定",
  "Two more layers, each with its own switch. Take profits stay out of the curve.": "レイヤーが 2 つ増え、それぞれにスイッチがあります。利益確定は曲線に含めません。",
  "Trader groups": "トレーダーグループ",

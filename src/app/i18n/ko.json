@@ -3331,6 +3331,8 @@
  "Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.": "{date} 이후 약 30분마다 찍은 모든 스냅샷. Plus가 없으면 최근 {n}일분입니다.",
  "Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.": "기록이 시작된 이후 약 30분마다 찍은 모든 스냅샷. Plus가 없으면 최근 {n}일분입니다.",
  "The whole history": "전체 기록",
+ "Liquidation levels go back to {date}. Drag the map to see earlier days.": "청산 레벨은 {date}부터 확인할 수 있습니다. 맵을 끌면 이전 날짜를 볼 수 있습니다.",
+ "Trade history goes back to November 2026. Drag the map to see earlier days.": "거래 기록은 2026년 11월부터 확인할 수 있습니다. 맵을 끌면 이전 날짜를 볼 수 있습니다.",
  "Stops and take profits": "손절과 익절",
  "Two more layers, each with its own switch. Take profits stay out of the curve.": "레이어가 두 개 더 생기고, 각각 스위치가 있습니다. 익절은 곡선에 넣지 않습니다.",
  "Trader groups": "트레이더 그룹",

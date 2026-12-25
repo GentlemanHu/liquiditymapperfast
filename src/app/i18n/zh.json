@@ -3331,6 +3331,8 @@
  "Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.": "自 {date} 起约每半小时一次的全部快照。没有 Plus 时为最近 {n} 天。",
  "Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.": "自开始记录起约每半小时一次的全部快照。没有 Plus 时为最近 {n} 天。",
  "The whole history": "完整历史",
+ "Liquidation levels go back to {date}. Drag the map to see earlier days.": "清算价位最早可查到 {date}。拖动地图可查看更早的日期。",
+ "Trade history goes back to November 2026. Drag the map to see earlier days.": "成交历史最早可查到 2026 年 11 月。拖动地图可查看更早的日期。",
  "Stops and take profits": "止损和止盈",
  "Two more layers, each with its own switch. Take profits stay out of the curve.": "多两个图层，各有自己的开关。止盈不计入曲线。",
  "Trader groups": "交易者分组",

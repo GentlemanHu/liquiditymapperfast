@@ -3498,6 +3498,8 @@
  "Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.": "{date} tarihinden bu yana, yaklaşık yarım saatte bir alınan her anlık görüntü. Plus olmadan son {n} gün.",
  "Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.": "Kayıt başladığından bu yana, yaklaşık yarım saatte bir alınan her anlık görüntü. Plus olmadan son {n} gün.",
  "The whole history": "Tüm geçmiş",
+ "Liquidation levels go back to {date}. Drag the map to see earlier days.": "Likidasyon seviyeleri {date} ve sonrasını kapsıyor. Önceki günleri görmek için haritayı sürükleyin.",
+ "Trade history goes back to November 2026. Drag the map to see earlier days.": "İşlem geçmişi Kasım 2026'da başlıyor. Önceki günleri görmek için haritayı sürükleyin.",
  "Stops and take profits": "Stoplar ve kâr al emirleri",
  "Two more layers, each with its own switch. Take profits stay out of the curve.": "Her birinin kendi açma kapama düğmesi olan iki katman daha. Kâr al emirleri eğrinin dışında kalır.",
  "Trader groups": "Trader grupları",

@@ -3612,6 +3612,8 @@
  "Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.": "Каждый снимок с {date}, примерно раз в полчаса. Без Plus — последние {n} дней.",
  "Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.": "Каждый снимок с начала записи, примерно раз в полчаса. Без Plus — последние {n} дней.",
  "The whole history": "Вся история",
+ "Liquidation levels go back to {date}. Drag the map to see earlier days.": "Первый день истории уровней ликвидации — {date}. Потяните карту, чтобы увидеть более ранние дни.",
+ "Trade history goes back to November 2026. Drag the map to see earlier days.": "История сделок начинается в ноябре 2026 года. Потяните карту, чтобы увидеть более ранние дни.",
  "Stops and take profits": "Стопы и тейк-профиты",
  "Two more layers, each with its own switch. Take profits stay out of the curve.": "Ещё два слоя, у каждого свой переключатель. Тейк-профиты в кривую не входят.",
  "Trader groups": "Группы трейдеров",

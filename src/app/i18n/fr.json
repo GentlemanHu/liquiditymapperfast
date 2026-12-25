@@ -3563,6 +3563,8 @@
  "Every snapshot since {date}, about every half hour. Without Plus, the last {n} days.": "Chaque instantané depuis le {date}, environ toutes les demi-heures. Sans Plus, les {n} derniers jours.",
  "Every snapshot since recording began, about every half hour. Without Plus, the last {n} days.": "Chaque instantané depuis le début de l’enregistrement, environ toutes les demi-heures. Sans Plus, les {n} derniers jours.",
  "The whole history": "Tout l’historique",
+ "Liquidation levels go back to {date}. Drag the map to see earlier days.": "Les niveaux de liquidation remontent au {date}. Faites glisser la carte pour voir les jours précédents.",
+ "Trade history goes back to November 2026. Drag the map to see earlier days.": "L’historique des trades remonte à novembre 2026. Faites glisser la carte pour voir les jours précédents.",
  "Stops and take profits": "Stops et take profits",
  "Two more layers, each with its own switch. Take profits stay out of the curve.": "Deux couches de plus, chacune avec son interrupteur. Les take profits restent hors de la courbe.",
  "Trader groups": "Groupes de traders",
