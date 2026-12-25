@@ -1,6 +1,6 @@
 {
- "id": "2026-12-24-macro-small-fixes",
- "date": "2026-12-24",
+ "id": "2026-12-25-macro-small-fixes",
+ "date": "2026-12-25",
  "kind": "fixed",
  "text": {
   "en": "In the Macro view, the Guide button now shows its full label in Russian and Ukrainian. The totals for coins in profit and at a loss are shown in BTC in every language. On mobile, the indicator name and value have their own line. The first tap on a Compass mark opens a pop-up with details.",

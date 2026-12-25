@@ -1,6 +1,6 @@
 {
- "id": "2026-12-24-liquidation-lanes",
- "date": "2026-12-24",
+ "id": "2026-12-25-liquidation-lanes",
+ "date": "2026-12-25",
  "kind": "fixed",
  "text": {
   "en": "The heatmap stops at the present moment and no longer covers the liquidation levels beside the newest candle. The lanes for Everyone, +PnL and −PnL are now the same width. On a phone, you can see the map through the button for these lanes again.",

@@ -1,6 +1,6 @@
 {
- "id": "2026-12-24-upright-folds",
- "date": "2026-12-24",
+ "id": "2026-12-25-upright-folds",
+ "date": "2026-12-25",
  "kind": "better",
  "text": {
   "en": "When the window is too narrow for the whole top bar, Panels, Chart and Alerts now fold into small upright buttons, each about as wide as its title. The figure says how many are on; click a button to open its group.",

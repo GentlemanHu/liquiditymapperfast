@@ -1,6 +1,6 @@
 {
- "id": "2026-12-24-take-profit-circle",
- "date": "2026-12-24",
+ "id": "2026-12-25-take-profit-circle",
+ "date": "2026-12-25",
  "kind": "better",
  "text": {
   "en": "Pointing at a circle on the dashed take-profit curve now opens its own box: one trader makes that step. A bar shows how much of the step is theirs, and below it is where they buy or sell. If they cancel, that part is gone.",
