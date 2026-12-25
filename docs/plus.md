@@ -153,6 +153,27 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   service's own answer, never kept by anybody), and neither link opens the other's files. The code that draws them is a file of its own,
   fetched with the first such pass; nobody else's page asks for them, names them or shows that there is such a thing, as with the data
   files (`src/app/data/`).
+- **Messages while the page is closed** (`src/app/away/`, Karl, 2026-12-24). Two things only: a volatility warning, for the plan that has
+  them, and a signal of the Compass. The Worker looks for them, sends them and keeps what that needs (`/v1/bell`, its README, "The bell");
+  the page asks it what this member may have, and shows nothing where it answers 404. Each comes to one or both of two places: **this
+  browser**, by web push, and **the member's Telegram**, through the page's one bot. In each instrument's own panel there is one switch a
+  place, and the Notify panel has all of them as a table, above the alerts that run only while the page is open.
+  - *A press does everything*: the browser's question, or a link into Telegram that works once and for ten minutes (on a computer as a QR
+    code, made in the page: `qr.ts`); then at once an example, seen to leave and to arrive. A switch stands half way over while something
+    is still to happen, and a press then ends it. "Try it with the page closed" sends an example when the page is left, or after ten seconds.
+  - *An iPhone or iPad* allows web push only to a page on the Home Screen, so Telegram stands first there and the way to the Home Screen
+    under "Show how". Whoever connects Telegram once has it on every device they use Telegram on.
+  - *The worker* (`alert.worker.ts`, which `scripts/alert-worker.mts` builds to `/alert-worker.js`) shows a message and opens the page at
+    what it speaks of (`#ring-…`). It answers no request and caches nothing, and no page is under it (its scope is a folder that is not
+    there), so it cannot serve an old build. The same message sent twice replaces itself in silence, by its tag.
+  - *One pop-up, not two*: while the page is open, `Notify.covered` leaves its own pop-up out for what comes to this browser by itself.
+  - *Kept*: here, the name of this browser's address and what it was switched on for (`lmf.away`, `away.ts`); once a day the page makes
+    sure that the address is still there. There, the address or the chat's number, both encrypted, beside a keyed mark of the membership.
+    No name and nothing a person writes to the bot.
+  - *What browsers do* (measured 2026-12-25, Chrome 159): the first address a browser ever makes takes up to 50 s; and Google's push
+    service called about one new address in five gone for its first seconds. So the page waits up to 90 s for an address and 30 s for the
+    first example, and the Worker asks again before it believes that an address is gone. Brave needs a setting of its own; `browser.ts`
+    knows both.
 
 `FREE_DAYS` (7) is one constant in `src/app/plus/config.ts`, and one variable of the server's. A day file is free when its UTC day starts
 at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
