@@ -21,7 +21,7 @@ interface Message { readonly title: string; readonly body: string; readonly time
 function read(data: { json(): unknown } | null): Message {
   let o: Partial<Record<keyof Message, unknown>> = {}; try { const raw = data?.json(); if (typeof raw === 'object' && raw !== null) o = raw; } catch { /* no message of ours */ }
   const text = (v: unknown, otherwise = ''): string => typeof v === 'string' ? v : otherwise;
-  return { title: text(o.title, 'LiquidityMapper'), body: text(o.body), time: typeof o.time === 'number' ? o.time : null, lang: text(o.lang), tag: text(o.tag), to: text(o.to) };
+  return { title: text(o.title, 'LiquidityMapperFast'), body: text(o.body), time: typeof o.time === 'number' ? o.time : null, lang: text(o.lang), tag: text(o.tag), to: text(o.to) };
 }
 /** The open windows that show the map: not the Plus page, nor the legal ones. */
 const pages = async (): Promise<Page[]> => (await scope.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(page => { const at = new URL(page.url); return at.origin === HOME.origin && (at.pathname === HOME.pathname || at.pathname === `${HOME.pathname}index.html`); });

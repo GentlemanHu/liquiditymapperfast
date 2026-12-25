@@ -32,7 +32,7 @@ test('a message is shown with the hour of this device, under its tag, and is tol
 });
 
 test('a message without a time, one it cannot read and an empty one are shown all the same', async () => {
-  const b = browser(); await b.push(message({ time: undefined, body: 'The day closed.' })); await b.push('{'); await b.push(null); await b.push({ v: 9, title: 'Later', extra: 1 }); assert.deepEqual(b.shown.map(s => [s.title, s.options.body]), [['Some title', 'The day closed.'], ['LiquidityMapper', ''], ['LiquidityMapper', ''], ['Later', '']]);
+  const b = browser(); await b.push(message({ time: undefined, body: 'The day closed.' })); await b.push('{'); await b.push(null); await b.push({ v: 9, title: 'Later', extra: 1 }); assert.deepEqual(b.shown.map(s => [s.title, s.options.body]), [['Some title', 'The day closed.'], ['LiquidityMapperFast', ''], ['LiquidityMapperFast', ''], ['Later', '']]);
 });
 
 test('a press leads to the open page in front, else to one in sight, else to a new one', async () => {
