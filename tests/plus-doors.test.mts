@@ -1,5 +1,6 @@
 /** Where the rows of a phone's Plus and Pro window lead, from either view, and the ring round what they opened (plus/doors.ts, plus/ring.ts). */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { FakeElement, FakePage } from './fake-dom.mts';
 import type { LiqGroup } from '../src/app/liq-url.ts';
@@ -9,6 +10,7 @@ import { plusDoors, type DoorsHost } from '../src/app/plus/doors.ts';
 import type { PlusDoors } from '../src/app/plus/panel.ts';
 import { RING_STAYS, RING_WAITS, ringAt, ringRoom, type RingBox } from '../src/app/plus/ring.ts';
 import { DEFAULT_SHOW, defaultLiqLevels, type AppState } from '../src/app/store.ts';
+import { dismissToast, toast } from '../src/app/toast.ts';
 
 const NOW = Date.UTC(2026, 11, 25, 13, 20), HOUR = 3_600_000, DAY = 24 * HOUR;
 interface Stand { doors: PlusDoors; state: AppState; view: { t0: number; t1: number }; log: string[]; page: Record<string, unknown> & { coin: string; folded: boolean } }
@@ -20,9 +22,9 @@ async function page(from: 'live' | 'macro', run: (s: Stand, press: (row: keyof P
     const log: string[] = [], view = { t0: NOW - 20 * HOUR, t1: NOW + 4 * HOUR }, state = { liqLevels: defaultLiqLevels(390), show: { ...DEFAULT_SHOW }, depthSource: 'book' } as unknown as AppState;
     const macro = { coin: 'BTC', folded: false, setCoin: async (coin: string) => { macro.coin = coin; log.push(`coin ${coin}`); }, settings: { set: (s: { fold?: string }) => { macro.folded = s.fold !== ''; log.push('unfold'); } }, compass: { set: () => { log.push('compass on'); } }, horizon: { show: () => { log.push('horizon on'); } }, boxOf: (id: string) => { log.push(`round ${id}`); return null; } };
     const views = { page: macro, go: async (to: string) => { log.push(`to ${to}`); if (stuck) return; if (to === 'macro') root.dataset.view = 'macro'; else delete root.dataset.view; } };
-    const host = { store: { state, set: (p: Partial<AppState>) => { Object.assign(state, p); log.push(`set ${Object.keys(p).join(' ')}`); } }, dock: { show: (tab: string) => { log.push(`tab ${tab}`); } }, heat: { view, goTo: (t: number) => { const half = (view.t1 - view.t0) / 2; view.t0 = t - half; view.t1 = t + half; log.push('back'); }, jumpToNow: () => { log.push('now'); }, skiron: { show: () => { log.push('skiron on'); } }, blockRect: () => { log.push('round the block'); return null; } }, views, argus: () => { log.push('argus'); }, data: () => { log.push('data'); }, ring: (find: () => unknown) => { log.push('ring'); find(); }, say: (text: string) => { log.push(`says ${text}`); }, now: () => NOW } as unknown as DoorsHost;
+    const host = { store: { state, set: (p: Partial<AppState>) => { Object.assign(state, p); log.push(`set ${Object.keys(p).join(' ')}`); } }, dock: { show: (tab: string) => { log.push(`tab ${tab}`); } }, heat: { view, goTo: (t: number) => { const half = (view.t1 - view.t0) / 2; view.t0 = t - half; view.t1 = t + half; log.push('back'); }, jumpToNow: () => { log.push('now'); }, skiron: { show: () => { log.push('skiron on'); } }, blockRect: () => { log.push('round the block'); return null; } }, views, argus: () => { log.push('argus'); }, data: () => { log.push('data'); }, ring: (find: () => unknown) => { log.push('ring'); find(); }, say: (text: string) => { log.push(`says ${text}`); return () => { log.push('hushed'); }; }, now: () => NOW } as unknown as DoorsHost;
     const s: Stand = { doors: plusDoors(host), state, view, log, page: macro };
-    await run(s, async row => { log.length = 0; s.doors[row](); for (let k = 0; k < 6; k++) await Promise.resolve(); return [...log]; });
+    await run(s, async row => { (s.doors as ReturnType<typeof plusDoors>).hush(); log.length = 0; s.doors[row](); for (let k = 0; k < 6; k++) await Promise.resolve(); return [...log]; });
   } finally { delete root.dataset.view; done(); }
 }
 
@@ -59,6 +61,20 @@ test('what is found in Macro is shown there on Bitcoin’s days in a row, and ri
 });
 
 test('Argus and the data open over either view, as they are', async () => { for (const from of ['live', 'macro'] as const) await page(from, async (_s, press) => { assert.deepEqual(await press('argus'), ['argus']); assert.deepEqual(await press('data'), ['data']); }); });
+
+test('what a row said is gone with the next row, whichever it is, and with the list that is opened again', async () => {
+  for (const next of ['skiron', 'groups', 'trades', 'compass', 'horizon', 'argus', 'data'] as const) await page('live', async ({ doors, log }, press) => {
+    await press('history'); assert.ok(!log.includes('hushed')); log.length = 0; doors[next](); assert.equal(log[0], 'hushed', next); for (let k = 0; k < 6; k++) await Promise.resolve(); assert.equal(log.filter(w => w === 'hushed').length, 1);
+  });
+  await page('live', async ({ doors, log }, press) => { await press('trades'); log.length = 0; const again = doors as ReturnType<typeof plusDoors>; again.hush(); again.hush(); assert.deepEqual(log, ['hushed'], 'once'); });
+  assert.match(readFileSync('src/app/main.ts', 'utf8'), /setPlusDoors\(\(\) => \{ doors\.hush\(\);/);
+});
+
+test('a message is taken away by what showed it, and a newer one stays', () => {
+  const pg = new FakePage(), done = pg.install(), shown = (): string[] => (document.body as unknown as FakeElement).querySelectorAll('.toast-text').map(e => e.textContent);
+  try { const first = toast('one'); assert.deepEqual(shown(), ['one']); const second = toast('two'); first(); assert.deepEqual(shown(), ['two']); second(); assert.deepEqual(shown(), []); second(); toast('three'); second(); assert.deepEqual(shown(), ['three']); }
+  finally { dismissToast(); done(); }
+});
 
 test('a ring keeps its edge inside the window, and what is all but out of it has none', () => {
   const box = (left: number, top: number, width: number, height: number): RingBox => ({ left, top, width, height });

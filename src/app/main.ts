@@ -838,7 +838,7 @@ async function main(): Promise<void> {
   };
   // A phone's member pop-up opens what it lists, in the view it is found in (plus/doors.ts). All are BTC's, so on another coin the lines are words.
   const doors = plusDoors({ store, dock, heat, views, argus: () => { toolbar.openInner('argus'); }, data: () => { toolbar.openData(); } });
-  setPlusDoors(() => !isPhone() || currentCoin().coin !== BTC.coin ? null : doors);
+  setPlusDoors(() => { doors.hush(); return !isPhone() || currentCoin().coin !== BTC.coin ? null : doors; });
   hub.onWhaleChanged = () => toolbar.refreshOpenPanel();
   toolbar.onSelectMarket = id => store.set({ marketId: id });
   toolbar.onVenuesApplied = () => { void hub.refreshMarkets(); window.setTimeout(() => void hub.refreshMarkets(), 15_000); };

@@ -24,19 +24,21 @@ export interface DoorsHost {
   readonly views: Pick<ViewSwitch, 'go' | 'page'>;
   /** Argus's panel and the data window, which open over either view. */
   readonly argus: () => void; readonly data: () => void;
-  readonly ring?: (find: () => RingBox | null | undefined) => void; readonly say?: (text: string) => void; readonly now?: () => number;
+  readonly ring?: (find: () => RingBox | null | undefined) => void; /** Shows a line for a while and returns what takes it away. */ readonly say?: (text: string) => () => void; readonly now?: () => number;
 }
 const boxOf = (at: string) => (): RingBox | null => document.querySelector(at)?.getBoundingClientRect() ?? null;
 
-export function plusDoors(h: DoorsHost): PlusDoors {
+/** The rows, and `hush`: a row's line would lie over what the next one opens, so it goes with the next press, and with the list that is opened again. */
+export function plusDoors(h: DoorsHost): PlusDoors & { hush(): void } {
   const { store, dock, heat, views } = h, ring = h.ring ?? ringAt, say = h.say ?? ((text: string) => toast(text)), now = h.now ?? Date.now;
+  let unsay = (): void => {}; const hush = (): void => { unsay(); unsay = () => {}; };
   /** The Live view's: opened first, so that the view comes up with it. */
   const live = (at: string | (() => RingBox | null), open: () => void, words?: () => string) => (): void => {
-    open(); void (inMacro() ? views.go('live') : Promise.resolve()).then(() => { if (inMacro()) return; ring(typeof at === 'string' ? boxOf(at) : at); if (words) say(words()); });
+    hush(); open(); void (inMacro() ? views.go('live') : Promise.resolve()).then(() => { if (inMacro()) return; ring(typeof at === 'string' ? boxOf(at) : at); if (words) unsay = say(words()); });
   };
   /** The Macro view's, all about Bitcoin's days in a row. */
   const macro = (id: 'compass' | 'horizon') => (): void => {
-    void views.go('macro', undefined, false, true).then(async () => {
+    hush(); void views.go('macro', undefined, false, true).then(async () => {
       const { page } = views; if (!page || !inMacro()) return; if (page.coin !== 'BTC') await page.setCoin('BTC'); if (page.folded) page.settings.set({ fold: '' });
       if (id === 'compass') page.compass.set({ on: true }); else page.horizon.show(); ring(() => page.boxOf(id));
     });
@@ -50,6 +52,6 @@ export function plusDoors(h: DoorsHost): PlusDoors {
     }),
     history: live('.pane.depth', () => { store.set({ depthSource: 'liq', depthFirst: true }); dock.show('depth'); back(freeFrom(now())); }, () => t('Liquidation levels go back to {date}. Drag the map to see earlier days.', { date: plusDate(PLUS_LEVELS_FROM) })),
     trades: live('.pane.heat', () => { const { show } = store.state; if (!show.bubbles) store.set({ show: { ...show, bubbles: true } }); dock.show('map'); back(now() - DAY_MS); }, () => t('Trade history goes back to November 2026. Drag the map to see earlier days.')),
-    compass: macro('compass'), horizon: macro('horizon'), argus: h.argus, data: h.data,
+    compass: macro('compass'), horizon: macro('horizon'), argus: () => { hush(); h.argus(); }, data: () => { hush(); h.data(); }, hush,
   };
 }
