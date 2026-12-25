@@ -1,6 +1,6 @@
 {
- "id": "2026-12-24-view-knob-click",
- "date": "2026-12-24",
+ "id": "2026-12-25-view-knob-click",
+ "date": "2026-12-25",
  "kind": "new",
  "text": {
   "en": "The round knob that switches between Live and Macro can now click as you turn it, like a real one. It is off until you turn on \"View knob click\" in Sounds, and stays soft even at full page volume.",
