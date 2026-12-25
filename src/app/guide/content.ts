@@ -1031,20 +1031,16 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    // Skiron (inner/skiron.ts): its button, the block of the next hour and the hourly maps, for the members whose page has them.
+    // Skiron (inner/skiron.ts): its button and the block of the next hour, for the members whose page has them.
     id: 'skiron', title: 'Where liquidations would land', members: true,
     blocks: [
       { t: 'p', text: '**Skiron** maps the next 60 minutes for Bitcoin, showing at which prices forced trades (liquidations) would land, **if any happen**. When a leveraged position runs out of margin, the exchange closes it at market: closing a long position is **forced selling**, and closing a short is **forced buying**. A new map arrives every minute.' },
       { t: 'p', text: '**The next hour** sits in a narrow block to the right of the newest candle, over any heatmap. Each bar covers a quarter of a per cent in price (steps are joined when zoomed out), and its length shows the share of forced trades that would land there. Forced buying sits next to the price axis, and forced selling to its left, in the theme\'s buy and sell colours. The figure at the top is forced buying\'s share of the total, and the one at the bottom is forced selling\'s: together they add up to 100 %.' },
       { t: 'fig', id: 'skiron', caption: 'Made-up hours. In the first, the price falls and positions are closed where the bars were long. In the second, none are closed and the map simply expires.' },
       { t: 'p', text: '**Reading it.** Look for a price where a bar stands out, and check which side it is on. A move to that price would close positions by force, and those forced trades push in the same direction as the move that set them off. Whether the price actually goes there is another question, and the map leaves it open.' },
-      { t: 'p', text: 'Point at a bar to see its price range, each side\'s share there and how long the map holds. The **Skiron** button in the Plus deck shows or hides the block. The line in the map\'s legend shows which side has the larger share. In **Replay**, the block shows the map saved for the hour you are in.' },
-      { t: 'p', text: '**The past hours.** Choose **Skiron** in the Heatmap deck, or at the bottom of the map on a phone. The other heatmap makes way for the maps saved in the past, one at the start of each hour: the darker a step, the larger its share of that hour\'s map. The liquidations that followed are drawn on top, so you can see for yourself whether they landed where the map was dark.' },
-      { t: 'p', text: 'Point at a step of a past hour to compare the two, each side separately: the share the map gave those prices, and the share of the hour\'s liquidations that landed there, including small ones. Where the liquidation recording has gaps, the card says so and makes no comparison.' },
+      { t: 'p', text: 'Point at a bar to see its price range, each side\'s share there and how long the map holds. The **Skiron** button in the Plus deck shows or hides the block. The line in the map\'s legend shows which side has the larger share. In **Replay**, the block shows the map saved for the hour you are in: play on to see where the liquidations landed.' },
       { t: 'keys', rows: [
         ['Pale bars', 'the newest map is more than 3 minutes old, and disappears when its hour is over'],
-        ['Hatched', 'no map was saved for this hour'],
-        ['≥ 10 %', 'on the key: the darkest shade stands for this share or more'],
       ] },
       { t: 'note', text: 'The map never says whether liquidations happen, how large they would be, or where the price goes. In many hours few or none happen. It shows where forced trades could land, and it is not advice.' },
     ],

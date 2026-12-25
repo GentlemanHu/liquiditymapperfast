@@ -1083,7 +1083,6 @@ async function main(): Promise<void> {
   toolbar.miniature = createLookLive({ store, hub, heat, venues: () => venuesLive });
   heat.onStats = () => toolbar.sync(store.state, heat.window, heat.drawnScale);
   toolbar.liqScaleOf = () => heat.liqMapScale;
-  toolbar.skironKeyOf = theme => heat.skiron?.key(theme) ?? null;
   // A backup restored as this page started (backup.ts): said once.
   const restored = restoreResult();
   if (restored) toast(restored === 'ok' ? restoreSaid() || t('The backup was restored.') : t('This browser did not let the page restore the backup: nothing was changed.'), { ms: 8_000 });
@@ -1417,13 +1416,12 @@ async function main(): Promise<void> {
     const begin = (): void => {
       if (begun || !inner.open) return; begun = true;
       void lazy(() => import('./inner/live.ts')).then(m => {
-        if (!m) { begun = false; store.offerSkiron(false); led.offer(false); return; }
+        if (!m) { begun = false; led.offer(false); return; }
         m.startInner({ feeds: inner, heat, store, alerts, place: (id, node) => { toolbar.placeInner(id, node); }, macro: then => { views.whenPage(then); }, passed: then => { told.push(then); },
           led, barSwitch: of => { toolbar.innerSwitch = of; }, studioPart: of => { toolbar.innerStudio = of; }, live: () => views.go('live') });
         toolbar.syncPositionsAccess(); heat.invalidate();
       });
-      // A page saved with Skiron's maps as its heat map opens on them, not on the order book's until their code is here.
-      store.offerSkiron(true); led.offer(true);
+      led.offer(true);
     };
     toolbar.innerOffered = () => inner.open;
     plus().subscribe(() => { begin(); led.offer(inner.open); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });

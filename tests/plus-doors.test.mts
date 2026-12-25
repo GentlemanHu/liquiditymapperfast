@@ -17,10 +17,10 @@ async function page(from: 'live' | 'macro', run: (s: Stand, press: (row: keyof P
   const pg = new FakePage(), done = pg.install(), root = document.documentElement;
   try {
     if (from === 'macro') root.dataset.view = 'macro'; else delete root.dataset.view;
-    const log: string[] = [], view = { t0: NOW - 20 * HOUR, t1: NOW + 4 * HOUR }, state = { liqLevels: defaultLiqLevels(390), show: { ...DEFAULT_SHOW }, layer: 'liquidity', depthSource: 'book' } as unknown as AppState;
+    const log: string[] = [], view = { t0: NOW - 20 * HOUR, t1: NOW + 4 * HOUR }, state = { liqLevels: defaultLiqLevels(390), show: { ...DEFAULT_SHOW }, depthSource: 'book' } as unknown as AppState;
     const macro = { coin: 'BTC', folded: false, setCoin: async (coin: string) => { macro.coin = coin; log.push(`coin ${coin}`); }, settings: { set: (s: { fold?: string }) => { macro.folded = s.fold !== ''; log.push('unfold'); } }, compass: { set: () => { log.push('compass on'); } }, horizon: { show: () => { log.push('horizon on'); } }, boxOf: (id: string) => { log.push(`round ${id}`); return null; } };
     const views = { page: macro, go: async (to: string) => { log.push(`to ${to}`); if (stuck) return; if (to === 'macro') root.dataset.view = 'macro'; else delete root.dataset.view; } };
-    const host = { store: { state, set: (p: Partial<AppState>) => { Object.assign(state, p); log.push(`set ${Object.keys(p).join(' ')}`); } }, dock: { show: (tab: string) => { log.push(`tab ${tab}`); } }, heat: { view, goTo: (t: number) => { const half = (view.t1 - view.t0) / 2; view.t0 = t - half; view.t1 = t + half; log.push('back'); } }, views, argus: () => { log.push('argus'); }, data: () => { log.push('data'); }, ring: (find: () => unknown) => { log.push('ring'); find(); }, say: (text: string) => { log.push(`says ${text}`); }, now: () => NOW } as unknown as DoorsHost;
+    const host = { store: { state, set: (p: Partial<AppState>) => { Object.assign(state, p); log.push(`set ${Object.keys(p).join(' ')}`); } }, dock: { show: (tab: string) => { log.push(`tab ${tab}`); } }, heat: { view, goTo: (t: number) => { const half = (view.t1 - view.t0) / 2; view.t0 = t - half; view.t1 = t + half; log.push('back'); }, jumpToNow: () => { log.push('now'); }, skiron: { show: () => { log.push('skiron on'); } }, blockRect: () => { log.push('round the block'); return null; } }, views, argus: () => { log.push('argus'); }, data: () => { log.push('data'); }, ring: (find: () => unknown) => { log.push('ring'); find(); }, say: (text: string) => { log.push(`says ${text}`); }, now: () => NOW } as unknown as DoorsHost;
     const s: Stand = { doors: plusDoors(host), state, view, log, page: macro };
     await run(s, async row => { log.length = 0; s.doors[row](); for (let k = 0; k < 6; k++) await Promise.resolve(); return [...log]; });
   } finally { delete root.dataset.view; done(); }
@@ -29,7 +29,7 @@ async function page(from: 'live' | 'macro', run: (s: Stand, press: (row: keyof P
 test('what is found in the Live view is shown there: pressed over Macro, the page turns first, then it is ringed', async () => {
   for (const from of ['live', 'macro'] as const) await page(from, async ({ state, view }, press) => {
     const turn = from === 'macro' ? ['to live'] : [], there = (): void => { assert.equal(document.documentElement.dataset.view, undefined); };
-    assert.deepEqual(await press('skiron'), ['set layer', 'tab map', ...turn, 'ring']); assert.equal(state.layer, 'skiron'); there();
+    assert.deepEqual(await press('skiron'), ['skiron on', 'tab map', 'now', ...turn, 'ring', 'round the block'], 'its column stands by the newest candle'); there();
     if (from === 'macro') document.documentElement.dataset.view = 'macro';
     const history = await press('history'); assert.deepEqual(history.slice(0, -1), ['set depthSource depthFirst', 'tab depth', 'back', ...turn, 'ring']); assert.match(history.at(-1)!, /^says .*March 25, 2026/); assert.equal(state.depthSource, 'liq'); assert.equal(view.t1, freeFrom(NOW), 'at days a visitor does not have'); there();
     view.t0 = NOW - 20 * HOUR; view.t1 = NOW + 4 * HOUR; if (from === 'macro') document.documentElement.dataset.view = 'macro';

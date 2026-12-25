@@ -20,7 +20,7 @@ import { inMacro } from './where.ts';
 export interface DoorsHost {
   readonly store: Store;
   readonly dock: { show(tab: DockTab): void };
-  readonly heat: { readonly view: { readonly t0: number; readonly t1: number }; goTo(t: number): void };
+  readonly heat: { readonly view: { readonly t0: number; readonly t1: number }; goTo(t: number): void; jumpToNow(): void; readonly skiron: { show(): void } | null; blockRect(): RingBox | null };
   readonly views: Pick<ViewSwitch, 'go' | 'page'>;
   /** Argus's panel and the data window, which open over either view. */
   readonly argus: () => void; readonly data: () => void;
@@ -31,8 +31,8 @@ const boxOf = (at: string) => (): RingBox | null => document.querySelector(at)?.
 export function plusDoors(h: DoorsHost): PlusDoors {
   const { store, dock, heat, views } = h, ring = h.ring ?? ringAt, say = h.say ?? ((text: string) => toast(text)), now = h.now ?? Date.now;
   /** The Live view's: opened first, so that the view comes up with it. */
-  const live = (at: string, open: () => void, words?: () => string) => (): void => {
-    open(); void (inMacro() ? views.go('live') : Promise.resolve()).then(() => { if (inMacro()) return; ring(boxOf(at)); if (words) say(words()); });
+  const live = (at: string | (() => RingBox | null), open: () => void, words?: () => string) => (): void => {
+    open(); void (inMacro() ? views.go('live') : Promise.resolve()).then(() => { if (inMacro()) return; ring(typeof at === 'string' ? boxOf(at) : at); if (words) say(words()); });
   };
   /** The Macro view's, all about Bitcoin's days in a row. */
   const macro = (id: 'compass' | 'horizon') => (): void => {
@@ -44,7 +44,7 @@ export function plusDoors(h: DoorsHost): PlusDoors {
   /** The map moved back to end at `until`, at the length of time it shows; one that already does stays where it is. */
   const back = (until: number): void => { const { t0, t1 } = heat.view; if (t1 > until) heat.goTo(until - (t1 - t0) / 2); };
   return {
-    skiron: live('.map-heat-phone[data-layer="skiron"]', () => { store.set({ layer: 'skiron' }); dock.show('map'); }),
+    skiron: live(() => heat.blockRect(), () => { heat.skiron?.show(); dock.show('map'); heat.jumpToNow(); }),
     groups: live('.liq-groups', () => {
       const s = store.state.liqLevels, one = shownGroups(s).length < 2; if (one || !s.on) store.set({ liqLevels: { ...s, ...(one ? pressPreset(s, LIQ_GROUPS).change : {}), on: true } }); dock.show('liq');
     }),
