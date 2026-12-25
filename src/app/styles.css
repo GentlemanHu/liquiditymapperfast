@@ -103,8 +103,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   padding: 6px 4px 5px;
   font-variant-numeric: tabular-nums;
 }
-:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn { padding: 6px 4px 5px; }
-:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn::before { position: static; flex: none; margin: 0; transform: none; }
+/* Each lamp style gives a key room at its left (chrome.css). Here the lamp is on top: no such room, or everything on the key stands right of its middle. */
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn.led-btn.led-btn { padding: 6px 4px 5px; }
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn.led-btn.led-btn::before { position: static; flex: none; margin: 0; transform: none; }
 .toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-label { font-size: 13px; font-weight: 650; line-height: 14px; }
 .toolbar.cockpit .deck > .deck-collapse-btn[data-state="off"] .deck-collapse-label { font-weight: 500; opacity: .7; }
 .toolbar.cockpit:not(.fitting) .deck.deck-collapsed > .deck-collapse-btn,
