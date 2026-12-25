@@ -161,6 +161,7 @@ which comes back with Plus (`effectiveView` in `src/app/liq-view.ts`).
   - *A press does everything*: the browser's question, or a link into Telegram that works once and for ten minutes (on a computer as a QR
     code, made in the page: `qr.ts`); then at once an example, seen to leave and to arrive. A switch stands half way over while something
     is still to happen, and a press then ends it. "Try it with the page closed" sends an example when the page is left, or after ten seconds.
+    Pressed while the membership's pass is being renewed, it waits up to eight seconds for the next one.
   - *An iPhone or iPad* allows web push only to a page on the Home Screen, so Telegram stands first there and the way to the Home Screen
     under "Show how". Whoever connects Telegram once has it on every device they use Telegram on.
   - *The worker* (`alert.worker.ts`, which `scripts/alert-worker.mts` builds to `/alert-worker.js`) shows a message and opens the page at

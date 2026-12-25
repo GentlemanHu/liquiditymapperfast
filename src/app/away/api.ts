@@ -55,7 +55,7 @@ export function readAway(v: unknown, now: number): AwayState | null {
 }
 
 export class AwayApi {
-  constructor(private pass: () => string | null, private ask: Ask = webAsk, private now: () => number = Date.now) {}
+  constructor(private pass: () => string | null | Promise<string | null>, private ask: Ask = webAsk, private now: () => number = Date.now) {}
 
   state(): Promise<Answer<AwayState>> { return this.#state('', undefined); }
   /** This browser's address; with it `id`, the name it has there from now on. */
@@ -81,7 +81,8 @@ export class AwayApi {
 
   async #state(path: string, body: unknown): Promise<Answer<AwayState>> { const { said, why } = await this.#say(path, body), value = readAway(said, this.now()); return value ? { ok: true, value } : { ok: false, why }; }
   async #say(path: string, body: unknown, leaving = false): Promise<{ said: unknown; why: Refusal }> {
-    const pass = this.pass(); if (pass === null) return { said: null, why: 'none' };
+    // A pass at hand is used at once: a page that is being left has no later.
+    const held = this.pass(), pass = held instanceof Promise ? await held : held; if (pass === null) return { said: null, why: 'none' };
     const answer = await this.ask(path, pass, body, leaving); if (answer?.status === 200) return { said: answer.body, why: 'unreachable' };
     const error = record(answer?.body)?.error; return { said: null, why: error === 'no_such_way' ? 'gone' : answer?.status === 404 || answer?.status === 403 ? 'none' : answer?.status === 429 ? 'busy' : answer?.status === 400 && path === '/push' ? 'unfit' : 'unreachable' };
   }

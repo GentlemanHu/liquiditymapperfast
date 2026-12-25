@@ -1,8 +1,8 @@
 // The messages that come while the page is closed, as a tab knows and changes them (src/app/away/away.ts), against the made-up server and browser of away-world.mts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ASK_MS, LEAVE_MS, readKept, SLOW_MS } from '../src/app/away/away.ts';
-import { Browser, DAY, kept, LINK, settle, START, world } from './away-world.mts';
+import { ASK_MS, LEAVE_MS, passSoon, readKept, SLOW_MS } from '../src/app/away/away.ts';
+import { Browser, Clock, DAY, kept, LINK, settle, START, world } from './away-world.mts';
 
 test('nothing is there until the server says so, and that is remembered for the next visit', async () => {
   const w = world(), a = w.tab(); assert.equal(a.there, false); await a.look(); assert.equal(a.there, true); assert.equal(a.may('argus'), true); assert.equal(w.tab().there, true);
@@ -98,4 +98,11 @@ test('another browser of the member is let go from here', async () => {
 });
 test('what is kept is read with care', () => {
   assert.deepEqual(readKept(null), { there: false, id: null, kinds: [], lang: '', day: 0 }); for (const raw of ['{', 'null', '5', '{"id":5,"kinds":"x","day":"y"}']) assert.equal(readKept(raw).id, null); assert.deepEqual(readKept('{"there":true,"id":"x","kinds":["argus","weather"],"lang":"de","day":7}'), { there: true, id: 'x', kinds: ['argus'], lang: 'de', day: 7 });
+});
+
+test('a press made while the membership\'s next pass is on its way waits for it, and not for ever', async () => {
+  const clock = new Clock(), told = new Set<() => void>(), member = { held: null as string | null, state: 'checking' as 'checking' | 'ended', pass: (): string | null => member.held, subscribe: (one: () => void) => { told.add(one); return () => { told.delete(one); }; } };
+  const next = passSoon(member, clock.later); assert.ok(next instanceof Promise); for (const one of [...told]) one(); assert.equal(told.size, 1, 'told of something else: it waits on');
+  member.held = 'NEXT'; for (const one of [...told]) one(); assert.equal(await next, 'NEXT'); assert.equal(told.size, 0); assert.equal(clock.waiting, 0); assert.equal(passSoon(member, clock.later), 'NEXT', 'at hand: at once');
+  member.held = null; const none = passSoon(member, clock.later); await clock.go(8_000); assert.equal(await none, null); assert.equal(told.size, 0); member.state = 'ended'; assert.equal(passSoon(member, clock.later), null, 'a membership that ended has no next one');
 });

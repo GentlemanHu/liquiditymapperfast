@@ -1,6 +1,6 @@
 import { language } from '../i18n.ts';
 import { plusStorageName } from '../plus/config.ts';
-import { plus } from '../plus/pass.ts';
+import { plus, type Plus } from '../plus/pass.ts';
 import { AwayApi, type AwayKind, type AwayState, type Refusal, type Way } from './api.ts';
 import { webBrowser, type AwayBrowser, type NoAddress } from './browser.ts';
 
@@ -187,13 +187,22 @@ export class Away {
   }
 }
 
+/** How long a press waits for a membership's next pass. */
+const PASS_MS = 8_000;
+/** The pass to ask with. One that ran out in a laptop that slept, or that was refused, has a successor within a second or two: a press made in between waits for it. */
+export function passSoon(member: Pick<Plus, 'pass' | 'state' | 'subscribe'>, later: AwayDeps['later']): string | null | Promise<string | null> {
+  const held = member.pass(); if (held !== null || member.state !== 'checking') return held;
+  return new Promise(done => {
+    const end = (pass: string | null): void => { stop(); over(); done(pass); }, over = later(PASS_MS, () => { end(null); }), stop = member.subscribe(() => { const pass = member.pass(); if (pass !== null) end(pass); });
+  });
+}
+
 let one: Away | null = null;
 /** The tab's own. */
 export function away(): Away {
-  if (one) return one; const member = plus(), pass = (): string | null => member.pass();
+  if (one) return one; const member = plus(), later: AwayDeps['later'] = (ms, then) => { const timer = setTimeout(then, ms); return () => { clearTimeout(timer); }; };
   one = new Away({
-    api: new AwayApi(pass), browser: webBrowser, storage: local(), member: () => member.known, pass, lang: language, now: Date.now,
-    later: (ms, then) => { const timer = setTimeout(then, ms); return () => { clearTimeout(timer); }; }, hidden: () => document.visibilityState === 'hidden',
+    api: new AwayApi(() => passSoon(member, later)), browser: webBrowser, storage: local(), member: () => member.known, pass: () => member.pass(), lang: language, now: Date.now, later, hidden: () => document.visibilityState === 'hidden',
   });
   const mine = one; member.subscribe(() => { void mine.tend(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mine.leave(); else mine.back(); }); window.addEventListener('pagehide', () => { mine.leave(); });

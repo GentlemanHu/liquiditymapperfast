@@ -7,7 +7,7 @@ const NOW = 1_790_000_000_000;
 const state = (more: object = {}): object => ({ now: NOW + 5_000, rings: ['compass', 'argus'], push: 'KEY', telegram: 'SomeTestBot', looked: { argus: NOW - 9_000, compass: null }, ways: [
   { id: 'a1', kind: 'push', lang: 'de', rings: ['argus'], since: NOW - 86_400_000, rang: NOW - 60_000 }, { id: 't1', kind: 'telegram', lang: 'en', rings: ['compass', 'argus', 'weather'], since: NOW - 86_400_000, rang: null }], ...more });
 type Asked = Parameters<Ask>;
-function api(answer: { status: number; body?: unknown } | null, pass: string | null = 'PASS'): { api: AwayApi; asked: Asked[] } {
+function api(answer: { status: number; body?: unknown } | null, pass: string | null | Promise<string | null> = 'PASS'): { api: AwayApi; asked: Asked[] } {
   const asked: Asked[] = []; return { api: new AwayApi(() => pass, async (...a) => { asked.push(a); return answer && { status: answer.status, body: answer.body ?? null }; }, () => NOW), asked };
 }
 
@@ -24,6 +24,8 @@ test('it asks with the pass, and without one not at all', async () => {
   const one = api({ status: 200, body: state() }); assert.equal((await one.api.state()).ok, true); assert.deepEqual(one.asked[0], ['', 'PASS', undefined, false]);
   const none = api({ status: 200, body: state() }, null); assert.deepEqual(await none.api.state(), { ok: false, why: 'none' }); assert.equal(none.asked.length, 0);
   const off = api({ status: 200, body: { ok: true } }, null); assert.equal(await off.api.off('a1'), true, 'a place is deleted by its name alone'); assert.deepEqual(off.asked[0], ['/off', null, { id: 'a1' }, true]);
+  const soon = api({ status: 200, body: state() }, Promise.resolve('NEXT')); assert.equal((await soon.api.state()).ok, true); assert.equal(soon.asked[0]![1], 'NEXT', 'one that is on its way is waited for');
+  const leaving = api({ status: 200, body: {} }); void leaving.api.test('a1', 'argus', true); assert.equal(leaving.asked.length, 1, 'with a pass at hand it asks at once: the page may be gone in a moment');
 });
 
 test('why there is no answer: not for this member, gone, asked too often, or out of reach', async () => {
