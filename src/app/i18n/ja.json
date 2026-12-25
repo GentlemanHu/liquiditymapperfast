@@ -7329,7 +7329,7 @@
  "Brave has its message service switched off. In Brave settings, under Privacy and security, switch on “Use Google services for push messaging”, then try again.": "Brave ではメッセージサービスがオフになっています。Brave の設定の「プライバシーとセキュリティ」で「プッシュメッセージングにGoogleサービスを使用」をオンにしてから、もう一度お試しください。",
  "This browser’s message service is not supported here. Use Telegram or another browser.": "このブラウザーのメッセージサービスには対応していません。Telegram か別のブラウザーをお使いください。",
  "Point your phone camera at this code, then tap Start in Telegram.": "スマートフォンのカメラをこのコードに向け、Telegram で「開始」をタップしてください。",
- "Or open Telegram here": "またはここで Telegram を開く",
+ "Or open Telegram here": "ここで Telegram を開く",
  "Open Telegram": "Telegram を開く",
  "Tap Start there, then come back.": "そちらで「開始」をタップしてから戻ってください。",
  "The link works until {time}.": "このリンクは{time}まで有効です。",
