@@ -52,31 +52,32 @@ function happening(s: Shown, place: Place, kinds: readonly AwayKind[]): { root: 
   return { root, sync: () => {
     const now = model.doing(place), { step, trip, problem, connected } = now;
     if (mine(step)) write(step, () => [stepOf(s, step!)]);
-    else if (mine(problem)) write(problem, () => [warn(problemWords(problem!.why, s.device))]);
+    // Where nobody answers at all, that is said once, below, with a key to try again.
+    else if (mine(problem) && !(problem!.why === 'unreachable' && model.silent)) write(problem, () => [warn(problemWords(problem!.why, s.device))]);
     else if (connected && kinds.includes(connected)) write(connected, () => [note(t('Connected. An example is in your chat.'))]);
     else if (mine(trip)) write([trip!.kind, trip!.from], () => [tripLine()]);
     else if (place === 'browser' && model.lost) write('lost', () => [warn(problemWords('gone', s.device))]);
     else write(null, () => []);
     // The line of the example goes on as it does: the same one, so that its lamps come on and are not drawn anew.
     const line = root.querySelector<HTMLElement>('.aw-trip'); if (!line || !trip) return; line.dataset.at = trip.here !== null || place === 'telegram' && trip.sent !== null ? 'here' : trip.sent !== null ? 'sent' : 'left'; line.querySelector('span')!.textContent = tripWords(trip, place);
-    if (trip.here !== null && root.childElementCount === 1) root.append(note(t('Nothing to be seen or heard? Your system may be holding it back: look for “Do not disturb”.')));
+    if (trip.here !== null && root.childElementCount === 1) root.append(note(t('Didn’t see or hear it? Your device may be holding it back. Check “Do not disturb”.')));
   } };
 }
 const warn = (text: string): HTMLElement => el('p', { class: 'panel-note notify-warn', textContent: text });
 /** The way of an example: a lamp where it left, one where it arrives, each lit when that has happened. */
 const tripLine = (): HTMLElement => el('div', { class: 'aw-trip' }, el('i'), el('b'), el('i'), el('span'));
 function stepOf({ model, device: d }: Shown, step: NonNullable<ReturnType<Away['doing']>['step']>): HTMLElement {
-  if (step.at === 'ask') return note(t('Your browser is asking now: choose Allow.')); if (step.at === 'make' || step.at === 'link') return note(t('Connecting…')); if (step.at === 'slow') return note(t('Connecting… The first time this can take a minute.'));
-  if (step.at === 'late') return el('div', { class: 'aw-line' }, warn(t('The link has run out.')), button(t('New link'), () => { void model.turn('telegram', step.kind, true); }));
+  if (step.at === 'ask') return note(t('Your browser is asking for permission. Choose Allow.')); if (step.at === 'make' || step.at === 'link') return note(t('Connecting…')); if (step.at === 'slow') return note(t('Connecting… This can take a minute the first time.'));
+  if (step.at === 'late') return el('div', { class: 'aw-line' }, warn(t('The link has expired.')), button(t('New link'), () => { void model.turn('telegram', step.kind, true); }));
   const open = (text: string): HTMLElement => el('a', { class: 'aw-open', href: step.link, target: '_blank', rel: 'noopener', textContent: text }), until = t('The link works until {time}.', { time: clock(step.until) });
-  const how = d === 'computer' ? el('div', { class: 'aw-scan' }, qrPicture(step.link), el('div', {}, el('p', { textContent: t('Point your phone’s camera at it, then press Start in Telegram.') }), open(t('Or open Telegram here')), el('span', { class: 'aw-until', textContent: until })))
-    : el('div', { class: 'aw-go' }, open(t('Open Telegram')), note(`${t('Press Start there, then come back.')} ${until}`));
-  return el('div', { class: 'aw-connect' }, how, note(t('Only the ID of the chat is kept, encrypted: no name, no phone number. Send /stop there to end it.')));
+  const how = d === 'computer' ? el('div', { class: 'aw-scan' }, qrPicture(step.link), el('div', {}, el('p', { textContent: t('Point your phone camera at this code, then tap Start in Telegram.') }), open(t('Or open Telegram here')), el('span', { class: 'aw-until', textContent: until })))
+    : el('div', { class: 'aw-go' }, open(t('Open Telegram')), note(`${t('Tap Start there, then come back.')} ${until}`));
+  return el('div', { class: 'aw-connect' }, how, note(t('Only the chat ID is kept, encrypted, not your name or phone number. Send /stop in Telegram to switch messages off.')));
 }
 
 /** The way to the Home Screen, for an iPhone or iPad: its steps unfold under the key. */
 function homeSteps(): { key: HTMLButtonElement; steps: HTMLElement } {
-  const steps = homeScreenSteps(t('Leave “Open as Web App” on if it is there, and tap Add.'), t('Open the page from its new icon, log in once more and switch it on.')), key = button('', () => { show(steps.hidden); });
+  const steps = homeScreenSteps(t('Leave “Open as Web App” on if it is there, and tap Add.'), t('Open the page from its new icon, log in again and switch messages on in this same place.')), key = button('', () => { show(steps.hidden); });
   const show = (open: boolean): void => { steps.hidden = !open; key.textContent = open ? t('Hide') : t('Show how'); key.setAttribute('aria-expanded', String(open)); }; steps.classList.add('aw-steps'); show(false); return { key, steps };
 }
 
@@ -96,11 +97,11 @@ function placeRow(s: Shown, place: Place, kind: AwayKind): Row {
 }
 
 /** The example that comes when the person has left: only that shows what is promised. */
-function farewell({ model }: Shown, kindOf: () => AwayKind | null): { root: HTMLElement; sync: () => void } {
+function farewell({ model, device: d }: Shown, kindOf: () => AwayKind | null): { root: HTMLElement; sync: () => void } {
   const root = el('div', { class: 'aw-line aw-try' }), write = written(root);
   return { root, sync: () => {
     const kind = kindOf(), { armed } = model; if (kind === null) { write(null, () => []); return; }
-    if (armed?.kind === kind) write(armed, () => [note(t('Close or leave the page now, and it comes at once. If you stay, it comes in ten seconds.')), button(t('Cancel'), () => { model.disarm(); })]);
+    if (armed?.kind === kind) write(armed, () => [note(d === 'computer' && model.comes('browser', kind) ? t('Close the page now, but leave the browser running: an example arrives in a few seconds. If you stay, it comes after ten seconds.') : t('Close or leave the page now, and an example arrives in a few seconds. If you stay, it comes after ten seconds.')), button(t('Cancel'), () => { model.disarm(); })]);
     else write(kind, () => [button(t('Try it with the page closed'), () => { model.arm(kind); })]);
   } };
 }
@@ -111,7 +112,7 @@ function trouble({ model }: Shown, kinds: () => readonly AwayKind[]): { root: HT
   return { root, sync: () => {
     if (model.silent) { write('silent', () => [warn(t('Could not reach it: check the connection.')), button(t('Try again'), () => { void model.look(true); })]); return; }
     const { state } = model, now = Date.now() + (state?.skew ?? 0), late = state ? kinds().map(kind => ({ at: state.looked[kind] ?? null, kind })).find(l => l.at !== null && now - l.at > LATE_MS[l.kind]) : undefined;
-    write(late?.at ?? null, () => late ? [warn(t('The server last looked at {time}: a message may come late.', { time: clock(late.at!, true) }))] : []);
+    write(late?.at ?? null, () => late ? [warn(t('The server last checked at {time}. Messages may arrive late.', { time: clock(late.at!, true) }))] : []);
   } };
 }
 const visible = (model: Away, kind: AwayKind): boolean => model.state ? model.may(kind) : model.there;

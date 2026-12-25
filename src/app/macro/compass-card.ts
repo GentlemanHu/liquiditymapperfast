@@ -30,7 +30,7 @@ export function openCompass(view: CompassView, page: MacroPage, at: HTMLElement)
       said.replaceChildren(el('b', { textContent: readingText(now.m) }), ` ${[now.supposed ? t('if it closed there') : dayWords(c.days.from + now.day * DAY), stay ? tn(stay.days, '{zone} for {n} day', '{zone} for {n} days', { zone: zoneName(stay.zone) }) : zoneName(zoneOf(now.m, c.file.levels)), ...(way ? [directionName(way)] : [])].join(' · ')}`);
       if (built !== c) { built = c; rest.replaceChildren(...record(c, page)); rare.textContent = rareWords(c); }
     };
-    body.append(el('p', { class: 'mc-asks', textContent: t('How far is the price from its balance? At ×1 it equals the balance. At ×0.5 it is half.') }), zones, said, parts, awayBlock('compass', t('When it signals'), { lead: () => [rare] }), rest, page.inGuide('macro-compass')); fill(); off = view.tell(fill);
+    body.append(el('p', { class: 'mc-asks', textContent: t('How far is the price from its balance? At ×1 it equals the balance. At ×0.5 it is half.') }), zones, said, parts, awayBlock('compass', t('When the Compass signals'), { lead: () => [rare] }), rest, page.inGuide('macro-compass')); fill(); off = view.tell(fill);
   });
 }
 
@@ -46,7 +46,7 @@ function ladder(root: HTMLElement, s: Shown, page: MacroPage): void {
 /** How seldom it signals, for whoever thinks of being told: the days with one, over the years it has a reading for. */
 function rareWords(c: Compass): string {
   const given = c.marks.filter(m => (SIGNALS as readonly string[]).includes(m.kind)), days = new Set(given.map(m => m.day)).size, last = given.at(-1), first = c.reading.findIndex(m => m > 0); if (!last || first < 0) return '';
-  return `${tn(days, 'Seldom: {n} signal in {years} years by its rules of today.', 'Seldom: {n} signals in {years} years by its rules of today.', { years: Math.round((c.asOf - first) / 365.25) })} ${t('The last: {signal}, {day}.', { signal: signalName(last.kind as Signal), day: dayWords(c.days.from + last.day * DAY) })}`;
+  return `${tn(days, 'Rare: {n} signal in {years} years under today’s rules.', 'Rare: {n} signals in {years} years under today’s rules.', { years: Math.round((c.asOf - first) / 365.25) })} ${t('Last signal: {signal}, {day}.', { signal: signalName(last.kind as Signal), day: dayWords(c.days.from + last.day * DAY) })}`;
 }
 
 /** What its signals were followed by, told as cases and not as a rate. */

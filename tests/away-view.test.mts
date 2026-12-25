@@ -50,31 +50,34 @@ test('Telegram: half way over until Start was pressed there, then on, with the t
   assert.match(said(root, 'Telegram'), /^On since .+\.$/); assert.doesNotMatch(said(root, 'Telegram'), /No warning yet/, 'an example is there: nothing says that nothing came');
   const trial = key(root, 'Try it with the page closed')!; assert.equal(trial.closest('.aw-try')!.parent, rowOf(root, 'Telegram').parent, 'under Telegram, not under the iPhone it does not try');
   await model.look(true); assert.equal(key(root, 'Try it with the page closed'), trial, 'the same key: it keeps the focus');
+  trial.click(); await settle(); assert.match(root.textContent, /Close or leave the page now/); key(root, 'Cancel')!.click(); await settle(); assert.equal(model.armed, null);
 });
 test('a computer shows a code for the phone, and the way to its own Telegram; a link that ran out has a new one', async () => {
   const w = world(); w.server.until = 9_000; const { root } = await shown('argus', 'computer', 'yes', w); await press(root, 'Telegram'); assert.ok(root.querySelectorAll('svg').some(s => s.getAttribute('shape-rendering') === 'crispEdges')); assert.equal(root.querySelector('a')!.textContent, 'Or open Telegram here');
-  await w.clock.go(12_000); assert.match(root.textContent, /The link has run out\./); assert.equal(half(root, 'Telegram'), false); key(root, 'New link')!.click(); await settle(); assert.equal(half(root, 'Telegram'), true); assert.equal(w.server.of('/telegram').length, 2);
+  await w.clock.go(12_000); assert.match(root.textContent, /The link has expired\./); assert.equal(half(root, 'Telegram'), false); key(root, 'New link')!.click(); await settle(); assert.equal(half(root, 'Telegram'), true); assert.equal(w.server.of('/telegram').length, 2);
   await press(root, 'Telegram'); assert.equal(half(root, 'Telegram'), false, 'a press on a switch that waits ends it');
 });
 test('this browser: its example is seen to leave and to arrive, on one line whose lamps come on', async () => {
-  const { root, w } = await shown('argus'); assert.equal(said(root, 'This computer'), 'Only in this browser, while it runs.'); await press(root, 'This computer'); const line = root.querySelector('.aw-trip')!; assert.equal(line.dataset.at, 'sent'); assert.equal(boxOf(root, 'This computer').checked, true);
-  w.clock.now += 1_264; w.browser.heard!({ lmf: 'rang', tag: 'test|argus', to: 'argus' }); await settle(); assert.equal(root.querySelector('.aw-trip'), line); assert.equal(line.dataset.at, 'here'); assert.match(line.textContent, /Here after 1\.3 s\./); assert.match(root.textContent, /Do not disturb/);
+  const { root, w } = await shown('argus'); assert.equal(said(root, 'This computer'), 'Only in this browser, while it is running.'); await press(root, 'This computer'); const line = root.querySelector('.aw-trip')!; assert.equal(line.dataset.at, 'sent'); assert.equal(boxOf(root, 'This computer').checked, true);
+  w.clock.now += 1_264; w.browser.heard!({ lmf: 'rang', tag: 'test|argus', to: 'argus' }); await settle(); assert.equal(root.querySelector('.aw-trip'), line); assert.equal(line.dataset.at, 'here'); assert.match(line.textContent, /Arrived in 1\.3 s\./); assert.match(root.textContent, /Do not disturb/);
   await press(root, 'Telegram'); w.server.chat(['argus']); await w.clock.go(ASK_MS); assert.equal(key(root, 'Try it with the page closed')!.closest('.aw-try')!.parent, rowOf(root, 'Telegram').parent, 'both are on: under the last');
+  key(root, 'Try it with the page closed')!.click(); await settle(); assert.match(root.textContent, /leave the browser running/, 'closed as a whole, a computer\'s browser gets nothing');
 });
 test('what went wrong is said at the place it went wrong, and for the kind it was pressed for', async () => {
   const w = world(); w.browser.says = 'denied'; const { root } = await shown('compass', 'computer', 'yes', w); await press(root, 'This computer'); assert.match(rowOf(root, 'This computer').parent!.textContent, /blocks/); assert.equal(rowOf(root, 'Telegram').parent!.querySelector('.notify-warn'), null); assert.equal(boxOf(root, 'This computer').checked, false);
 });
 test('the table: what comes, where to, and the other browsers of the member', async () => {
   const w = world(); w.server.places.push({ id: 'old', kind: 'push', rings: ['argus', 'compass'], lang: 'en', since: START - START % 86_400_000, rang: null }); w.server.chat(['argus', 'compass']);
-  const { root } = await shown('table', 'computer', 'yes', w); assert.deepEqual(root.querySelectorAll('.head').map(h => h.textContent), ['', 'This computer', 'Telegram']); assert.deepEqual(root.querySelectorAll('.what').map(h => h.textContent), ['Argus warns', 'The Compass signals']); assert.equal(root.querySelectorAll('input').length, 4);
-  assert.equal(boxOf(root, 'Argus warns: Telegram').checked, true); assert.equal(boxOf(root, 'Argus warns: This computer').checked, false); assert.match(root.textContent, /Telegram: On since .+\. Neither has come yet\./); assert.match(root.textContent, /Another browser, since .+: Argus warns, The Compass signals/);
+  const { root } = await shown('table', 'computer', 'yes', w); assert.deepEqual(root.querySelectorAll('.head').map(h => h.textContent), ['', 'This computer', 'Telegram']); assert.deepEqual(root.querySelectorAll('.what').map(h => h.textContent), ['Argus warnings', 'Compass signals']); assert.equal(root.querySelectorAll('input').length, 4);
+  assert.equal(boxOf(root, 'Argus warnings: Telegram').checked, true); assert.equal(boxOf(root, 'Argus warnings: This computer').checked, false); assert.match(root.textContent, /Telegram: On since .+\. No warning or signal yet\./); assert.match(root.textContent, /Another browser, since .+: Argus warnings, Compass signals/);
   key(root, 'Remove')!.click(); await settle(); assert.deepEqual(w.server.places.map(p => p.kind), ['telegram']); assert.equal(key(root, 'Remove'), undefined);
-  await press(root, 'The Compass signals: Telegram'); assert.deepEqual(w.server.places[0]!.rings, ['argus']); assert.match(root.textContent, /No warning yet\./);
+  await press(root, 'Compass signals: Telegram'); assert.deepEqual(w.server.places[0]!.rings, ['argus']); assert.match(root.textContent, /No warning yet\./);
 });
 test('a server that cannot be asked, or that has not looked for a while, is said', async () => {
-  const w = world(), first = await shown('argus', 'computer', 'yes', w); w.server.chat(['argus']); await first.model.look(true); w.server.up = false; await first.model.look(true); assert.match(first.root.textContent, /Could not reach it/);
-  w.server.up = true; key(first.root, 'Try again')!.click(); await settle(); assert.doesNotMatch(first.root.textContent, /Could not reach it/); assert.doesNotMatch(first.root.textContent, /last looked/);
-  w.server.looked = 6 * 60_000; await first.model.look(true); assert.match(first.root.textContent, /The server last looked at .+: a message may come late\./);
+  const w = world(), first = await shown('argus', 'computer', 'yes', w); w.server.chat(['argus']); await first.model.look(true); w.server.up = false;
+  const times = (): number => first.root.textContent.split('Could not reach it').length - 1; await press(first.root, 'This computer'); assert.equal(times(), 1, 'at the switch that was pressed'); await first.model.look(true); assert.equal(times(), 1, 'once, although both know it'); assert.ok(key(first.root, 'Try again'));
+  w.server.up = true; key(first.root, 'Try again')!.click(); await settle(); assert.doesNotMatch(first.root.textContent, /Could not reach it/); assert.doesNotMatch(first.root.textContent, /last checked/);
+  w.server.looked = 6 * 60_000; await first.model.look(true); assert.match(first.root.textContent, /The server last checked at .+\. Messages may arrive late\./);
 });
 test('what follows is named only where something follows, and each heading has its drawing', async () => {
   const argus = (await shown('argus')).root, compass = (await shown('compass')).root, heads = (root: FakeElement): string[] => root.querySelectorAll('h4').map(h => h.textContent); assert.deepEqual(heads(argus), ['When it does', 'Even when the page is closed', 'Only while the page is open']); assert.deepEqual(heads(compass), ['When it does', 'Even when the page is closed']);

@@ -171,6 +171,8 @@ export class Away {
 
   #take(state: AwayState): void {
     this.state = state; this.silent = false; const { id } = this.#kept;
+    // It answers again: that it could not be reached is over.
+    for (const place of ['browser', 'telegram'] as const) if (this.#doing[place].problem?.why === 'unreachable') this.#put(place, { problem: null });
     if (state.may.length > 0 !== this.#kept.there) this.#keep({ there: state.may.length > 0 });
     // The server has this browser no more: its address was dead, or it was removed from another one.
     if (id !== null && !state.ways.some(way => way.id === id)) { this.#keep({ id: null }); void this.deps.browser.forget(); }

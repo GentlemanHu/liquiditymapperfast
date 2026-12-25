@@ -13,7 +13,7 @@ test('the day the server knows is a UTC day: said by the calendar here, and neve
 });
 test('the last message: the hour of a fresh one, the day of an older one', () => {
   const now = at('2026-05-20T16:00:00Z'); assert.match(sinceWords(way({ rang: at('2026-05-20T13:05:00Z') }), ['argus'], now), /09:05|9:05/); assert.match(sinceWords(way({ rang: at('2026-05-12T13:05:00Z') }), ['argus'], now), /May 12\b/);
-  assert.match(sinceWords(way(), ['argus'], now), /No warning yet/); assert.match(sinceWords(way(), ['compass'], now), /No signal yet/); assert.match(sinceWords(way(), ['argus', 'compass'], now), /Neither/); assert.match(sinceWords(way(), [], now), /May 6\.$/, 'an example has just come: nothing is said of what has not');
+  assert.match(sinceWords(way(), ['argus'], now), /No warning yet/); assert.match(sinceWords(way(), ['compass'], now), /No signal yet/); assert.match(sinceWords(way(), ['argus', 'compass'], now), /No warning or signal yet/); assert.match(sinceWords(way(), [], now), /May 6\.$/, 'an example has just come: nothing is said of what has not');
 });
 test('how an example went, and in how many seconds', () => {
   const trip = (more: Partial<Trip> = {}): Trip => ({ kind: 'argus', from: 0, sent: null, here: null, ...more });
@@ -22,5 +22,5 @@ test('how an example went, and in how many seconds', () => {
 });
 test('each problem says what to do, and an iPhone is not told of an address bar', () => {
   const all: Problem[] = ['denied', 'dismissed', 'service', 'brave', 'unreachable', 'busy', 'unfit', 'gone', 'lost'], said = all.map(why => problemWords(why, 'computer')); assert.equal(new Set(said).size, all.length); for (const words of said) assert.ok(words.length > 20 && words.endsWith('.'), words);
-  assert.match(problemWords('denied', 'iPhone'), /settings of your iPhone/); assert.doesNotMatch(problemWords('denied', 'iPhone'), /address/);
+  assert.match(problemWords('denied', 'iPhone'), /your iPhone settings/); assert.doesNotMatch(problemWords('denied', 'iPhone'), /address/);
 });

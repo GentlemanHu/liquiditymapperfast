@@ -33,9 +33,9 @@ function node<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string
  * all its button shows; Safari keeps it in the menu beside the address since iOS 26 (Apple's guide to the iPhone, looked up in December 2026).
  */
 export function homeScreenSteps(add: string, ...last: string[]): HTMLElement {
-  const sign = node('svg', { viewBox: '0 0 16 18', class: 'share-sign', 'aria-hidden': 'true' }), [before = '', after = ''] = t('Tap Share {sign}. If it is not in the bar, it is in the menu beside the address.', { sign: '\n' }).split('\n');
+  const sign = node('svg', { viewBox: '0 0 16 18', class: 'share-sign', 'aria-hidden': 'true' }), [before = '', after = ''] = t('Tap Share {sign}. If you do not see it in the bar, look in the menu beside the address.', { sign: '\n' }).split('\n');
   sign.append(node('path', { d: 'M5.4 6.6H3.2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2.2M8 11.4V1.6M4.9 4.5 8 1.4l3.1 3.1' }));
-  return el('ol', { class: 'steps' }, el('li', {}, before, sign, after), ...[t('Choose Add to Home Screen. If it is not in sight, scroll down or tap the round arrow that shows more.'), add, ...last].map(text => el('li', { textContent: text })));
+  return el('ol', { class: 'steps' }, el('li', {}, before, sign, after), ...[t('Choose “Add to Home Screen”. If you do not see it, scroll down or tap the round arrow that shows more.'), add, ...last].map(text => el('li', { textContent: text })));
 }
 
 /**

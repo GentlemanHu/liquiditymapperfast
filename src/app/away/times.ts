@@ -40,7 +40,7 @@ function weekdays(): string[] { const names = (code: string): string[] => { cons
 export function lately(times: readonly number[], since: number, now = Date.now()): HTMLElement[] {
   const known = latelyOf(times, since, now); if (!known) return []; const { lead, days } = known, day = days.reduce((sum, d) => sum + d.day, 0), night = days.reduce((sum, d) => sum + d.night, 0), rows = Math.ceil((lead + DAYS) / 7);
   const cells = days.flatMap((d, i) => { const at = lead + i, x = at % 7 * (CELL + GAP), y = Math.floor(at / 7) * (TALL + GAP); return [drawn('rect', { class: i === DAYS - 1 ? 'aw-day aw-today' : 'aw-day', x, y, width: CELL, height: TALL, rx: 2 }), ...marks(d, x + CELL / 2, y + TALL / 2)]; });
-  return [el('p', { class: 'aw-often', textContent: tn(day + night, '{n} warning in four weeks', '{n} warnings in four weeks') }),
+  return [el('p', { class: 'aw-often', textContent: tn(day + night, '{n} warning in the last four weeks', '{n} warnings in the last four weeks') }),
     el('p', { class: 'panel-note aw-key' }, el('span', {}, sample(dot(0, 0)), t('{n} by day', { n: day })), el('span', {}, sample(moon(0, 0)), t('{n} at night ({from} to {to}, your time)', { n: night, from: `${NIGHT.from}:00`, to: `${NIGHT.to}:00` }))),
     el('div', { class: 'aw-lately', ariaHidden: 'true' }, ...weekdays().map(name => el('span', { textContent: name })), drawn('svg', { viewBox: `-1 -1 ${WIDTH + 2} ${rows * (TALL + GAP) - GAP + 2}` }, ...cells))];
 }

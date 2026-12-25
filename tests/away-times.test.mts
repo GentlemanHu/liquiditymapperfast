@@ -24,9 +24,9 @@ test('the days stand under their weekdays, also where the clocks change', () => 
 test('the figures say what the marks are, and there is a mark for each', () => {
   const off = new FakePage().install(); try {
     const drawn = (...times: string[]): FakeElement[] => lately(times.map(at), LONG, NOW) as unknown as FakeElement[], [often, key, picture] = drawn('2026-12-24T12:00:00+01:00', '2026-12-24T13:00:00+01:00', '2026-12-20T03:00:00+01:00');
-    assert.equal(often!.textContent, '3 warnings in four weeks'); assert.equal(key!.textContent, '2 by day1 at night (23:00 to 7:00, your time)'); assert.equal(key!.querySelectorAll('.aw-mark').length, 2);
+    assert.equal(often!.textContent, '3 warnings in the last four weeks'); assert.equal(key!.textContent, '2 by day1 at night (23:00 to 7:00, your time)'); assert.equal(key!.querySelectorAll('.aw-mark').length, 2);
     assert.deepEqual(picture!.querySelectorAll('span').map(s => s.textContent), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']); assert.equal(picture!.querySelectorAll('.aw-day').length, 28); assert.equal(picture!.querySelectorAll('.aw-today').length, 1); assert.deepEqual(picture!.querySelectorAll('.aw-mark').map(m => m.tagName), ['path', 'circle', 'circle']);
-    assert.equal(drawn('2026-12-24T12:00:00+01:00')[0]!.textContent, '1 warning in four weeks'); assert.equal(lately([], NOW, NOW).length, 0); assert.equal(drawn()[0]!.textContent, '0 warnings in four weeks', 'a quiet month is worth knowing');
+    assert.equal(drawn('2026-12-24T12:00:00+01:00')[0]!.textContent, '1 warning in the last four weeks'); assert.equal(lately([], NOW, NOW).length, 0); assert.equal(drawn()[0]!.textContent, '0 warnings in the last four weeks', 'a quiet month is worth knowing');
   } finally { off(); }
 });
 test('five of a day stand side by side inside it, a moon last; more lie closer and stay inside as well', () => {
