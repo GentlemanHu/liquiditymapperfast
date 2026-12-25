@@ -54,6 +54,11 @@ test('it is there only while something drawn can speak of a day to come', () => 
   const { ahead, page, chart } = stand(); ahead.refresh(); assert.ok(ahead.click(800, 100, false)); const room = ahead.ahead; page.mapped = false; ahead.refresh(); assert.equal(ahead.ahead, room, 'its room stands before its readings are here'); assert.equal(ahead.kept, null); page.maps = false; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.kept, null); assert.equal(ahead.click(800, 100, false), false);
   page.maps = page.mapped = true; page.asOf = end; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.fan, null); page.asOf = null; chart.flat = 1; assert.equal(ahead.click(800, 100, false), false);
 });
+test('a hand is on the place while it is pointed at, pulled or led about; a place that is only kept has none', async () => {
+  const { ahead } = stand(), q = { x: 800, y: H + 30, region: 'strip' as const, touch: false, alt: false }; assert.equal(ahead.handed, false); ahead.heed(q); await new Promise(done => setTimeout(done, 190)); ahead.heed(q); assert.equal(ahead.handed, true); ahead.heed(null); assert.equal(ahead.handed, false);
+  assert.ok(ahead.click(700, H + 30, false)); assert.ok(ahead.to); assert.equal(ahead.handed, false, 'kept: nobody holds it'); ahead.letGo();
+  assert.ok(ahead.grab(700, H + 30, true)); assert.equal(ahead.handed, true, 'a finger down in the strip'); ahead.pull(720, H + 60); assert.ok(ahead.to); ahead.drop(); assert.equal(ahead.handed, false); ahead.letGo();
+});
 test('a mouse shows it after a moment’s rest, a finger never by pointing', async () => {
   const { ahead, drawn } = stand(), q = { x: 800, y: 100, region: 'plot' as const, touch: false, alt: false }; ahead.heed(q); assert.equal(ahead.to, null); await new Promise(done => setTimeout(done, 190)); assert.equal(drawn(), 1, 'drawn again once it has rested'); ahead.heed(q); assert.equal(ahead.to!.at, end + 300 * DAY);
   ahead.heed({ ...q, touch: true }); assert.equal(ahead.to, null); ahead.heed(null); ahead.quiet();

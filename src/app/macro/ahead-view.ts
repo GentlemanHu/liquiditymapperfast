@@ -75,6 +75,8 @@ export class AheadView implements ChartGuest {
   get to(): Place | null { return this.#aim ?? this.#kept; }
   /** The place whose readings are shown: a kept one steps back while a day of the past is pointed at. */
   get supposed(): Place | null { return this.#aim ?? (this.page.day >= this.page.days.n - 1 ? this.#kept : null); }
+  /** Whether a hand is on the place just now: it is pointed at, its ring is pulled, or a finger leads it about in a strip. */
+  get handed(): boolean { return this.#aim !== null || this.#grip !== null || this.#led; }
   /** One of the two for the Compass, whose readings to come are known of an even way alone. */
   even(to: Place | null): Place | null { return to && !(to.over && this.#daysTo(to.at) > to.over) ? to : null; }
   /** The way the heat map's rows run on by: to that place, or where there is none as if the price stood still. */

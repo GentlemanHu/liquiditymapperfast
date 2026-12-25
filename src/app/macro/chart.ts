@@ -605,7 +605,7 @@ export class MacroChart {
       const read = (i: number): number => c[i]!, line = (i: number): number => l.data[i]!, side = rareSide(countsOf(read, line, n)) ?? (c[day]! < at ? 'below' : 'above'), streak = streakOn(read, line, side, day, n);
       return { line: l, asked: { name: this.#nameOf(l), color: l.color, said: macroPrice(at), level: null, streak, days, touch: q.touch, x: q.x, y: this.view.yOf(at, this.plotH), under: !q.touch && c[day]! >= at } };
     }
-    const at = q.region === 'strip' ? this.#levelAt(q, p) : null; if (!at || at.l.carded) return null;
+    const at = q.region === 'strip' ? this.#levelAt(q, p) : null; if (!at || at.l.carded || at.l.ring !== undefined) return null;
     const { s, r, l, day } = at, line = (): number => l.v, streak = streakOn(l.read, line, rarerSide(countsOf(l.read, line, n)), day, n); if (!streak.now || streak.now.back) return null;
     return { line: null, asked: { name: s.name, color: l.ink ?? s.color, said: l.say(l.read(day)), level: l.say(l.v), streak, days, touch: q.touch, x: q.x, y: r.top + 8, under: false } };
   }

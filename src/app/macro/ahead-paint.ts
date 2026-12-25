@@ -75,6 +75,10 @@ export interface Level {
   readonly read: ByDay; readonly xs: readonly number[]; readonly ys: readonly number[];
   /** The colour of the day's own reading, where the strip has no single one; and whether the strip has a card of its own open there. */
   readonly ink?: string; readonly carded?: boolean;
+  /** Right of today the line lies on what is read at the place supposed: where that stands on the screen, for the ring that is drawn there once more over the line. */
+  readonly ring?: number;
+  /** The column beside a strip that has rows is free at the line's height: the counts stand there, beside the figure. */
+  readonly beside?: boolean;
 }
 /** What the chart has counted for it: the days on either side in all, the side that is shaded, and from where to where on the screen the stretch pointed at has run so far. */
 export interface Counted { readonly above: number; readonly below: number; readonly side: Side; readonly ran: readonly [number, number] | null }
@@ -86,9 +90,10 @@ const BESIDE = 96;
 export function paintLevel(ctx: CanvasRenderingContext2D, p: Palette, l: Level, c: Counted, pane: { readonly top: number; readonly h: number; readonly plotW: number; readonly axisX: number; readonly w: number; readonly free: boolean; /** What the strip's keys cover of the plot's right end, px. */ readonly keys: number }): void {
   const { xs, ys } = l, y = Math.round(l.y) + 0.5, low = c.side === 'below', beyond = (q: number): boolean => low ? q > l.y + 0.25 : q < l.y - 0.25; ctx.save(); ctx.beginPath(); ctx.rect(0, pane.top + 1, pane.axisX, pane.h - 1); ctx.clip();
   // The days over it and under it stand at its right end as a fraction's two numbers, on a ground of their own where they lie over the plot; near the pane's foot the
-  // pair moves up together, and beside the strip's keys it stops before them.
-  const all = c.above + c.below, rare = Math.min(c.above, c.below) / all, aside = pane.free && pane.axisX - pane.plotW >= BESIDE, foot = Math.min(l.y + 9, pane.top + pane.h - 6), over = Math.min(l.y - 8, foot - 13), end = aside ? pane.plotW + 8 : pane.plotW - 6 - (over < pane.top + 33 ? pane.keys : 0);
-  const counts = all > 0 ? ([[c.above, over, !low], [c.below, foot, low]] as const).map(([n, at, own]) => ({ at, own, text: `${tn(n, '{n} day', '{n} days', { n: n.toLocaleString('en-US') })} · ${shareAs(n / all, rare > 0 && rare < 0.1)}` })) : [];
+  // pair moves up together, and beside the strip's keys it stops before them. With a hand right of today they never lie over the plot: what the line is held against, the
+  // last years above all, is what is looked at then.
+  const all = c.above + c.below, rare = Math.min(c.above, c.below) / all, aside = (pane.free || l.beside === true) && pane.axisX - pane.plotW >= BESIDE, foot = Math.min(l.y + 9, pane.top + pane.h - 6), over = Math.min(l.y - 8, foot - 13), end = aside ? pane.plotW + 8 : pane.plotW - 6 - (over < pane.top + 33 ? pane.keys : 0);
+  const counts = all > 0 && (aside || l.ring === undefined) ? ([[c.above, over, !low], [c.below, foot, low]] as const).map(([n, at, own]) => ({ at, own, text: `${tn(n, '{n} day', '{n} days', { n: n.toLocaleString('en-US') })} · ${shareAs(n / all, rare > 0 && rare < 0.1)}` })) : [];
   if (counts.length && !aside) { const wide = Math.max(...counts.map(q => { ctx.font = q.own ? SMALL_BOLD : SMALL; return ctx.measureText(q.text).width; })); ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(end - wide - 4, over - 7, wide + 8, foot - over + 14); ctx.globalAlpha = 1; }
   if (xs.length > 1) {
     const body = new Path2D(); body.moveTo(xs[0]!, l.y); for (let i = 0; i < xs.length; i++) body.lineTo(xs[i]!, low ? Math.max(l.y, ys[i]!) : Math.min(l.y, ys[i]!)); body.lineTo(xs[xs.length - 1]!, l.y); body.closePath(); ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.26 : 0.2; ctx.fill(body);
@@ -97,7 +102,12 @@ export function paintLevel(ctx: CanvasRenderingContext2D, p: Palette, l: Level, 
   }
   ctx.globalAlpha = 0.9; ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); line(ctx, 0, y, pane.axisX, y); ctx.setLineDash([]); ctx.globalAlpha = 1;
   ctx.textAlign = aside ? 'left' : 'right'; ctx.textBaseline = 'middle'; for (const q of counts) { ctx.font = q.own ? SMALL_BOLD : SMALL; words(ctx, q.text, end, q.at, q.own ? p.text : p.muted, p.panel); }
-  ctx.restore();
-  // On a phone's narrow axis the figure is wider than it is, and reaches over the plot's end.
-  const text = l.say(l.v); ctx.font = BOLD; const x = Math.min(pane.axisX, pane.w - Math.ceil(ctx.measureText(text).width) - 9), at = clamp(l.y, pane.top + 9, pane.top + pane.h - 9); ctx.fillStyle = p.text; ctx.fillRect(x + 1, at - 8, pane.w - x - 1, 16); ctx.fillStyle = p.bg; ctx.font = BOLD; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 6, at + 0.5, pane.w - x - 9);
+  if (l.ring !== undefined && l.ring <= pane.plotW) paintReadingRing(ctx, p, l.ring, l.y, l.ink ?? p.text);
+  ctx.restore(); paintFigure(ctx, p, l.say(l.v), l.y, pane);
 }
+/** The figure of a height, on the scale beside it. On a phone's narrow axis it is wider than that, and reaches over the plot's end. */
+export function paintFigure(ctx: CanvasRenderingContext2D, p: Palette, text: string, y: number, pane: { readonly top: number; readonly h: number; readonly axisX: number; readonly w: number }): void {
+  ctx.font = BOLD; const x = Math.min(pane.axisX, pane.w - Math.ceil(ctx.measureText(text).width) - 9), at = clamp(y, pane.top + 9, pane.top + pane.h - 9); ctx.fillStyle = p.text; ctx.fillRect(x + 1, at - 8, pane.w - x - 1, 16); ctx.fillStyle = p.bg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 6, at + 0.5, pane.w - x - 9);
+}
+/** The open ring at what is read on a day to come. */
+export function paintReadingRing(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, ink: string): void { ctx.fillStyle = p.panel; ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
